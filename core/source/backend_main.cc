@@ -149,7 +149,7 @@ namespace
 
       if (load_fn(subjson.dump().c_str(), logger))
         {
-          close_library();
+          coral::NodeObject::clear_registry();
           throw std::runtime_error("Plugin failed to initialize");
         }
     }
@@ -171,8 +171,11 @@ namespace
 
     ~BackendPlugin()
     {
+      coral::NodeObject::clear_registry();
       m_unload_fn();
-      close_library();
+      // This CLI loads one backend per process. Its dependencies may register
+      // exit handlers during MPI initialization, so keep their code mapped
+      // until process teardown has finished.
     }
 
   private:
@@ -180,18 +183,6 @@ namespace
     UnloadFn     m_unload_fn;
     std::string  m_name;
 
-    void
-    close_library()
-    {
-#if defined(_WIN32)
-      if (m_handle.handle)
-        FreeLibrary(m_handle.handle);
-#else
-      if (m_handle.handle)
-        dlclose(m_handle.handle);
-#endif
-      m_handle.handle = nullptr;
-    }
   };
 
   struct SlogCliConfig

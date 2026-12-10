@@ -13,7 +13,7 @@ deal_ii_initialize_cached_variables()
 add_library(coral_backend_dealii MODULE
   src/plugin_dealii.cc)
 
-target_compile_features(coral_backend_dealii PRIVATE cxx_std_17)
+target_compile_features(coral_backend_dealii PRIVATE cxx_std_20)
 
 target_include_directories(coral_backend_dealii
   PRIVATE
