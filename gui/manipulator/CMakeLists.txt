@@ -22,21 +22,6 @@ endif()
 
 include(FetchContent)
 
-set(_imgui_root "${CMAKE_CURRENT_LIST_DIR}/../editor/imgui-node-editor/external/imgui")
-set(_imgui_impl_root "${CMAKE_CURRENT_LIST_DIR}/../editor/imgui-node-editor/examples/application/source")
-
-if(NOT TARGET imgui)
-  add_subdirectory(
-    ${_imgui_root}
-    ${CMAKE_CURRENT_BINARY_DIR}/imgui
-    EXCLUDE_FROM_ALL)
-  if(MSVC)
-    target_compile_options(imgui PRIVATE /W0)
-  else()
-    target_compile_options(imgui PRIVATE -w)
-  endif()
-endif()
-
 find_package(glfw3 QUIET)
 if(NOT glfw3_FOUND AND NOT TARGET glfw AND NOT TARGET glfw3)
   set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
@@ -73,14 +58,13 @@ add_executable(coral_manipulator
   source/manipulator.cpp
   ${_imgui_impl_root}/imgui_impl_glfw.cpp
   ${_imgui_impl_root}/imgui_impl_opengl3.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/imgui/misc/cpp/imgui_stdlib.cpp)
+  ${_imgui_root}/misc/cpp/imgui_stdlib.cpp)
 
-target_compile_features(coral_manipulator PRIVATE cxx_std_17)
+target_compile_features(coral_manipulator PRIVATE cxx_std_20)
 
 target_include_directories(coral_manipulator SYSTEM PRIVATE
   ${CMAKE_CURRENT_LIST_DIR}/source
   ${CMAKE_CURRENT_LIST_DIR}/include
-  ${CMAKE_CURRENT_LIST_DIR}/imgui
   ${_imgui_root}
   ${_imgui_impl_root}
   ${PROJECT_SOURCE_DIR}/core/include)

@@ -1,7 +1,7 @@
 add_executable(coral_dump_registry
   src/coral_dump_registry.cc)
 
-target_compile_features(coral_dump_registry PRIVATE cxx_std_17)
+target_compile_features(coral_dump_registry PRIVATE cxx_std_20)
 target_link_libraries(coral_dump_registry PRIVATE coral_core)
 
 if(MSVC)

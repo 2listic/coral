@@ -93,10 +93,8 @@ namespace coral
       if (!type)
         return suffix;
 
-      const char       *name = type.name();
-      const std::string base = (name != nullptr && name[0] != '\0') ?
-                                 std::string(name) :
-                                 std::string(type.info().name());
+      const auto name = type.name();
+      const std::string base(name.empty() ? type.info().name() : name);
       return base + suffix;
     }
 
@@ -546,6 +544,11 @@ namespace coral
      */
     static auto
     get_registry() -> json;
+
+    /** Release registered plugin callbacks before unloading the backend. */
+    static void
+    clear_registry();
+
 
     static auto
     is_network_type(const std::string &hash_str) -> bool;
@@ -1659,15 +1662,7 @@ namespace coral
           throw std::runtime_error(
             "Could not cast object to shared pointer of type " +
             std::string(boost::core::type_name<type>()) +
-            " from object of type " + boost::core::demangle([&]() {
-              const char *named = object->type().name();
-              if (named != nullptr && named[0] != '\0')
-                return named;
-              const auto info_name = object->type().info().name();
-              static thread_local std::string info_name_str;
-              info_name_str = std::string(info_name);
-              return info_name_str.c_str();
-            }()) +
+            " from object of type " + boost::core::demangle(detail::type_identifier(object->type()).c_str()) +
             ".");
         ptr = *cast_ptr;
       }
@@ -1734,15 +1729,7 @@ namespace coral
           throw std::runtime_error(
             "Could not cast object to shared pointer of type " +
             std::string(boost::core::type_name<type>()) +
-            " from object of type " + boost::core::demangle([&]() {
-              const char *named = object->type().name();
-              if (named != nullptr && named[0] != '\0')
-                return named;
-              const auto info_name = object->type().info().name();
-              static thread_local std::string info_name_str;
-              info_name_str = std::string(info_name);
-              return info_name_str.c_str();
-            }()) +
+            " from object of type " + boost::core::demangle(detail::type_identifier(object->type()).c_str()) +
             ".");
         ptr = *cast_ptr;
       }

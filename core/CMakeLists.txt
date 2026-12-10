@@ -12,7 +12,7 @@ add_library(coral_core ${_coral_core_library_type}
 
 set_target_properties(coral_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-target_compile_features(coral_core PUBLIC cxx_std_17)
+target_compile_features(coral_core PUBLIC cxx_std_20)
 
 target_include_directories(coral_core
   PUBLIC

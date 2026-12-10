@@ -63,6 +63,7 @@ namespace
 
   void unload_plugin(PluginHandle &h)
   {
+    coral::NodeObject::clear_registry();
 #if defined(_WIN32)
     if (h.handle)
       FreeLibrary(h.handle);
