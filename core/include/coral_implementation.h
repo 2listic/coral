@@ -54,6 +54,15 @@ namespace coral
     : NodeObject(std::string(hash_str))
   {}
 
+  CORAL_IMPL_INLINE void
+  NodeObject::clear_registry()
+  {
+    initializers.clear();
+    network_interface_builder = {};
+    network_type_hash.clear();
+    entt::locator<entt::meta_ctx>::reset();
+  }
+
   CORAL_IMPL_INLINE auto
   NodeObject::get_registry() -> json
   {

@@ -13,7 +13,7 @@ add_library(coral_core ${_coral_core_library_type}
 
 set_target_properties(coral_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-target_compile_features(coral_core PUBLIC cxx_std_17)
+target_compile_features(coral_core PUBLIC cxx_std_20)
 
 target_include_directories(coral_core
   PUBLIC
@@ -41,7 +41,7 @@ endif()
 add_executable(coral
   source/backend_main.cc)
 
-target_compile_features(coral PRIVATE cxx_std_17)
+target_compile_features(coral PRIVATE cxx_std_20)
 target_link_libraries(coral PRIVATE coral_core)
 
 # The installed executable and library are kept in configuration-specific
