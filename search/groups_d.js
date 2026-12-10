@@ -13,5 +13,6 @@ var searchData=
   ['primitives_10',['primitives',['http://www.dealii.org/developer/doxygen/deal.II/group__data.html',1,'Data storage primitives'],['http://www.dealii.org/developer/doxygen/deal.II/group__geomprimitives.html',1,'Geometric and other primitives']]],
   ['problems_11',['Handling vector valued problems',['http://www.dealii.org/developer/doxygen/deal.II/group__vector__valued.html',1,'']]],
   ['processors_20accessing_20shared_20memory_12',['Parallel computing with multiple processors accessing shared memory',['http://www.dealii.org/developer/doxygen/deal.II/group__threads.html',1,'']]],
-  ['processors_20using_20distributed_20memory_13',['Parallel computing with multiple processors using distributed memory',['http://www.dealii.org/developer/doxygen/deal.II/group__distributed.html',1,'']]]
+  ['processors_20using_20distributed_20memory_13',['Parallel computing with multiple processors using distributed memory',['http://www.dealii.org/developer/doxygen/deal.II/group__distributed.html',1,'']]],
+  ['psctoolkitwrappers_14',['PSCToolkitWrappers',['http://www.dealii.org/developer/doxygen/deal.II/group__PSCToolkitWrappers.html',1,'']]]
 ];

@@ -6,5 +6,6 @@ var searchData=
   ['point_3',['Point',['http://www.dealii.org/developer/doxygen/deal.II/classTensor.html#aa03297e722be020f98fc14aafcab34a7',1,'Tensor::Point()'],['http://www.dealii.org/developer/doxygen/deal.II/classTensor.html#aa03297e722be020f98fc14aafcab34a7',1,'Tensor&lt; 0, dim, Number &gt;::Point()']]],
   ['portable_3a_3ainternal_3a_3amgtwoleveltransferimplementation_4',['MGTwoLevelTransferImplementation',['http://www.dealii.org/developer/doxygen/deal.II/classMGTwoLevelTransfer.html#a6404cbbce3b61c7b3fe1c4cb0c00aaf5',1,'MGTwoLevelTransfer']]],
   ['portable_3a_3amgtwoleveltransfer_5',['MGTwoLevelTransfer',['http://www.dealii.org/developer/doxygen/deal.II/classMGTwoLevelTransfer.html#abd102d795cb251a5d9ae1aa9f2b260d3',1,'MGTwoLevelTransfer']]],
-  ['preconditionmg_6',['PreconditionMG',['http://www.dealii.org/developer/doxygen/deal.II/classMultigrid.html#add4a101e8fb4474ef7e18826e71247cd',1,'Multigrid']]]
+  ['preconditionamg_6',['PreconditionAMG',['http://www.dealii.org/developer/doxygen/deal.II/classPSCToolkitWrappers_1_1Vector.html#a6910ddae96e91e330f0b5e3ceb844682',1,'PSCToolkitWrappers::Vector::PreconditionAMG()'],['http://www.dealii.org/developer/doxygen/deal.II/classPSCToolkitWrappers_1_1SparseMatrix.html#a6910ddae96e91e330f0b5e3ceb844682',1,'PSCToolkitWrappers::SparseMatrix::PreconditionAMG()']]],
+  ['preconditionmg_7',['PreconditionMG',['http://www.dealii.org/developer/doxygen/deal.II/classMultigrid.html#add4a101e8fb4474ef7e18826e71247cd',1,'Multigrid']]]
 ];
