@@ -1,3 +1,4 @@
+import { analyzeNetworkBoundary } from './networkNode'
 /**
  * Conversion layer between the CORAL network protocol and the @xyflow canvas format.
  * All graph loading, saving, export, and validation passes through here.
@@ -83,6 +84,13 @@ export const loadGraphFromProtocol = async (
   nodes: LeanNodes,
   edges: NetworkEdges
 ): Promise<string[]> => {
+  return loadNormalizedGraph(deriveMissingInterfaces(nodes), edges)
+}
+
+async function loadNormalizedGraph(
+  nodes: LeanNodes,
+  edges: NetworkEdges
+): Promise<string[]> {
   const networkNodes = await addNetworkNodesFromGraph(nodes)
 
   // Resolve the new canvas before replacing the current workflow.
@@ -117,9 +125,14 @@ export const importGraphFromProtocol = async (
   invalidEdges: Array<{ edgeId: string; edge: NetworkEdge; error: string }>
   registeredNetworkNodes: string[]
 }> => {
-  const [validEdges, invalidEdges] = validateGraphData(graph as Network)
+  if (!graph?.workflow?.nodes || !graph.workflow.edges)
+    validateGraphData(graph as Network)
   const cleanedGraph = removeQualifiedIds(graph)
-  const registeredNetworkNodes = await loadGraphFromProtocol(
+  cleanedGraph.workflow.nodes = deriveMissingInterfaces(
+    cleanedGraph.workflow.nodes
+  )
+  const [validEdges, invalidEdges] = validateGraphData(cleanedGraph)
+  const registeredNetworkNodes = await loadNormalizedGraph(
     cleanedGraph.workflow.nodes,
     validEdges
   )
@@ -134,10 +147,41 @@ export const importGraphFromProtocol = async (
   return { invalidEdges, registeredNetworkNodes }
 }
 
+/** Derive implicit boundaries bottom-up on reusable networks only. Explicit groups own their ports. */
+function deriveMissingInterfaces(nodes: LeanNodes): LeanNodes {
+  const resolved = { ...nodes }
+  for (const [id, node] of Object.entries(nodes)) {
+    if (
+      !isSubGraphNodeDefinition(node) ||
+      node.type !== TypeField.CORAL_NETWORK ||
+      node.group_bindings
+    )
+      continue
+    const workflow = node.value.workflow
+    const children = deriveMissingInterfaces(workflow.nodes)
+    const value = { ...node.value, workflow: { ...workflow, nodes: children } }
+    if (node.arguments.length || node.inputs.length || node.outputs.length) {
+      resolved[id] = { ...node, value }
+      continue
+    }
+    const boundary = analyzeNetworkBoundary(
+      nodesFromProtocolToFlow(children, getNodeData),
+      edgesFromProtocolToFlow(workflow.edges)
+    )
+    resolved[id] = {
+      ...node,
+      value,
+      arguments: boundary.argumentsArray,
+      inputs: boundary.inputsArray,
+      outputs: boundary.outputsArray,
+    }
+  }
+  return resolved
+}
+
 /**
  * Register or update network nodes from a graph in protocol format into the internal store.
  * Each network node is added or updated only if it has the required fields.
- * TODO: generate network node arguments, inputs and ouptuts if not already present
  * @param {LeanNodes} nodes - The nodes to check and register
  * @returns {Promise<string[]>} Network node names that were registered or updated
  */
@@ -150,11 +194,11 @@ const addNetworkNodesFromGraph = async (
       isSubGraphNodeDefinition(node) &&
       node.type === TypeField.CORAL_NETWORK
     ) {
+      if (!node.group_bindings)
+        await addNetworkNodesFromGraph(node.value.workflow.nodes)
       await addNetworkNode(node.name, node)
       networkNodes.push(node.name)
     }
-    // TODO: add support for network nodes of type "network" with no arguments.
-    // In that case, we need to generate arguments, inputs and outputs and then add to networkNodes
   }
   return networkNodes
 }
