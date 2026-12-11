@@ -7,6 +7,7 @@ interface Toast {
 }
 
 let toasts = $state<Toast[]>([])
+let nextId = 0
 
 export const toastState = {
   /**
@@ -24,7 +25,7 @@ export const toastState = {
    * @param toast - Toast fields to display. Only `message` is required; all other fields override the defaults.
    */
   add(toast: Partial<Toast> & { message: string }) {
-    const id = Math.floor(Math.random() * 10000)
+    const id = ++nextId
     // Warnings linger as long as errors: they report something the user has to act on.
     const timeoutDefault =
       toast.type === 'error' || toast.type === 'warning' ? 10000 : 5000

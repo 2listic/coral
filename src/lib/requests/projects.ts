@@ -1,4 +1,5 @@
-import { settingsState } from '../stores/settingsStore.svelte'
+import { frontendSettingsState } from '../stores/frontendSettings.svelte'
+import { canvasActivityState } from '../stores/canvasActivity.svelte'
 import { apiRequest } from './api'
 
 /**
@@ -12,8 +13,10 @@ const saveProject = async (projectData: {
   description?: string
   graph: Record<string, unknown>
 }) => {
-  const baseUrl = settingsState.current.urlRemoteServer
-  return apiRequest(`${baseUrl}/api/projects`, 'POST', projectData)
+  const baseUrl = frontendSettingsState.projectServerUrl
+  return canvasActivityState.track('Saving project', () =>
+    apiRequest(`${baseUrl}/api/projects`, 'POST', projectData)
+  )
 }
 
 /**
@@ -31,8 +34,10 @@ const updateProject = async (
     graph?: Record<string, unknown>
   }
 ) => {
-  const baseUrl = settingsState.current.urlRemoteServer
-  return apiRequest(`${baseUrl}/api/projects/${projectId}`, 'PUT', projectData)
+  const baseUrl = frontendSettingsState.projectServerUrl
+  return canvasActivityState.track('Updating project', () =>
+    apiRequest(`${baseUrl}/api/projects/${projectId}`, 'PUT', projectData)
+  )
 }
 
 /**
@@ -41,8 +46,10 @@ const updateProject = async (
  * @throws If the request fails
  */
 const getProjects = async () => {
-  const baseUrl = settingsState.current.urlRemoteServer
-  return apiRequest(`${baseUrl}/api/projects/`, 'GET')
+  const baseUrl = frontendSettingsState.projectServerUrl
+  return canvasActivityState.track('Loading projects', () =>
+    apiRequest(`${baseUrl}/api/projects/`, 'GET')
+  )
 }
 
 /**
@@ -52,7 +59,7 @@ const getProjects = async () => {
  * @throws If the request fails
  */
 const getProject = async (projectId: number) => {
-  const baseUrl = settingsState.current.urlRemoteServer
+  const baseUrl = frontendSettingsState.projectServerUrl
   return apiRequest(`${baseUrl}/api/projects/${projectId}`, 'GET')
 }
 
@@ -63,8 +70,10 @@ const getProject = async (projectId: number) => {
  * @throws If the delete request fails
  */
 const deleteProject = async (projectId: number) => {
-  const baseUrl = settingsState.current.urlRemoteServer
-  return apiRequest(`${baseUrl}/api/projects/${projectId}`, 'DELETE')
+  const baseUrl = frontendSettingsState.projectServerUrl
+  return canvasActivityState.track('Deleting project', () =>
+    apiRequest(`${baseUrl}/api/projects/${projectId}`, 'DELETE')
+  )
 }
 
 /**
@@ -74,11 +83,13 @@ const deleteProject = async (projectId: number) => {
  * @throws If the request fails
  */
 const searchUsers = async (query = '') => {
-  const baseUrl = settingsState.current.urlRemoteServer
+  const baseUrl = frontendSettingsState.projectServerUrl
   const url = query
     ? `${baseUrl}/api/users/search?q=${encodeURIComponent(query)}`
     : `${baseUrl}/api/users/search`
-  return apiRequest(url, 'GET')
+  return canvasActivityState.track('Loading users', () =>
+    apiRequest(url, 'GET')
+  )
 }
 
 /**
@@ -94,11 +105,13 @@ const shareProject = async (
   userId: number,
   permissionLevel: string
 ) => {
-  const baseUrl = settingsState.current.urlRemoteServer
-  return apiRequest(`${baseUrl}/api/projects/${projectId}/share`, 'POST', {
-    user_id: userId,
-    permission_level: permissionLevel,
-  })
+  const baseUrl = frontendSettingsState.projectServerUrl
+  return canvasActivityState.track('Sharing project', () =>
+    apiRequest(`${baseUrl}/api/projects/${projectId}/share`, 'POST', {
+      user_id: userId,
+      permission_level: permissionLevel,
+    })
+  )
 }
 
 export {

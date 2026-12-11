@@ -2,6 +2,14 @@
 
 [Read the documentation](https://2listic.github.io/dealiiX-platform/) for installation, execution guides, the workflow contract, and the CORAL components.
 
+A workflow editor builds a graph from the root backend’s registry. The registry
+declares the available nodes, their ports and their editable parameters. The
+editor saves those choices as a workflow and submits that document to the
+backend. The backend validates it, selects execution targets and reports the
+run and its results. CORAL and standalone programs run behind that service.
+
+[Workflow contract](schemas/workflow-contract-v1.md) · [Backend integration guide](docs/backend-integration.md)
+
 # Installation
 
 ### Cloning the repository
@@ -31,11 +39,107 @@ Or if you already cloned the repo, use
 - `npm start` to run the electron app (run `npm run build` first), or
 - `npm start:forge` then just use `rs` to [restart](https://www.electronforge.io/cli#start).
 
+A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
+
 ## Backend JSON protocol
 
 The [protocol v1 reference](schemas/README.md) documents the registry, canonical saved
 workflow, execution service and native CORAL adapter formats.
 It includes JSON Schemas and examples for backend authors.
+
+### Use the workflow service in the desktop editor
+
+Build the desktop and launch it with an absolute backend command. Set
+`DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
+configuration-file support.
+
+```sh
+export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
+export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/tools/orchestrator/orchestrator"]'
+npm run build
+npm start
+```
+
+The **Settings** menu offers **Frontend Settings** and **Backend Settings**.
+**Frontend Settings** uses the existing parameter editor for the backend command,
+profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
+this private document as `frontend.config.json` in its Electron user-data
+directory, using the [frontend settings schema](schemas/desktop/frontend-settings.schema.json).
+Variables in the launch example initialize profiles that do not yet have saved
+settings. On save the desktop validates and loads the selected root backend.
+
+The desktop first discovers the backend with `backend exchange`.
+**Backend Settings** is enabled when the backend advertises `configure`.
+Saving sends the settings and their revision to the backend. With the Python service, **Save** overwrites the selected backend profile. A node’s gear
+edits the settings of that instance, which are saved with the workflow.
+
+Drag a selection input onto an empty part of the canvas to create and connect
+a dropdown with the choices accepted by that input. Changing the dropdown edits
+the node’s saved value. A selection can feed another input when every choice
+it offers is accepted there.
+
+**Import settings from file** opens the matching settings editor with a draft
+for review. Both settings dialogs also offer **Import from file**.
+Backend imports require a [settings document](schemas/backend-settings.schema.json)
+with an identity compatible with the active backend and its plugin.
+Saving either settings form refreshes the registry. **Import Graph** starts in
+the configured workflow directory, with the selected configuration file's
+directory as the default when the backend supports a file. Backends that publish workflow collections can open and save graphs from
+the same menu.
+
+- **Run** offers the active backend's actions. **Validate** marks verified
+  inputs and reusable stages in green. **Run new job** submits the open graph.
+  **Replay** uses the saved graph from the original run. The job table shows
+  state, logs and per-node status.
+- Use a node's gear to edit or expose a configuration entry. Inside a CORAL
+  subnetwork, a string can select a File connected to the parent stage.
+  See [Use a parameter file in a workflow](docs/parameter-files-in-runs.md). Free exposed inputs appear on the
+  parent stage and can be connected from the orchestrator graph.
+- On a VTK File or string node, the cube button opens the dataset in the
+  configured visualizer using a path relative to its shared data directory.
+
+### Elementary values and connections
+
+A new elementary node has an input named **value** with the type advertised by
+the active registry. For example, an **int** output connects to the **value**
+input of another **int**. Drag the output onto an empty part of the canvas to
+create a compatible node. If several choices match, select the one you want.
+
+Use the node’s gear to change its default or toggle **Expose value as input**.
+The connected value takes precedence over the local default. The workflow
+stores the default and the exposure with the node. A green port inside a group or a
+delegated workflow is exposed on its parent. An exposed input is read-only
+inside that workflow. Drag an exposed CORAL string input onto an empty part
+of the canvas to choose a string or the `path` of a File node.
+Backends receive the
+[shared elementary value contract](schemas/workflow-contract-v1.md#elementary-values).
+
+When running through the Python backend, a string can reference a declared
+output on its execution stage, for example `{output:bulk-grid.vtk}`. See
+[Python backend file references](tools/orchestrator/README.md#file-references)
+for resolution rules and examples.
+
+### Ordered file inputs on executables
+
+Open the node gear and select **File ports**. For an executable with an aggregate
+file input, add one path per input in command-line order, then **Save**.
+For example, add `mox.json` followed by `large.json` to the 4C preparation
+script. Connect each File node to its numbered input on the canvas. Paths fixed
+by the executable arguments appear in the list already. Use the arrows to move
+additional paths while keeping their connections. Additional paths can
+include subdirectories, such as `output/terminals.csv`.
+
+### File ports on CORAL nodes
+
+Open the gear of the CORAL node on the parent canvas. Under **File ports**,
+enter a port name, choose **Add file input** or **Add file output**, then
+choose **Save**. Back on the canvas, connect the port to a File node and set
+its path there. Inside the CORAL workflow, use `{input:mesh}` to read a File
+connected to the input named `mesh`, or `{output:mesh}` to write the File
+connected to the output named `mesh`. The stage's file ports are saved with
+that workflow instance. Choose **Remove** next to a port to delete it on
+the next save. A connected port asks for confirmation because its edges
+will be removed. Other ports keep their connections.
 
 ## Linting and Formatting
 
@@ -159,30 +263,26 @@ Available keys are defined in [electron/utils/storage.ts](electron/utils/storage
 - Execute `npm run dev` and open the Source tab in the Chormium dev tools (**CTRL+SHIFT+I**). Then manually add the folder containing this repository from the Workspace sub-tab. Now add your breakpoints and start debugging.
 - In Svelte code you can also use [`{@debug}`](https://svelte.dev/docs/svelte/@debug) or [`$inspect`](https://svelte.dev/docs/svelte/$inspect).
 
-# Execution modes
+# Execution through the root backend
 
-The app supports four execution modes. See the dedicated guide for each:
+The editor opens the workflow graph with the root backend registry. A graph can
+contain local and remote stages, executable stages and CORAL subnetworks when
+the root backend publishes them. See the [Python orchestrator guide](tools/orchestrator/README.md)
+for target configuration and workflow examples.
 
-| Mode                              | Description                                                                                                  | Guide                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| **Remote + Coral**                | Docker containers with Slurm and SSH, simulating a remote HPC cluster                                        | [docs/run-coral-docker.md](docs/run-coral-docker.md)                     |
-| **Remote + Coral (ImmersX)**      | Prebuilt images of the dealii-X tutorial stack (Slurm, SSH, Coral, ImmersX), for graphs with parameter files | [docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md) |
-| **Remote + Coral (real machine)** | Connect to CORAL + Slurm containers running on a real remote machine over SSH                                | [docs/remote-setup.md](docs/remote-setup.md)                             |
-| **Local + Coral**                 | Coral binary running directly on your machine, serial or single-host MPI                                     | [docs/run-coral-local.md](docs/run-coral-local.md)                       |
-| **Local + Executable**            | DealiiX executable running locally, serial or single-host MPI                                                | [docs/run-executable-local.md](docs/run-executable-local.md)             |
-| **Remote + Executable**           | Any deal.II executable run on a remote machine over SSH                                                      | [docs/run-executable-remote.md](docs/run-executable-remote.md)           |
-
-Any of these can also run as a stage of a pipeline, locally or remotely: see [docs/run-pipelines.md](docs/run-pipelines.md).
+See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).
 
 ## Settings presets
 
-A preset is a JSON file of settings values for one setup, `{ "settings": {...}, "selection": {...} }`, in the shape of the app's settings. The app reads the file named by `DEALIIX_SETTINGS_PRESET` at startup, before the window opens:
+A preset supplies desktop preferences such as connection and visualizer URLs
+using a `{ "settings": {...} }` JSON file. The app reads
+`DEALIIX_SETTINGS_PRESET` at startup. The workflow backend is configured
+through `DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION`.
 
 - A setting you have not changed takes the preset's value, or the default when the preset does not name it.
-- A setting you changed in Settings keeps your value, also when the preset or its values change.
-- The preset's `selection` (location and mode) applies only when none is saved yet.
+- An existing preference you previously changed keeps your value when the preset changes.
 
-`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `DEALIIX_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none, so a fresh install starts with an empty remote target. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
+`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `DEALIIX_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
 
 ```bash
 ELECTRON_USERDATA=$(mktemp -d) DEALIIX_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm start
@@ -252,3 +352,9 @@ A pull request template is defined at [.github/PULL_REQUEST_TEMPLATE.md](.github
 # License
 
 Coral svg free icon by [SVG Repo](https://www.svgrepo.com/svg/170626/coral) with color modifications.
+
+### Local Slurm acceptance test
+
+With the dealii-X Virtual Human tutorial Compose stack running, build the desktop and run
+`DEALIIX_SLURM_E2E=1 npx playwright test e2e/slurm-reconnect.spec.ts`.
+The test copies this checkout's service into the backend container, submits a short job via SSH and Slurm, closes Electron, starts it with the same profile and retrieves the output through the protocol. The scientific workflow is unnecessary for this test.

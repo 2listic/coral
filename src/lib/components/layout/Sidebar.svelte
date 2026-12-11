@@ -12,6 +12,7 @@
     type NodeDefinitions,
     type SubGraphNodeDefinition,
   } from '../../types/nodeTypes'
+  import { embeddedRegistry } from '../../registry/registryValidator'
   import { returnNodeName } from '../../graph/canvasNodeUtils'
   import {
     buildNodePalette,
@@ -20,6 +21,8 @@
   import { fade } from 'svelte/transition'
   import { sideBarState } from '../../stores/sidebar.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
+  import { workflowService } from '../../stores/workflowService.svelte'
+  import DualisticActivity from './DualisticActivity.svelte'
 
   let isMouseOver = $state(false)
   const showNodeNames = $derived(isMouseOver || sideBarState.isExpanded)
@@ -30,12 +33,19 @@
   let searchQuery = $state('')
   const filteredAvailableNodes = $derived(
     availableNodes?.filter((node) => {
-      if (HIDDEN_SIDEBAR_NODE_TYPES.includes(node.node_type)) return false
+      if (node.hidden) return false
+      if (
+        HIDDEN_SIDEBAR_NODE_TYPES.includes(node.node_type) &&
+        !embeddedRegistry(node)
+      )
+        return false
       const query = searchQuery.toLowerCase()
       return [
         node.type,
         node.operation,
         node.display_name,
+        node.palette_section,
+        node.palette_subsection,
         node.variant_name,
         node.class_name,
         node.method_name,
@@ -161,11 +171,36 @@
             {#each item.tiles as tile (tile.node.type)}
               {@render paletteTile(tile)}
             {/each}
+            {#each item.subsections ?? [] as subsection (subsection.label)}
+              <section
+                class="class-group palette-subsection"
+                class:collapsed={!showNodeNames}
+                data-subsection-name={subsection.label}
+              >
+                {#if showNodeNames}
+                  <div class="class-label subsection-label">
+                    {subsection.label}
+                  </div>
+                {/if}
+                {#each subsection.tiles as tile (tile.node.type)}
+                  {@render paletteTile(tile)}
+                {/each}
+              </section>
+            {/each}
           </section>
         {:else if item.kind === 'tile'}
           {@render paletteTile(item.tile)}
         {/if}
       {/each}
+    {/if}
+    {#if workflowService.paletteLoading}
+      <div
+        class="palette-activity"
+        role="status"
+        aria-label="Checking backend nodes"
+      >
+        <DualisticActivity size="1.25rem" />
+      </div>
     {/if}
   </div>
 </aside>
@@ -194,6 +229,13 @@
     scrollbar-width: thin;
   }
 
+  .palette-activity {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    padding-block: 0.25rem;
+  }
+
   .node-group {
     display: contents;
   }
@@ -220,6 +262,15 @@
     color: var(--ternary-color);
     font-weight: 600;
     text-align: left;
+  }
+
+  .palette-subsection {
+    padding-block: 0.15rem;
+  }
+
+  .subsection-label {
+    padding-left: 0.6rem;
+    font-size: 0.88rem;
   }
 
   .search-input {

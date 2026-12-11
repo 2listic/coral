@@ -4,6 +4,7 @@ import {
   ConnectionType,
   NodeType,
   Type,
+  TypeField,
   type NodeDefinitions,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
@@ -14,6 +15,7 @@ let edges: Edge[] = []
 
 // The real stores initialise electron-store.
 vi.mock('../stores/nodes.svelte', () => ({
+  getNodes: () => nodes,
   getNodesSnapshot: () => nodes,
   getEdgesSnapshot: () => edges,
 }))
@@ -84,7 +86,7 @@ const family = canvasNode('family', {
 
 const parameterFile = canvasNode('file', {
   ...literal(Type.STRING, 'solver.prm'),
-  parameter_file: {
+  parameter_bindings: {
     exposures: [
       { path: tolerance, type: 'double', input: true, output: false },
     ],
@@ -122,6 +124,60 @@ describe('isValidConnection', () => {
     clearConnectionCache()
   })
 
+  it('counts parent consumers when making a connection inside a group', async () => {
+    const { graphStackState } = await import('../stores/graphStack.svelte')
+    const { groupPortKey } = await import('./groupExposure')
+    const source = canvasNode('producer', {
+      ...doubleFunction('emit', 'double'),
+      is_valid: true,
+      outputs: [1],
+      arguments: [
+        {
+          name: 'in',
+          type: Type.DOUBLE,
+          connection_type: ConnectionType.INPUT,
+        },
+        {
+          name: 'out',
+          type: Type.DOUBLE,
+          connection_type: ConnectionType.OUTPUT,
+          max_connections: 2,
+        },
+      ],
+    })
+    nodes = [
+      source,
+      canvasNode('a', doubleFunction('a', 'double')),
+      canvasNode('b', doubleFunction('b', 'double')),
+    ]
+    const context = graphStackState.getTopContext()!
+    const spy = vi.spyOn(graphStackState, 'getTopContext').mockReturnValue({
+      ...context,
+      lockedGroupPorts: {
+        [groupPortKey(source, 'output-0')]: {
+          direction: 'outputs',
+          port: 'flow',
+          reserved: 1,
+        },
+      },
+    })
+    try {
+      expect(connect('producer', 'a', 'input-0')).toBe(true)
+      edges = [
+        {
+          id: 'inner',
+          source: 'producer',
+          sourceHandle: 'output-0',
+          target: 'a',
+          targetHandle: 'input-0',
+        },
+      ]
+      expect(connect('producer', 'b', 'input-0')).toBe(false)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('rejects a family output into an exposed parameter input', () => {
     expect(connect('family', 'file', parameterHandle('input', tolerance))).toBe(
       false
@@ -134,8 +190,121 @@ describe('isValidConnection', () => {
     ).toBe(true)
   })
 
+  it('requires an exact type from a scalar literal to exposed configuration', () => {
+    const enabled = ['Enabled']
+    const iterations = ['Iterations']
+    const integer = {
+      path: iterations,
+      type: 'int',
+      input: true,
+      output: false,
+    } as const
+    nodes.push(
+      canvasNode('option', literal(Type.BOOLEAN, 'true')),
+      canvasNode('configured', {
+        ...consumer.data,
+        node_type: NodeType.VOID_FUNCTION,
+        configuration_exposures: {
+          exposures: [
+            { path: enabled, type: 'bool', input: true, output: false },
+            integer,
+          ],
+        },
+      }),
+      canvasNode('native', {
+        ...literal(Type.STRING, 'iterations.prm'),
+        parameter_bindings: { exposures: [integer] },
+      })
+    )
+
+    expect(
+      connect('option', 'configured', parameterHandle('input', enabled))
+    ).toBe(true)
+    expect(
+      connect('option', 'configured', parameterHandle('input', iterations))
+    ).toBe(false)
+    expect(
+      connect('option', 'native', parameterHandle('input', iterations))
+    ).toBe(true)
+  })
+
   it('accepts a family output into an ordinary input of the same type', () => {
     expect(connect('family', 'consumer', 'input-0')).toBe(true)
+  })
+})
+
+describe('declared port limits', () => {
+  it('accepts multiple declarations on a stage input and a single producer on a file', () => {
+    const filePort = {
+      type: Type.ORCHESTRATOR_FILE,
+      name: 'File',
+      connection_type: ConnectionType.INPUT,
+    }
+    const definition: StandardNodeDefinition = {
+      type: TypeField.ORCHESTRATOR_LOCAL_FILE,
+      node_type: NodeType.VOID_FUNCTION,
+      arguments: [
+        filePort,
+        { ...filePort, connection_type: ConnectionType.OUTPUT },
+      ],
+      inputs: [0],
+      outputs: [1],
+      is_valid: true,
+    }
+    nodes = [
+      canvasNode('first', definition),
+      canvasNode('second', {
+        ...definition,
+        type: TypeField.ORCHESTRATOR_REMOTE_FILE,
+      }),
+      canvasNode('output', definition),
+      canvasNode('transfer', {
+        ...definition,
+        type: TypeField.ORCHESTRATOR_TRANSFER,
+      }),
+      canvasNode('stage', {
+        ...definition,
+        type: 'example::UnfamiliarStage',
+        arguments: [
+          { ...filePort, max_connections: null },
+          {
+            ...filePort,
+            connection_type: ConnectionType.OUTPUT,
+            max_connections: 1,
+          },
+        ],
+      }),
+      canvasNode('another', { ...definition, type: 'orchestrator::Consume' }),
+    ]
+    edges = [
+      {
+        id: 'in',
+        source: 'first',
+        sourceHandle: 'output-0',
+        target: 'stage',
+        targetHandle: 'input-0',
+      },
+      {
+        id: 'transfer-in',
+        source: 'first',
+        sourceHandle: 'output-0',
+        target: 'transfer',
+        targetHandle: 'input-0',
+      },
+      {
+        id: 'out',
+        source: 'stage',
+        sourceHandle: 'output-0',
+        target: 'output',
+        targetHandle: 'input-0',
+      },
+    ]
+    clearConnectionCache()
+    expect(connect('second', 'stage', 'input-0')).toBe(true)
+    expect(connect('first', 'stage', 'input-0')).toBe(false)
+    expect(connect('another', 'output', 'input-0')).toBe(false)
+    expect(connect('second', 'transfer', 'input-0')).toBe(false)
+    expect(connect('stage', 'another', 'input-0')).toBe(false)
   })
 })
 

@@ -2,7 +2,10 @@ import type { ParameterLeaf, ParameterTree } from '../types/parameterTypes'
 import {
   ConnectionType,
   Type,
+  isSubGraphNodeDefinition,
   type Argument,
+  type NodeDefinitions,
+  type Network,
   type ParameterExposure,
   type ParameterFileMetadata,
   type ParameterPortType,
@@ -11,6 +14,22 @@ import {
 import { parameterHandlePath } from '../graph/handleIds'
 import { isParameterLeaf } from './parameterFileFormat'
 
+/** Configuration bindings use an exact scalar type declared by the backend. */
+export const isConfigurationInput = (
+  data: NodeDefinitions,
+  handle: string | null | undefined
+): boolean => {
+  const port = parameterHandlePath(handle)
+  return (
+    port?.direction === 'input' &&
+    (('configuration_exposures' in data &&
+      Boolean(data.configuration_exposures)) ||
+      ('workflow_inputs' in data &&
+        Boolean(data.workflow_inputs) &&
+        port.path[0] === '$workflow'))
+  )
+}
+
 /** Returns the frontend port type implied by a parameter template description. */
 export const parameterPortType = (
   patternDescription: string | undefined
@@ -18,14 +37,11 @@ export const parameterPortType = (
   const description = patternDescription?.trim() ?? ''
   if (description === '[Bool]') return 'bool'
   if (description.startsWith('[Integer')) {
-    // deal.II's parameter templates do not carry the C++ type separately.
-    // A non-negative integer range is the available indication that the
-    // parameter is intended to be unsigned; unconstrained/ranged signed
-    // integers remain `int`.
-    const lowerBound = description.match(
-      /^\[Integer\s+range\s+([+-]?\d+)\.\./i
-    )?.[1]
-    if (lowerBound !== undefined && Number(lowerBound) >= 0) {
+    // Keep an int port when the declared range fits an int literal.
+    const bounds = description.match(
+      /^\[Integer\s+range\s+([+-]?\d+)\s*\.\.\.?\s*([+-]?\d+)/i
+    )
+    if (bounds && Number(bounds[1]) >= 0 && Number(bounds[2]) > 2147483647) {
       return 'unsigned int'
     }
     return 'int'
@@ -36,18 +52,7 @@ export const parameterPortType = (
 
 /** Maps a frontend parameter type to the corresponding Coral scalar type. */
 export const parameterPortCoralType = (type: ParameterPortType): Type => {
-  switch (type) {
-    case 'bool':
-      return Type.BOOLEAN
-    case 'int':
-      return Type.INT
-    case 'unsigned int':
-      return Type.UNSIGNED_INT
-    case 'double':
-      return Type.DOUBLE
-    default:
-      return Type.STRING
-  }
+  return type === 'string' ? Type.STRING : (type as Type)
 }
 
 /** Returns the parameter leaf at a path, or null when the path is stale. */
@@ -93,17 +98,13 @@ export const normalizeParameterExposures = (
     ) {
       return []
     }
-    const type: ParameterPortType =
-      value.type === 'bool' ||
-      value.type === 'int' ||
-      value.type === 'unsigned int' ||
-      value.type === 'double' ||
-      value.type === 'string'
-        ? value.type
-        : 'string'
+    const type =
+      typeof value.type === 'string' && value.type ? value.type : 'string'
     return [
       {
         path: [...value.path],
+        ...(type === 'selection' &&
+          value.choices && { choices: [...value.choices] }),
         type,
         input: Boolean(value.input),
         output: Boolean(value.output),
@@ -135,23 +136,43 @@ export const parameterExposureArgument = (
         : ConnectionType.OUTPUT,
   name: parameterPathLabel(exposure.path),
   type: parameterPortCoralType(exposure.type),
+  ...(exposure.choices && { choices: exposure.choices }),
 })
+
+/**
+ * Collects the node's file, configuration and embedded workflow ports.
+ * @param data - Canvas node data enriched with its registry capabilities.
+ * @returns Typed parameter ports with their stable handle paths.
+ */
+export const nodeParameterExposures = (
+  data: Pick<
+    StandardNodeDefinition,
+    | 'parameter_bindings'
+    | 'configuration_exposures'
+    | 'workflow_inputs'
+    | 'value'
+  >
+): ParameterExposure[] => {
+  const exposures = normalizeParameterExposures(
+    (data.configuration_exposures ?? data.parameter_bindings)?.exposures
+  )
+  if (data.workflow_inputs && data.value?.workflow) {
+    exposures.push(...workflowParameterInputs(data.value as Network))
+  }
+  return exposures
+}
 
 /** Returns the virtual inputs of a parameter-file node in persisted order. */
 export const parameterInputExposures = (
   data: StandardNodeDefinition
 ): ParameterExposure[] =>
-  normalizeParameterExposures(data.parameter_file?.exposures).filter(
-    (exposure) => exposure.input
-  )
+  nodeParameterExposures(data).filter((exposure) => exposure.input)
 
 /** Returns the virtual outputs of a parameter-file node in persisted order. */
 export const parameterOutputExposures = (
   data: StandardNodeDefinition
 ): ParameterExposure[] =>
-  normalizeParameterExposures(data.parameter_file?.exposures).filter(
-    (exposure) => exposure.output
-  )
+  nodeParameterExposures(data).filter((exposure) => exposure.output)
 
 /**
  * Groups exposures by their section (every path segment but the last), in
@@ -188,4 +209,41 @@ export const parameterExposureForHandle = (
       ? parameterInputExposures(data)
       : parameterOutputExposures(data)
   return findParameterExposure(exposures, parsed.path) ?? null
+}
+
+// ── Private helpers ──
+
+function workflowParameterInputs(
+  network: Network,
+  prefix = ''
+): ParameterExposure[] {
+  const { nodes, edges } = network.workflow
+  const wired = new Set(
+    Object.values(edges).flatMap((edge) => {
+      const handle = parameterHandlePath(edge.target_handle)
+      return handle?.direction === 'input'
+        ? [JSON.stringify([String(edge.target), ...handle.path])]
+        : []
+    })
+  )
+  return Object.entries(nodes)
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .flatMap(([key, node]) => {
+      const address = prefix + key
+      if (isSubGraphNodeDefinition(node)) {
+        return workflowParameterInputs(node.value, address + '_')
+      }
+      return normalizeParameterExposures(
+        (node.configuration_exposures ?? node.parameter_bindings)?.exposures
+      )
+        .filter(
+          (port) =>
+            port.input && !wired.has(JSON.stringify([key, ...port.path]))
+        )
+        .map((port) => ({
+          ...port,
+          output: false,
+          path: ['$workflow', address, ...port.path],
+        }))
+    })
 }

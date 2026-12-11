@@ -2,9 +2,17 @@ export type ParameterLeaf = {
   value: string
   default_value: string
   documentation: string
-  pattern: string
-  pattern_description: string
+  editor?: {
+    kind: string
+    choices?: string[]
+    minimum?: number
+    maximum?: number
+    port_type?: string
+  }
+  pattern?: string
+  pattern_description?: string
   actions?: string
+  selection_options?: string
   __extra?: boolean
 }
 

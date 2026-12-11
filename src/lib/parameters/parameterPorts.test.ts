@@ -31,9 +31,15 @@ describe('normalizeParameterFile', () => {
 })
 
 describe('parameter port type detection', () => {
-  it('recognises non-negative integer ranges as unsigned int', () => {
+  it('uses the ordinary int literal for MPI-style positive ranges', () => {
     expect(
       parameterPortType('[Integer range 1...2147483647 (inclusive)]')
+    ).toBe('int')
+  })
+
+  it('keeps wider non-negative ranges unsigned', () => {
+    expect(
+      parameterPortType('[Integer range 0...4294967295 (inclusive)]')
     ).toBe('unsigned int')
     expect(parameterPortCoralType('unsigned int')).toBe(Type.UNSIGNED_INT)
   })

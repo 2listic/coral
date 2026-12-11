@@ -19,11 +19,20 @@
     options: CompatibleNodeOption[]
     /** Type string of the originating handle, shown as a hint. */
     sourceType: string
+    /** Name suggested by the destination when linking a workflow input. */
+    suggestedName?: string
     onCreate: (_option: CompatibleNodeOption, _name: string) => void
     onCancel: () => void
   }
 
-  let { modalId, options, sourceType, onCreate, onCancel }: Props = $props()
+  let {
+    modalId,
+    options,
+    sourceType,
+    suggestedName,
+    onCreate,
+    onCancel,
+  }: Props = $props()
 
   // Composite key used as <select> value to uniquely identify an option even
   // when multiple node definitions share the same type (different handle indices).
@@ -39,7 +48,7 @@
       : `${option.nodeDefinition.type}-${option.handleId}`
 
   const optionDefaultNodeName = (option: CompatibleNodeOption): string =>
-    returnNodeName(option.nodeDefinition)
+    suggestedName ?? returnNodeName(option.nodeDefinition)
 
   // Fires when `options` changes (i.e. modal opens with a new set of choices).
   // Resets selection to the first option.

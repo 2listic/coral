@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { getProjects } from '../requests/projects'
   import ProjectCard from './ProjectCard.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
@@ -18,7 +19,7 @@
   $effect(() => {
     const modal = getModal(modalId)
     if (modal?.isVisible()) {
-      loadProjects()
+      untrack(loadProjects)
     }
   })
 
