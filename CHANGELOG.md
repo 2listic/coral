@@ -30,6 +30,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Graphs can be selected and imported directly from JSON files in the configured remote working directory.
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Every overload of a registry function is offered in the sidebar and in the connected-node suggestions, saved under Coral's signature key; graphs saved with a free function's plain name no longer load. The bundled default registry, used when no registry has been loaded from Coral, is regenerated from Coral's deal.II plugin, with its labels and signature keys.
+- [#253](https://github.com/2listic/dealiiX-platform/pull/253) Editing or renaming a subnetwork now updates every canvas instance that uses it and removes edges that no longer match the shared interface.
 
 - [#226](https://github.com/2listic/dealiiX-platform/pull/226) Graph import, connections, and connection suggestions accept concrete derived values and their ancestors, preserving concrete types through pass-through nodes. Compiler-specific C++ type spellings are matched consistently with Coral.
 
