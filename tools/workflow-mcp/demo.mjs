@@ -1,0 +1,319 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { Client } from '@modelcontextprotocol/client'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import {
+  editorDefinitions,
+  saveWorkflow,
+  openWorkflow,
+} from '../../protocol/workflow.mjs'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const read = async (path) => JSON.parse(await readFile(path, 'utf8'))
+const { values } = parseArgs({
+  options: {
+    mock: { type: 'boolean' },
+    python: { type: 'string' },
+    coral: { type: 'string' },
+    plugin: { type: 'string' },
+    'mesh-graph': {
+      type: 'string',
+      default: join(root, 'coral/test_files/graph-no-name.json'),
+    },
+  },
+})
+if (!values.mock && !(values.python && values.coral && values.plugin)) {
+  throw new Error(
+    'Use --mock or provide --python, --coral and --plugin as paths'
+  )
+}
+
+const directory = await mkdtemp(join(tmpdir(), 'dealiix-workflow-mcp-'))
+const profile = join(directory, 'backend.config.json')
+const write = (path, data) =>
+  writeFile(path, JSON.stringify(data, null, 2) + '\n')
+const tree = (data) =>
+  Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [
+      key,
+      typeof value === 'object'
+        ? tree(value)
+        : {
+            value,
+            default_value: value,
+            pattern: '[Anything]',
+            pattern_description: '',
+            documentation: '',
+          },
+    ])
+  )
+
+if (!values.mock) {
+  // The mesh_scene example feeds a CORAL mesh into this same Python program.
+  // Declare its file interface explicitly to publish meaningful stable IDs.
+  await write(profile, {
+    backend: { id: 'orchestrator' },
+    configuration: tree({
+      runs_directory: join(directory, 'records'),
+      Hosts: {
+        local: {
+          workdir: join(directory, 'work'),
+          rundir: join(directory, 'runs'),
+        },
+      },
+      Executables: {
+        Mesh: {
+          target: 'local',
+          node_id: 'Mesh',
+          binary: resolve(values.coral),
+          plugin: resolve(values.plugin),
+          plugin_id: 'dealii',
+        },
+        Field: {
+          target: 'local',
+          node_id: 'Field',
+          binary: resolve(values.python),
+          display_name: 'Populate field',
+          argv: {
+            0: join(
+              root,
+              'tools/orchestrator/examples/mesh_scene/populate_field.py'
+            ),
+            1: '{inputs.mesh}',
+            2: '{outputs.field}',
+          },
+          inputs: { mesh: 'file' },
+          outputs: { field: { type: 'file', path: 'field.vtk' } },
+        },
+      },
+    }),
+  })
+}
+
+const server = fileURLToPath(new URL('src/server.ts', import.meta.url))
+const transport = new StdioClientTransport({
+  command: process.execPath,
+  args: [
+    server,
+    '--backend',
+    values.mock ? process.execPath : resolve(values.python),
+    '--backend-arg',
+    join(
+      root,
+      values.mock
+        ? 'test_files/protocol-mock/backend.cjs'
+        : 'tools/orchestrator/orchestrator'
+    ),
+    ...(values.mock ? [] : ['--configuration', profile]),
+  ],
+  env: {
+    ...process.env,
+    XDG_CONFIG_HOME: join(directory, 'config'),
+    XDG_STATE_HOME: join(directory, 'state'),
+  },
+})
+const client = new Client({ name: 'dealiix-workflow-demo', version: '0.1.0' })
+
+async function call(name, args) {
+  const reply = await client.callTool({ name, arguments: args })
+  assert.ok(
+    !reply.isError,
+    JSON.stringify(reply.structuredContent ?? reply.content)
+  )
+  assert.ok(reply.structuredContent, name)
+  return reply.structuredContent
+}
+
+try {
+  await client.connect(transport)
+  const { tools } = await client.listTools()
+  assert.ok(tools.some(({ name }) => name === 'validate_workflow'))
+  const service = await call('describe_service', {})
+  assert.ok(service.operations.includes('validate'))
+  assert.equal(service.using_configuration_file, !values.mock)
+  const portable = await read(
+    join(root, 'schemas/examples/portable-workflow.json')
+  )
+  const validate = (document) => call('validate_workflow', { document })
+  const portableResult = await validate(portable)
+  assert.equal(
+    portableResult.result?.valid,
+    true,
+    JSON.stringify(portableResult)
+  )
+  const missingFeature = await validate({
+    ...portable,
+    required_features: ['example.unavailable'],
+  })
+  assert.equal(missingFeature.error?.code, 'unsupported_feature')
+  console.log(
+    JSON.stringify({
+      service: service.id,
+      portable: portableResult,
+      missing_feature: missingFeature,
+    })
+  )
+  const literal = await call('add_workflow_node', {
+    type: 'int',
+    id: 'value',
+    settings: { value: 7 },
+  })
+  const authoredValue = await validate(literal.document)
+  assert.equal(authoredValue.result?.valid, true, JSON.stringify(authoredValue))
+  if (!values.mock)
+    assert.equal(authoredValue.result.nodes['0'].output_value, 7)
+
+  if (values.mock) {
+    const { definition } = await call('describe_node', {
+      type: 'mock::Controls',
+    })
+    assert.equal(definition.parameter_resource?.resource_id, 'demo-controls')
+    const parameters = await call('read_node_parameters', {
+      type: 'mock::Controls',
+    })
+    assert.ok(parameters.parameters && parameters.revision)
+    console.log(
+      JSON.stringify({
+        parameter_resource: definition.parameter_resource,
+        parameters,
+      })
+    )
+  } else {
+    const search = await call('search_nodes', { query: 'Populate field' })
+    const field = search.nodes.find(
+      ({ type }) => type === 'orchestrator::Field'
+    )
+    assert.ok(field, JSON.stringify(search))
+    const describe = (type, scope = []) =>
+      call('describe_node', { type, scope })
+    const { definition } = await describe(field.type)
+    assert.equal(definition.inputs.mesh.type, 'orchestrator::file')
+    assert.equal(definition.outputs.field.type, 'orchestrator::file')
+    assert.ok(definition.configuration?.run_policy)
+    console.log(
+      JSON.stringify({
+        executable: field.type,
+        inputs: definition.inputs,
+        outputs: definition.outputs,
+        parameters: definition.configuration,
+      })
+    )
+
+    const meshType = 'orchestrator::Mesh'
+    const {
+      definition: mesh,
+      child_scope,
+      child_backend,
+    } = await describe(meshType)
+    assert.equal(mesh.dynamic_ports.outputs.binding, 'alias')
+    const vtk = await call('search_nodes', {
+      query: 'GridOut::write_vtk<2>',
+      scope: child_scope,
+    })
+    assert.ok(vtk.nodes.some((node) => node.type === 'GridOut::write_vtk<2>'))
+    const child = await read(resolve(values['mesh-graph']))
+    assert.equal(child.workflow.nodes['9'].value, 'grid-1.vtk')
+    child.workflow.nodes['9'].value = '{output:mesh_vtk}'
+    const childTypes = new Set(
+      Object.values(child.workflow.nodes).map((node) => node.type)
+    )
+    const types = await Promise.all(
+      [...childTypes].map(async (type) => [
+        type,
+        (await describe(type, child_scope)).definition,
+      ])
+    )
+    const registry = {
+      __backend: { id: service.id },
+      [meshType]: {
+        ...mesh,
+        value: {
+          registry: { __backend: child_backend, ...Object.fromEntries(types) },
+        },
+      },
+      [field.type]: definition,
+      'orchestrator::LocalFile': (await describe('orchestrator::LocalFile'))
+        .definition,
+    }
+    const meshStage = {
+      node_type: 'network',
+      type: meshType,
+      stable_id: 'mesh',
+      value: child,
+      file_outputs: [{ id: 'mesh_vtk', port_id: 'mesh_vtk' }],
+    }
+    let document = saveWorkflow(
+      { workflow: { nodes: { 0: meshStage }, edges: {} } },
+      registry
+    )
+    const add = async (type, id, settings) => {
+      ;({ document } = await call('add_workflow_node', {
+        document,
+        type,
+        id,
+        settings,
+      }))
+    }
+    const link = async (from, output, to, input) => {
+      ;({ document } = await call('connect_workflow_ports', {
+        document,
+        source: { node: from, port: output },
+        target: { node: to, port: input },
+      }))
+    }
+    const addFile = (id, path, consumed) =>
+      add('orchestrator::LocalFile', id, {
+        configuration: {
+          ...Object.fromEntries(
+            Object.entries(
+              registry['orchestrator::LocalFile'].configuration
+            ).map(([key, leaf]) => [key, leaf.value])
+          ),
+          path,
+          location: 'rundir',
+          output_file: 'true',
+          input_file: String(consumed),
+        },
+      })
+    await add(field.type, 'field')
+    await addFile('mesh_file', 'mesh.vtk', true)
+    await addFile('field_file', 'field.vtk', false)
+    await link('mesh', 'mesh_vtk', 'mesh_file', 'Produced by')
+    await link('mesh_file', 'Read by', 'field', 'mesh')
+    await link('field', 'field', 'field_file', 'Produced by')
+
+    const workflowPath = join(directory, 'workflow.json')
+    await write(workflowPath, document)
+    const saved = await read(workflowPath)
+    assert.deepEqual(saved, document)
+    const definitions = editorDefinitions(saved, registry)
+    const editor = openWorkflow(saved, definitions, true)
+    const reopened = saveWorkflow(editor.network, definitions)
+    assert.deepEqual(JSON.parse(JSON.stringify(reopened)), saved)
+    const result = await validate(saved)
+    assert.equal(result.result?.valid, true, JSON.stringify(result))
+    const broken = structuredClone(saved)
+    broken.workflow.edges['1'].target.port = 'missing_mesh'
+    const failure = await validate(broken)
+    assert.equal(
+      failure.error?.code,
+      'incompatible_port',
+      JSON.stringify(failure)
+    )
+    assert.deepEqual(failure.error.node_path, ['field'])
+    console.log(
+      JSON.stringify({
+        profile,
+        document: workflowPath,
+        mesh: result,
+        wrong_port: failure,
+      })
+    )
+  }
+} finally {
+  await client.close()
+}
