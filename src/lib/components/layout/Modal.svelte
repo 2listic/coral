@@ -89,6 +89,9 @@
      */
     size?: 'sm' | 'md' | 'lg'
 
+    /** Confine the backdrop and dialog to the nearest positioned ancestor. */
+    withinParent?: boolean
+
     /**
      * Callback invoked whenever the modal closes (backdrop, X button, ESC, or programmatic).
      * @optional
@@ -102,6 +105,7 @@
     children,
     closeOnBackdrop = true,
     size,
+    withinParent = false,
     onClose: onCloseProp,
   }: Props = $props()
 
@@ -176,6 +180,7 @@
     {id}
     class="modal-backdrop"
     class:visible
+    class:within-parent={withinParent}
     bind:this={topDiv}
     onclick={handleBackdropClick}
     transition:fade={{ duration: 150 }}
@@ -243,6 +248,23 @@
 
   .modal.lg {
     width: 80vw;
+  }
+
+  .modal-backdrop.within-parent {
+    position: absolute;
+  }
+
+  .within-parent .modal {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: calc(100% - 2rem);
+    max-height: calc(100% - 2rem);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .within-parent .modal.lg {
+    width: 90%;
   }
 
   .close {

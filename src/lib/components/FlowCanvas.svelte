@@ -17,6 +17,7 @@
   import '@xyflow/svelte/dist/base.css'
   import {
     getEdgesSnapshot,
+    getNextNodeId,
     getNodes,
     getEdges,
     setNodes,
@@ -30,6 +31,15 @@
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
+  import {
+    clearConnectedExposures,
+    groupPortKey,
+    groupPortUses,
+  } from '../graph/groupExposure'
+  import {
+    createNetworkNodeDefinition,
+    isShareableGroupOutput,
+  } from '../graph/networkNode'
   import { dndNodeDataState } from '../stores/dndStore.svelte'
   import {
     graphStackState,
@@ -45,7 +55,7 @@
     isTargetHandleConnected,
   } from '../graph/connectionsValidation'
   import { onDragOver, onDrop } from '../graph/dragAndDrop'
-  import { NodeType } from '../types/nodeTypes'
+  import { NodeType, type NodeDefinitions } from '../types/nodeTypes'
   import { returnNodeName } from '../graph/canvasNodeUtils'
   import EditIcon from './icons/EditIcon.svelte'
   import Button from './layout/Button.svelte'
@@ -79,7 +89,7 @@
   let canvasElement = $state<HTMLDivElement>()
   let connectStartParams: ConnectStartParams | null = null
   let connectedNodeDraft = $state<ConnectedNodeDraft | null>(null)
-  type SelectionSubgraphMode = 'create' | 'merge'
+  type SelectionSubgraphMode = 'empty' | 'create' | 'merge'
   let selectionSubgraphMode = $state<SelectionSubgraphMode>('create')
 
   const createNetworkNodeModalId = 'create-network-node'
@@ -179,17 +189,31 @@
     getModal(createNetworkNodeModalId)?.open()
   }
 
-  const createSubnetworkFromSelection = async (
+  const createSubnetwork = async (
     name: string,
     mode: SelectionSubgraphMode = 'create'
   ) => {
+    if (mode === 'empty') {
+      const bounds = canvasElement!.getBoundingClientRect()
+      const position = screenToFlowPosition({
+        x: bounds.left + bounds.width / 2,
+        y: bounds.top + bounds.height / 2,
+      })
+      const data = createNetworkNodeDefinition(name, [], [], new Map())
+      graphHistoryState.checkpoint()
+      addNode({
+        id: String(getNextNodeId()),
+        type: NodeType.NETWORK,
+        position,
+        data,
+      })
+      return
+    }
+    const result = await collapseSelectionToSubnetwork(name, mode)
+    if (!result) return
     graphHistoryState.checkpoint()
-    const { newNodes, newEdges } = await collapseSelectionToSubnetwork(
-      name,
-      mode
-    )
-    setNodes(newNodes)
-    setEdges(newEdges)
+    setNodes(result.newNodes)
+    setEdges(result.newEdges)
   }
 
   // Records which handle the user started dragging from so it is available
@@ -254,6 +278,23 @@
       connectStartParams = null
       return
     }
+    const handle = connectStartParams.handleId
+    if (handle) {
+      const locked =
+        graphStackState.getTopContext()?.lockedGroupPorts?.[
+          groupPortKey(node, handle)
+        ]
+      const used =
+        groupPortUses(getEdgesSnapshot(), node.id, handle) +
+        (locked?.reserved ?? 0)
+      if (
+        (locked || connectStartParams.handleType === 'source') &&
+        !isShareableGroupOutput(node.data as NodeDefinitions, handle, used)
+      ) {
+        connectStartParams = null
+        return
+      }
+    }
 
     // Guard: target handles only accept one incoming edge.
     if (
@@ -289,7 +330,8 @@
       connectStartParams = null
       return
     }
-    const { connectionType, connectionName, compatibleOptions } = resolved
+    const { connectionType, connectionName, compatibleOptions, suggestedName } =
+      resolved
 
     if (compatibleOptions.length === 0) {
       connectStartParams = null
@@ -303,6 +345,7 @@
     connectedNodeDraft = {
       options: compatibleOptions,
       sourceType: connectionType,
+      suggestedName,
       position,
       connectStartParams,
     }
@@ -315,7 +358,7 @@
         connectedNodeDraft.connectStartParams.handleType === 'source' &&
         node.data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR
           ? returnNodeName(compatibleOptions[0].nodeDefinition)
-          : formatSuggestedNodeName(connectionName)
+          : (suggestedName ?? formatSuggestedNodeName(connectionName))
       createConnectedNode(compatibleOptions[0], autoCreateName)
       return
     }
@@ -343,13 +386,14 @@
       )
 
       addNode(newNode)
-      addEdge(
-        buildEdgeForNewNode(
-          connectedNodeDraft.connectStartParams,
-          newNode.id,
-          option.handleId
-        )
+      const edge = buildEdgeForNewNode(
+        connectedNodeDraft.connectStartParams,
+        newNode.id,
+        option.handleId
       )
+      addEdge(edge)
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), edge, getEdges()))
       clearConnectionCache()
 
       connectedNodeDraft = null
@@ -403,8 +447,13 @@
     oninit={saveViewport}
     onmove={saveViewport}
     onconnectstart={handleConnectStart}
-    onconnect={() => {
+    onbeforeconnect={(connection) => {
       graphHistoryState.checkpoint()
+      return connection
+    }}
+    onconnect={(connection) => {
+      if (graphStackState.getTopContext()?.explicitGroup)
+        setNodes(clearConnectedExposures(getNodes(), connection, getEdges()))
       clearConnectionCache()
       connectStartParams = null
     }}
@@ -424,6 +473,11 @@
   >
     <Panel position="bottom-left">
       <div class="graph-nav">
+        <button
+          class="nav-button"
+          onclick={() => openCreateSelectionNetworkModal('empty')}
+          >Add empty group</button
+        >
         {#if graphStackState.canGoBack}
           <button class="nav-button" onclick={() => loadParentGraph()}>
             Back
@@ -501,6 +555,7 @@
   modalId={createConnectedNodeModalId}
   options={connectedNodeDraft?.options ?? []}
   sourceType={connectedNodeDraft?.sourceType ?? ''}
+  suggestedName={connectedNodeDraft?.suggestedName}
   onCreate={createConnectedNode}
   onCancel={() => {
     connectedNodeDraft = null
@@ -511,14 +566,17 @@
   modalId={createNetworkNodeModalId}
   title={selectionSubgraphMode === 'merge'
     ? 'Merge Subgraphs'
-    : 'Create Subgraph'}
+    : selectionSubgraphMode === 'empty'
+      ? 'Add empty group'
+      : 'Create Subgraph'}
+  registerName={selectionSubgraphMode !== 'empty'}
   submitText={selectionSubgraphMode === 'merge' ? 'Merge' : 'Create'}
-  onCreate={(name) =>
-    createSubnetworkFromSelection(name, selectionSubgraphMode)}
+  onCreate={(name) => createSubnetwork(name, selectionSubgraphMode)}
 />
 
 <style>
   .flow-canvas {
+    position: relative;
     width: 100%;
     height: 100%;
   }

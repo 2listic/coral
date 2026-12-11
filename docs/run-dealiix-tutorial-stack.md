@@ -43,39 +43,15 @@ docker compose ps
 
 Wait until `docker compose ps` shows `coral-ssh-slurm` as `healthy`. Its SSH server is on host port `2222` and the visualizer on `8008`, the same defaults as this repository's stack. To run both stacks at once, give one of them other ports: `CORAL_SSH_PORT` and `VISUALIZER_PORT` in a `.env` file next to its compose file (see [run-coral-docker.md](run-coral-docker.md#build-and-start-the-containers)).
 
-From this repository, start the app with the [tutorial-stack preset](../docker/presets/immersx-desktop.json):
+### Connect the desktop
 
-```bash
-DEALIIX_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm run dev
-```
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-The preset fills in everything below except the SSH key path; settings you already changed keep your values. Open **Settings** and set:
-
-**Execution Mode**
-
-| Setting                 | Value                                                          |
-| ----------------------- | -------------------------------------------------------------- |
-| Location                | `remote`                                                       |
-| Backend kind            | `coral`                                                        |
-| Host                    | `localhost`                                                    |
-| Port                    | `2222`                                                         |
-| Username                | `root`                                                         |
-| Path to private SSH key | `<dealii-X>/.dealiix-tutorial/ssh/id_ed25519`                  |
-| Working directory       | `/app/shared-data`                                             |
-| Coral binary path       | `/usr/local/bin/coral-release`                                 |
-| Coral plugin path       | `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so` |
-
-**VTK Visualizer & Editor**
-
-| Setting | Value                   |
-| ------- | ----------------------- |
-| URL     | `http://localhost:8008` |
-
-Click **Save & Sync Execution** to probe the SSH connection and load the ImmersX nodes into the sidebar.
+Use the [ImmersX profile](../tools/orchestrator/examples/immersx.config.json) as a starting point. Configure the SSH host, identity file and working directories for this stack. The ImmersX 2D target uses `/usr/local/bin/coral-release` and `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so`. Set the viewer URL to `http://localhost:8008` in Frontend Settings.
 
 ### Other plugins
 
-The `_2` plugin is the 2D one. The backend has more, each loaded on its own through **Coral plugin path**:
+The `_2` plugin is the 2D one. The backend has more, each selected by its executable target in the backend profile:
 
 | Plugin                  | Coral binary path              | Coral plugin path                                                          |
 | ----------------------- | ------------------------------ | -------------------------------------------------------------------------- |
@@ -106,17 +82,17 @@ Parameter files referenced by a graph go here, and each run gets its own folder 
    docker compose exec coral-ssh-slurm cp /opt/immersx/share/immersx/coral/examples/poisson_2d.json /opt/immersx/share/immersx/coral/examples/poisson_2d.prm /app/shared-data/
    ```
 
-2. In the platform, load `poisson_2d.json` with **Import Remote Graph**.
-3. On the `poisson_2d.prm` string node, click **Use as parameter file**, expose an entry (e.g. `Domain / Initial refinement`) as an input, and connect a string literal to it.
+2. In the platform, load [`immersx-poisson-2d-parameter-file.json`](../examples/graphs/immersx-poisson-2d-parameter-file.json) with **Import Graph**. This graph has an explicit binding to the staged `poisson_2d.prm` resource.
+3. Use the node's **Configure** gear to inspect the parameter tree and expose fields as inputs or outputs. The example already connects a value to `Domain / Initial refinement`.
 4. Run. The run folder in `.dealiix-tutorial/shared-data/` holds a copy of `poisson_2d.prm` with the connected value, and `poisson_2d_used.prm`, which ImmersX writes next to the file it read. The source `poisson_2d.prm` is unchanged.
 
-Instead of copying the parameter file, **Use as parameter file** can upload a local copy of `poisson_2d.prm` into the shared folder when it is not there yet. See [Parameter files in runs](parameter-files-in-runs.md#a-missing-file).
+See [Parameter files in runs](parameter-files-in-runs.md) for file generation and resource editing.
 
 The other ImmersX examples are in `/opt/immersx/share/immersx/coral/examples/` in the backend, each with its parameter file; files ending in `.in` are templates and do not run as they are.
 
 ### Ready-made graphs
 
-Two graphs in this repository's [examples/graphs/](../examples/graphs/) are already marked and connected. Put their parameter files into `<dealii-X>/.dealiix-tutorial/shared-data/` first (`poisson_2d.prm` as in step 1 above, `refinement.prm` copied from this repository), then import them with **Import Graph**:
+Two graphs in this repository's [examples/graphs/](../examples/graphs/) already have resource bindings and connections. Stage the parameter files in `<dealii-X>/.dealiix-tutorial/shared-data/` and import the graphs with **Import Graph**. Use `poisson_2d.prm` from step 1 above and copy `refinement.prm` from this repository.
 
 | Graph                                                                                                                 | Parameter files                                                                                   | What it shows                                                                                                                                                     |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |

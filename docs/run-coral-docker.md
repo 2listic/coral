@@ -75,29 +75,9 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
 
 ## Configure the app
 
-Open **Settings** and set the following. `npm run dev` and `npm start` prefill all of it from the [dev-stack preset](../docker/presets/dev-stack.json) except the SSH key path.
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-**Execution Mode**
-
-| Setting                 | Value                                                   |
-| ----------------------- | ------------------------------------------------------- |
-| Location                | `remote`                                                |
-| Backend kind            | `coral`                                                 |
-| Host                    | `localhost`                                             |
-| Port                    | `2222`                                                  |
-| Username                | `root`                                                  |
-| Path to private SSH key | private key matching `docker-compose.yml`               |
-| Working directory       | `/app/shared-data`                                      |
-| Coral binary path       | `/app/build/core/coral`                                 |
-| Coral plugin path       | `/app/build/backends/dealii/libcoral_backend_dealii.so` |
-
-**VTK Visualizer & Editor**
-
-| Setting | Value                   |
-| ------- | ----------------------- |
-| URL     | `http://localhost:8008` |
-
-Click **Save & Sync Execution** to probe the SSH connection, load the node registry into the sidebar, and confirm everything works.
+Declare the container as an SSH host in the Python profile. Set its work and run directories on that host and point the CORAL target to the binary and plugin built in the container.
 
 ## Shared data folder
 

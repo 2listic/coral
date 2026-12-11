@@ -31,8 +31,10 @@ import {
 import {
   analyzeNetworkBoundary,
   createNetworkNodeDefinition,
+  internalGroupHandles,
 } from './networkNode'
 import { withOverloadAction } from '../registry/overloadResolution'
+import { withInstanceFilePorts } from '../../../protocol/workflow.mjs'
 
 type ExplodedSubgraphSelection = {
   explodedNodes: Node[]
@@ -91,7 +93,10 @@ const toCanvasNodeFromProtocol = (
     }
   }
 
-  const storeNodeData = getNodeData(protocolNode.type)
+  const storeNodeData = withInstanceFilePorts(
+    getNodeData(protocolNode.type),
+    protocolNode
+  )
   return {
     id: nodeId,
     type: storeNodeData.node_type,
@@ -106,8 +111,19 @@ const toCanvasNodeFromProtocol = (
       ...(protocolNode.bases !== undefined && {
         bases: [...protocolNode.bases],
       }),
-      ...(protocolNode.parameter_file && {
-        parameter_file: normalizeParameterFile(protocolNode.parameter_file),
+      ...(protocolNode.parameter_bindings && {
+        parameter_bindings: normalizeParameterFile(
+          protocolNode.parameter_bindings
+        ),
+      }),
+      ...(protocolNode.run_when && { run_when: protocolNode.run_when }),
+      ...(protocolNode.configuration && {
+        configuration: protocolNode.configuration,
+      }),
+      ...(protocolNode.configuration_exposures && {
+        configuration_exposures: normalizeParameterFile(
+          protocolNode.configuration_exposures
+        ),
       }),
     },
   }
@@ -155,13 +171,37 @@ const explodeSubgraphNodeSelection = (
     selected: false,
   }))
 
-  const boundary = analyzeNetworkBoundary(explodedNodes, explodedInternalEdges)
+  let { networkInputToInternalHandle, networkOutputToInternalHandle } =
+    analyzeNetworkBoundary(explodedNodes, explodedInternalEdges)
+  if (networkNodeData.group_bindings) {
+    const originalNodes = explodedNodes.map((node, index) => {
+      const [id, original] = protocolNodes[index]
+      return {
+        ...node,
+        id,
+        data: { ...node.data, stable_id: original.stable_id },
+      }
+    })
+    const [inputs, outputs] = internalGroupHandles(
+      originalNodes,
+      networkNodeData
+    )
+    const remap = (handles: typeof inputs) =>
+      Object.fromEntries(
+        Object.entries(handles).map(([index, binding]) => [
+          index,
+          { ...binding, nodeId: oldToNewNodeId[binding.nodeId] },
+        ])
+      )
+    networkInputToInternalHandle = remap(inputs)
+    networkOutputToInternalHandle = remap(outputs)
+  }
 
   return {
     explodedNodes,
     explodedInternalEdges,
-    networkInputToInternalHandle: boundary.networkInputToInternalHandle,
-    networkOutputToInternalHandle: boundary.networkOutputToInternalHandle,
+    networkInputToInternalHandle,
+    networkOutputToInternalHandle,
   }
 }
 
@@ -327,13 +367,12 @@ export const explodeNetworkNodeInGraph = (
     throw new Error(`Node '${nodeId}' was not found.`)
   }
 
-  const { explodedNodes, explodedInternalEdges } = explodeSubgraphNodeSelection(
-    networkCanvasNode,
-    getNextId
-  )
-
-  // Re-analyse the boundary on the freshly expanded nodes to get handle maps.
-  const boundary = analyzeNetworkBoundary(explodedNodes, explodedInternalEdges)
+  const {
+    explodedNodes,
+    explodedInternalEdges,
+    networkInputToInternalHandle,
+    networkOutputToInternalHandle,
+  } = explodeSubgraphNodeSelection(networkCanvasNode, getNextId)
 
   // Partition outer edges: those touching the network node vs those that do not.
   const incomingEdges = allEdges.filter((edge) => edge.target === nodeId)
@@ -346,7 +385,7 @@ export const explodeNetworkNodeInGraph = (
   const rewiredIncomingEdges = incomingEdges
     .map((edge) => {
       const handleIndex = handleIdToIndex(edgeHandle(edge, 'target'))
-      const binding = boundary.networkInputToInternalHandle[handleIndex]
+      const binding = networkInputToInternalHandle[handleIndex]
       if (!binding) {
         return null
       }
@@ -365,7 +404,7 @@ export const explodeNetworkNodeInGraph = (
   const rewiredOutgoingEdges = outgoingEdges
     .map((edge) => {
       const handleIndex = handleIdToIndex(edgeHandle(edge, 'source'))
-      const binding = boundary.networkOutputToInternalHandle[handleIndex]
+      const binding = networkOutputToInternalHandle[handleIndex]
       if (!binding) {
         return null
       }
@@ -412,16 +451,17 @@ export const explodeNetworkNodeInGraph = (
  *
  * @param name - Name for the new network node (used as registry key and display label).
  * @param mode - `'create'` to wrap the selection as-is; `'merge'` to flatten nested subgraphs first.
- * @returns `{ newNodes, newEdges }` — the full canvas node/edge lists after collapsing.
- * @throws {Error} If fewer than two nodes are selected.
+ * @returns `{ newNodes, newEdges }` after collapsing, or undefined for an empty graph.
+ * @throws {Error} If fewer than two nodes are selected in a nonempty graph.
  * @throws {UnresolvedOverloadError} If a family in the selection has more or fewer than one variant left.
  */
 export const collapseSelectionToSubnetwork = async (
   name: string,
   mode: 'create' | 'merge'
-): Promise<{ newNodes: Node[]; newEdges: Edge[] }> => {
+): Promise<{ newNodes: Node[]; newEdges: Edge[] } | undefined> => {
   // Snapshot the live canvas so the rest of this function works on plain objects.
   const allNodes = getNodesSnapshot()
+  if (allNodes.length === 0) return
   const allEdges = getEdgesSnapshot()
 
   // Identify the selected node IDs and guard against trivially small selections.
@@ -464,20 +504,54 @@ export const collapseSelectionToSubnetwork = async (
         aliasedOutputSourceByOriginal: {},
       }
 
+  const incomingEdges = allEdges.filter(
+    (edge) =>
+      !selectedNodeIds.has(edge.source) && selectedNodeIds.has(edge.target)
+  )
+  const outgoingEdges = allEdges.filter(
+    (edge) =>
+      selectedNodeIds.has(edge.source) && !selectedNodeIds.has(edge.target)
+  )
+  const inputKey = (edge: Edge) => {
+    const key = `${edge.target}::${edgeHandle(edge, 'target')}`
+    return aliasedInputTargetByOriginal[key] ?? key
+  }
+  const outputKey = (edge: Edge) => {
+    const key = `${edge.source}::${edgeHandle(edge, 'source')}`
+    return aliasedOutputSourceByOriginal[key] ?? key
+  }
+  const exposed = new Map([
+    ...incomingEdges.map((edge) => [inputKey(edge), ''] as const),
+    ...outgoingEdges.map((edge) => [outputKey(edge), ''] as const),
+  ])
+  const { internalHandleToNetworkInput, internalHandleToNetworkOutput } =
+    analyzeNetworkBoundary(
+      selectedNodesForSubgraph,
+      internalEdgesForSubgraph,
+      exposed
+    )
+  if (
+    incomingEdges.some(
+      (edge) => internalHandleToNetworkInput[inputKey(edge)] === undefined
+    ) ||
+    outgoingEdges.some(
+      (edge) => internalHandleToNetworkOutput[outputKey(edge)] === undefined
+    )
+  )
+    throw new Error('This group would hide an existing external connection.')
+
   // Build the SubGraphNodeDefinition and its handle maps, then register it.
   let networkNodeDefinition: SubGraphNodeDefinition
   try {
     networkNodeDefinition = createNetworkNodeDefinition(
       name,
       selectedNodesForSubgraph,
-      internalEdgesForSubgraph
+      internalEdgesForSubgraph,
+      exposed
     )
   } catch (error) {
     throw withOverloadAction(error, 'Cannot create the subnetwork')
   }
-  const { internalHandleToNetworkInput, internalHandleToNetworkOutput } =
-    analyzeNetworkBoundary(selectedNodesForSubgraph, internalEdgesForSubgraph)
-
   await addNetworkNode(networkNodeDefinition.name, networkNodeDefinition)
 
   // Place the new network node at the centroid of the original selection.
@@ -505,14 +579,6 @@ export const collapseSelectionToSubnetwork = async (
     .map((node) => ({ ...node, selected: false }))
 
   // Partition outer edges by direction relative to the selection boundary.
-  const incomingEdges = allEdges.filter(
-    (edge) =>
-      !selectedNodeIds.has(edge.source) && selectedNodeIds.has(edge.target)
-  )
-  const outgoingEdges = allEdges.filter(
-    (edge) =>
-      selectedNodeIds.has(edge.source) && !selectedNodeIds.has(edge.target)
-  )
   const untouchedEdges = allEdges.filter(
     (edge) =>
       !selectedNodeIds.has(edge.source) && !selectedNodeIds.has(edge.target)
@@ -523,10 +589,7 @@ export const collapseSelectionToSubnetwork = async (
   // the alias map first before looking up the network boundary index.
   const rewiredIncomingEdges = incomingEdges
     .map((edge) => {
-      const targetKey =
-        aliasedInputTargetByOriginal[`${edge.target}::${edge.targetHandle}`] ??
-        `${edge.target}::${edge.targetHandle}`
-      const inputHandleIndex = internalHandleToNetworkInput[targetKey]
+      const inputHandleIndex = internalHandleToNetworkInput[inputKey(edge)]
       if (inputHandleIndex === undefined) return null
       return {
         ...edge,
@@ -542,10 +605,7 @@ export const collapseSelectionToSubnetwork = async (
   // Same alias-map resolution applies for sources that were inner subgraph handles.
   const rewiredOutgoingEdges = outgoingEdges
     .map((edge) => {
-      const sourceKey =
-        aliasedOutputSourceByOriginal[`${edge.source}::${edge.sourceHandle}`] ??
-        `${edge.source}::${edge.sourceHandle}`
-      const outputHandleIndex = internalHandleToNetworkOutput[sourceKey]
+      const outputHandleIndex = internalHandleToNetworkOutput[outputKey(edge)]
       if (outputHandleIndex === undefined) return null
       return {
         ...edge,

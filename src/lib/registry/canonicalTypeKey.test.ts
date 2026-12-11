@@ -26,3 +26,9 @@ describe('Coral canonical_type_key parity', () => {
     expect(isTypeCompatible('Derived<2>', 'Derived<3>')).toBe(false)
   })
 })
+
+it('compares public wire type IDs exactly within an independent registry', () => {
+  expect(isTypeCompatible('sample data', 'sampledata', 'exact')).toBe(false)
+  expect(isTypeCompatible('record const &', 'record&', 'exact')).toBe(false)
+  expect(isTypeCompatible('sample data', 'sample data', 'exact')).toBe(true)
+})

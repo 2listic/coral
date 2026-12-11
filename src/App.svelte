@@ -1,41 +1,46 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
+  import coralLogo from '../electron/assets/coral-orange.png'
   import { SvelteFlowProvider } from '@xyflow/svelte'
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
-  import ExecutableParametersView from './lib/components/ExecutableParametersView.svelte'
-  import PipelineCanvas from './lib/components/PipelineCanvas.svelte'
   import Sidebar from './lib/components/layout/Sidebar.svelte'
   import SidebarButtons from './lib/components/layout/SidebarButtons.svelte'
   import JobsTable from './lib/components/layout/JobsTable.svelte'
   import ButtonToggleDarkMode from './lib/components/layout/ButtonToggleDarkMode.svelte'
-  import ExecutionBadge from './lib/components/layout/ExecutionBadge.svelte'
   import { sideBarState } from './lib/stores/sidebar.svelte'
   import ButtonToggleMenu from './lib/components/layout/ButtonToggleMenu.svelte'
   import ToastsWrapper from './lib/components/ToastsWrapper.svelte'
   import ConfirmationModal from './lib/components/layout/ConfirmationModal.svelte'
-  import { executionSelectionState } from './lib/stores/executionSelection.svelte'
-  import { graphHistoryState } from './lib/stores/graphStack.svelte'
-  import { viewModeState } from './lib/stores/viewModeStore.svelte'
-  import { setActiveLocation as setRegistryLocation } from './lib/stores/registryStore.svelte'
-  import { setActiveLocation as setParamsLocation } from './lib/stores/parametersStore.svelte'
-  import { jobsState } from './lib/stores/jobsStore.svelte'
-  import FileParametersView from './lib/components/FileParametersView.svelte'
+  import {
+    graphHistoryState,
+    graphStackState,
+  } from './lib/stores/graphStack.svelte'
+  import { canvasActivityState } from './lib/stores/canvasActivity.svelte'
+  import { canvasRunState } from './lib/stores/canvasRun.svelte'
+  import NodeParametersView from './lib/components/NodeParametersView.svelte'
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
+  import { workflowService } from './lib/stores/workflowService.svelte'
 
-  let isCoralMode = $derived(executionSelectionState.isCoralMode)
-  let viewMode = $derived(viewModeState.value)
   let isParameterEditorOpen = $derived(parameterNodeEditorState.isOpen)
+  const runId = $derived(canvasRunState.runId(graphStackState.generation))
+  const activity = $derived(
+    canvasActivityState.label ??
+      (runId && workflowService.isRunPending(runId)
+        ? 'Running workflow'
+        : undefined)
+  )
 
-  // Keep the per-location registry/params stores pointed at the active location
-  // (covers the async load and any location switch). Also refreshes the jobs
-  // table on switch, skipping the initial mount which would toast an SSH error for
-  // remote users without a reachable server yet.
-  let hasSyncedLocationOnce = false
-  $effect(() => {
-    const location = executionSelectionState.location
-    setRegistryLocation(location)
-    setParamsLocation(location)
-    if (hasSyncedLocationOnce) jobsState.update()
-    hasSyncedLocationOnce = true
+  onMount(() => {
+    let closed = false
+    let unsubscribe: (() => void) | undefined
+    void workflowService.initialize().then((dispose) => {
+      if (closed) dispose()
+      else unsubscribe = dispose
+    })
+    return () => {
+      closed = true
+      unsubscribe?.()
+    }
   })
 
   // Undo: Ctrl/Cmd+Z — Redo: Ctrl/Cmd+Shift+Z or Ctrl+Y
@@ -84,36 +89,35 @@
   <ToastsWrapper></ToastsWrapper>
   <SvelteFlowProvider>
     <div id="app-container">
-      {#if isCoralMode && viewMode === 'single'}
-        <ButtonToggleMenu />
-        <div id="sidebar-wrapper" bind:this={sidebarWrapperElem}>
-          <Sidebar />
-        </div>
-        <div
-          id="sidebar-position-holder"
-          bind:this={sidebarPositionHolderElem}
-        ></div>
-      {/if}
+      <ButtonToggleMenu />
+      <div id="sidebar-wrapper" bind:this={sidebarWrapperElem}>
+        <Sidebar />
+      </div>
+      <div
+        id="sidebar-position-holder"
+        bind:this={sidebarPositionHolderElem}
+      ></div>
       <div id="sidebar-buttons-wrapper">
         <SidebarButtons />
       </div>
       <div class="main-content">
-        <div class="top-left-overlay">
+        <!-- The jobs table floats over the top of the view, where the configuration editor starts -->
+        {#if !isParameterEditorOpen}
           <JobsTable />
-        </div>
+        {/if}
         <div class="top-right-overlay">
           <ButtonToggleDarkMode />
-          <ExecutionBadge />
         </div>
         <div class="flow-wrapper">
           {#if isParameterEditorOpen}
-            <FileParametersView />
-          {:else if viewMode === 'pipeline'}
-            <PipelineCanvas />
-          {:else if isCoralMode}
-            <FlowCanvas />
+            <NodeParametersView />
           {:else}
-            <ExecutableParametersView />
+            <FlowCanvas />
+          {/if}
+          {#if activity}
+            <div class="canvas-activity" role="status" aria-label={activity}>
+              <img src={coralLogo} alt="" />
+            </div>
           {/if}
         </div>
       </div>
@@ -169,14 +173,6 @@
     overflow: hidden;
   }
 
-  .top-left-overlay {
-    position: absolute;
-    top: 1rem;
-    left: 1rem;
-    z-index: 10;
-    pointer-events: auto;
-  }
-
   .top-right-overlay {
     position: absolute;
     top: 1rem;
@@ -193,5 +189,32 @@
     width: 100%;
     height: 100%;
     position: relative;
+  }
+
+  .canvas-activity {
+    position: absolute;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  .canvas-activity img {
+    width: clamp(4rem, 10%, 7rem);
+    animation: coral-pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes coral-pulse {
+    50% {
+      transform: scale(0.78);
+      opacity: 0.55;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .canvas-activity img {
+      animation: none;
+    }
   }
 </style>

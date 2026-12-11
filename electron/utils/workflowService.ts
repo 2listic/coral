@@ -1,0 +1,523 @@
+import { execFile } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import {
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  type OpenDialogOptions,
+} from 'electron/main'
+import Ajv2020 from 'ajv/dist/2020.js'
+import {
+  executionVersion,
+  type ExecutionReply,
+  type ExecutionRequest,
+  type RegistryDocument,
+  type RegistryProgress,
+} from '../../src/lib/types/executionService.js'
+import type {
+  BackendSettingsDocument,
+  SettingsDraft,
+  SettingsTarget,
+} from '../../src/lib/types/settingsFile.js'
+import { pickSettingsFile } from './settingsFiles.js'
+import { downloadArtifact } from './downloadArtifact.js'
+import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
+
+const terminal = new Set(['succeeded', 'failed', 'cancelled'])
+const mutations = new Set([
+  'configure',
+  'submit',
+  'cancel',
+  'pause',
+  'resume',
+  'replay',
+  'write_workflow',
+  'write_parameters',
+])
+
+export type BackendLaunch = { command: string[]; configuration?: string }
+
+type BackendSession = {
+  launch: BackendLaunch
+  operations: NonNullable<RegistryDocument['__backend']['operations']>
+  revision?: string
+  configurationFile?: true
+  identity?: SettingsTarget
+  watched: Set<string>
+}
+
+const newSession = (launch: BackendLaunch): BackendSession => ({
+  launch,
+  operations: [],
+  watched: new Set(),
+})
+
+const acceptRegistry = (
+  session: BackendSession,
+  registry: RegistryDocument
+): BackendSession => {
+  const { id, configuration_digest, operations } = registry.__backend
+  const revision = `${id}:${configuration_digest}`
+  const next =
+    session.revision && session.revision !== revision
+      ? newSession(session.launch)
+      : session
+  next.revision = revision
+  next.identity = registry.__backend
+  next.operations = operations ?? []
+  next.configurationFile = registry.__backend.configuration_file
+  return next
+}
+
+const effectiveLaunch = (session: BackendSession): BackendLaunch =>
+  session.configurationFile
+    ? session.launch
+    : { command: session.launch.command }
+
+function requireSettingsTarget(target: SettingsTarget, active: SettingsTarget) {
+  const qualified = ({ id, plugin }: SettingsTarget) =>
+    plugin ? `${id}/${plugin}` : id
+  if (target.id !== active.id || target.plugin !== active.plugin)
+    throw new Error(
+      `Settings target ${qualified(target)}. The active backend is ${qualified(active)}.`
+    )
+  if (target.version !== undefined && target.version !== active.version)
+    throw new Error(`Settings require backend version ${target.version}.`)
+  for (const plugin of target.plugins ?? []) {
+    if (
+      !active.plugins?.some(
+        ({ id, version }) =>
+          id === plugin.id &&
+          (plugin.version === undefined || version === plugin.version)
+      )
+    )
+      throw new Error(`Settings require backend plugin ${plugin.id}.`)
+  }
+}
+
+type BackendControl = {
+  importSettings(document: unknown): SettingsDraft
+  switchBackend(
+    backend: BackendLaunch | undefined,
+    persist: () => void
+  ): Promise<RegistryDocument | null>
+}
+
+/**
+ * Registers the JSON bridge for the root workflow backend.
+ * @param appPath - Application root containing the protocol schemas.
+ * @param startup - Root command and configuration selected at startup.
+ * @param workflowDirectory - The current native workflow picker preference.
+ * @returns The control for validating and switching the active backend.
+ * @throws If the bundled schemas are invalid.
+ */
+export function registerWorkflowService(
+  appPath: string,
+  startup: BackendLaunch | undefined,
+  workflowDirectory: () => string | undefined
+): BackendControl {
+  let active = startup && newSession(startup)
+  let switching = false
+  let pendingMutations = 0
+  ipcMain.handle('workflow:enabled', () => Boolean(active))
+
+  const ajv = new Ajv2020({ strictTypes: false })
+  const schemaDirectory = join(appPath, 'schemas')
+  let serviceId: string | undefined
+  let backendSettingsId: string | undefined
+  for (const file of readdirSync(schemaDirectory)) {
+    if (!file.endsWith('.schema.json')) continue
+    const schema = JSON.parse(readFileSync(join(schemaDirectory, file), 'utf8'))
+    ajv.addSchema(schema)
+    if (file === 'execution-service.schema.json') serviceId = schema.$id
+    if (file === 'backend-settings.schema.json') backendSettingsId = schema.$id
+  }
+  if (!serviceId || !backendSettingsId)
+    throw new Error('Missing workflow or settings schemas')
+  const requestSchema = ajv.getSchema<ExecutionRequest>(
+    `${serviceId}#/$defs/request`
+  )
+  const responseSchema = ajv.getSchema<ExecutionReply>(
+    `${serviceId}#/$defs/response`
+  )
+  const progressSchema = ajv.getSchema<RegistryProgress>(
+    `${serviceId}#/$defs/registryProgress`
+  )
+  const backendSettingsSchema =
+    ajv.getSchema<BackendSettingsDocument>(backendSettingsId)
+  if (!requestSchema || !responseSchema || !backendSettingsSchema)
+    throw new Error('Missing workflow or settings schemas')
+
+  const isBackendSettings = (
+    document: unknown
+  ): document is BackendSettingsDocument =>
+    backendSettingsSchema(document) === true
+  const checkImportTarget = (session: BackendSession, target: unknown) => {
+    if (target === undefined) return
+    const header = { backend: target, configuration: {} }
+    if (!isBackendSettings(header))
+      throw new Error('Invalid backend settings identity.')
+    if (!session.identity)
+      throw new Error('Wait for the active backend registry to load.')
+    requireSettingsTarget(header.backend, session.identity)
+  }
+
+  const importSettings = (document: unknown): SettingsDraft => {
+    if (!isBackendSettings(document))
+      throw new Error(
+        'Choose frontend settings or a backend settings file with a valid identity and configuration.'
+      )
+    if (!active?.operations.includes('configure'))
+      throw new Error('The active backend does not offer configuration.')
+    checkImportTarget(active, document.backend)
+    return { parameters: document.configuration, target: document.backend }
+  }
+
+  ipcMain.handle('workflow:import-configuration', async (event) => {
+    const session = active
+    if (!session?.operations.includes('configure')) return null
+    const selected = await pickSettingsFile(
+      event,
+      'Import backend settings',
+      workflowPickerDirectory()
+    )
+    if (!selected) return null
+    if (session !== active)
+      throw new Error('The active backend has changed. Reopen Settings.')
+    return importSettings(selected.document)
+  })
+
+  const workflowPickerDirectory = () => {
+    const file = active && effectiveLaunch(active).configuration
+    return workflowDirectory() || (file && dirname(file))
+  }
+
+  ipcMain.handle('workflow:save-default', (_event, name: string) => {
+    if (typeof name !== 'string') throw new Error('Expected a workflow name')
+    const directory = workflowPickerDirectory()
+    return directory ? join(directory, basename(name)) : basename(name)
+  })
+
+  ipcMain.handle('workflow:read-local', (_event, file: string) =>
+    readLocalWorkflow(file)
+  )
+
+  ipcMain.handle(
+    'workflow:save-local',
+    (_event, target, content, expectedRevision) =>
+      saveLocalWorkflow(target, content, expectedRevision)
+  )
+
+  ipcMain.handle('workflow:open', async (event) => {
+    const session = active
+    if (!session) throw new Error('No workflow backend is configured')
+    const options: OpenDialogOptions = {
+      title: 'Open workflow',
+      defaultPath: workflowPickerDirectory(),
+      properties: ['openFile'],
+      filters: [{ name: 'Workflow JSON', extensions: ['json'] }],
+    }
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    const { canceled, filePaths } = parent
+      ? await dialog.showOpenDialog(parent, options)
+      : await dialog.showOpenDialog(options)
+    if (session !== active) return null
+    return canceled || !filePaths[0] ? null : readLocalWorkflow(filePaths[0])
+  })
+
+  const call = async (
+    { command, configuration }: BackendLaunch,
+    request: ExecutionRequest,
+    onProgress?: (_batch: RegistryProgress) => void
+  ): Promise<ExecutionReply> => {
+    const stdout = await new Promise<string>((resolve, reject) => {
+      const child = execFile(
+        command[0],
+        [
+          ...command.slice(1),
+          ...(configuration ? ['--configuration', configuration] : []),
+          'exchange',
+        ],
+        {
+          timeout: 180_000,
+          maxBuffer: 16 * 1024 * 1024,
+          env: onProgress
+            ? { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' }
+            : process.env,
+        },
+        (error, stdout) => {
+          if (error) reject(error)
+          else resolve(stdout)
+        }
+      )
+      if (onProgress && progressSchema) {
+        const prefix = 'dealiix-registry-progress '
+        let pending = ''
+        child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+          const lines = (pending + chunk).split('\n')
+          pending = lines.pop() ?? ''
+          for (const line of lines) {
+            if (!line.startsWith(prefix)) continue
+            try {
+              const batch: unknown = JSON.parse(line.slice(prefix.length))
+              if (!progressSchema(batch)) continue
+              const verified = batch as RegistryProgress
+              if (verified.completed <= verified.total) onProgress(verified)
+            } catch {
+              // The final stdout response still controls the accepted registry.
+            }
+          }
+        })
+      }
+      child.stdin?.on('error', reject)
+      child.stdin?.end(JSON.stringify(request))
+    })
+    const document: unknown = JSON.parse(stdout)
+    if (!responseSchema(document)) {
+      throw new Error('The backend returned an invalid execution response')
+    }
+    const response = document as ExecutionReply
+    if ('result' in response && response.operation !== request.operation) {
+      throw new Error('The backend replied to a different operation')
+    }
+    return response
+  }
+
+  ipcMain.handle(
+    'workflow:download-artifact',
+    async (event, document: unknown) => {
+      if (!requestSchema(document)) throw new Error('Invalid artifact request')
+      const request = document as ExecutionRequest
+      const session = active
+      if (
+        request.operation !== 'artifact' ||
+        request.offset !== 0 ||
+        !session?.operations.includes('artifact')
+      )
+        throw new Error('Artifact download unavailable')
+      const options = { defaultPath: basename(request.name) }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const result = parent
+        ? await dialog.showSaveDialog(parent, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) return false
+      await downloadArtifact(
+        result.filePath,
+        async (offset, revision) => {
+          if (active !== session)
+            throw new Error('Backend changed during download')
+          const reply = await call(effectiveLaunch(session), {
+            ...request,
+            offset,
+            artifact_revision: revision,
+          })
+          if ('error' in reply) throw new Error(reply.error.message)
+          if (active !== session || reply.operation !== 'artifact')
+            throw new Error('Artifact session changed')
+          return reply.result
+        },
+        request.artifact_revision
+      )
+      return true
+    }
+  )
+
+  const discover = async (
+    session: BackendSession,
+    onProgress?: (_batch: RegistryProgress) => void
+  ): Promise<ExecutionReply> => {
+    const request = {
+      version: executionVersion,
+      operation: 'describe',
+    } as const
+    if (session.identity)
+      return call(effectiveLaunch(session), request, onProgress)
+
+    const file = session.launch.configuration
+    const reply = await call(
+      { command: session.launch.command },
+      request,
+      file ? undefined : onProgress
+    )
+    if ('error' in reply || reply.operation !== 'describe') return reply
+    if (!file || !reply.result.__backend.configuration_file) return reply
+
+    const configured = await call(session.launch, request, onProgress)
+    if (
+      'result' in configured &&
+      configured.operation === 'describe' &&
+      (!configured.result.__backend.configuration_file ||
+        configured.result.__backend.id !== reply.result.__backend.id)
+    )
+      throw new Error(
+        'The selected configuration file changed the backend identity or file capability'
+      )
+    return configured
+  }
+
+  const watch = (session: BackendSession, run_id: string) => {
+    const { watched } = session
+    if (!session.operations.includes('status') || watched.has(run_id)) return
+    watched.add(run_id)
+    const tick = async () => {
+      if (session !== active || !session.operations.includes('status')) {
+        watched.delete(run_id)
+        return
+      }
+      try {
+        const response = await call(effectiveLaunch(session), {
+          version: executionVersion,
+          operation: 'status',
+          run_id,
+        })
+        if (session !== active) return
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('workflow:status', response, run_id)
+        }
+        if (
+          'error' in response ||
+          (response.operation === 'status' &&
+            terminal.has(response.result.state))
+        ) {
+          watched.delete(run_id)
+          return
+        }
+      } catch {
+        // A temporary transport failure leaves the run active on the backend.
+      }
+      if (session === active) setTimeout(() => void tick(), 750).unref()
+    }
+    setTimeout(() => void tick(), 250).unref()
+  }
+
+  ipcMain.handle(
+    'workflow:exchange',
+    async (
+      event,
+      document: unknown,
+      target: unknown
+    ): Promise<ExecutionReply> => {
+      if (!requestSchema(document)) {
+        return {
+          version: executionVersion,
+          error: {
+            code: 'invalid_request',
+            message: ajv.errorsText(requestSchema.errors),
+          },
+        }
+      }
+      const request = document as ExecutionRequest
+      const errorReply = (code: string, message: string): ExecutionReply => ({
+        version: executionVersion,
+        operation: request.operation,
+        error: { code, message },
+      })
+      const session = active
+      if (!session)
+        return errorReply(
+          'backend_unavailable',
+          'No workflow backend is configured'
+        )
+      if (
+        request.operation !== 'describe' &&
+        !session.operations.includes(request.operation)
+      )
+        return errorReply(
+          'unsupported_operation',
+          'The active backend does not offer this operation'
+        )
+      if (request.operation === 'configure') {
+        try {
+          checkImportTarget(session, target)
+        } catch (error) {
+          return errorReply(
+            'incompatible_backend',
+            error instanceof Error ? error.message : String(error)
+          )
+        }
+      }
+      const mutation = mutations.has(request.operation)
+      if (switching && mutation)
+        return errorReply('backend_busy', 'Settings are updating the backend')
+      if (mutation) pendingMutations++
+      try {
+        const onProgress =
+          request.operation === 'describe'
+            ? (batch: RegistryProgress) => {
+                if (session === active && !event.sender.isDestroyed())
+                  event.sender.send('workflow:registry-progress', batch)
+              }
+            : undefined
+        const response =
+          request.operation === 'describe'
+            ? await discover(session, onProgress)
+            : await call(effectiveLaunch(session), request)
+        if (session !== active)
+          return errorReply('backend_changed', 'The active backend has changed')
+        if (
+          'result' in response &&
+          (response.operation === 'describe' ||
+            response.operation === 'configure')
+        )
+          active = acceptRegistry(session, response.result)
+        if (
+          'result' in response &&
+          (response.operation === 'submit' ||
+            response.operation === 'replay' ||
+            response.operation === 'pause' ||
+            response.operation === 'resume' ||
+            response.operation === 'status') &&
+          !terminal.has(response.result.state)
+        ) {
+          if (active) watch(active, response.result.run_id)
+        }
+        return response
+      } catch (error) {
+        return errorReply('backend_unavailable', String(error))
+      } finally {
+        if (mutation) pendingMutations--
+      }
+    }
+  )
+  return {
+    importSettings,
+    async switchBackend(backend, persist) {
+      if (switching || pendingMutations)
+        throw new Error('Wait for the current backend operation to finish')
+      switching = true
+      try {
+        const unchanged =
+          backend &&
+          active &&
+          active.launch.configuration === backend.configuration &&
+          active.launch.command.length === backend.command.length &&
+          active.launch.command.every(
+            (argument, index) => argument === backend.command[index]
+          )
+        const candidate = backend
+          ? unchanged
+            ? active
+            : newSession(backend)
+          : undefined
+        let registry: RegistryDocument | null = null
+        if (candidate) {
+          const reply = await discover(candidate)
+          if ('error' in reply)
+            throw new Error(`${reply.error.code}: ${reply.error.message}`)
+          if (reply.operation !== 'describe')
+            throw new Error('Expected the backend registry')
+          registry = reply.result
+        }
+        persist()
+        active =
+          candidate && registry
+            ? acceptRegistry(candidate, registry)
+            : undefined
+        return registry
+      } finally {
+        switching = false
+      }
+    },
+  }
+}

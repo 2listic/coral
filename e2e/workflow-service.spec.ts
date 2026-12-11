@@ -1,0 +1,512 @@
+import { _electron as electron, expect, test } from '@playwright/test'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+
+test('the standard editor submits its saved graph to the workflow backend', async ({}, info) => {
+  const helper = info.outputPath('backend.cjs')
+  const profile = info.outputPath('profile', 'backend.config.json')
+  const network = join(dirname(profile), 'network.json')
+  await mkdir(dirname(profile), { recursive: true })
+  await writeFile(profile, '{}')
+  const savedLeaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  })
+  await writeFile(
+    network,
+    JSON.stringify({
+      version: 1,
+      backend: { id: 'independent' },
+      workflow: {
+        nodes: {
+          0: {
+            type: 'independent::Check',
+            name: 'Opened check',
+            configuration: {
+              Enabled: savedLeaf('false'),
+              Nested: { Mode: savedLeaf('baseline') },
+              Text: savedLeaf('true'),
+              run_policy: savedLeaf('always'),
+              parameters: {},
+            },
+          },
+        },
+        edges: {},
+      },
+    })
+  )
+  await writeFile(
+    helper,
+    `
+    const fs = require('node:fs')
+    const request = JSON.parse(fs.readFileSync(0, 'utf8'))
+    const profile = process.argv[3]
+    let { enabled = 'false' } = profile ? JSON.parse(fs.readFileSync(profile, 'utf8')) : {}
+    const { version, operation } = request
+    const outputs = { parameters: { name: 'Parameters', type: 'independent::file' } }
+    const digest = () => 'sha256:' + (enabled === 'true' ? '4' : '1').repeat(64)
+    const registry_digest = 'sha256:' + '2'.repeat(64)
+    const run_id = 'run-' + '3'.repeat(32)
+    let result
+    if (operation === 'configure') {
+      if (request.configuration_digest !== digest()) throw Error('Expected the configuration revision being edited')
+      enabled = request.configuration.Enabled.value
+      fs.writeFileSync(profile, JSON.stringify({ enabled }))
+    }
+    if (operation === 'describe' || operation === 'configure') {
+      const Enabled = { value: 'false', default_value: 'false', documentation: '', pattern: '[Bool]', pattern_description: '[Bool]' }
+      const Mode = ${JSON.stringify({ ...savedLeaf('baseline'), pattern: '[Selection baseline|alternate ]' })}
+      const Text = ${JSON.stringify(savedLeaf('true'))}
+      const run_policy = ${JSON.stringify(savedLeaf('always'))}
+      result = {
+        __backend: {
+          id: 'independent', version: 'test', operations: ['describe', 'configure', 'migrate', 'validate', 'submit', 'status', 'logs'],
+          configuration_digest: digest(), registry_digest, configuration_file: true, configuration: { Enabled: { ...Enabled, value: enabled } },
+        },
+        'independent::Check': {
+          type: 'independent::Check', node_type: 'void_function', inputs: {}, outputs,
+          display_name: 'Check', class_name: 'Independent', configuration: { Enabled, Nested: { Mode }, Text, run_policy, parameters: {} },
+          configuration_exposable: true,
+        },
+      }
+    } else if (operation === 'migrate') {
+      const node = request.document.workflow.nodes['0']
+      result = { network: {
+        version: 1, registry: 'independent',
+        registries: { independent: { [node.type]: { inputs: {}, outputs } } },
+        workflow: { nodes: { 0: { kind: 'registered', type: node.type, name: node.name,
+          configuration: { Enabled: node.configuration.Enabled.value,
+            Nested: { Mode: node.configuration.Nested.Mode.value }, Text: node.configuration.Text.value,
+            run_policy: node.configuration.run_policy.value, parameters: {} },
+        } }, edges: {} },
+      }, changes: [] }
+    } else if (operation === 'validate') {
+      result = { valid: true }
+    } else if (operation === 'submit') {
+      const file = JSON.parse(fs.readFileSync(require('node:path').join(require('node:path').dirname(profile),'network.json')))
+      require('node:assert/strict').deepEqual(request.network,file)
+      const node = request.network.workflow.nodes['0']
+      if (request.network.version !== 1 || !request.network.registries.independent ||
+          !request.request_key || node.kind !== 'registered' || node.configuration?.Enabled !== 'true' ||
+          node.configuration?.Nested?.Mode !== 'alternate' ||
+          node.configuration?.Text !== 'true' ||
+          node.configuration?.run_policy !== 'always' ||
+          node.configuration?.parameters?.['Time step'] !== '0.002' ||
+          node.configuration?.parameters?.['Solver settings']?.['Solver kind'] !== 'direct' ||
+          node.configuration_exposures.exposures[0].type !== 'bool' ||
+          !node.configuration_exposures.exposures[0].input ||
+          enabled !== 'true' || request.configuration_digest !== digest() ||
+          request.registry_digest !== registry_digest) throw Error('Expected the saved exposed graph and both revisions')
+      result = { run_id, revision: 1, state: 'queued', nodes: {} }
+    } else if (operation === 'status') {
+      result = { run_id, revision: 2, state: 'succeeded', nodes: { 0: { qualified_id: '0', state: 'succeeded' } } }
+    } else if (operation === 'logs') {
+      result = { run_id, next_cursor: request.cursor ? null : 'more',
+        node_paths: { opaque: ['solver', 'stage_one'] },
+        logs: { opaque: request.cursor ? 'Finished reading' : 'Backend ran the configured graph' } }
+    }
+    console.log(JSON.stringify({ version, operation, result }))
+  `
+  )
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      DEALIIX_CONFIGURATION: profile,
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await app.evaluate(
+      ({ dialog, ipcMain }, expected) => {
+        ipcMain.removeHandler('pick-save-path')
+        ipcMain.handle('pick-save-path', () => ({
+          directory: expected.start,
+          fileName: 'network.json',
+        }))
+        dialog.showOpenDialog = async (parentOrOptions, options) => {
+          const actual = options ?? parentOrOptions
+          if (
+            !('defaultPath' in actual) ||
+            actual.defaultPath !== expected.start
+          ) {
+            throw new Error(
+              'Expected the workflow picker to start beside the profile'
+            )
+          }
+          return { canceled: false, filePaths: [expected.network] }
+        }
+      },
+      { start: dirname(profile), network }
+    )
+    await expect(page.getByTestId('flow-canvas')).toBeVisible()
+    await expect(page.getByLabel('Execution location')).toHaveCount(0)
+    await expect(page.getByLabel('Execution mode')).toHaveCount(0)
+    const sidebar = page.getByTestId('sidebar')
+    await sidebar.hover()
+    await expect(sidebar.getByTestId('sidebar-node-class')).toHaveText(
+      'Independent Independent -> Check'
+    )
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const backendSettings = page.locator('#settings-modal')
+    await expect(
+      backendSettings.getByRole('heading', {
+        name: 'Backend Settings',
+        exact: true,
+      })
+    ).toBeVisible()
+    await backendSettings
+      .getByRole('checkbox', { name: 'Enabled', exact: true })
+      .check()
+    await backendSettings
+      .getByRole('button', { name: 'Save', exact: true })
+      .click()
+    await expect(page.getByText('Backend configuration saved')).toBeVisible()
+    await expect(backendSettings).toBeHidden()
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await expect(
+      page.getByRole('button', { name: 'Import Nodes', exact: true })
+    ).toHaveCount(0)
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    const configured = page.getByRole('group', {
+      name: 'Opened check',
+      exact: true,
+    })
+    await expect(configured.locator('[data-handleid="output-0"]')).toBeVisible()
+    await expect(
+      configured.getByText('Parameters', { exact: true })
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Configure Opened check' }).click()
+    const enabled = page.getByRole('checkbox', { name: 'Enabled', exact: true })
+    const mode = page.getByRole('combobox', { name: 'Mode', exact: true })
+    await expect(enabled).not.toBeChecked()
+    await page.getByText('Enabled', { exact: true }).click()
+    await expect(enabled).toBeChecked()
+    await mode.selectOption('alternate')
+    await expect(page.getByRole('textbox', { name: 'Text' })).toHaveValue(
+      'true'
+    )
+    await page
+      .getByRole('button', { name: 'Add parameter', exact: true })
+      .click()
+    await page
+      .getByRole('textbox', { name: 'Parameter name' })
+      .fill('Time step')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Time step' }).fill('0.002')
+    await page.getByRole('button', { name: 'Add section', exact: true }).click()
+    await page
+      .getByRole('textbox', { name: 'Section name' })
+      .fill('Solver settings')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.locator('summary').filter({ hasText: 'Solver settings' }).click()
+    await page
+      .locator('details')
+      .filter({
+        has: page.locator('summary').filter({ hasText: 'Solver settings' }),
+      })
+      .last()
+      .getByRole('button', { name: 'Add parameter', exact: true })
+      .click()
+    await page
+      .getByRole('textbox', { name: 'Parameter name' })
+      .fill('Solver kind')
+    await page.getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Solver kind' }).fill('direct')
+    await page.getByTitle('Expose Enabled as a graph input').click()
+    await expect(enabled).toBeDisabled()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Configure Opened check' }).click()
+    await expect(enabled).toBeChecked()
+    await expect(enabled).toBeDisabled()
+    await expect(mode).toHaveValue('alternate')
+    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue(
+      '0.002'
+    )
+    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Download Graph', exact: true })
+      .click()
+    await expect
+      .poll(async () => JSON.parse(await readFile(network, 'utf8')).registry)
+      .toBe('independent')
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(
+      page.getByRole('button', { name: 'Configure Opened check' })
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Configure Opened check' }).click()
+    await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue(
+      '0.002'
+    )
+    await page.locator('summary').filter({ hasText: 'Solver settings' }).click()
+    await expect(
+      page.getByRole('textbox', { name: 'Solver kind' })
+    ).toHaveValue('direct')
+    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByTitle('Run', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Validate graph', exact: true })
+      .click()
+    await expect(
+      page.getByText('Workflow is valid', { exact: true })
+    ).toBeVisible()
+    await page.getByTitle('Run', { exact: true }).click()
+    await page.getByRole('button', { name: 'Run new job', exact: true }).click()
+    await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
+    const paletteToggle = page.getByTitle(
+      'Switch between fixed and collapsible menu'
+    )
+    await paletteToggle.click()
+    await page.getByTitle('View logs from the current job').click()
+    await expect(
+      page.getByText('Backend ran the configured graph', { exact: false })
+    ).toBeVisible()
+
+    await page.getByRole('button', { name: 'Next log page' }).click()
+    await expect(
+      page.getByText('Finished reading', { exact: false })
+    ).toBeVisible()
+    await expect(
+      page.getByText('solver → stage_one', { exact: false })
+    ).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: 'Next log page' })
+    ).toHaveCount(0)
+
+    const logDialog = page.locator('#out-log-modal .modal')
+    const canvas = page.getByTestId('flow-canvas')
+    const logFitsCanvas = async () => {
+      const [dialog, area] = await Promise.all([
+        logDialog.boundingBox(),
+        canvas.boundingBox(),
+      ])
+      return Boolean(
+        dialog &&
+          area &&
+          dialog.x >= area.x &&
+          dialog.y >= area.y &&
+          dialog.x + dialog.width <= area.x + area.width &&
+          dialog.y + dialog.height <= area.y + area.height &&
+          Math.abs(dialog.x + dialog.width / 2 - area.x - area.width / 2) < 2 &&
+          Math.abs(dialog.y + dialog.height / 2 - area.y - area.height / 2) < 2
+      )
+    }
+    await expect.poll(logFitsCanvas).toBe(true)
+    await paletteToggle.click()
+    await page.mouse.move(800, 400)
+    await expect.poll(logFitsCanvas).toBe(true)
+  } finally {
+    await app.close()
+  }
+})
+
+test('Backend Settings validates imports and renames declared sections with their references', async ({}, info) => {
+  const helper = info.outputPath('backend.cjs')
+  const profile = info.outputPath('backend.config.json')
+  const incompatible = info.outputPath('incompatible.json')
+  const compatible = info.outputPath('compatible.json')
+  await mkdir(dirname(profile), { recursive: true })
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  })
+  const settingsFile = (value: string, plugin?: string) =>
+    JSON.stringify({
+      backend: { id: 'independent', ...(plugin && { plugin }) },
+      configuration: {
+        Label: { ...leaf(value), default_value: 'Before' },
+        Hosts: {
+          cluster: { address: leaf('cluster.example.test') },
+          local: { address: leaf('127.0.0.1') },
+        },
+        Executables: {
+          solver: { target: leaf('cluster'), node_id: leaf('StableSolver') },
+        },
+        workflow_locations: { results: { host: leaf('cluster') } },
+      },
+    })
+  const initial = settingsFile('Before')
+  await writeFile(profile, initial)
+  await writeFile(incompatible, settingsFile('Wrong', 'other-plugin'))
+  await writeFile(compatible, settingsFile('After'))
+  await writeFile(
+    helper,
+    `
+    const fs = require('node:fs')
+    const request = JSON.parse(fs.readFileSync(0, 'utf8'))
+    const { version, operation } = request
+    const path = process.argv[3]
+    let { configuration } = path
+      ? JSON.parse(fs.readFileSync(path, 'utf8'))
+      : JSON.parse(${JSON.stringify(initial)})
+    const digest = () => 'sha256:' + require('node:crypto').createHash('sha256')
+      .update(JSON.stringify(configuration)).digest('hex')
+    if (operation === 'configure') {
+      if (!path || request.configuration_digest !== digest()) throw Error('Expected the current configuration')
+      configuration = request.configuration
+      if (configuration.Label.value !== 'Invalid') {
+        fs.writeFileSync(path, JSON.stringify({ backend: { id: 'independent' }, configuration }))
+      }
+    } else if (operation !== 'describe') throw Error('Expected describe or configure')
+    const value = configuration.Label.value
+    if (value === 'Invalid') {
+      console.log(JSON.stringify({ version, operation, error: {
+        code: 'invalid_configuration', message: 'Choose a valid backend label',
+      } }))
+    } else {
+      console.log(JSON.stringify({ version, operation, result: {
+        __backend: {
+          id: 'independent', version: 'test', operations: ['describe', 'configure'],
+          configuration_digest: digest(), configuration, configuration_file: true, registry_digest: 'sha256:' + '2'.repeat(64),
+          configuration_section_renames: [
+            { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
+            { path: ['Executables'] },
+          ],
+        },
+        'independent::Check': {
+          type: 'independent::Check', node_type: 'void_function',
+          inputs: {}, outputs: {}, class_name: value,
+        },
+      } }))
+    }
+  `
+  )
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      DEALIIX_CONFIGURATION: profile,
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await expect(page.getByTestId('flow-canvas')).toBeVisible()
+    const sidebar = page.getByTestId('sidebar')
+    await expect(sidebar.locator('[data-class-name="Before"]')).toBeAttached()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const backendSettings = page.locator('#settings-modal')
+    await app.evaluate(
+      ({ dialog }, paths) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [paths.shift()!],
+        })
+      },
+      [incompatible, compatible]
+    )
+    await expect(
+      backendSettings.getByRole('heading', { name: 'Backend Settings' })
+    ).toBeVisible()
+    await expect(
+      backendSettings.getByRole('button', { name: 'Validate & Sync' })
+    ).toHaveCount(0)
+    const label = backendSettings.getByRole('textbox', { name: 'Label' })
+    await expect(label).toHaveValue('Before')
+    const importFile = backendSettings.getByRole('button', {
+      name: 'Import from file',
+    })
+    await importFile.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'independent/other-plugin'
+    )
+    await expect(label).toHaveValue('Before')
+    expect(await readFile(profile, 'utf8')).toEqual(initial)
+    const save = backendSettings.getByRole('button', {
+      name: 'Save',
+      exact: true,
+    })
+    await label.fill('Invalid')
+    await save.click()
+    await expect(
+      page.getByText('Choose a valid backend label', { exact: false })
+    ).toBeVisible()
+    expect(await readFile(profile, 'utf8')).toEqual(initial)
+    await importFile.click()
+    await expect(label).toHaveValue('After')
+    expect(await readFile(profile, 'utf8')).toEqual(initial)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section Hosts' })
+    ).toHaveCount(0)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section results' })
+    ).toHaveCount(0)
+    await backendSettings
+      .getByRole('button', { name: 'Rename section cluster' })
+      .click()
+    const name = backendSettings.getByRole('textbox', {
+      name: 'New section name',
+    })
+    const rename = backendSettings.getByRole('button', {
+      name: 'Rename',
+      exact: true,
+    })
+    await expect(name).toHaveValue('cluster')
+    await name.fill(' ')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Enter a section name'
+    )
+    await name.fill('local')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'already in use'
+    )
+    await name.fill('invalid host')
+    await rename.click()
+    await expect(backendSettings.getByRole('alert')).toContainText('must match')
+    await name.fill('hpc')
+    await name.press('Enter')
+    await expect(
+      backendSettings.getByRole('button', { name: 'Rename section hpc' })
+    ).toBeVisible()
+    await backendSettings
+      .getByRole('button', { name: 'Rename section solver' })
+      .click()
+    await name.fill('solver-v2')
+    await rename.click()
+    await save.click()
+    await expect(backendSettings).toBeHidden()
+    await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
+    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual({
+      backend: { id: 'independent' },
+      configuration: {
+        Label: { ...leaf('After'), default_value: 'Before' },
+        Hosts: {
+          hpc: { address: leaf('cluster.example.test') },
+          local: { address: leaf('127.0.0.1') },
+        },
+        Executables: {
+          'solver-v2': { target: leaf('hpc'), node_id: leaf('StableSolver') },
+        },
+        workflow_locations: { results: { host: leaf('hpc') } },
+      },
+    })
+  } finally {
+    await app.close()
+  }
+})

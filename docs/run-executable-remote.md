@@ -14,8 +14,8 @@ Copy the step-70 source files from the repo into a `step-70` subfolder of the sh
 
 ```bash
 # From the repo root
-cp local_runs/step-70/step-70.cc containers/shared-data/step-70/step-70.cc
-cp local_runs/step-70/CMakeLists.txt containers/shared-data/step-70/CMakeLists.txt
+cp examples/executables/step-70/step-70.cc containers/shared-data/step-70/step-70.cc
+cp examples/executables/step-70/CMakeLists.txt containers/shared-data/step-70/CMakeLists.txt
 ```
 
 Then build inside the container:
@@ -30,20 +30,6 @@ docker exec -it coral-ssh-slurm bash -c "
 
 ## Configure the app
 
-Open **Settings** and set the following under **Execution Mode**. `DEALIIX_SETTINGS_PRESET=docker/presets/dev-stack-executable.json npm start` prefills all of it from the [executable preset](../docker/presets/dev-stack-executable.json) except the SSH key path; settings you already changed keep your values, and the backend kind applies only on a first launch, otherwise pick it from the mode badge:
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-| Setting                 | Value                                     |
-| ----------------------- | ----------------------------------------- |
-| Location                | `remote`                                  |
-| Backend kind            | `executable`                              |
-| Host                    | `localhost`                               |
-| Port                    | `2222`                                    |
-| Username                | `root`                                    |
-| Path to private SSH key | private key matching `docker-compose.yml` |
-| Working directory       | `/app/shared-data`                        |
-| Executable path         | `/app/shared-data/step-70/build/step-70`  |
-| Parameters file name    | `parameters.json` or `parameters.prm`     |
-
-Click **Save & Sync Execution** — the app probes the remote binary via SSH, reads back the JSON or PRM parameter template, and populates the Parameters panel as an editable tree.
-
-For everything else — the dimension suffix convention, parameter editing, and the smoke test — follow [run-executable-local.md](run-executable-local.md). The only difference is that the executable and output files live on the remote machine under `/app/shared-data/`.
+Declare the SSH host and its working and run directories in the Python profile. Set the executable target to the absolute path of the binary on that host. Place the stage, edit its configuration in the gear, validate and submit.

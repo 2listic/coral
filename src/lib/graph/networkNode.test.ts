@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 // nodes stores, which try to initialise electron-store. Mock them to keep tests
 // free of electron side-effects.
 vi.mock('../stores/registryStore.svelte', () => ({
+  getRegistryBackend: () => ({ id: 'coral' }),
   getNodeData: vi.fn(),
   getNetworkNodeDefinition: vi.fn(),
   addNetworkNode: vi.fn(),
@@ -31,6 +32,11 @@ import {
   createNetworkNodeDefinition,
   analyzeNetworkBoundary,
 } from './networkNode'
+import {
+  clearConnectedExposures,
+  explicitGroupExposure,
+  setGroupExposure,
+} from './groupExposure'
 import { createOverloadNodeDefinition } from '../registry/overloadResolution'
 
 const makeCanvasNode = (
@@ -96,10 +102,45 @@ const protoEdgeToCanvas = (edge: {
 const STEP1_SUBGRAPH_IDS = new Set(['3', '5', '8', '10', '11'])
 
 describe('networkNode utilities', () => {
-  it('rejects creating a network node from an empty graph', () => {
-    expect(() => createNetworkNodeDefinition('Empty', [], [])).toThrow(
-      'Cannot create network node from empty graph'
+  it('keeps an explicitly exposed shareable output when a CORAL group is wired internally', () => {
+    const data = defaultRegistry[
+      'Triangulation<2>::refine_global'
+    ] as unknown as StandardNodeDefinition
+    const source = setGroupExposure(
+      setGroupExposure(makeCanvasNode('5', data), 'input-0', 'in'),
+      'output-0',
+      'out'
     )
+    const target = setGroupExposure(
+      makeCanvasNode('6', data),
+      'input-0',
+      'next'
+    )
+    const edge = makeEdge('5', 'output-0', '6', 'input-0')
+    const nodes = clearConnectedExposures([source, target], edge)
+    const exposed = explicitGroupExposure(nodes, [])
+
+    // Disconnecting later does not resurrect the previous exposure.
+    expect([...exposed]).toEqual([
+      ['5::input-0', 'in'],
+      ['5::output-0', 'out'],
+    ])
+    const group = createNetworkNodeDefinition('Mesh', nodes, [], exposed)
+    expect(group.group_ports).toEqual({ inputs: ['in'], outputs: ['out'] })
+    expect(group.group_bindings).toEqual({
+      inputs: [{ node: '5', port: 'triangulation' }],
+      outputs: [{ node: '5', port: 'triangulation' }],
+    })
+  })
+
+  it('finds no boundary ports in an empty graph', () => {
+    expect(analyzeNetworkBoundary([], [])).toMatchObject({
+      argumentsArray: [],
+      inputsArray: [],
+      outputsArray: [],
+      networkInputToInternalHandle: {},
+      networkOutputToInternalHandle: {},
+    })
   })
 
   it('preserves the input metadata on an exposed network input', () => {
@@ -123,6 +164,7 @@ describe('networkNode utilities', () => {
       []
     )
 
+    expect(networkNode.value.backend).toEqual({ id: 'coral' })
     expect(networkNode.arguments[0]).toMatchObject({
       connection_type: ConnectionType.INPUT,
       name: 'parameters',
@@ -421,4 +463,26 @@ describe('networkNode utilities', () => {
       '11::output-0': 0, // output_file  → write_vtk output-0
     })
   })
+})
+
+it('keeps only the remaining output capacity on a collapsed pass-through', () => {
+  const data = structuredClone(
+    defaultRegistry['Triangulation<2>::refine_global']
+  ) as unknown as StandardNodeDefinition
+  const output = data.outputs[0]
+  data.arguments[output].max_connections = 2
+  const source = setGroupExposure(makeCanvasNode('5', data), 'output-0', 'mesh')
+  const inside = makeEdge('5', 'output-0', '6', 'input-0')
+  const targets = ['6', '7'].map((id) => makeCanvasNode(id, data))
+  const nodes = [source, ...targets]
+  const exposure = explicitGroupExposure(nodes, [inside])
+  const group = createNetworkNodeDefinition('Mesh', nodes, [inside], exposure)
+  expect(group.arguments[group.outputs[0]].max_connections).toBe(1)
+  const third = makeEdge('5', 'output-0', '7', 'input-0')
+  expect(
+    explicitGroupExposure(
+      clearConnectedExposures(nodes, third, [inside, third]),
+      [inside, third]
+    ).size
+  ).toBe(0)
 })

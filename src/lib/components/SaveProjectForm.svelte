@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { workflowService } from '../stores/workflowService.svelte'
   import { saveProject } from '../requests/projects'
   import { getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { currentProjectState } from '../stores/currentProjectStore.svelte'
+  import { getRegistryBackend } from '../stores/registryStore.svelte'
   import { parseGraphWithQualifiedIds } from '../graph/graphParser'
   import Button from './layout/Button.svelte'
   import { getModal } from './layout/Modal.svelte'
@@ -28,13 +30,14 @@
     try {
       const parsedGraph = parseGraphWithQualifiedIds(
         getNodesSnapshot(),
-        getEdgesSnapshot()
+        getEdgesSnapshot(),
+        getRegistryBackend()
       )
       const savedProject = await saveProject({
         name,
         description:
           description || 'Graph created on ' + new Date().toISOString(),
-        graph: parsedGraph,
+        graph: workflowService.saveDocument({ ...parsedGraph, version: 1 }),
       })
       currentProjectState.set(savedProject)
 
