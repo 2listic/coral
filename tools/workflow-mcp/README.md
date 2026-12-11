@@ -10,7 +10,10 @@ MCP launches the execution service as `PROGRAM [ARGS] exchange`. It discovers th
 
 | Tool                     | Purpose                                                                                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `describe_service`       | Read the service identity, operations, features, digests and unavailable targets.                                                                 |
+| `describe_service`       | Read service capabilities and digests. Pass `configuration_path` to read a section of the editable parameter tree.                                |
+| `discover_executables`   | Look up a local command on `PATH` or check an absolute executable path.                                                                           |
+| `inspect_executable`     | Run the chosen local program with exactly `-h` or `--help`. Return stdout, stderr and the exit code.                                              |
+| `register_executable`    | Add an executable entry to a configuration section using revision-checked `configure`.                                                            |
 | `search_nodes`           | Find a registered type by name or other registry metadata. Pass delegated type IDs in `scope` to search a child registry.                         |
 | `describe_node`          | Read typed input and output maps, parameter templates, and any resource or instance-port declarations.                                            |
 | `read_node_parameters`   | Read a declared parameter resource if the service advertises `read_parameters`.                                                                   |
@@ -35,10 +38,20 @@ codex mcp add dealiix-workflow -- "$(command -v node)" \
   "$PWD/tools/workflow-mcp/src/server.ts" \
   --backend /absolute/path/to/venv/bin/python \
   --backend-arg "$PWD/tools/orchestrator/orchestrator" \
-  --configuration /absolute/path/to/backend.config.json
+  --configuration /absolute/path/to/backend.config.json \
+  --backend-docs "$PWD/tools/orchestrator/README.md"
 ```
 
 For another local MCP client, use the same command and arguments over `stdio`. If the service is directly executable, pass it to `--backend`. Repeat `--backend-arg` for any fixed interpreter or service arguments. Use `--backend-arg=--flag` when a value begins with a dash. Start with `describe_service` to see the capabilities of the selected service. For Codex, `codex mcp list` shows the configured server. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+
+## Discover, inspect and register an executable
+
+1. Call `discover_executables` with a command name or an absolute path on the MCP host. The results preserve `PATH` order.
+2. Call `inspect_executable` with the selected path and the user's exact flag, for example `{"executable":"/absolute/path/to/solver","help_flag":"-h"}`. The client uses usage text to determine arguments and combines it with the backend guide or program documentation for file names, output formats and port types.
+3. Read the selected backend's documentation. If configured with `--backend-docs`, `describe_service` returns the URI of its Markdown resource. Request the documented `configuration_path` and use the returned `configuration_digest`.
+4. Call `register_executable` with `section_path`, a new `entry` key, its `definition` in [v1 parameter tree form](../../schemas/parameters.schema.json), and that digest. The backend validates and persists the resulting whole tree. A stale digest or a duplicate key requires a new request. The reply reports newly visible registry types and any unavailable targets. Use `describe_node` to check the published ports.
+
+Each backend defines its configuration keys and executable interface. A service must advertise `configure` to accept a registration. For the Python service, use the [documented executable profile](../orchestrator/README.md#executable-inputs-outputs-and-arguments). The `binary` path there is on the selected execution host. For remote targets, use the path and help obtained on that host and supply the entry as documented by the backend.
 
 ## Reproduce the mesh preflight
 
@@ -50,10 +63,11 @@ npm --prefix tools/workflow-mcp run demo -- \
   --python /absolute/path/to/venv/bin/python \
   --coral /absolute/path/to/coral \
   --plugin /absolute/path/to/libcoral_backend_dealii.so \
-  --mesh-graph "$PWD/coral/test_files/graph-no-name.json"
+  --mesh-graph "$PWD/coral/test_files/graph-no-name.json" \
+  --help-flag=-h
 ```
 
-The example runs as an external MCP client, starts the server over stdio, and goes through `tools/list` and `tools/call`. It validates [the portable fixture](../../schemas/examples/portable-workflow.json), finds `orchestrator::Field`, inspects its `mesh` input, `field` output and inline stage parameters, and inspects the CORAL child registry under `orchestrator::Mesh`. It saves a seed for the existing mesh stage through the shared codec, adds Field and connects the ports below through MCP. The File nodes bind the backend's file artifact and carry its path and lifetime.
+The example runs as an external MCP client, starts the server over stdio, and goes through `tools/list` and `tools/call`. It validates [the portable fixture](../../schemas/examples/portable-workflow.json), inspects Python with the selected help flag (default `--help`), registers Field in a temporary backend profile, finds `orchestrator::Field`, inspects its `mesh` input, `field` output and inline stage parameters, and inspects the CORAL child registry under `orchestrator::Mesh`. It saves a seed for the existing mesh stage through the shared codec, adds Field and connects the ports below through MCP. The File nodes bind the backend's file artifact and carry its path and lifetime.
 
 | Output                | Input                      |
 | --------------------- | -------------------------- |
