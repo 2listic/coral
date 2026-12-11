@@ -50,6 +50,10 @@
     workflowService,
   } from '../../stores/workflowService.svelte'
 
+  import WorkflowDashboard from '../WorkflowDashboard.svelte'
+
+  let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
+
   const { fitView, getInternalNode } = useSvelteFlow()
 
   const loginModalId = 'login-modal'
@@ -557,6 +561,17 @@
       return value
     })
 
+  const openDashboard = () =>
+    runAction(async () => {
+      const label =
+        activeOrigin?.kind === 'local'
+          ? activeOrigin.source.fileName
+          : activeOrigin?.kind === 'archive'
+            ? activeOrigin.source.name
+            : graphStackState.currentLabel
+      await dashboard?.open(snapshotWorkflow(), label)
+    })
+
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
@@ -716,6 +731,11 @@
         <ExecuteIcon width="30px" height="30px" />
       {/snippet}
       {#snippet items()}
+        <SidebarGroupButtonItem
+          label="Workflow dashboard"
+          onclick={openDashboard}
+          disabled={runActionPending || graphStackState.canGoBack}
+        />
         <SidebarGroupButtonItem
           label="Run new job"
           onclick={handleExecution}
@@ -986,6 +1006,10 @@
   {/each}
   <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
 </Modal>
+
+{#key graphStackState.generation}
+  <WorkflowDashboard bind:this={dashboard} />
+{/key}
 
 <style>
   .run-outputs {
