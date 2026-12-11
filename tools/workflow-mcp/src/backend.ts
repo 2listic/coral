@@ -10,6 +10,7 @@ type BackendHeader = JsonObject & {
   id: string
   operations?: string[]
   configuration_file?: boolean
+  configuration?: JsonObject
   configuration_digest?: string
   registry_digest?: string
 }
@@ -122,6 +123,34 @@ export class Backend {
         `The selected service does not advertise ${operation}`
       )
     return this.exchange(operation, fields, discovery.configuration)
+  }
+
+  async configure(
+    discovery: Discovery,
+    configuration: JsonObject
+  ): Promise<Reply> {
+    try {
+      const reply = await this.call(discovery, 'configure', {
+        configuration_digest: discovery.digests.configuration_digest,
+        configuration,
+      })
+      if ('result' in reply) {
+        const updated = (reply.result as Registry).__backend
+        if (
+          updated?.id !== discovery.header.id ||
+          updated.configuration_file !== discovery.header.configuration_file
+        ) {
+          fail(
+            'invalid_backend_response',
+            'Configure returned a different backend identity or configuration-file capability'
+          )
+        }
+      }
+      return reply
+    } finally {
+      // A stale or interrupted write also requires a new discovery before editing again.
+      this.snapshot = undefined
+    }
   }
 
   private async discover(): Promise<Discovery> {
