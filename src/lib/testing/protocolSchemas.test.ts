@@ -19,6 +19,7 @@ const checkedBy =
 
 const documents: [ProtocolSchema, string][] = [
   ...jsonFiles('examples/graphs').map(checkedBy('network')),
+  ...jsonFiles('examples/workflows').map(checkedBy('workflow-v1')),
   ...jsonFiles('examples/parameters').map(checkedBy('parameters')),
   ...jsonFiles('src/lib/data').map(checkedBy('native-registry')),
   ...jsonFiles('test_files', 'network-').map(checkedBy('network')),

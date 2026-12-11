@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "registry": "mock",
+  "registries": {
+    "mock": {
+      "mock::Stage": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "mock::dependency",
+            "max_connections": null
+          },
+          "Files": {
+            "name": "Files",
+            "type": "mock::file",
+            "max_connections": null
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "mock::dependency"
+          },
+          "Artifacts": {
+            "name": "Artifacts",
+            "type": "mock::file"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "registered",
+        "type": "mock::Stage",
+        "id": "prepared_stage",
+        "name": "Prepared stage",
+        "configuration": {
+          "message": "Baseline",
+          "iterations": "2",
+          "enabled": "true",
+          "outcome": "success"
+        },
+        "configuration_exposures": {
+          "exposures": [
+            {
+              "path": ["message"],
+              "type": "string",
+              "input": true,
+              "output": false
+            },
+            {
+              "path": ["iterations"],
+              "type": "int",
+              "input": true,
+              "output": false
+            },
+            {
+              "path": ["enabled"],
+              "type": "bool",
+              "input": true,
+              "output": false
+            },
+            {
+              "path": ["outcome"],
+              "type": "selection",
+              "input": true,
+              "output": false,
+              "choices": ["success", "missing_output"]
+            }
+          ]
+        }
+      }
+    },
+    "edges": {}
+  }
+}
