@@ -2,6 +2,7 @@ import { createCanvasNode } from './canvasNodeUtils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type {
   BackendIdentity,
+  SubGraphNodeDefinition,
   Network,
   StandardNodeDefinition,
   RegisteredNodes,
@@ -17,6 +18,7 @@ import collectionsMathRegistry from '../data/collectionsMathNodes.json'
 
 const mockStore = vi.hoisted(() => ({
   nodeDataByType: {} as Record<string, StandardNodeDefinition>,
+  networkNodeDataByName: {} as Record<string, SubGraphNodeDefinition>,
   backend: undefined as BackendIdentity | undefined,
 }))
 
@@ -30,8 +32,12 @@ vi.mock('../stores/registryStore.svelte', () => ({
     }
     return structuredClone(node)
   }),
-  getNetworkNodeDefinition: vi.fn(),
-  addNetworkNode: vi.fn(),
+  getNetworkNodeDefinition: vi.fn(
+    (name: string) => mockStore.networkNodeDataByName[name]
+  ),
+  addNetworkNode: vi.fn(async (name: string, node: SubGraphNodeDefinition) => {
+    mockStore.networkNodeDataByName[name] = structuredClone(node)
+  }),
   getRegistryBackend: vi.fn(() => mockStore.backend),
 }))
 
@@ -40,6 +46,7 @@ import {
   addQualifiedIds,
   removeQualifiedIds,
   parseGraphToProtocol,
+  importGraphFromProtocol,
   parseGraphWithQualifiedIds,
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
@@ -359,6 +366,29 @@ describe('validateGraphData', () => {
       graphNetworkNode = structuredClone(
         validQualifiedGraphNetworkNode
       ) as Network
+    })
+
+    it('rebuilds an omitted network interface before validating its outer edges', async () => {
+      const graph = structuredClone(
+        validQualifiedGraphNetworkNode
+      ) as unknown as Network
+      const expected = structuredClone(
+        graph.workflow.nodes['12'] as SubGraphNodeDefinition
+      )
+      const networkNode = graph.workflow.nodes['12'] as SubGraphNodeDefinition
+      networkNode.arguments = []
+      networkNode.inputs = []
+      networkNode.outputs = []
+
+      const result = await importGraphFromProtocol(graph)
+
+      expect(result.invalidEdges).toHaveLength(0)
+      expect(networkNode.arguments).toEqual([])
+      expect(mockStore.networkNodeDataByName[networkNode.name]).toMatchObject({
+        arguments: expected.arguments,
+        inputs: expected.inputs,
+        outputs: expected.outputs,
+      })
     })
 
     it('accepts a well defined MWE graph which includes a network node', () => {

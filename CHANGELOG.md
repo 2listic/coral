@@ -18,6 +18,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
+- Derive omitted reusable network interfaces during import before validating their external connections.
+
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Validate canvas connections against published port limits. Dragging a selection input onto the canvas creates a connected dropdown with the accepted choices.
 
 - [#277](https://github.com/2listic/dealiiX-platform/pull/277) Use the existing graph editor, palette and configuration panels with the workflow service. Submit the saved graph and display the backend's run status and logs.
