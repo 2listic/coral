@@ -20,6 +20,7 @@ const { values } = parseArgs({
     python: { type: 'string' },
     coral: { type: 'string' },
     plugin: { type: 'string' },
+    'help-flag': { type: 'string', default: '--help' },
     'mesh-graph': {
       type: 'string',
       default: join(root, 'coral/test_files/graph-no-name.json'),
@@ -53,8 +54,6 @@ const tree = (data) =>
   )
 
 if (!values.mock) {
-  // The mesh_scene example feeds a CORAL mesh into this same Python program.
-  // Declare its file interface explicitly to publish meaningful stable IDs.
   await write(profile, {
     backend: { id: 'orchestrator' },
     configuration: tree({
@@ -72,22 +71,6 @@ if (!values.mock) {
           binary: resolve(values.coral),
           plugin: resolve(values.plugin),
           plugin_id: 'dealii',
-        },
-        Field: {
-          target: 'local',
-          node_id: 'Field',
-          binary: resolve(values.python),
-          display_name: 'Populate field',
-          argv: {
-            0: join(
-              root,
-              'tools/orchestrator/examples/mesh_scene/populate_field.py'
-            ),
-            1: '{inputs.mesh}',
-            2: '{outputs.field}',
-          },
-          inputs: { mesh: 'file' },
-          outputs: { field: { type: 'file', path: 'field.vtk' } },
         },
       },
     }),
@@ -108,7 +91,14 @@ const transport = new StdioClientTransport({
         ? 'test_files/protocol-mock/backend.cjs'
         : 'tools/orchestrator/orchestrator'
     ),
-    ...(values.mock ? [] : ['--configuration', profile]),
+    ...(values.mock
+      ? []
+      : [
+          '--configuration',
+          profile,
+          '--backend-docs',
+          join(root, 'tools/orchestrator/README.md'),
+        ]),
   ],
   env: {
     ...process.env,
@@ -182,7 +172,108 @@ try {
         parameters,
       })
     )
+    // The mock has a different settings tree. Check that MCP round-trips an
+    // opaque executable entry without assuming the orchestrator's schema.
+    const catalog = tree({ command: process.execPath })
+    const registered = await call('register_executable', {
+      section_path: [],
+      entry: 'Demo executable',
+      definition: catalog,
+      configuration_digest: service.configuration_digest,
+    })
+    assert.deepEqual(registered.result?.entry_path, ['Demo executable'])
+    const settings = await call('describe_service', { configuration_path: [] })
+    assert.deepEqual(settings.configuration['Demo executable'], catalog)
   } else {
+    const { contents } = await client.readResource({
+      uri: service.backend_documentation,
+    })
+    assert.match(contents[0].text, /Executable inputs, outputs and arguments/)
+    const { paths } = await call('discover_executables', {
+      executable: resolve(values.python),
+    })
+    assert.deepEqual(paths, [resolve(values.python)])
+    const help = await call('inspect_executable', {
+      executable: paths[0],
+      help_flag: values['help-flag'],
+    })
+    assert.equal(help.help_flag, values['help-flag'])
+    assert.equal(help.exit_code, 0)
+    assert.match(help.stdout, /usage:/i)
+
+    const section = await call('describe_service', {
+      configuration_path: ['Executables'],
+    })
+    assert.ok(section.configuration.Mesh)
+    assert.equal(section.configuration.Field, undefined)
+    // The executable help describes the interpreter CLI. The mesh_scene example
+    // provides the script's arguments and the backend guide defines its ports.
+    const registration = {
+      section_path: ['Executables'],
+      entry: 'Field',
+      configuration_digest: section.configuration_digest,
+      definition: tree({
+        target: 'local',
+        node_id: 'Field',
+        binary: help.path,
+        display_name: 'Populate field',
+        argv: {
+          0: join(
+            root,
+            'tools/orchestrator/examples/mesh_scene/populate_field.py'
+          ),
+          1: '{inputs.mesh}',
+          2: '{outputs.field}',
+        },
+        inputs: { mesh: 'file' },
+        outputs: { field: { type: 'file', path: 'field.vtk' } },
+      }),
+    }
+    const registered = await call('register_executable', registration)
+    assert.ok(
+      registered.result?.added_types.includes('orchestrator::Field'),
+      JSON.stringify(registered)
+    )
+    const updated = await call('describe_service', {
+      configuration_path: ['Executables'],
+    })
+    assert.equal(
+      updated.configuration_digest,
+      registered.result.configuration_digest
+    )
+    assert.notEqual(
+      updated.configuration_digest,
+      registration.configuration_digest
+    )
+    assert.deepEqual(updated.configuration.Mesh, section.configuration.Mesh)
+    assert.equal(
+      (await read(profile)).configuration.Executables.Field.binary.value,
+      help.path
+    )
+
+    const stale = await client.callTool({
+      name: 'register_executable',
+      arguments: { ...registration, entry: 'AnotherField' },
+    })
+    assert.equal(stale.structuredContent?.error?.code, 'stale_configuration')
+    const duplicate = await client.callTool({
+      name: 'register_executable',
+      arguments: {
+        ...registration,
+        configuration_digest: updated.configuration_digest,
+      },
+    })
+    assert.equal(
+      duplicate.structuredContent?.error?.code,
+      'configuration_entry_exists'
+    )
+    console.log(
+      JSON.stringify({
+        registration: registered.result,
+        help_flag: help.help_flag,
+      })
+    )
+
     const search = await call('search_nodes', { query: 'Populate field' })
     const field = search.nodes.find(
       ({ type }) => type === 'orchestrator::Field'
