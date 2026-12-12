@@ -141,7 +141,7 @@ The port grid has three columns, and each handle lives inside its row:
   - a SELF output's from [resolveOutputTypeCandidates](../../src/lib/graph/canvasNodeUtils.ts): its `output_type` when the entry has one, else its base types and its own type;
   - any other port's from its `argument.type`.
 - A literal has handles but no labels: `1.25rem` rows (`.unlabelled`).
-- A parameter-file node draws its own rows and handles in [ParameterFilePorts.svelte](../../src/lib/components/nodes/ParameterFilePorts.svelte).
+- Exposed configuration and parameter-file entries draw their rows and handles in [ConfigurationPorts.svelte](../../src/lib/components/nodes/ConfigurationPorts.svelte).
 
 ## Resolution passes
 
