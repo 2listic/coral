@@ -1,0 +1,145 @@
+{
+  "backend": {
+    "id": "orchestrator"
+  },
+  "configuration": {
+    "runs_directory": {
+      "value": "/tmp/dealiix-orchestrator/runs",
+      "default_value": "/tmp/dealiix-orchestrator/runs",
+      "pattern": "[DirectoryName]",
+      "pattern_description": "[DirectoryName]",
+      "documentation": "Directory for run records."
+    },
+    "Hosts": {
+      "local": {
+        "address": {
+          "value": "",
+          "default_value": "",
+          "documentation": "SSH address. Empty runs on this machine.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "workdir": {
+          "value": "/tmp/dealiix-orchestrator/local",
+          "default_value": "/tmp/dealiix-orchestrator/local",
+          "pattern": "[DirectoryName]",
+          "pattern_description": "[DirectoryName]",
+          "documentation": "Directory for target run files."
+        },
+        "rundir": {
+          "value": "/tmp/dealiix-orchestrator/local/runs",
+          "default_value": "/tmp/dealiix-orchestrator/local/runs",
+          "documentation": "Directory for stage run files.",
+          "pattern": "[DirectoryName]",
+          "pattern_description": "[DirectoryName]"
+        },
+        "scheduler": {
+          "value": "none",
+          "default_value": "none",
+          "documentation": "Execution scheduler.",
+          "pattern": "[Selection none|slurm ]",
+          "pattern_description": "[Selection none|slurm ]"
+        },
+        "mpi": {
+          "launcher": {
+            "value": "mpirun",
+            "default_value": "mpirun",
+            "documentation": "Host MPI launcher.",
+            "pattern": "[Anything]",
+            "pattern_description": "[Anything]"
+          }
+        }
+      }
+    },
+    "Executables": {
+      "local": {
+        "binary": {
+          "value": "/opt/coral/bin/coral",
+          "default_value": "/opt/coral/bin/coral",
+          "pattern": "[FileName (Type: input)]",
+          "pattern_description": "[FileName (Type: input)]",
+          "documentation": "CORAL CLI executable."
+        },
+        "plugin": {
+          "value": "/opt/coral/lib/libcoral_backend_dealii.so",
+          "default_value": "/opt/coral/lib/libcoral_backend_dealii.so",
+          "pattern": "[FileName (Type: input)]",
+          "pattern_description": "[FileName (Type: input)]",
+          "documentation": "CORAL plugin library."
+        },
+        "plugin_id": {
+          "value": "dealii",
+          "default_value": "dealii",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Logical CORAL plugin name."
+        },
+        "target": {
+          "value": "local",
+          "default_value": "local",
+          "documentation": "Host section that runs this program.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "node_id": {
+          "value": "CoralLocal",
+          "default_value": "CoralLocal",
+          "documentation": "Stable node identifier.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "mpi_enabled": {
+          "value": "false",
+          "default_value": "false",
+          "documentation": "Enable MPI by default.",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]"
+        },
+        "mpi_processes": {
+          "value": "1",
+          "default_value": "1",
+          "documentation": "Default number of MPI ranks.",
+          "pattern": "[Integer range 1...2147483647 (inclusive)]",
+          "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+        }
+      },
+      "CountLines": {
+        "binary": {
+          "value": "/usr/bin/wc",
+          "default_value": "/usr/bin/wc",
+          "pattern": "[FileName (Type: input)]",
+          "pattern_description": "[FileName (Type: input)]",
+          "documentation": "Standalone executable."
+        },
+        "target": {
+          "value": "local",
+          "default_value": "local",
+          "documentation": "Host section that runs this program.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "node_id": {
+          "value": "CountLines",
+          "default_value": "CountLines",
+          "documentation": "Stable node identifier.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "mpi_enabled": {
+          "value": "false",
+          "default_value": "false",
+          "documentation": "Enable MPI by default.",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]"
+        },
+        "mpi_processes": {
+          "value": "1",
+          "default_value": "1",
+          "documentation": "Default number of MPI ranks.",
+          "pattern": "[Integer range 1...2147483647 (inclusive)]",
+          "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+        }
+      }
+    }
+  }
+}
