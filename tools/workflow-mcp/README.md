@@ -4,54 +4,61 @@ Local prototype for [#283](https://github.com/2listic/dealiiX-platform/issues/28
 
 ## Design
 
-TypeScript and MCP over local `stdio` are the choices for this increment. The package uses the official MCP SDK and runs with Node.js 22.18 or newer. It is independent of Electron and uses the Platform's [workflow codec](../../protocol/workflow.mjs) and [v1 schemas](../../schemas/workflow-contract-v1.md). [MCP TypeScript SDK](https://ts.sdk.modelcontextprotocol.io/v2/)
+The Platform MCP uses the same canonical workflow document and [codec](../../protocol/workflow.mjs) as the graphical editor. It discovers node descriptions, ports and parameters through `describe` and uses only the [execution-service v1 contract](../../schemas/workflow-contract-v1.md) to work with the selected service.
 
-MCP launches the execution service as `PROGRAM [ARGS] exchange`. It discovers the service once per session and, if advertised, uses the selected configuration file in a second `describe` call. `describe_service` with `refresh: true` reloads the snapshot. Preflight sends the same canonical JSON document the client can save, with the configuration and registry digests from that snapshot. The backend decides whether the graph is valid and MCP returns its complete reply.
+| Task                                                 | Tools                                                                                                |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Discover capabilities, nodes and parameter resources | `describe_service`, `search_nodes`, `describe_node`, `read_node_parameters`                          |
+| Build and position the graph                         | `add_workflow_node`, `move_workflow_node`, `connect_workflow_ports`, `disconnect_workflow_ports`     |
+| Manage nested graphs                                 | `add_workflow_group`, `set_group_ports`, and the editing tools' optional `path` of ancestor node IDs |
+| Preflight and run                                    | `validate_workflow`, `submit_workflow`, `inspect_workflow_run`, `control_workflow_run`               |
+| Apply a live edit                                    | `get_active_workflow`, `apply_active_workflow`                                                       |
 
-| Tool                     | Purpose                                                                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `describe_service`       | Read service capabilities and digests. Pass `configuration_path` to read a section of the editable parameter tree.                                |
-| `discover_executables`   | Look up a local command on `PATH` or check an absolute executable path.                                                                           |
-| `inspect_executable`     | Run the chosen local program with exactly `-h` or `--help`. Return stdout, stderr and the exit code.                                              |
-| `register_executable`    | Add an executable entry to a configuration section using revision-checked `configure`.                                                            |
-| `search_nodes`           | Find a registered type by name or other registry metadata. Pass delegated type IDs in `scope` to search a child registry.                         |
-| `describe_node`          | Read typed input and output maps, parameter templates, and any resource or instance-port declarations.                                            |
-| `read_node_parameters`   | Read a declared parameter resource if the service advertises `read_parameters`.                                                                   |
-| `add_workflow_node`      | Add a registered leaf at the root. Omit `document` to start a graph. Optional `settings` takes canonical instance fields such as `configuration`. |
-| `connect_workflow_ports` | Connect root-level nodes by stable node ID and named output/input ID.                                                                             |
-| `validate_workflow`      | Preflight the document and return the service's result or diagnostic with `node_path` when available.                                             |
+The client holds the workflow JSON between calls and can save the returned document directly. Adding a delegated stage starts with an empty child graph. Populate it using the child registry and a workflow `path` that identifies the stage instance. Validation and submission pass both digests from discovery. Supply a stable `request_key` to submit and reuse it when retrying the same request. Run controls depend on the operations advertised by the selected service.
 
-The client holds the JSON document and saves it where needed. Editing covers registered leaves and root-level edges, including connections to an existing delegated stage. CORAL plugin development belongs in [2listic/coral](https://github.com/2listic/coral). The prototype uses the contract in [#277](https://github.com/2listic/dealiiX-platform/pull/277) at `c6562bac`. Shared changes to exposed ports, metadata or capabilities belong in [#279](https://github.com/2listic/dealiiX-platform/issues/279). [#289](https://github.com/2listic/dealiiX-platform/pull/289) is under review.
+## Connect a standalone client
 
-## Connect Codex or another MCP client
-
-Install the MCP package from the repository root. For the Python backend, install [its requirements](../orchestrator/requirements.txt) into the environment you will launch.
+Use Node.js 22.18 or newer. Install the package and supply the command that launches any v1 service. This example uses the JavaScript mock. Run `npm ci` at the repository root to install the mock's dependencies.
 
 ```sh
 npm --prefix tools/workflow-mcp ci
-```
-
-With a backend profile selected, pass absolute paths from the repository root. Omit `--configuration` to use the service defaults.
-
-```sh
 codex mcp add dealiix-workflow -- "$(command -v node)" \
   "$PWD/tools/workflow-mcp/src/server.ts" \
-  --backend /absolute/path/to/venv/bin/python \
-  --backend-arg "$PWD/tools/orchestrator/orchestrator" \
-  --configuration /absolute/path/to/backend.config.json \
-  --backend-docs "$PWD/tools/orchestrator/README.md"
+  --backend "$(command -v node)" \
+  --backend-arg "$PWD/test_files/protocol-mock/backend.cjs"
 ```
 
-For another local MCP client, use the same command and arguments over `stdio`. If the service is directly executable, pass it to `--backend`. Repeat `--backend-arg` for any fixed interpreter or service arguments. Use `--backend-arg=--flag` when a value begins with a dash. Start with `describe_service` to see the capabilities of the selected service. For Codex, `codex mcp list` shows the configured server. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
+For a configurable service, pass `--configuration` with its profile path. Repeat `--backend-arg` for fixed launcher arguments and use `--backend-arg=--flag` when a value begins with a dash. Other local MCP clients can start the same command over stdio. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
 
-## Discover, inspect and register an executable
+## Connect to a live desktop session
 
-1. Call `discover_executables` with a command name or an absolute path on the MCP host. The results preserve `PATH` order.
-2. Call `inspect_executable` with the selected path and the user's exact flag, for example `{"executable":"/absolute/path/to/solver","help_flag":"-h"}`. The client uses usage text to determine arguments and combines it with the backend guide or program documentation for file names, output formats and port types.
-3. Read the selected backend's documentation. If configured with `--backend-docs`, `describe_service` returns the URI of its Markdown resource. Request the documented `configuration_path` and use the returned `configuration_digest`.
-4. Call `register_executable` with `section_path`, a new `entry` key, its `definition` in [v1 parameter tree form](../../schemas/parameters.schema.json), and that digest. The backend validates and persists the resulting whole tree. A stale digest or a duplicate key requires a new request. The reply reports newly visible registry types and any unavailable targets. Use `describe_node` to check the published ports.
+On macOS or Linux, start the desktop with a Unix socket in a private directory. Use the same socket path when configuring the MCP server. The desktop's current settings determine the execution service.
 
-Each backend defines its configuration keys and executable interface. A service must advertise `configure` to accept a registration. For the Python service, use the [documented executable profile](../orchestrator/README.md#executable-inputs-outputs-and-arguments). The `binary` path there is on the selected execution host. For remote targets, use the path and help obtained on that host and supply the entry as documented by the backend.
+```sh
+npm run build
+session_directory=$(mktemp -d /tmp/dealiix-mcp.XXXXXX)
+DEALIIX_MCP_SOCKET="$session_directory/workflow.sock" npm start
+```
+
+In a second terminal or your local MCP client, use the socket path from the previous command.
+
+```sh
+codex mcp add dealiix-workflow-live -- "$(command -v node)" \
+  "$PWD/tools/workflow-mcp/src/server.ts" \
+  --desktop-socket /tmp/dealiix-mcp.XXXXXX/workflow.sock
+```
+
+Open the root canvas and close any open parameter editor. Read the canvas with `get_active_workflow`. Pass its `document` through the editing tools, then call `apply_active_workflow` with the edited document and the original `revision`. The update appears immediately and can be undone in the editor. If the canvas changed in the meantime, the desktop returns `workflow_conflict`. Fetch a fresh snapshot and reapply the intended changes. The live demo starts an isolated Electron session with the mock and exercises editing, validation, submission, stale edits and undo.
+
+```sh
+node tools/workflow-mcp/desktop-demo.mjs
+```
+
+## Register executables with the optional administration MCP
+
+Start `tools/workflow-mcp/src/orchestrator-admin.ts` as a second server in the MCP host. Give it the same standalone backend command and profile as the Platform session. Pass `--backend-docs FILE` to expose the selected backend's Markdown documentation.
+
+Use `discover_executables` to resolve a local command, then `inspect_executable` with the selected path and either `-h` or `--help`. Use the backend documentation to prepare the entry as a [v1 parameter tree](../../schemas/parameters.schema.json). Get the destination section and digest with the administration server's `describe_service`. Submit the entry with `register_executable`, then refresh the Platform service's registry with `describe_service` and `refresh: true`. The [Python orchestrator guide](../orchestrator/README.md#executable-inputs-outputs-and-arguments) documents its entry format. Native CORAL plugin development belongs in [2listic/coral](https://github.com/2listic/coral).
 
 ## Reproduce the mesh preflight
 
@@ -63,11 +70,10 @@ npm --prefix tools/workflow-mcp run demo -- \
   --python /absolute/path/to/venv/bin/python \
   --coral /absolute/path/to/coral \
   --plugin /absolute/path/to/libcoral_backend_dealii.so \
-  --mesh-graph "$PWD/coral/test_files/graph-no-name.json" \
   --help-flag=-h
 ```
 
-The example runs as an external MCP client, starts the server over stdio, and goes through `tools/list` and `tools/call`. It validates [the portable fixture](../../schemas/examples/portable-workflow.json), inspects Python with the selected help flag (default `--help`), registers Field in a temporary backend profile, finds `orchestrator::Field`, inspects its `mesh` input, `field` output and inline stage parameters, and inspects the CORAL child registry under `orchestrator::Mesh`. It saves a seed for the existing mesh stage through the shared codec, adds Field and connects the ports below through MCP. The File nodes bind the backend's file artifact and carry its path and lifetime.
+The example runs as an external MCP client, starts the server over stdio, and goes through `tools/list` and `tools/call`. It validates [the portable fixture](../../schemas/examples/portable-workflow.json), inspects Python with the selected help flag (default `--help`), registers Field in a temporary backend profile, finds `orchestrator::Field`, inspects its `mesh` input, `field` output and inline stage parameters, and inspects the CORAL child registry under `orchestrator::Mesh`. It creates the delegated stage and its mesh subgraph through Platform MCP tools, using the ports the service publishes for each node. It adds Field and connects the ports below. The File nodes bind the backend's file artifact and carry its path and lifetime.
 
 | Output                | Input                      |
 | --------------------- | -------------------------- |
@@ -84,7 +90,7 @@ The demo writes `workflow.json` and `backend.config.json` to a new temporary dir
 | Saved mesh → File → Field graph, Python with local CORAL/deal.II | `valid: true`                                                                          |
 | Same graph with Field's `mesh` input replaced by `missing_mesh`  | `incompatible_port`, message `Incompatible inputs port missing_mesh`, path `["field"]` |
 
-The JavaScript reference service also advertises an example parameter resource. To repeat the portable check and read that resource through MCP, install the repository root dependencies and run `npm --prefix tools/workflow-mcp run demo -- --mock`. In the concrete mesh profile, Field advertises inline configuration.
+The JavaScript reference service also advertises an example parameter resource. To repeat the portable validation and submission and read that resource through MCP, install the repository root dependencies and run `npm --prefix tools/workflow-mcp run demo -- --mock`. In the concrete mesh profile, Field advertises inline configuration.
 
 ```sh
 npm --prefix tools/workflow-mcp run check

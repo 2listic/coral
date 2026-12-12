@@ -68,6 +68,17 @@ app.whenReady().then(async () => {
   registerFrontendSettings(app.getAppPath())
   createWindow()
 
+  const socket = process.env.DEALIIX_MCP_SOCKET
+  if (socket) {
+    try {
+      const { serveWorkflowDesktop } = await import('./utils/workflowDesktopSession.js')
+      const session = serveWorkflowDesktop(socket, app.getAppPath(), () => mainWindow)
+      app.once('before-quit', () => session.close())
+    } catch (error) {
+      console.error('Cannot open workflow MCP session:', error)
+    }
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })

@@ -95,14 +95,22 @@ export class Backend {
   private readonly args: string[]
   private readonly configuration?: string
 
-  constructor(command: string, args: string[], configuration?: string) {
+  private readonly transport?: (request: JsonObject) => Promise<unknown>
+
+  constructor(
+    command: string,
+    args: string[],
+    configuration?: string,
+    transport?: (request: JsonObject) => Promise<unknown>
+  ) {
+    this.transport = transport
     this.command = command
     this.args = args
     this.configuration = configuration
   }
 
   describe(refresh = false): Promise<Discovery> {
-    if (refresh || !this.snapshot) {
+    if (this.transport || refresh || !this.snapshot) {
       const current = this.discover().catch((error) => {
         if (this.snapshot === current) this.snapshot = undefined
         throw error
@@ -197,6 +205,8 @@ export class Backend {
     const request = { version: 1, operation, ...fields }
     if (!requestSchema(request))
       fail('invalid_request', ajv.errorsText(requestSchema.errors))
+    if (this.transport)
+      return this.checkReply(await this.transport(request), operation)
     const args = [
       ...this.args,
       ...(configuration ? ['--configuration', configuration] : []),
@@ -235,6 +245,10 @@ export class Backend {
     } catch {
       fail('invalid_backend_response', 'Backend exchange did not return JSON')
     }
+    return this.checkReply(reply, operation)
+  }
+
+  private checkReply(reply: unknown, operation: string): Reply {
     if (
       !replySchema(reply) ||
       (reply.operation !== undefined && reply.operation !== operation)

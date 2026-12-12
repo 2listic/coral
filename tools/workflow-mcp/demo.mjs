@@ -21,10 +21,6 @@ const { values } = parseArgs({
     coral: { type: 'string' },
     plugin: { type: 'string' },
     'help-flag': { type: 'string', default: '--help' },
-    'mesh-graph': {
-      type: 'string',
-      default: join(root, 'coral/test_files/graph-no-name.json'),
-    },
   },
 })
 if (!values.mock && !(values.python && values.coral && values.plugin)) {
@@ -77,39 +73,34 @@ if (!values.mock) {
   })
 }
 
-const server = fileURLToPath(new URL('src/server.ts', import.meta.url))
-const transport = new StdioClientTransport({
-  command: process.execPath,
-  args: [
-    server,
-    '--backend',
-    values.mock ? process.execPath : resolve(values.python),
-    '--backend-arg',
-    join(
-      root,
-      values.mock
-        ? 'test_files/protocol-mock/backend.cjs'
-        : 'tools/orchestrator/orchestrator'
-    ),
-    ...(values.mock
-      ? []
-      : [
-          '--configuration',
-          profile,
-          '--backend-docs',
-          join(root, 'tools/orchestrator/README.md'),
-        ]),
-  ],
-  env: {
-    ...process.env,
-    XDG_CONFIG_HOME: join(directory, 'config'),
-    XDG_STATE_HOME: join(directory, 'state'),
-  },
-})
+const args = [
+  '--backend',
+  values.mock ? process.execPath : resolve(values.python),
+  '--backend-arg',
+  join(
+    root,
+    values.mock
+      ? 'test_files/protocol-mock/backend.cjs'
+      : 'tools/orchestrator/orchestrator'
+  ),
+  ...(values.mock ? [] : ['--configuration', profile]),
+]
+const transport = (file, extra = []) =>
+  new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL(file, import.meta.url)), ...args, ...extra],
+    env: {
+      ...process.env,
+      XDG_CONFIG_HOME: join(directory, 'config'),
+      XDG_STATE_HOME: join(directory, 'state'),
+    },
+  })
 const client = new Client({ name: 'dealiix-workflow-demo', version: '0.1.0' })
+const admin = new Client({ name: 'dealiix-executable-demo', version: '0.1.0' })
+const administer = (name, args) => call(name, args, admin)
 
-async function call(name, args) {
-  const reply = await client.callTool({ name, arguments: args })
+async function call(name, args, connection = client) {
+  const reply = await connection.callTool({ name, arguments: args })
   assert.ok(
     !reply.isError,
     JSON.stringify(reply.structuredContent ?? reply.content)
@@ -119,9 +110,19 @@ async function call(name, args) {
 }
 
 try {
-  await client.connect(transport)
+  await client.connect(transport('src/server.ts'))
+  await admin.connect(
+    transport(
+      'src/orchestrator-admin.ts',
+      values.mock
+        ? []
+        : ['--backend-docs', join(root, 'tools/orchestrator/README.md')]
+    )
+  )
+  const adminService = await administer('describe_service', {})
   const { tools } = await client.listTools()
   assert.ok(tools.some(({ name }) => name === 'validate_workflow'))
+  assert.ok(!tools.some(({ name }) => name === 'register_executable'))
   const service = await call('describe_service', {})
   assert.ok(service.operations.includes('validate'))
   assert.equal(service.using_configuration_file, !values.mock)
@@ -135,6 +136,15 @@ try {
     true,
     JSON.stringify(portableResult)
   )
+  const submit = await call('submit_workflow', {
+    document: portable,
+    request_key: 'portable-demo',
+  })
+  assert.ok(submit.result?.run_id, JSON.stringify(submit))
+  const status = await call('inspect_workflow_run', {
+    run_id: submit.result.run_id,
+  })
+  assert.equal(status.result?.run_id, submit.result.run_id)
   const missingFeature = await validate({
     ...portable,
     required_features: ['example.unavailable'],
@@ -158,6 +168,24 @@ try {
     assert.equal(authoredValue.result.nodes['0'].output_value, 7)
 
   if (values.mock) {
+    const group = await call('add_workflow_group', {
+      document: literal.document,
+      id: 'group',
+    })
+    const child = await call('add_workflow_node', {
+      document: group.document,
+      path: ['group'],
+      id: 'child',
+      type: 'int',
+      settings: { value: 4 },
+    })
+    const bound = await call('set_group_ports', {
+      document: child.document,
+      id: 'group',
+      inputs: {},
+      outputs: { value: { node: 'child', port: 'self' } },
+    })
+    assert.equal((await validate(bound.document)).result?.valid, true)
     const { definition } = await call('describe_node', {
       type: 'mock::Controls',
     })
@@ -175,25 +203,27 @@ try {
     // The mock has a different settings tree. Check that MCP round-trips an
     // opaque executable entry without assuming the orchestrator's schema.
     const catalog = tree({ command: process.execPath })
-    const registered = await call('register_executable', {
+    const registered = await administer('register_executable', {
       section_path: [],
       entry: 'Demo executable',
       definition: catalog,
       configuration_digest: service.configuration_digest,
     })
     assert.deepEqual(registered.result?.entry_path, ['Demo executable'])
-    const settings = await call('describe_service', { configuration_path: [] })
+    const settings = await administer('describe_service', {
+      configuration_path: [],
+    })
     assert.deepEqual(settings.configuration['Demo executable'], catalog)
   } else {
-    const { contents } = await client.readResource({
-      uri: service.backend_documentation,
+    const { contents } = await admin.readResource({
+      uri: adminService.backend_documentation,
     })
     assert.match(contents[0].text, /Executable inputs, outputs and arguments/)
-    const { paths } = await call('discover_executables', {
+    const { paths } = await administer('discover_executables', {
       executable: resolve(values.python),
     })
     assert.deepEqual(paths, [resolve(values.python)])
-    const help = await call('inspect_executable', {
+    const help = await administer('inspect_executable', {
       executable: paths[0],
       help_flag: values['help-flag'],
     })
@@ -201,7 +231,7 @@ try {
     assert.equal(help.exit_code, 0)
     assert.match(help.stdout, /usage:/i)
 
-    const section = await call('describe_service', {
+    const section = await administer('describe_service', {
       configuration_path: ['Executables'],
     })
     assert.ok(section.configuration.Mesh)
@@ -229,12 +259,12 @@ try {
         outputs: { field: { type: 'file', path: 'field.vtk' } },
       }),
     }
-    const registered = await call('register_executable', registration)
+    const registered = await administer('register_executable', registration)
     assert.ok(
       registered.result?.added_types.includes('orchestrator::Field'),
       JSON.stringify(registered)
     )
-    const updated = await call('describe_service', {
+    const updated = await administer('describe_service', {
       configuration_path: ['Executables'],
     })
     assert.equal(
@@ -251,12 +281,12 @@ try {
       help.path
     )
 
-    const stale = await client.callTool({
+    const stale = await admin.callTool({
       name: 'register_executable',
       arguments: { ...registration, entry: 'AnotherField' },
     })
     assert.equal(stale.structuredContent?.error?.code, 'stale_configuration')
-    const duplicate = await client.callTool({
+    const duplicate = await admin.callTool({
       name: 'register_executable',
       arguments: {
         ...registration,
@@ -274,6 +304,7 @@ try {
       })
     )
 
+    await call('describe_service', { refresh: true })
     const search = await call('search_nodes', { query: 'Populate field' })
     const field = search.nodes.find(
       ({ type }) => type === 'orchestrator::Field'
@@ -306,55 +337,79 @@ try {
       scope: child_scope,
     })
     assert.ok(vtk.nodes.some((node) => node.type === 'GridOut::write_vtk<2>'))
-    const child = await read(resolve(values['mesh-graph']))
-    assert.equal(child.workflow.nodes['9'].value, 'grid-1.vtk')
-    child.workflow.nodes['9'].value = '{output:mesh_vtk}'
-    const childTypes = new Set(
-      Object.values(child.workflow.nodes).map((node) => node.type)
-    )
-    const types = await Promise.all(
-      [...childTypes].map(async (type) => [
+    const types = [
+      ['triangulation', 'dealii::Triangulation<2, 2>'],
+      ['shape', 'std::string', 'hyper_cube'],
+      ['bounds', 'std::string', '0: 1: false'],
+      [
+        'generate',
+        'GridGenerator::generate_from_name_and_arguments<2>::std::function<void (dealii::Triangulation<2, 2> &, const std::string &, const std::string &)>',
+      ],
+      ['refine', 'Triangulation<2>::refine_global'],
+      ['refinements', 'unsigned int', '2'],
+      ['writer', 'dealii::GridOut'],
+      ['filename', 'std::string', '{output:mesh_vtk}'],
+      ['stream', 'std::ofstream'],
+      ['write', 'GridOut::write_vtk<2>'],
+    ]
+    const descriptions = await Promise.all(
+      [...new Set(types.map(([, type]) => type))].map(async (type) => [
         type,
         (await describe(type, child_scope)).definition,
       ])
     )
+    const childRegistry = Object.fromEntries(descriptions)
     const registry = {
       __backend: { id: service.id },
       [meshType]: {
         ...mesh,
-        value: {
-          registry: { __backend: child_backend, ...Object.fromEntries(types) },
-        },
+        value: { registry: { __backend: child_backend, ...childRegistry } },
       },
       [field.type]: definition,
       'orchestrator::LocalFile': (await describe('orchestrator::LocalFile'))
         .definition,
     }
-    const meshStage = {
-      node_type: 'network',
-      type: meshType,
-      stable_id: 'mesh',
-      value: child,
-      file_outputs: [{ id: 'mesh_vtk', port_id: 'mesh_vtk' }],
-    }
-    let document = saveWorkflow(
-      { workflow: { nodes: { 0: meshStage }, edges: {} } },
-      registry
-    )
-    const add = async (type, id, settings) => {
+    let document
+    const add = async (type, id, settings, path = []) => {
       ;({ document } = await call('add_workflow_node', {
         document,
         type,
         id,
         settings,
+        path,
       }))
     }
-    const link = async (from, output, to, input) => {
+    const link = async (from, output, to, input, path = []) => {
       ;({ document } = await call('connect_workflow_ports', {
         document,
+        path,
         source: { node: from, port: output },
         target: { node: to, port: input },
       }))
+    }
+    await add(meshType, 'mesh', {
+      file_outputs: [{ id: 'mesh_vtk', port_id: 'mesh_vtk' }],
+    })
+    for (const [id, type, value] of types)
+      await add(type, id, value === undefined ? undefined : { value }, ['mesh'])
+    for (const connection of [
+      ['triangulation', 'self', 'generate', 'triangulation'],
+      ['shape', 'self', 'generate', 'grid_generator_function_name'],
+      ['bounds', 'self', 'generate', 'grid_generator_function_arguments'],
+      ['generate', 'triangulation', 'refine', 'triangulation'],
+      ['refinements', 'self', 'refine', 'n_refinements'],
+      ['filename', 'self', 'stream', 'file_name'],
+      ['writer', 'self', 'write', 'grid_out'],
+      ['refine', 'triangulation', 'write', 'triangulation'],
+      ['stream', 'self', 'write', 'output_file'],
+    ]) {
+      const [from, output, to, input] = connection
+      const type = (id) => types.find(([key]) => key === id)[1]
+      assert.ok(
+        childRegistry[type(from)].outputs[output] &&
+          childRegistry[type(to)].inputs[input]
+      )
+      await link(from, output, to, input, ['mesh'])
     }
     const addFile = (id, path, consumed) =>
       add('orchestrator::LocalFile', id, {
@@ -406,5 +461,5 @@ try {
     )
   }
 } finally {
-  await client.close()
+  await Promise.all([client.close(), admin.close()])
 }
