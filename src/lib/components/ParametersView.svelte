@@ -343,8 +343,12 @@
 
 <div class="parameters-view">
   <div class="tree">
-    {#snippet exposureHeader(secondColumn: boolean)}
-      <div class="exposure-header" class:second-column={secondColumn}>
+    {#snippet exposureHeader(secondColumn: boolean, placeholder: boolean)}
+      <div
+        class="exposure-header"
+        class:second-column={secondColumn}
+        class:placeholder
+      >
         <div class="exposure-switches" aria-hidden="true">
           <span>Input</span>
           <span>{primitiveValue ? '' : 'Output'}</span>
@@ -378,11 +382,12 @@
                 ? 'bool'
                 : parsePatternType(val)}
           <!-- Column headers before a level's first leaf. Inside a section the
-               leaves can form two grid columns (≥900px), each needing its own. -->
+               leaves form two grid columns (≥900px): the second header always
+               fills its cell, so a lone leaf starts on the row below. -->
           {#if onExposureChange && key === leafKeys[0]}
-            {@render exposureHeader(false)}
-            {#if depth > 0 && leafKeys.length > 1}
-              {@render exposureHeader(true)}
+            {@render exposureHeader(false, false)}
+            {#if depth > 0}
+              {@render exposureHeader(true, leafKeys.length === 1)}
             {/if}
           {/if}
           <div class="param-leaf">
@@ -473,7 +478,33 @@
                     }}
                   />
                 {/if}
+                {#if exposure?.input && !readOnly}
+                  <small
+                    class="exposed-note"
+                    title={`${key} is a graph input: a connected value is used instead of this one`}
+                    >from input</small
+                  >
+                {/if}
               </label>
+            {/if}
+            <!-- Row actions sit before the switches, which stay last so they
+                 line up under the Input/Output headings. -->
+            {#if canAdd && onExposureChange && !isSelectionParameter(val)}
+              <button
+                type="button"
+                class="duplicate-btn"
+                aria-label={`Configure selection input for ${key}`}
+                onclick={() => editSelectionInput([...path, key], val)}
+                >Selection input…</button
+              >
+            {/if}
+            {#if canAdd}
+              <button
+                type="button"
+                class="delete-btn"
+                aria-label={`Delete parameter ${key}`}
+                onclick={() => deleteExtraNode(path, key)}>× Delete</button
+              >
             {/if}
             {#if onExposureChange && (!primitiveValue || primitiveInput)}
               <div class="exposure-switches">
@@ -496,23 +527,6 @@
                   />
                 {/if}
               </div>
-            {/if}
-            {#if canAdd && onExposureChange && !isSelectionParameter(val)}
-              <button
-                type="button"
-                class="duplicate-btn"
-                aria-label={`Configure selection input for ${key}`}
-                onclick={() => editSelectionInput([...path, key], val)}
-                >Selection input…</button
-              >
-            {/if}
-            {#if canAdd}
-              <button
-                type="button"
-                class="delete-btn"
-                aria-label={`Delete parameter ${key}`}
-                onclick={() => deleteExtraNode(path, key)}>× Delete</button
-              >
             {/if}
           </div>
         {:else}
@@ -788,6 +802,18 @@
   /* One column below 900px, so only the first header is needed there. */
   .exposure-header.second-column {
     display: none;
+  }
+
+  .exposure-header.placeholder {
+    visibility: hidden;
+  }
+
+  .exposed-note {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    font-style: italic;
+    opacity: 0.7;
+    white-space: nowrap;
   }
 
   @media (min-width: 900px) {

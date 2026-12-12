@@ -196,6 +196,30 @@
             {@const noun = family?.binding === 'name' ? 'port' : 'file'}
             <div class="file-port-list">
               <h4>{family?.label} <small>{family?.type}</small></h4>
+              <!-- The add form comes before the list, so the input and output
+                   name fields stay on one row however many ports exist. -->
+              {#if !family?.actions || family.actions.includes('add')}
+                <form
+                  onsubmit={(event) => {
+                    event.preventDefault()
+                    addFilePort(direction.field)
+                  }}
+                >
+                  <input
+                    aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
+                    placeholder={family?.binding === 'path'
+                      ? 'mox.json'
+                      : family?.label}
+                    bind:value={portNames[direction.field]}
+                  />
+                  <Button type="submit" size="small"
+                    >Add {noun} {direction.label.toLowerCase()}</Button
+                  >
+                </form>
+              {/if}
+              {#if portErrors[direction.field]}
+                <div role="alert">{portErrors[direction.field]}</div>
+              {/if}
               <ul>
                 {#each document.filePorts[direction.field] ?? [] as entry, index (JSON.stringify(entry))}
                   {@const name = instanceFileName(entry)}
@@ -248,28 +272,6 @@
                   </li>
                 {/each}
               </ul>
-              {#if !family?.actions || family.actions.includes('add')}
-                <form
-                  onsubmit={(event) => {
-                    event.preventDefault()
-                    addFilePort(direction.field)
-                  }}
-                >
-                  <input
-                    aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
-                    placeholder={family?.binding === 'path'
-                      ? 'mox.json'
-                      : family?.label}
-                    bind:value={portNames[direction.field]}
-                  />
-                  <Button type="submit" size="small"
-                    >Add {noun} {direction.label.toLowerCase()}</Button
-                  >
-                </form>
-              {/if}
-              {#if portErrors[direction.field]}
-                <div role="alert">{portErrors[direction.field]}</div>
-              {/if}
             </div>
           {/each}
         </div>
@@ -351,6 +353,11 @@
 
 <style>
   .preview-message {
+    margin: 0 1rem 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid var(--link-color);
+    border-radius: 4px;
+    background: var(--surface-color);
     white-space: pre-line;
   }
 
@@ -358,8 +365,14 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
     width: 100%;
     height: 100%;
+    /* Clears the top-right overlay once for the whole page; the tree below
+       no longer needs its own top gap. */
+    padding-top: 3.5rem;
+    /* Side margins grow with the window: none up to ~960px, at most 12rem. */
+    padding-inline: clamp(0rem, 10vw - 6rem, 12rem);
     background: var(--background-color);
     color: var(--ternary-color);
   }
@@ -390,13 +403,37 @@
     min-width: 0;
   }
 
+  .file-port-list form {
+    margin-bottom: 0.5rem;
+  }
+
+  /* Plain buttons keep their aria-labels; the colours match Button's default. */
   .file-port-list li button {
     margin-inline-start: 0.6rem;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--ternary-color);
+    border-radius: 8px;
+    background-color: var(--secondary-color);
+    color: var(--ternary-color);
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .file-port-list li button:hover:not(:disabled) {
+    border-color: var(--border-color-hover);
+  }
+
+  .file-port-list li button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .file-port-list input {
     min-width: 0;
     padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--background-color);
   }
 
   .editor-content {
@@ -409,6 +446,10 @@
     height: 100%;
     /* Keeps the last rows scrollable above the footer. */
     padding-bottom: 8rem;
+  }
+
+  .editor-content :global(.tree) {
+    padding-top: 1rem;
   }
 
   .editor-footer {
