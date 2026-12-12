@@ -81,6 +81,7 @@
     "electron-store": "^11.0.2",
     "elkjs": "^0.11.1",
     "fs": "^0.0.1-security",
+    "gridstack": "14.1.1",
     "ssh2": "^1.16.0"
   },
   "lint-staged": {
