@@ -254,6 +254,111 @@ class HardeningTest(unittest.TestCase):
         self.assertEqual(self.finished(run)["state"], "succeeded")
         self.assertEqual((self.jobs / run / "2/result").read_text(), "LU")
 
+    def test_worker_death_is_terminal_and_does_not_readmit_work(self):
+        self.executable("Stage", 'trap \'touch terminated; exit 0\' TERM; touch started; while :; do sleep .1; done')
+        registry = self.send("describe")["result"]
+        doc = self.document(registry, [stage("Stage", id="solver")])
+        request = {"version": 1, "operation": "submit", "network": doc, "request_key": "worker-crash",
+                   **self.publication(registry)}
+        workers = []
+        popen = subprocess.Popen
+
+        def track(*args, **kwargs):
+            result = popen(*args, **kwargs)
+            if "_worker" in args[0]:
+                workers.append(result)
+            return result
+
+        with patch.object(subprocess, "Popen", side_effect=track):
+            run = BACKEND["dispatch"](request, self.profile)["run_id"]
+        self.assertEqual(len(workers), 1)
+        directory = self.jobs / run / "0"
+        try:
+            self.wait_for((directory / "started").is_file)
+        finally:
+            workers[0].kill()
+            workers[0].wait(timeout=10)
+        state = self.finished(run)
+        self.assertEqual(state["state"], "failed")
+        self.assertEqual(state["nodes"]["0"]["error"]["code"], "worker_lost")
+        self.assertEqual(state["nodes"]["0"]["error"]["node_path"], ["solver"])
+        self.wait_for((directory / "terminated").is_file)
+        retried = self.send("submit", **{k: v for k, v in request.items() if k not in {"version", "operation"}})["result"]
+        self.assertEqual(retried, state)
+        self.assertEqual(self.send("cancel", run_id=run)["result"], state)
+
+    def test_recovery_cancels_slurm_admission_after_lost_reply(self):
+        self.executable("Stage")
+        target = next(iter(configuration(read(self.profile)).targets.values()))
+        run = BACKEND["allocate_run"](self.records)
+        (run / "0").mkdir()
+        (run / "worker.managed").touch()
+        (run / "worker.started").touch()
+        write(run / "state.json", {"run_id": run.name, "state": "running"})
+        from dataclasses import asdict, replace
+        write(run / "plan.json", {"stages": {"0": {"qid": "0", "target": asdict(replace(target, scheduler="slurm"))}}})
+        job_name = "dealiix-" + "a" * 32
+        write(run / "0/state.json", {"qualified_id": "0", "state": "running", "slurm_job_name": job_name})
+        with patch("execution.Machine.call") as invoke:
+            result = BACKEND["status"](run)
+            invoke.assert_called_once_with(["scancel", "--job-name", job_name])
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["nodes"]["0"]["error"]["code"], "worker_lost")
+
+    def test_slurm_cleanup_matches_job_name_across_client_versions(self):
+        from unittest.mock import Mock, call
+        from execution import cancel_slurm_admission
+
+        job_name = "dealiix-" + "a" * 32
+        machine = Mock()
+        machine.call.side_effect = [Error("target_error", "scancel: unrecognized option --job-name"), None]
+        cancel_slurm_admission(machine, job_name)
+        self.assertEqual(machine.call.call_args_list, [
+            call(["scancel", "--job-name", job_name]), call(["scancel", "--name", job_name]),
+        ])
+        machine.reset_mock()
+        machine.call.side_effect = Error("target_unavailable", "scheduler is unreachable")
+        with self.assertRaisesRegex(Error, "scheduler is unreachable"):
+            cancel_slurm_admission(machine, job_name)
+        machine.call.assert_called_once()
+
+
+    def test_parallel_limit_and_retry_before_worker_claim(self):
+        hold = self.root / "hold"
+        hold.touch()
+        self.config["max_parallel_stages"] = setting(1)
+        self.executable("Stage", f'while test -e "{hold}"; do sleep .1; done')
+        registry = self.send("describe")["result"]
+        doc = self.document(registry, [stage("Stage") for _ in range(3)])
+        key = {"network": doc, "request_key": "before-claim", **self.publication(registry)}
+        workers = []
+
+        def intercept(*args, **kwargs):
+            # Simulate the launcher succeeding but exiting before recording its claim.
+            if "_worker" not in args[0]:
+                return original(*args, **kwargs)
+            self.assertFalse(workers)
+            launched = original([sys.executable, "-c", "pass"], pass_fds=kwargs["pass_fds"])
+            workers.append(launched)
+            return launched
+
+        original = subprocess.Popen
+        try:
+            with patch.object(subprocess, "Popen", side_effect=intercept):
+                first = BACKEND["dispatch"]({"operation": "submit", "version": 1, **key}, self.profile)
+            workers[0].wait(timeout=10)
+            run = first["run_id"]
+            self.assertEqual(self.send("submit", **key)["result"]["run_id"], run)
+
+            def at_limit():
+                state = self.send("status", run_id=run)["result"]["nodes"]
+                return state if any(n.get("waiting_for") == "parallel stage limit" for n in state.values()) else None
+
+            state = self.wait_for(at_limit)
+            self.assertEqual(sum(n["state"] == "running" for n in state.values()), 1)
+        finally:
+            hold.unlink()
+        self.assertEqual(self.finished(run)["state"], "succeeded")
 
 
 

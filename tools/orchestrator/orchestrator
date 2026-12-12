@@ -23,7 +23,7 @@ from graphlib import TopologicalSorter
 from pathlib import Path
 
 try:
-    from execution import Machine, discover, execute, materialize, stage_argv, stopped
+    from execution import Machine, cancel_slurm_admission, discover, execute, materialize, stage_argv, stopped
     from file_artifacts import (
         cached_outputs,
         cached_collection,
@@ -37,7 +37,7 @@ try:
         stage_directory,
         stage_fingerprints,
     )
-    from scheduling import change_scheduling, initialize_scheduling, scheduling_status
+    from scheduling import admission_lock, change_scheduling, initialize_scheduling, scheduling_status
     from protocol import (
         DEFAULT_PARALLEL_STAGES,
         Error,
@@ -154,6 +154,7 @@ def parser():
             command.add_argument("--limit", type=int, default=LOG_PAGE_BYTES)
     worker = commands.add_parser("_worker", help=argparse.SUPPRESS)
     worker.add_argument("directory", type=Path)
+    worker.add_argument("--lease-fd", type=int, help=argparse.SUPPRESS)
     return result
 
 
@@ -314,6 +315,7 @@ def new_run(config, network, stages, parents, artifacts, verified_inputs, primit
             ],
             "groups": list(workflow_group_members(network)),
             "touch": str(touch) if touch is not None else None,
+            "max_parallel_stages": config.max_parallel_stages,
         },
     )
     effective = run / "effective"
@@ -334,6 +336,23 @@ def allocate_run(directory):
     (run / "status").mkdir()
     initialize_scheduling(run)
     return run
+
+
+def recorded_stage(data):
+    target = Target(**data["target"])
+
+    def bindings(direction):
+        return {name: FileBinding(**{**binding, "target": Target(**binding["target"])
+                                     if binding.get("target") else None})
+                for name, binding in data.get(direction, {}).items()}
+
+    return Stage(**{**data, "target": target, "inputs": bindings("inputs"), "outputs": bindings("outputs")})
+
+
+def effective_files(run, key):
+    directory = run / "effective" / key
+    return {str(path.relative_to(directory)): path.read_text(encoding="utf-8")
+            for path in directory.rglob("*") if path.is_file()}
 
 
 def new_replay(source):
@@ -372,12 +391,29 @@ def new_replay(source):
     return run
 
 
-def worker(run):
-    # A client retry may start a second worker before the first one has started.
+def take_worker_lease(run):
+    lease = (run / "worker.lock").open("a")
     try:
-        (run / "worker.started").touch(exist_ok=False)
-    except FileExistsError:
-        return status(run)
+        fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        lease.close()
+        return None
+    return lease
+
+
+def worker(run, lease_fd=None):
+    lease = os.fdopen(lease_fd, "a") if lease_fd is not None else take_worker_lease(run)
+    if lease is not None:
+        with lease:
+            state = read(run / "state.json")
+            if state["state"] not in TERMINAL and not (run / "worker.started").exists():
+                (run / "worker.managed").touch()
+                (run / "worker.started").touch()
+                execute_run(run)
+    return status(run)
+
+
+def execute_run(run):
     state = {**read(run / "state.json"), "state": "running"}
     write(run / "state.json", state)
 
@@ -388,33 +424,15 @@ def worker(run):
     signal.signal(signal.SIGTERM, cancel)
     try:
         snapshot = read(run / "plan.json")
-        stages = {}
-        artifacts = {}
-        for key, data in snapshot["stages"].items():
-            data["target"] = Target(**data["target"])
-            for direction in ("inputs", "outputs"):
-                data[direction] = {
-                    name: FileBinding(
-                        **{
-                            **binding,
-                            "target": Target(**binding["target"])
-                            if binding.get("target")
-                            else None,
-                        }
-                    )
-                    for name, binding in data.get(direction, {}).items()
-                }
-            stages[key] = Stage(**data)
-            artifacts[key] = {
-                str(path.relative_to(run / "effective" / key)): path.read_text(encoding="utf-8")
-                for path in (run / "effective" / key).rglob("*") if path.is_file()
-            }
+        stages = {key: recorded_stage(data) for key, data in snapshot["stages"].items()}
+        artifacts = {key: effective_files(run, key) for key in stages}
         touches = [run / "status"]
         if snapshot["touch"] is not None:
             touches.append(Path(snapshot["touch"]))
         results = execute(
             stages, snapshot["parents"], artifacts, run, touches,
             snapshot.get("expected_fingerprints", {}),
+            snapshot.get("max_parallel_stages", DEFAULT_PARALLEL_STAGES),
         )
         if stopped(run):
             state["state"] = "cancelled"
@@ -439,8 +457,66 @@ def worker(run):
             )
     except Exception as error:  # noqa: BLE001 - a detached worker must leave a terminal record.
         state.update(state="failed", error=diagnostic(error, "execution_error"))
-    write(run / "state.json", state)
-    return status(run)
+    with admission_lock(run):
+        if stopped(run):
+            state["state"] = "cancelled"
+            state.pop("error", None)
+        write(run / "state.json", state)
+
+
+def recover_worker(run, state):
+    """Finish an interrupted run without admitting any stage a second time."""
+    message = "The execution worker exited before recording a terminal run state"
+    snapshot = read(run / "plan.json")
+    failures = []
+    deadline = time.monotonic() + 10
+    for stage in snapshot["stages"].values():
+        qid = stage["qid"]
+        path = run / qid / "state.json"
+        record = read(path) if path.is_file() else {"qualified_id": qid}
+        if record.get("state") in TERMINAL:
+            continue
+        error = {"code": "worker_lost", "message": message, "qualified_id": qid}
+        if job_name := record.get("slurm_job_name"):
+            try:
+                machine = Machine(Target(**stage["target"]), deadline=deadline)
+                cancel_slurm_admission(machine, job_name)
+            except Error as cleanup:
+                error["message"] += f". Could not confirm cancellation of Slurm job {job_name}: {cleanup}"
+                failures.append(qid)
+        path.parent.mkdir(exist_ok=True)
+        record.update(state="failed" if record.get("state") == "running" or job_name else "cancelled", error=error)
+        write(path, record)
+    with admission_lock(run):
+        if stopped(run) and not failures:
+            state.update(state="cancelled")
+        else:
+            if failures:
+                message += ". Slurm cleanup could not be confirmed for " + ", ".join(failures)
+            state.update(state="failed", error={"code": "worker_lost", "message": message})
+        write(run / "state.json", state)
+
+
+def reconcile_worker(run):
+    if not (run / "worker.managed").exists() or read(run / "state.json")["state"] in TERMINAL:
+        return
+    lease = take_worker_lease(run)
+    if lease is None:
+        return
+    with lease:
+        state = read(run / "state.json")
+        if state["state"] in TERMINAL:
+            return
+        if (run / "worker.started").exists() or state["state"] == "running":
+            recover_worker(run, state)
+        elif (run / "launch.requested").exists():
+            with (run / "worker.log").open("ab") as log:
+                subprocess.Popen(
+                    [sys.executable, str(Path(__file__).resolve()), "_worker", str(run),
+                     "--lease-fd", str(lease.fileno())],
+                    stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                    start_new_session=True, pass_fds=(lease.fileno(),),
+                )
 
 
 def find_run(config, run_id):
@@ -453,6 +529,7 @@ def find_run(config, run_id):
 
 
 def status(run):
+    reconcile_worker(run)
     # Capture and number observations under the same lock across exchange processes.
     with (run / "observation.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -537,6 +614,12 @@ def collect_status(run):
             "qualified_id": qid, "node_path": path}}
     for file_id, error in file_errors.items():
         nodes[file_id] = {"qualified_id": file_id, "state": "failed", "error": error}
+    if terminal and state.get("error", {}).get("code") == "worker_lost":
+        for qid, record in nodes.items():
+            if record["state"] in {"queued", "running"}:
+                nodes[qid] = {"qualified_id": qid, "state": "cancelled", "error": {
+                    **state["error"], "qualified_id": qid,
+                }}
     groups = snapshot.get("groups")
     if groups is None:
         network = run / "network.json"
@@ -617,8 +700,9 @@ def inspect_run(run, operation, qid=None, cursor=None, limit=LOG_PAGE_BYTES):
     if operation == "status":
         return result
     if operation == "cancel":
-        if result["state"] not in TERMINAL:
-            (run / "cancel").touch()
+        with admission_lock(run):
+            if read(run / "state.json")["state"] not in TERMINAL:
+                (run / "cancel").touch()
         return status(run)
     entries = read(run / "plan.json")["stages"].values()
     stages = {data["qid"]: data for data in entries}
@@ -674,14 +758,9 @@ def inspect_run(run, operation, qid=None, cursor=None, limit=LOG_PAGE_BYTES):
 
 
 def enqueue(run):
-    with (run / "worker.log").open("wb") as log:
-        subprocess.Popen(
-            [sys.executable, str(Path(__file__).resolve()), "_worker", str(run)],
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+    if not (run / "worker.started").exists():
+        (run / "worker.managed").touch()
+    (run / "launch.requested").touch()
     return status(run)
 
 
@@ -1003,7 +1082,7 @@ def dispatch(request, path, registry_progress=None):
         return run
 
     run = submit_once(config, request, create)
-    state = status(run) if (run / "worker.started").exists() else enqueue(run)
+    state = enqueue(run)
     return locate(public_status(state), stored_paths(run))
 
 
@@ -1045,7 +1124,7 @@ def main():
     try:
         args = parser().parse_args()
         if args.operation == "_worker":
-            result = worker(args.directory)
+            result = worker(args.directory, args.lease_fd)
             return 0 if result["state"] == "succeeded" else 1
         if args.operation == "exchange":
             path = args.configuration.resolve() if args.configuration is not None else None

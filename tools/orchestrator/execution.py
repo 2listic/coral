@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import shutil
+import sys
 import signal
 import subprocess
 import time
@@ -38,6 +39,7 @@ from parameter_files import LITERAL_KINDS, stage_parameter_files
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
 from parameter_materialization import render_parameters, template_for
 from protocol import (
+    DEFAULT_PARALLEL_STAGES,
     Error,
     JSON_READERS,
     check,
@@ -53,9 +55,9 @@ from scheduling import admission_lock, scheduling_request
 
 POLL_INTERVAL = 0.5
 MARKER = re.compile(r"[A-Za-z0-9_-]+\.(running|succeeded|failed|cancelled)")
-# SSH holds stdin open for the life of this supervisor. EOF also cleans up the
-# remote process group if the local worker is interrupted or loses its connection.
-REMOTE_SUPERVISOR = """
+# The owner holds stdin open while its process group may continue running.
+# This works locally and across SSH so worker death cannot orphan a solver.
+PROCESS_SUPERVISOR = """
 import os, select, signal, subprocess, sys
 with open('run.log', 'wb') as log:
     process = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL,
@@ -72,6 +74,24 @@ with open('run.log', 'wb') as log:
                 os.killpg(process.pid, signal.SIGKILL)
             break
     sys.exit(process.wait())
+"""
+
+
+TRANSFER_SUPERVISOR = """
+import os, select, signal, subprocess, sys
+owner = int(sys.argv[1])
+process = subprocess.Popen(sys.argv[2:], start_new_session=True)
+while process.poll() is None:
+    if select.select([owner], [], [], 0.2)[0] and not os.read(owner, 1):
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            process.wait(timeout=4)
+        except ProcessLookupError:
+            pass
+        except subprocess.TimeoutExpired:
+            os.killpg(process.pid, signal.SIGKILL)
+        break
+sys.exit(process.wait())
 """
 
 
@@ -377,19 +397,15 @@ def stopped(run):
 
 def run_direct(machine, argv, directory, run, tick):
     remote = machine is not None and bool(machine.ssh)
-    invocation, local_cwd = (
-        machine.invocation(["python3", "-c", REMOTE_SUPERVISOR, *argv], directory)
-        if remote
-        else (argv, directory)
-    )
-    output = run / "transport.log" if remote else Path(directory) / "run.log"
-    with output.open("wb") as log:
+    supervisor = ["python3" if remote else sys.executable, "-c", PROCESS_SUPERVISOR, *argv]
+    invocation, local_cwd = machine.invocation(supervisor, directory) if remote else (supervisor, directory)
+    with (run / "transport.log").open("wb") as log:
         process = subprocess.Popen(
             invocation,
             cwd=local_cwd,
             stdout=log,
             stderr=subprocess.STDOUT,
-            stdin=subprocess.PIPE if remote else subprocess.DEVNULL,
+            stdin=subprocess.PIPE,
             start_new_session=True,
         )
         try:
@@ -399,16 +415,13 @@ def run_direct(machine, argv, directory, run, tick):
         finally:
             if process.poll() is None:
                 try:
-                    if remote:
-                        process.stdin.close()
-                    else:
-                        os.killpg(process.pid, signal.SIGTERM)
+                    process.stdin.close()
                     process.wait(timeout=8)
                 except ProcessLookupError:
                     pass
                 except subprocess.TimeoutExpired:
                     os.killpg(process.pid, signal.SIGKILL)
-            if remote and not process.stdin.closed:
+            if not process.stdin.closed:
                 process.stdin.close()
         return process.wait()
 
@@ -462,28 +475,26 @@ def transfer_commands(source_path, source, destination_path, destination):
 
 def stream_copy(commands, stage_run):
     # The kernel pipe bounds memory and the upload applies backpressure to the download.
+    # Both processes have a separate liveness pipe in case their owner dies.
     reader_command, writer_command = commands
     with (stage_run / "run.log").open("wb") as log:
-        reader = subprocess.Popen(
-            reader_command,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=log,
-            start_new_session=True,
-        )
-        processes = [reader]
+        lease, owner = os.pipe()
+        processes = []
+
+        def start(command, stdin, stdout):
+            process = subprocess.Popen(
+                [sys.executable, "-c", TRANSFER_SUPERVISOR, str(lease), *command],
+                stdin=stdin, stdout=stdout, stderr=log, pass_fds=(lease,),
+            )
+            processes.append(process)
+            return process
+
         try:
+            reader = start(reader_command, subprocess.DEVNULL, subprocess.PIPE)
             try:
-                writer = subprocess.Popen(
-                    writer_command,
-                    stdin=reader.stdout,
-                    stdout=log,
-                    stderr=log,
-                    start_new_session=True,
-                )
-                processes.append(writer)
+                start(writer_command, reader.stdout, log)
             finally:
-                # Only the writer owns the read end, so an early exit also stops the reader.
+                # The writer owns the read end so an early exit also stops the reader.
                 reader.stdout.close()
             while not stopped(stage_run.parent):
                 reader_status, writer_status = (process.poll() for process in processes)
@@ -495,20 +506,13 @@ def stream_copy(commands, stage_run):
                 time.sleep(POLL_INTERVAL)
             return 1
         finally:
-            for process in processes:
-                if process.poll() is None:
-                    try:
-                        os.killpg(process.pid, signal.SIGTERM)
-                    except ProcessLookupError:
-                        pass
+            os.close(owner)
+            os.close(lease)
             for process in processes:
                 try:
                     process.wait(timeout=8)
                 except subprocess.TimeoutExpired:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
+                    process.kill()
                     process.wait()
 
 
@@ -534,7 +538,7 @@ def run_transfer(stage, stage_run, run_id, available, record):
     return run_direct(None, commands[0], stage_run, stage_run, lambda: None)
 
 
-def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs):
+def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs, *, job_name=None):
     mpi, ranks, nodes, partition, limit = stage.resources
     # Inputs may disappear while a job waits in the Slurm queue.
     checks = []
@@ -557,13 +561,16 @@ def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs):
     command = [
         "sbatch",
         "--parsable",
-        f"--job-name=dealiix-{stage.key}",
+        f"--job-name={job_name or 'dealiix-' + stage.key}",
         f"--nodes={nodes}",
         f"--ntasks={ranks if mpi else 1}",
         f"--time={limit}",
         "--output=run.log",
         "--error=run.log",
     ]
+    if job_name is not None:
+        # Keep the job held until the worker has durably recorded its returned id.
+        command.append("--hold")
     if partition:
         command.append(f"--partition={partition}")
     if dependency_ids:
@@ -657,6 +664,21 @@ class SlurmQueue:
     def forget(self, job_id):
         with self.lock:
             self.jobs.discard(job_id)
+
+
+def cancel_slurm_admission(machine, job_name):
+    """Cancel only jobs belonging to this journaled admission, including a lost reply."""
+    if not re.fullmatch(r"dealiix-[0-9a-f]{32}", job_name):
+        raise Error("slurm_error", "Invalid recorded Slurm job name")
+    try:
+        machine.call(["scancel", "--job-name", job_name])
+    except Error as error:
+        # Older Slurm clients use --name or --jobname for the same filter.
+        if error.code != "target_error" or not re.search(
+            r"(?:unrecognized|unknown|invalid) option[^\n]*job-name", str(error), re.IGNORECASE
+        ):
+            raise
+        machine.call(["scancel", "--name", job_name])
 
 
 def wait_slurm(machine, directory, job_id, run, tick, update, hold, queue):
@@ -851,7 +873,13 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
         elif target.parameter_generator:
             code = 0
         elif target.scheduler == "slurm":
+            import hashlib
+
             paths = input_paths(stage, run.name)
+            tag = hashlib.sha256(f"{run.name}:{stage.qid}".encode()).hexdigest()[:32]
+            record["slurm_job_name"] = "dealiix-" + tag
+            # Journal the unique name before sbatch. A lost reply can still leave a job queued.
+            write(stage_run / "state.json", record)
             job_id = submit_slurm(
                 stage,
                 machine,
@@ -859,11 +887,16 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                 argv,
                 predecessors,
                 paths,
+                job_name=record["slurm_job_name"],
             )
             record.update(
                 job_id=job_id, state="queued", dependency_job_ids=predecessors
             )
             write(stage_run / "state.json", record)
+            if stopped(run):
+                machine.call(["scancel", job_id])
+                return "cancelled"
+            machine.call(["scontrol", "release", job_id])
             tickets[stage.key] = job_id
 
             def update(state):
@@ -910,12 +943,11 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             }
     except (Error, OSError, ValueError) as error:
         record["error"] = diagnostic(error, "execution_error")
-        if job_id is not None:
-            # Keep the submitted id in the record if the scheduler became unreachable.
+        if record.get("slurm_job_name"):
             try:
-                machine.call(["scancel", job_id], required=False)
-            except Error:
-                pass
+                cancel_slurm_admission(machine, record["slurm_job_name"])
+            except Error as cleanup_error:
+                record["error"]["message"] += f". Slurm cleanup failed: {cleanup_error}"
     finally:
         if stopped(run) or cancelled:
             state = "cancelled"
@@ -947,7 +979,7 @@ def mark_waiting(run, stage, reason):
         write(path, record)
 
 
-def execute(stages, parents, artifacts, run, touch, expected):
+def execute(stages, parents, artifacts, run, touch, expected, max_parallel_stages=DEFAULT_PARALLEL_STAGES):
     pending = set(stages)
     active = {}
     results = {}
@@ -955,7 +987,8 @@ def execute(stages, parents, artifacts, run, touch, expected):
     holds = {}
     last_scheduling = None
     queues = {}
-    with ThreadPoolExecutor(max_workers=max(1, len(stages))) as pool:
+    capacity = max(1, min(len(stages), max_parallel_stages))
+    with ThreadPoolExecutor(max_workers=capacity) as pool:
         while pending or active:
             exclusive_waiting = False
             for key in stages:
@@ -1001,6 +1034,9 @@ def execute(stages, parents, artifacts, run, touch, expected):
                     ):
                         exclusive_waiting = exclusive_waiting or stage.exclusive
                         mark_waiting(run, stage, "exclusive stage")
+                        continue
+                    if len(active) >= capacity:
+                        mark_waiting(run, stage, "parallel stage limit")
                         continue
                     with admission_lock(run):
                         request = scheduling_request(run)
