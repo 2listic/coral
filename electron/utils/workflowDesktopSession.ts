@@ -116,6 +116,15 @@ export function serveWorkflowDesktop(
       buffers = []
       const valid =
         command?.action === 'snapshot' ||
+        (command?.action === 'open_dashboard' &&
+          (command.view === undefined || typeof command.view === 'string') &&
+          (command.run_id === undefined ||
+            typeof command.run_id === 'string')) ||
+        (command?.action === 'open_artifact' &&
+          typeof command.run_id === 'string' &&
+          typeof command.name === 'string' &&
+          Array.isArray(command.node_path) &&
+          command.node_path.every((id: unknown) => typeof id === 'string')) ||
         (command?.action === 'apply' &&
           typeof command.revision === 'string' &&
           workflow(command.document)) ||

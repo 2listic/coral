@@ -3,6 +3,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
@@ -20,6 +21,9 @@ const { values } = parseArgs({
     python: { type: 'string' },
     coral: { type: 'string' },
     plugin: { type: 'string' },
+    'preview-python': { type: 'string' },
+    'run-dashboard': { type: 'boolean' },
+    'viewer-url': { type: 'string' },
     'help-flag': { type: 'string', default: '--help' },
   },
 })
@@ -29,6 +33,10 @@ if (!values.mock && !(values.python && values.coral && values.plugin)) {
   )
 }
 
+const dashboardPython = values['preview-python']
+if (values['run-dashboard'] && (!dashboardPython || values.mock))
+  throw new Error('--run-dashboard requires CORAL and --preview-python')
+const scene = join(root, 'tools/orchestrator/examples/mesh_scene')
 const directory = await mkdtemp(join(tmpdir(), 'dealiix-workflow-mcp-'))
 const profile = join(directory, 'backend.config.json')
 const write = (path, data) =>
@@ -58,6 +66,10 @@ if (!values.mock) {
         local: {
           workdir: join(directory, 'work'),
           rundir: join(directory, 'runs'),
+          ...(values['viewer-url'] && {
+            visualizer_url: values['viewer-url'],
+            visualizer_root: join(directory, 'runs'),
+          }),
         },
       },
       Executables: {
@@ -220,9 +232,9 @@ try {
     })
     assert.match(contents[0].text, /Executable inputs, outputs and arguments/)
     const { paths } = await administer('discover_executables', {
-      executable: resolve(values.python),
+      executable: resolve(dashboardPython ?? values.python),
     })
-    assert.deepEqual(paths, [resolve(values.python)])
+    assert.deepEqual(paths, [resolve(dashboardPython ?? values.python)])
     const help = await administer('inspect_executable', {
       executable: paths[0],
       help_flag: values['help-flag'],
@@ -238,6 +250,7 @@ try {
     assert.equal(section.configuration.Field, undefined)
     // The executable help describes the interpreter CLI. The mesh_scene example
     // provides the script's arguments and the backend guide defines its ports.
+    const solution = dashboardPython ? 'solution.vtu' : 'field.vtk'
     const registration = {
       section_path: ['Executables'],
       entry: 'Field',
@@ -248,15 +261,12 @@ try {
         binary: help.path,
         display_name: 'Populate field',
         argv: {
-          0: join(
-            root,
-            'tools/orchestrator/examples/mesh_scene/populate_field.py'
-          ),
+          0: join(scene, 'populate_field.py'),
           1: '{inputs.mesh}',
           2: '{outputs.field}',
         },
         inputs: { mesh: 'file' },
-        outputs: { field: { type: 'file', path: 'field.vtk' } },
+        outputs: { field: { type: 'file', path: solution } },
       }),
     }
     const registered = await administer('register_executable', registration)
@@ -303,6 +313,37 @@ try {
         help_flag: help.help_flag,
       })
     )
+
+    if (dashboardPython) {
+      let digest = updated.configuration_digest
+      for (const [entry, mode, path] of [
+        ['MeshPreview', 'mesh', 'mesh.png'],
+        ['SolutionPreview', 'solution', 'solution.png'],
+      ]) {
+        const response = await administer('register_executable', {
+          section_path: ['Executables'],
+          entry,
+          configuration_digest: digest,
+          definition: tree({
+            target: 'local',
+            binary: help.path,
+            node_id: entry,
+            display_name:
+              mode === 'mesh' ? 'Render input mesh' : 'Render solution',
+            argv: {
+              0: join(scene, 'preview_grid.py'),
+              1: mode,
+              2: '{inputs.grid}',
+              3: '{outputs.preview}',
+            },
+            environment: { MPLCONFIGDIR: join(directory, 'matplotlib') },
+            inputs: { grid: 'file' },
+            outputs: { preview: { type: 'file', path } },
+          }),
+        })
+        digest = response.result.configuration_digest
+      }
+    }
 
     await call('describe_service', { refresh: true })
     const search = await call('search_nodes', { query: 'Populate field' })
@@ -369,6 +410,12 @@ try {
       'orchestrator::LocalFile': (await describe('orchestrator::LocalFile'))
         .definition,
     }
+    if (dashboardPython)
+      for (const type of [
+        'orchestrator::MeshPreview',
+        'orchestrator::SolutionPreview',
+      ])
+        registry[type] = (await describe(type)).definition
     let document
     const add = async (type, id, settings, path = []) => {
       ;({ document } = await call('add_workflow_node', {
@@ -390,8 +437,15 @@ try {
     await add(meshType, 'mesh', {
       file_outputs: [{ id: 'mesh_vtk', port_id: 'mesh_vtk' }],
     })
-    for (const [id, type, value] of types)
-      await add(type, id, value === undefined ? undefined : { value }, ['mesh'])
+    for (const [id, type, value] of types) {
+      const settings =
+        dashboardPython && id === 'refinements'
+          ? { value, configuration: { value } }
+          : value === undefined
+            ? undefined
+            : { value }
+      await add(type, id, settings, ['mesh'])
+    }
     for (const connection of [
       ['triangulation', 'self', 'generate', 'triangulation'],
       ['shape', 'self', 'generate', 'grid_generator_function_name'],
@@ -427,10 +481,22 @@ try {
       })
     await add(field.type, 'field')
     await addFile('mesh_file', 'mesh.vtk', true)
-    await addFile('field_file', 'field.vtk', false)
+    await addFile('field_file', solution, Boolean(dashboardPython))
     await link('mesh', 'mesh_vtk', 'mesh_file', 'Produced by')
     await link('mesh_file', 'Read by', 'field', 'mesh')
     await link('field', 'field', 'field_file', 'Produced by')
+
+    if (dashboardPython) {
+      await add('orchestrator::MeshPreview', 'mesh_preview')
+      await add('orchestrator::SolutionPreview', 'solution_preview')
+      await addFile('mesh_png', 'mesh.png', false)
+      await addFile('solution_png', 'solution.png', false)
+      await link('mesh_file', 'Read by', 'mesh_preview', 'grid')
+      await link('field_file', 'Read by', 'solution_preview', 'grid')
+      await link('mesh_preview', 'preview', 'mesh_png', 'Produced by')
+      await link('solution_preview', 'preview', 'solution_png', 'Produced by')
+      document = await authorDashboard(document)
+    }
 
     const workflowPath = join(directory, 'workflow.json')
     await write(workflowPath, document)
@@ -442,6 +508,7 @@ try {
     assert.deepEqual(JSON.parse(JSON.stringify(reopened)), saved)
     const result = await validate(saved)
     assert.equal(result.result?.valid, true, JSON.stringify(result))
+    if (values['run-dashboard']) await runDashboard(saved)
     const broken = structuredClone(saved)
     broken.workflow.edges['1'].target.port = 'missing_mesh'
     const failure = await validate(broken)
@@ -462,4 +529,210 @@ try {
   }
 } finally {
   await Promise.all([client.close(), admin.close()])
+}
+
+async function authorDashboard(document) {
+  const refinement = {
+    node_path: ['mesh', 'refinements'],
+    configuration_path: ['value'],
+    label: 'Global refinements',
+  }
+  ;({ document } = await call('expose_dashboard_input', {
+    document,
+    node_path: refinement.node_path,
+    parameter_path: refinement.configuration_path,
+    type: 'unsigned int',
+  }))
+  const initial = await call('inspect_workflow_dashboard', { document })
+  assert.ok(
+    initial.inputs.some(
+      (input) =>
+        JSON.stringify(input.node_path) ===
+          JSON.stringify(refinement.node_path) && input.type === 'unsigned int'
+    )
+  )
+  // These static filenames come from the three targets registered above.
+  // Run discovery below verifies the service's reported producer paths.
+  const source = (nodeId, name) => ({ node_path: [nodeId], name })
+  const meshItems = [
+    {
+      id: 'preview',
+      kind: 'image',
+      label: 'Input mesh',
+      source: source('mesh_preview', 'mesh.png'),
+    },
+  ]
+  const solutionItems = [
+    {
+      id: 'preview',
+      kind: 'image',
+      label: 'Sample solution',
+      source: source('solution_preview', 'solution.png'),
+    },
+    {
+      id: 'vtu',
+      kind: 'open_artifact',
+      label: 'Open solution VTU',
+      source: source('field', 'solution.vtu'),
+    },
+  ]
+  ;({ document } = await call('set_workflow_dashboard', {
+    document,
+    dashboard: {
+      version: 1,
+      default_view: 'main',
+      views: {
+        main: {
+          name: 'CORAL mesh and solution',
+          panels: [
+            {
+              id: 'commands',
+              label: 'Simulation controls',
+              grid: { x: 0, y: 0, w: 6, h: 5 },
+              items: [
+                { id: 'settings', kind: 'inputs', fields: [refinement] },
+                { id: 'run', kind: 'run_controls' },
+                { id: 'status', kind: 'run_status' },
+              ],
+            },
+            {
+              id: 'pages',
+              label: 'Result pages',
+              grid: { x: 6, y: 0, w: 6, h: 5 },
+              items: [
+                {
+                  id: 'mesh',
+                  kind: 'dashboard_link',
+                  label: 'Mesh details',
+                  view_id: 'mesh',
+                },
+                {
+                  id: 'solution',
+                  kind: 'dashboard_link',
+                  label: 'Solution details',
+                  view_id: 'solution',
+                },
+              ],
+            },
+          ],
+        },
+        mesh: {
+          name: 'Mesh details',
+          panels: [
+            {
+              id: 'detail',
+              grid: { x: 0, y: 0, w: 12, h: 10 },
+              items: meshItems,
+            },
+          ],
+        },
+        solution: {
+          name: 'Solution details',
+          panels: [
+            {
+              id: 'detail',
+              grid: { x: 0, y: 0, w: 12, h: 10 },
+              items: solutionItems,
+            },
+          ],
+        },
+      },
+    },
+  }))
+  const conflicting = await client.callTool({
+    name: 'edit_workflow_dashboard',
+    arguments: {
+      document,
+      edits: [
+        {
+          action: 'put_panel',
+          view: 'main',
+          panel: 'commands',
+          grid: { x: 0, y: 0, w: 12, h: 5 },
+        },
+      ],
+    },
+  })
+  assert.equal(conflicting.structuredContent?.error?.code, 'invalid_dashboard')
+  const edits = [
+    {
+      action: 'put_panel',
+      view: 'main',
+      panel: 'commands',
+      grid: { x: 0, y: 0, w: 12, h: 5 },
+    },
+    {
+      action: 'put_panel',
+      view: 'main',
+      panel: 'mesh',
+      label: 'Input mesh',
+      grid: { x: 0, y: 5, w: 6, h: 8 },
+      items: meshItems,
+      index: 1,
+    },
+    {
+      action: 'put_panel',
+      view: 'main',
+      panel: 'solution',
+      label: 'Sample solution',
+      grid: { x: 6, y: 5, w: 6, h: 8 },
+      items: solutionItems,
+      index: 2,
+    },
+    {
+      action: 'put_panel',
+      view: 'main',
+      panel: 'pages',
+      grid: { x: 0, y: 13, w: 12, h: 3 },
+    },
+  ]
+  const edited = await call('edit_workflow_dashboard', { document, edits })
+  const { dashboard } = await call('inspect_workflow_dashboard', edited)
+  assert.deepEqual(
+    dashboard.views.main.panels.map(({ id }) => id),
+    ['commands', 'mesh', 'solution', 'pages']
+  )
+  assert.deepEqual(
+    dashboard.views.main.panels[0].items,
+    document.extensions['dealiix.dashboard.v1'].views.main.panels[0].items
+  )
+  return edited.document
+}
+
+async function runDashboard(document) {
+  const { result: started } = await call('submit_workflow', {
+    document,
+    request_key: 'coral-dashboard-demo',
+  })
+  assert.ok(started?.run_id, JSON.stringify(started))
+  const run_id = started.run_id
+  const deadline = Date.now() + 120_000
+  let result
+  do {
+    ;({ result } = await call('inspect_workflow_run', { run_id }))
+    if (['succeeded', 'failed', 'cancelled'].includes(result?.state)) break
+    await delay(500)
+  } while (Date.now() < deadline)
+  assert.equal(result?.state, 'succeeded', JSON.stringify(result))
+  const { artifacts } = await call('inspect_workflow_dashboard', {
+    document,
+    run_id,
+  })
+  const results = [
+    ['mesh_preview', 'mesh.png', 'image/png'],
+    ['solution_preview', 'solution.png', 'image/png'],
+    ['field', 'solution.vtu', 'application/vnd.vtk'],
+  ].map(([node, name, mime]) => {
+    const artifact = artifacts.find(
+      ({ source }) =>
+        source.node_path.length === 1 &&
+        source.node_path[0] === node &&
+        source.name === name
+    )
+    assert.equal(artifact?.media_type, mime, JSON.stringify(artifacts))
+    return artifact
+  })
+  console.log(
+    JSON.stringify({ run_id, state: result.state, artifacts: results })
+  )
 }

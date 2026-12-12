@@ -115,7 +115,8 @@ export const workflowService = {
   },
   applyDesktopDocument(document: SavedWorkflow) {
     const definitions = editorDefinitions(
-      document, registry ?? bundledEditorRegistry()
+      document,
+      registry ?? bundledEditorRegistry()
     )
     const { network } = openWorkflow(document, definitions, true)
     const nodes = nodesFromProtocolToFlow(
@@ -129,12 +130,16 @@ export const workflowService = {
     setNodes(nodes)
     setEdges(edges)
     updateLastNodeId()
-    rememberWorkflowMetadata({ ...network, [editorSource]: document } as Network)
+    rememberWorkflowMetadata({
+      ...network,
+      [editorSource]: document,
+    } as Network)
   },
   async desktopExchange(request: ExecutionRequest): Promise<ExecutionReply> {
     const reply = await window.electron.workflow.exchange(request)
     if ('result' in reply) {
-      if (reply.operation === 'describe' || reply.operation === 'configure') acceptRegistry(reply.result)
+      if (reply.operation === 'describe' || reply.operation === 'configure')
+        acceptRegistry(reply.result)
       switch (reply.operation) {
         case 'submit':
         case 'status':
@@ -506,14 +511,15 @@ export const workflowService = {
     return { revision, chunks }
   },
 
+  async followRun(run_id: string) {
+    const reply = await exchange({ operation: 'status', run_id })
+    if (reply.operation !== 'status') throw new Error('Expected the run status')
+    return record(reply.result)
+  },
+
   async refreshRuns(): Promise<void> {
     await canvasActivityState.track('Refreshing runs', async () => {
-      await Promise.all(
-        Object.keys(runs).map(async (run_id) => {
-          const reply = await exchange({ operation: 'status', run_id })
-          if (reply.operation === 'status') record(reply.result)
-        })
-      )
+      await Promise.all(Object.keys(runs).map(workflowService.followRun))
     })
   },
 

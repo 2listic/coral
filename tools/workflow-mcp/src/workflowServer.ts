@@ -10,6 +10,7 @@ import {
 } from './backend.ts'
 import type { Backend, JsonObject } from './backend.ts'
 import { tool } from './tool.ts'
+import { registerDashboardTools } from './dashboard.ts'
 import { addNode, graphAt, locateNode, unusedKey } from './graph.ts'
 
 const object = z.record(z.string(), z.unknown())
@@ -488,5 +489,6 @@ export function createWorkflowServer(
     )
   }
 
+  registerDashboardTools(server, backend, desktop)
   return server
 }
