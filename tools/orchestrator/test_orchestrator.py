@@ -1,0 +1,2292 @@
+"""Exercise the CLI using real local executables and isolated run directories."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.parse import quote
+
+from execution import (
+    Machine, SlurmHold, SlurmQueue, materialize, slurm_input_failure, stage_argv, stream_copy,
+    submit_slurm, sync_slurm_hold,
+)
+from file_artifacts import resolve_references
+from protocol import Error, FileBinding, Stage, configuration, describe, leaf, plan, read, write
+from workflow_archive import access_workflows
+
+CLI = Path(__file__).with_name("orchestrator")
+
+
+def stage(name, **fields):
+    return {"type": f"orchestrator::{name}", "node_type": "void_function", **fields}
+
+
+def linkage(source, target):
+    return {"source": source, "target": target, "source_output": 0, "target_input": 0}
+
+
+def file_node(
+    path,
+    *,
+    input_file=False,
+    output_file=False,
+    optional=False,
+    location="workdir",
+    kind="GenericFile",
+    target="auto",
+):
+    return stage(
+        kind,
+        configuration={
+            key: leaf(value, "[Anything]", "")
+            for key, value in {
+                "path": path,
+                "input_file": str(input_file).lower(),
+                "output_file": str(output_file).lower(),
+                "optional": str(optional).lower(),
+                "location": location,
+                **({"target": target} if kind != "GenericFile" else {}),
+            }.items()
+        },
+    )
+
+
+def file_edge(source, target, *, produced):
+    return {
+        **linkage(source, target),
+        "source_output": 1 if produced else 0,
+        "target_input": 0 if produced else 1,
+    }
+
+
+class OrchestratorTest(unittest.TestCase):
+    def test_batch_slurm_observations(self):
+        machine = unittest.mock.Mock()
+        machine.call.return_value = SimpleNamespace(returncode=0, stdout=b"10|RUNNING|None|1\n11|PENDING|Resources|2\n")
+        queue = SlurmQueue()
+        with patch("execution.time.monotonic", return_value=0):
+            self.assertEqual(queue.observe(machine, "10")[0], "RUNNING")
+            self.assertIs(queue.observe(machine, "11"), False)
+        with patch("execution.time.monotonic", return_value=1):
+            self.assertEqual(queue.observe(machine, "11")[0], "PENDING")
+            self.assertEqual(queue.observe(machine, "10")[0], "RUNNING")
+        self.assertEqual(machine.call.call_count, 2)
+        self.assertIn("10,11", machine.call.call_args.args[0])
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="orchestrator-tests-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.runs = self.root / "records"
+        self.jobs = self.root / "execution"
+        self.config = self.root / "backend.config.json"
+        self.network = self.root / "network.json"
+        self.write_target("Success", 'cp "$1" copied.json\n', "parameters.json")
+        self.write_target("Failure", "exit 3\n")
+        self.write_target("Slow", "sleep 30\n")
+
+    def write_target(self, name, script, filename="", argv=None):
+        program = self.root / name
+        program.write_text("#!/bin/sh\n" + script)
+        program.chmod(0o700)
+        data = (
+            read(self.config)
+            if self.config.exists()
+            else {
+                "runs_directory": leaf(str(self.runs), "[DirectoryName]", ""),
+                "Hosts": {"local": self.host(self.jobs)},
+                "Executables": {},
+            }
+        )
+        data["Executables"][name] = {
+            "target": leaf("local", "[Anything]", ""),
+            "node_id": leaf(name, "[Anything]", ""),
+            "binary": leaf(str(program), "[FileName]", ""),
+            "parameter_file": leaf(filename, "[Anything]", ""),
+            "legacy_file_ports": leaf("true", "[Bool]", ""),
+        }
+        if argv is not None:
+            data["Executables"][name]["argv"] = {
+                index: leaf(argument, "[Anything]", "")
+                for index, argument in argv.items()
+            }
+        write(self.config, data)
+
+    def host(self, directory):
+        return {key: leaf(str(directory), "[DirectoryName]", "") for key in ("workdir", "rundir")}
+
+    def write_graph(self, nodes, edges):
+        write(
+            self.network,
+            {
+                "backend": {"id": "orchestrator"},
+                "workflow": {"nodes": nodes, "edges": edges},
+            },
+        )
+
+    def test_coral_elementary_values_accept_defaults_and_native_connections(self):
+        from parameter_files import lower_coral_values
+
+        kind = "std::vector<double>"
+        declaration = {"path": ["value"], "type": kind, "input": True, "output": False}
+        nodes = {
+            "0": {"type": kind, "qualified_id": "0", "value": "[1.0]"},
+            "1": {"type": kind, "qualified_id": "1", "value": "[]",
+                  "configuration": {"value": leaf("[2.0]", "[Anything]", "")},
+                  "configuration_exposures": {"exposures": [declaration]}},
+            "2": {"type": kind, "qualified_id": "2", "value": "[]",
+                  "configuration": {"value": leaf("[3.0]", "[Anything]", "")}},
+            "3": {"type": "Consumer", "qualified_id": "3"},
+        }
+        edges = {
+            "0": {"source": 0, "source_output": 0, "target": 1,
+                  "target_handle": "parameter-input-%5B%22value%22%5D"},
+            "1": {"source": 1, "source_output": 0, "target": 3, "target_input": 0},
+        }
+        lower_coral_values({"nodes": nodes, "edges": edges},
+                           {kind: {"node_type": "elementary_constructor"}}, {})
+        self.assertEqual(nodes["2"]["value"], "[3.0]")
+        self.assertNotIn("configuration_exposures", nodes["1"])
+        self.assertEqual(edges, {"1": {"source": 0, "source_output": 0,
+                                       "target": 3, "target_input": 0}})
+
+    def test_executable_interface_declares_args_files_and_scalar_results(self):
+        self.write_target("Producer", """printf '%s' "$2" > "$1"
+printf '{"result": 2.5}'
+printf 'message to stderr' >&2
+""")
+        self.write_target("Consumer", 'test "$(cat "$1")" = "3" && test "$2" = "2.5" && test "$3" = "two words"')
+        self.write_target("Portless", "true")
+        config = read(self.config)
+        for name in ("Producer", "Consumer", "Portless"):
+            del config["Executables"][name]["legacy_file_ports"]
+        config["Executables"]["Producer"].update(
+            inputs={"cycles": "int"},
+            outputs={"mesh": {"type": "file", "path": "solution.vtk"},
+                     "result": {"type": "double", "from": {"stdout_json": "/result"}}},
+            argv=["{outputs.mesh}", "{inputs.cycles}"],
+        )
+        config["Executables"]["Consumer"].update(
+            inputs={"mesh": "file", "result": "double"},
+            config={"solver": {"label": "two words"}},
+            argv=["{inputs.mesh}", "{inputs.result}", "{config.solver.label}"],
+        )
+        write(self.config, {"backend": {"id": "orchestrator"}, "configuration": config})
+        registry = self.exchange("describe")["result"]
+        self.assertEqual(registry["orchestrator::Portless"]["inputs"], {})
+        self.assertEqual(registry["orchestrator::Portless"]["outputs"], {})
+        self.assertEqual(set(registry["orchestrator::Producer"]["outputs"]), {"mesh", "result"})
+        self.write_graph(
+            {"0": {"type": "int", "value": "3"}, "1": stage("Producer"),
+             "2": file_node("solution.vtk", input_file=True, output_file=True, location="rundir"),
+             "3": stage("Consumer"), "4": stage("Portless")},
+            {"0": {**linkage(0, 1), "source_output": 0, "target_input": 0},
+             "1": {**linkage(1, 2), "source_output": 0, "target_input": 0},
+             "2": {**linkage(2, 3), "source_output": 0, "target_input": 0},
+             "3": {**linkage(1, 3), "source_output": 1, "target_input": 1}},
+        )
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        run = self.invoke("run", self.network)
+        self.assertEqual(run["state"], "succeeded", run["nodes"])
+        self.assertEqual(run["nodes"]["1"]["port_values"], {"result": 2.5})
+        self.assertEqual(run["nodes"]["3"]["argv"][-2:], ["2.5", "two words"])
+
+    def test_json_readers_publish_typed_values_after_the_file_producer(self):
+        self.write_target(
+            "WriteJson",
+            """printf '%s\n' '{"results":[{"x/y":2.5,"i":7,"enabled":false,"text":"mesh","mode":"pilot"}]}' > values.json\n""",
+        )
+        variants = (
+            ("Double", "x~1y", 2.5),
+            ("Int", "i", 7),
+            ("Bool", "enabled", False),
+            ("String", "text", "mesh"),
+            ("Selection", "mode", "pilot"),
+        )
+        nodes = {
+            "0": stage("WriteJson"),
+            "1": file_node("values.json", input_file=True, output_file=True, location="rundir"),
+        }
+        edges = {"0": file_edge(0, 1, produced=True)}
+        for index, (kind, field, _) in enumerate(variants, start=2):
+            options = {"options": leaf('["pilot","full run"]', "[Anything]", "")} if kind == "Selection" else {}
+            nodes[str(index)] = stage(f"ReadJson{kind}", configuration={
+                "pointer": leaf(f"/results/0/{field}", "[Anything]", ""), **options
+            })
+            edges[str(index)] = linkage(1, index)
+        handle = "parameter-input-" + quote('["value"]', safe="")
+        for number, (source, coral_type, parameter_type, default) in enumerate(
+            ((2, "double", "double", "0"), (6, "std::string", "string", ""), (7, "double", "double", "0")),
+            start=7,
+        ):
+            nodes[str(number)] = {
+                "type": coral_type,
+                "configuration": {"value": leaf(default, "[Anything]", "")},
+                "configuration_exposures": {"exposures": [
+                    {"path": ["value"], "type": parameter_type, "input": True, "output": False},
+                ]},
+            }
+            edges[str(number)] = {"source": source, "source_output": 0, "target": number, "target_handle": handle}
+        self.write_graph(nodes, edges)
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        result = self.invoke("run", self.network)
+        for index, (_, _, expected) in enumerate(variants, start=2):
+            self.assertEqual(result["nodes"][str(index)]["output_value"], expected)
+        self.assertEqual(result["nodes"]["7"]["input_value"], 2.5)
+        self.assertEqual(result["nodes"]["8"]["output_value"], "pilot")
+        self.assertEqual(result["nodes"]["9"]["output_value"], 2.5)
+
+        nodes["2"]["configuration"]["pointer"]["value"] = "/missing"
+        self.write_graph(nodes, edges)
+        failure = self.invoke("run", self.network, success=False)
+        self.assertIn("JSON Pointer '/missing' does not exist", failure["message"])
+
+    def invoke(self, *args, success=True):
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(CLI),
+                "--configuration",
+                str(self.config),
+                *map(str, args),
+            ],
+            cwd=self.root,
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=15,
+        )
+        if success:
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout) if result.stdout else None
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        return json.loads(result.stderr)["error"]
+
+    def exchange(self, operation, **fields):
+        result = subprocess.run(
+            [sys.executable, str(CLI), "--configuration", str(self.config), "exchange"],
+            input=json.dumps({"version": 1, "operation": operation, **fields}),
+            cwd=self.root, capture_output=True, text=True, check=False, timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_partial_discovery_reports_each_omitted_target(self):
+        for name in ("Slow", "Failure"):
+            (self.root / name).unlink()
+        capture = subprocess.run([sys.executable, str(CLI), "--configuration", str(self.config), "exchange"],
+                                 input=json.dumps({"version": 1, "operation": "describe"}),
+                                 capture_output=True, text=True, check=True)
+        registry = json.loads(capture.stdout)["result"]
+        self.assertIn("orchestrator::Success", registry)
+        for name in ("Slow", "Failure"):
+            kind = f"orchestrator::{name}"
+            self.assertNotIn(kind, registry)
+            self.assertIn(str(self.root / name), registry["__backend"]["unavailable_targets"][kind])
+            self.assertIn(kind, capture.stderr)
+
+    def test_tagged_backend_settings_preserve_revision_and_reject_other_backends(self):
+        settings = read(self.config)
+        legacy = self.exchange("describe")["result"]["__backend"]["configuration_digest"]
+        write(self.config, {"backend": {"id": "orchestrator"}, "configuration": settings})
+        tagged = self.exchange("describe")["result"]["__backend"]["configuration_digest"]
+        self.assertEqual(tagged, legacy)
+
+        for identity in (
+            {"id": "coral"},
+            {"id": "orchestrator", "plugin": "other"},
+            {"id": "orchestrator", "version": "wrong"},
+        ):
+            with self.subTest(identity=identity):
+                write(self.config, {"backend": identity, "configuration": settings})
+                self.assertEqual(self.exchange("describe")["error"]["code"], "incompatible_backend")
+
+    def test_coral_application_owns_mpi_launch(self):
+        tree = read(self.config)
+        tree["Hosts"]["local"]["mpi"] = {
+            "coral_mode": leaf("application", "[Anything]", ""),
+            "launcher": leaf("/bin/echo", "[Anything]", ""),
+        }
+        tree["Executables"]["Coupling"] = {
+            name: leaf(value, "[Anything]", "")
+            for name, value in {
+                "binary": "/opt/coral/bin/coral",
+                "target": "local",
+                "plugin": "/opt/coral/lib/coupling.so",
+                "legacy_file_ports": "true",
+                "node_id": "Coupling",
+            }.items()
+        }
+        target = configuration(tree).targets["orchestrator::Coupling"]
+        child = {"workflow": {"nodes": {}, "edges": {}}}
+        node = {"type": "orchestrator::Coupling", "value": child}
+        coupling = Stage("0", "0", target, node, {}, (True, 4, 1, "", ""))
+        argv = stage_argv(coupling, str(self.jobs))
+        self.assertIn("DEALIIX_MPI_ENABLED=true", argv)
+        self.assertIn("DEALIIX_MPI_PROCESSES=4", argv)
+        self.assertIn("DEALIIX_MPI_LAUNCHER=/bin/echo", argv)
+        self.assertEqual(argv[4:9], [target.binary, "-p", target.plugin, "run", "network.json"])
+        artifacts = materialize(coupling, {}, set())
+        self.assertFalse(json.loads(artifacts["network.json"])["plugin"]["MPI"]["enabled"])
+
+        coupling.resources = (False, 4, 1, "", "")
+        argv = stage_argv(coupling, str(self.jobs))
+        self.assertIn("DEALIIX_MPI_ENABLED=false", argv)
+        self.assertIn("DEALIIX_MPI_PROCESSES=1", argv)
+
+    def test_enabled_mpi_requires_the_host_launcher_before_launch(self):
+        settings = read(self.config)
+        settings["Hosts"]["local"]["mpi"] = {
+            "launcher": leaf(str(self.root / "absent-mpirun"), "[Anything]", ""),
+        }
+        write(self.config, settings)
+        self.write_graph({"0": stage("Success")}, {})
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        self.write_graph({"0": stage("Success", configuration={
+            "mpi_enabled": leaf("true", "[Bool]", ""),
+        })}, {})
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual((error["code"], error["qualified_id"]), ("mpi_unavailable", "0"))
+        self.assertFalse(self.runs.exists())
+
+    def test_workflow_archive_and_runtime_directory_keywords(self):
+        archive = self.root / "workflow archive"
+        archive.mkdir()
+        tree = read(self.config)
+        tree["Hosts"]["local"]["workflowdir"] = leaf(str(archive), "[Anything]", "")
+        tree["Hosts"]["local"]["workflow_locations"] = {
+            "shared": {"directory": leaf(str(archive), "[Anything]", ""),
+                       "writable": leaf("true", "[Bool]", "")},
+        }
+        target = tree["Executables"]["Success"]
+        target["argv"] = {
+            str(index): leaf(value, "[Anything]", "")
+            for index, value in enumerate(["{workdir}", "{rundir}", "{workflowdir}"])
+        }
+        write(self.config, tree)
+        header = self.exchange("describe")["result"]["__backend"]
+        self.assertEqual(header["workflow_locations"], [{"id": "shared", "label": "shared", "writable": True}])
+        params = {"location_id": "shared", "configuration_digest": header["configuration_digest"]}
+        write(archive / "backend-settings.json", {"configuration": {}})
+        self.assertEqual(self.exchange("list_workflows", **params)["result"]["entries"], [])
+        params["workflow_name"] = "example.json"
+        self.write_graph({"0": stage("Success")}, {})
+        document = read(self.network)
+        saved = self.exchange("write_workflow", **params, network=document, expected_revision=None)["result"]
+        self.assertEqual(self.exchange("read_workflow", **params)["result"], {**saved, "network": document})
+        self.assertEqual(self.exchange("write_workflow", **params, network=document, expected_revision=None)["error"]["code"],
+                         "workflow_conflict")
+
+        config = configuration(tree)
+        resolved_target = config.targets["orchestrator::Success"]
+        self.assertEqual(resolved_target.workflow_directory, str(archive))
+        stage_plan = Stage("0", "0", resolved_target, document["workflow"]["nodes"]["0"], {}, (False, 1, 1, "", ""))
+        run = "run-test"
+        artifacts, argv = resolve_references(
+            stage_plan, {"input.prm": "set root = {workflowdir}"}, stage_argv(stage_plan, "unused"), run
+        )
+        self.assertEqual(artifacts["input.prm"], f"set root = {archive}")
+        self.assertEqual(argv[-3:], [str(self.jobs), str(self.jobs / run / "0"), str(archive)])
+
+    def test_remote_archive_uploads_via_scp_and_checks_revision_before_publish(self):
+        archive = self.root / "remote workflow archive"
+        archive.mkdir()
+        target = SimpleNamespace(ssh={"host": "example.test", "user": "researcher"})
+        location = SimpleNamespace(directory=str(archive), target=target, writable=True)
+        config = SimpleNamespace(workflow_locations={"shared": location})
+        self.write_graph({ "0": stage("Success") }, {})
+        document = read(self.network)
+        request = {
+            "operation": "write_workflow", "location_id": "shared",
+            "workflow_name": "example.json", "network": document,
+            "expected_revision": None,
+        }
+        run = subprocess.run
+        uploads = []
+
+        class ArchiveHost:
+            def call(self, command, data=None, required=True):
+                return run(command, input=data, capture_output=True, check=required)
+
+        def copy(command, **_kwargs):
+            self.assertEqual(command[:2], ["scp", "-s"])
+            local, remote = command[-2:]
+            host, path = remote.split(":", 1)
+            self.assertEqual(host, "researcher@example.test")
+            uploads.append(path)
+            Path(path).write_bytes(Path(local).read_bytes())
+
+        with patch("workflow_archive.Machine", return_value=ArchiveHost()), patch(
+                "workflow_archive.subprocess.run", side_effect=copy):
+            first = access_workflows(config, request)
+            request["expected_revision"] = first["revision"]
+            request["network"] = {**document, "author": "edited"}
+            second = access_workflows(config, request)
+            self.assertNotEqual(first["revision"], second["revision"])
+            with self.assertRaises(Error) as conflict:
+                access_workflows(config, request)
+        self.assertEqual(conflict.exception.code, "workflow_conflict")
+        self.assertEqual(read(archive / "example.json"), request["network"])
+        self.assertEqual(len(uploads), 3)
+        self.assertEqual(list(archive.iterdir()), [archive / "example.json"])
+
+    def test_configure_discovers_without_a_file_and_writes_through_the_backend(self):
+        import os
+
+        def send(operation, **fields):
+            response = subprocess.run(
+                [sys.executable, str(CLI), "exchange"],
+                env={**os.environ, "XDG_CONFIG_HOME": str(self.root), "XDG_STATE_HOME": str(self.root)},
+                input=json.dumps({"version": 1, "operation": operation, **fields}),
+                capture_output=True, check=True, text=True, timeout=15,
+            )
+            return json.loads(response.stdout)
+
+        path = self.root / "dealiix/orchestrator.json"
+        registry = send("describe")["result"]
+        initial = registry["__backend"]
+        self.assertEqual(initial["configuration"]["Parameters"], {"Parameters": {}})
+        self.assertEqual(registry["orchestrator::Parameters"]["configuration"]["parameters"], {})
+        self.assertTrue(initial["configuration_file"])
+        self.assertFalse(path.exists())
+        request = {
+            "configuration_digest": initial["configuration_digest"],
+            "configuration": read(self.config),
+        }
+        updated = send("configure", **request)["result"]
+        self.assertIn("orchestrator::Success", updated)
+        expected = read(self.config)
+        expected["runs_directory"]["default_value"] = initial["configuration"]["runs_directory"]["default_value"]
+        self.assertEqual(read(path)["configuration"], expected)
+        self.assertNotEqual(updated["__backend"]["configuration_digest"], request["configuration_digest"])
+        self.assertEqual(send("configure", **request)["error"]["code"], "stale_configuration")
+        self.assertEqual(send("describe")["result"], updated)
+
+    def test_native_preflight_rejects_bad_edges_inside_nested_coral_graphs(self):
+        from protocol import identify, native_graph
+
+        def definition(kind, direction, **fields):
+            return {
+                "type": kind, "node_type": "void_function", **fields,
+                "arguments": [
+                    {"name": "value", "type": kind, "connection_type": direction}
+                ],
+                "inputs": [0] if direction == "input" else [],
+                "outputs": [0] if direction == "output" else [],
+            }
+
+        registry = {"string": definition("string", "output"), "int": definition("int", "input")}
+        child = {
+            "nodes": {"0": {"type": "string"}, "1": {"type": "int"}, "2": {"type": "string"}},
+            "edges": {"0": linkage(0, 1)},
+        }
+        network = {"workflow": {"nodes": {
+            "0": {"type": "coral::Network", "node_type": "network", "value": {"workflow": child}},
+        }, "edges": {}}}
+        identify(network, "", set())
+        with self.assertRaisesRegex(Error, "string is incompatible with int") as incompatible:
+            native_graph(network, registry)
+        self.assertEqual(incompatible.exception.qualified_id, "0_1")
+        registry["int"]["arguments"][0]["type"] = "string"
+        native_graph(network, registry)
+        child["edges"]["1"] = linkage(2, 1)
+        with self.assertRaisesRegex(Error, "target port accepts at most 1"):
+            native_graph(network, registry)
+        child["edges"] = {"0": linkage(1, 0)}
+        with self.assertRaisesRegex(Error, "unknown source port"):
+            native_graph(network, registry)
+
+    def test_native_selection_edges_check_the_offered_domain(self):
+        from protocol import identify, native_graph
+
+        def definition(kind, direction, choices):
+            return {"type": kind, "node_type": "void_function",
+                    "arguments": [{"name": "method", "type": "selection", "choices": choices,
+                                   "connection_type": direction}],
+                    "inputs": [0] if direction == "input" else [],
+                    "outputs": [0] if direction == "output" else []}
+
+        registry = {"producer": definition("producer", "output", ["CG"]),
+                    "consumer": definition("consumer", "input", ["GMRES", "CG"])}
+        graph = {"workflow": {"nodes": {"0": {"type": "producer"}, "1": {"type": "consumer"}},
+                              "edges": {"0": linkage(0, 1)}}}
+        identify(graph, "", set())
+        native_graph(graph, registry)
+        registry["producer"]["arguments"][0]["choices"].append("LU")
+        with self.assertRaisesRegex(Error, "selection.*incompatible"):
+            native_graph(graph, registry)
+
+    def test_execution_service_validates_full_messages_and_revisions(self):
+        self.write_graph({"0": stage("Success")}, {})
+        registry = self.exchange("describe")["result"]
+        header = registry["__backend"]
+        schema = read(CLI.parents[2] / "schemas" / "execution-service.schema.json")
+        self.assertEqual(set(header["operations"]), set(schema["$defs"]["operation"]["enum"]) - {"list_workflows", "read_workflow", "write_workflow"})
+        revisions = {key: header[key] for key in ("registry_digest", "configuration_digest")}
+        self.assertTrue(header["configuration_file"])
+        from public_registry import editor_tree
+        self.assertEqual(header["configuration"], editor_tree(read(self.config)))
+        network = read(self.network)
+        request = {"network": network, **revisions}
+        self.assertEqual(self.exchange("validate", **request)["result"], {"valid": True, "nodes": {}})
+        self.assertEqual(self.exchange("submit", network=network)["error"]["code"], "invalid_request")
+        for unsupported in ("1.1", "1", 2, True):
+            with self.subTest(version=unsupported):
+                self.assertEqual(self.exchange("describe", version=unsupported)["error"]["code"], "incompatible_protocol")
+        self.assertEqual(self.exchange("describe", run_id="a")["error"]["code"], "invalid_request")
+        network["workflow"]["nodes"]["0"]["configuration"] = {"a": 1}
+        self.assertEqual(self.exchange("validate", **request)["error"]["code"], "invalid_request")
+        request["network"] = read(self.network)
+        result = self.exchange("submit", **request)["result"]
+        run_id = result["run_id"]
+        for _ in range(25):
+            result = self.exchange("status", run_id=run_id)["result"]
+            if result["state"] == "succeeded":
+                break
+            self.assertIn(result["state"], {"queued", "running"}, result)
+            time.sleep(0.1)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["nodes"]["0"], {"qualified_id": "0", "state": "succeeded"})
+        self.assertIsInstance(self.exchange("logs", run_id=run_id)["result"]["logs"]["0"], str)
+        listing = self.exchange("outputs", run_id=run_id)["result"]["outputs"]
+        self.assertEqual(set(listing), {"0"})
+        entry, = listing["0"]
+        self.assertEqual((entry["name"], entry["media_type"]), ("copied.json", "application/json"))
+        artifact = self.exchange("artifact", run_id=run_id, qualified_id="0", name=entry["name"],
+                                 artifact_revision=entry["artifact_revision"], offset=0)["result"]
+        self.assertEqual(artifact["media_type"], "application/json")
+        self.assertIsNone(artifact["next_offset"])
+        self.assertEqual(self.exchange("artifact", run_id=run_id, qualified_id="0", name="../plan.json", offset=0)["error"]["code"], "unknown_output")
+
+        self.write_target("Added", "exit 0")
+        self.assertEqual(self.exchange("submit", **request)["error"]["code"], "stale_configuration")
+        header = self.exchange("describe")["result"]["__backend"]
+        request["configuration_digest"] = header["configuration_digest"]
+        self.assertEqual(self.exchange("submit", **request)["error"]["code"], "stale_registry")
+
+    def test_import_legacy_executable_pipeline_uses_the_configured_target(self):
+        pipeline = {"pipeline": {"nodes": [
+            {"type": "executableStage", "id": "old0", "name": "Old tool", "config": {
+                "executablePath": str(self.root / "Success"), "parametersFileName": "parameters.json",
+                "useMpi": True, "tasksPerNode": 3,
+            }, "parameters": {"value": leaf("42", "[Integer]", "")}},
+            {"type": "executableStage", "id": "old1", "config": {"executablePath": str(self.root / "Failure")}},
+        ], "edges": [{"source": "old0", "target": "old1"}]}}
+        imported = self.exchange("migrate", document=pipeline)["result"]
+        workflow = imported["network"]["workflow"]
+        self.assertTrue(imported["changes"])
+        self.assertEqual(workflow["nodes"]["0"]["configuration"]["mpi_processes"]["value"], "3")
+        self.assertEqual(workflow["nodes"]["0"]["configuration"]["parameters"]["value"]["value"], "42")
+        self.assertEqual(workflow["edges"]["0"], linkage(0, 1))
+        pipeline["pipeline"]["nodes"][0]["config"]["executablePath"] = "/not/configured"
+        self.assertEqual(self.exchange("migrate", document=pipeline)["error"]["code"], "import_target_required")
+
+    def test_exclusive_stage_waits_without_inheriting_unrelated_failure(self):
+        occupied = self.root / "busy"
+        self.write_target("Occupy", 'touch "$1"; sleep 1; rm "$1"; exit 3', argv={"0": str(occupied)})
+        self.write_target("Exclusive", 'test ! -e "$1"', argv={"0": str(occupied)})
+        profile = read(self.config)
+        profile["Executables"]["Exclusive"]["allow_exclusive"] = leaf("true", "[Bool]", "")
+        write(self.config, profile)
+        self.write_graph({
+            "0": stage("Occupy"),
+            "1": stage("Exclusive", configuration={"exclusive": leaf("true", "[Bool]", "")}),
+        }, {})
+        run_id = self.invoke("submit", self.network)["run_id"]
+        waited = False
+        for _ in range(25):
+            state = self.invoke("status", run_id)
+            waited |= state["nodes"]["1"].get("waiting_for") == "exclusive stage"
+            if state["state"] == "failed":
+                break
+            time.sleep(0.1)
+        self.assertTrue(waited)
+        self.assertEqual(state["nodes"]["0"]["state"], "failed")
+        self.assertEqual(state["nodes"]["1"]["state"], "succeeded")
+
+    def test_replay_uses_saved_parameters_and_checks_input_bytes(self):
+        self.write_target("Copy", 'cat "$1" > copied.txt', argv={"0": "{input:source.txt}"})
+        self.jobs.mkdir()
+        data = self.jobs / "source.txt"
+        data.write_text("original")
+        self.write_graph({"0": stage("Copy"), "1": file_node("source.txt", input_file=True)}, {
+            "0": file_edge(1, 0, produced=False),
+        })
+        source = self.invoke("run", self.network)["run_id"]
+        config = read(self.config)
+        config["Executables"]["Copy"]["argv"]["0"]["value"] = "/different/path"
+        write(self.config, config)
+
+        def replay():
+            result = self.exchange("replay", run_id=source)["result"]
+            self.assertEqual(result["source_run_id"], source)
+            for _ in range(25):
+                state = self.exchange("status", run_id=result["run_id"])["result"]
+                if state["state"] in {"succeeded", "failed"}:
+                    return state
+                time.sleep(0.1)
+            self.fail("Replay did not finish")
+
+        result = replay()
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual((self.jobs / result["run_id"] / "0/copied.txt").read_text(), "original")
+        data.write_text("edited")
+        self.assertEqual(replay()["nodes"]["0"]["error"]["code"], "replay_input_changed")
+        data.unlink()
+        failure = replay()["nodes"]["0"]["error"]
+        self.assertEqual((failure["code"], failure["qualified_id"]), ("missing_input", "1"))
+
+    def test_replay_forwards_fresh_output_and_requires_recorded_context(self):
+        flag = self.root / "already-ran"
+        self.write_target("Produce", 'if test -f "$1"; then echo B; else echo A; fi > "$2"; touch "$1"',
+                          argv={"0": str(flag), "1": "{output:sample.txt}"})
+        self.write_target("Consume", 'cp "$1" observed.txt', argv={"0": "{input:sample.txt}"})
+        self.write_graph({"0": stage("Produce"), "1": file_node("sample.txt", input_file=True,
+                         output_file=True, location="rundir"), "2": stage("Consume")},
+                         {"0": file_edge(0, 1, produced=True), "1": file_edge(1, 2, produced=False)})
+        source = self.invoke("run", self.network)["run_id"]
+        self.assertEqual((self.jobs / source / "2/observed.txt").read_text().strip(), "A")
+        replay = self.exchange("replay", run_id=source)["result"]["run_id"]
+        for _ in range(50):
+            state = self.exchange("status", run_id=replay)["result"]
+            if state["state"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["state"], "succeeded", state)
+        self.assertEqual((self.jobs / replay / "2/observed.txt").read_text().strip(), "B")
+        (self.runs / source / "plan.json").unlink()
+        self.assertEqual(self.exchange("replay", run_id=source)["error"]["code"], "replay_unavailable")
+
+    def test_remote_viewer_reference_for_a_pvd_collection(self):
+        tree = read(self.config)
+        tree["Hosts"]["local"].update({
+            "visualizer_url": leaf("https://viewer.example/render", "[Anything]", ""),
+            "visualizer_root": leaf(str(self.jobs), "[DirectoryName]", ""),
+        })
+        write(self.config, tree)
+        self.write_target("Dataset", 'mkdir -p pieces && touch "steps 1.pvd" pieces/step.vtu')
+        self.write_graph({"0": stage("Dataset")}, {})
+        run = self.invoke("run", self.network)["run_id"]
+        files = self.exchange("outputs", run_id=run)["result"]["outputs"]["0"]
+        collection = next(entry for entry in files if entry["name"] == "steps 1.pvd")
+        self.assertEqual(collection["viewer_url"], f"https://viewer.example/render/api/open?file={run}%2F0%2Fsteps+1.pvd")
+        tree["Hosts"]["local"]["visualizer_url"]["value"] = "file:///tmp/viewer"
+        with self.assertRaisesRegex(Error, "HTTP"):
+            configuration(tree)
+
+    def test_artifact_replacement_between_chunks(self):
+        self.write_target("Large", 'dd if=/dev/zero of=large.bin bs=1048576 count=2 2>/dev/null')
+        self.write_graph({"0": stage("Large")}, {})
+        run = self.invoke("run", self.network)["run_id"]
+        args = {"run_id": run, "name": "large.bin", "qualified_id": "0"}
+        listed = self.exchange("outputs", run_id=run)["result"]["outputs"]["0"]
+        revision = next(item["artifact_revision"] for item in listed if item["name"] == "large.bin")
+        chunk = self.exchange("artifact", **args, offset=0, artifact_revision=revision)["result"]
+        self.assertIsNotNone(chunk["next_offset"])
+        (self.jobs / run / "0/large.bin").write_bytes(b"replacement")
+        for offset in (0, chunk["next_offset"]):
+            self.assertEqual(self.exchange("artifact", **args, offset=offset,
+                             artifact_revision=revision)["error"]["code"], "artifact_changed")
+        fresh = self.exchange("artifact", **args, offset=0)["result"]
+        self.assertNotEqual(fresh["artifact_revision"], chunk["artifact_revision"])
+
+    def test_mixed_availability_requires_consent_for_partial_execution(self):
+        import shutil
+        self.write_target("Mesh", "touch mesh-ready")
+        self.write_target("Remote", "exit 0")
+        self.write_graph({"0": stage("Mesh"), "1": stage("Remote"), "2": stage("Mesh")}, {"0": linkage(1, 2)})
+        registry = self.exchange("describe")["result"]
+        codec = "import {saveWorkflow} from './protocol/workflow.mjs'; import fs from 'node:fs'; const [g,r]=JSON.parse(fs.readFileSync(0)); console.log(JSON.stringify(saveWorkflow(g,r)))"
+        saved = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", codec],
+            cwd=CLI.parents[2], input=json.dumps([read(self.network), registry]),
+            capture_output=True, text=True, check=True).stdout)
+        (self.root / "Remote").rename(self.root / "offline")
+        current = self.exchange("describe")["result"]
+        self.assertNotIn("orchestrator::Remote", current)
+        self.assertIn("orchestrator::Mesh", current)
+        args = {"network": saved, **{k: current["__backend"][k] for k in ("configuration_digest", "registry_digest")}}
+        for op in ("validate", "submit"):
+            warning = self.exchange(op, **args)["error"]
+            self.assertEqual(warning["code"], "partial_execution_available")
+            self.assertEqual(warning["partial"]["unavailable"], [["1"], ["2"]])
+        self.assertFalse(list(self.runs.glob("run-*")))
+        token = warning["partial"]["token"]
+        refusal = self.exchange("submit", **args, accept_partial="expired")["error"]
+        self.assertEqual(refusal["code"], "partial_execution_available")
+        run = self.exchange("submit", **args, accept_partial=token)["result"]["run_id"]
+        for _ in range(40):
+            state = self.exchange("status", run_id=run, network=saved)["result"]
+            if state["state"] == "failed":
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["nodes"]["0"]["state"], "succeeded")
+        self.assertTrue((self.jobs / run / "0/mesh-ready").is_file())
+        for key in ("1", "2"):
+            self.assertEqual(state["nodes"][key]["error"]["node_path"], [key])
+        (self.root / "offline").rename(self.root / "Remote")
+        self.assertEqual(self.exchange("submit", **args, accept_partial=token)["error"]["code"], "invalid_consent")
+
+    def test_registry_and_materialized_program(self):
+        self.invoke("register")
+        registry = read(self.root / "node_types.json")
+        self.assertEqual(registry["__backend"]["id"], "orchestrator")
+        self.assertIn("configuration", registry["__backend"])
+        self.assertIn("configure", registry["__backend"]["operations"])
+        for name in ("LocalFile", "RemoteFile", "Transfer", "Selection", "Success"):
+            with self.subTest(node=name):
+                key = f"orchestrator::{name}"
+                definition = registry[key]
+                self.assertEqual(definition["type"], key)
+                self.assertEqual(definition["display_name"], name)
+                self.assertEqual(definition["palette_section"], "Orchestrator")
+        self.assertTrue(registry["orchestrator::GenericFile"]["hidden"])
+        for name in ("LocalFile", "RemoteFile"):
+            self.assertFalse(registry[f"orchestrator::{name}"].get("hidden", False))
+        self.assertTrue(registry["orchestrator::Success"]["configuration_exposable"])
+        tree = {"Degree": leaf("3", "[Integer]", "")}
+        self.write_graph(
+            {"0": stage("Success", configuration={"parameters": tree})}, {}
+        )
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        touch = self.root / "touch"
+        result = self.invoke("run", self.network, "--touch-dir", touch)
+        self.assertTrue((touch / "0.succeeded").is_file())
+        directory = Path(result["nodes"]["0"]["directory"])
+        self.assertEqual(read(directory / "copied.json"), tree)
+        self.assertEqual(
+            self.invoke("outputs", result["run_id"])["outputs"], {"0": ["copied.json"]}
+        )
+
+    def test_configured_arguments_use_target_paths_and_preserve_boundaries(self):
+        self.jobs = self.root.resolve() / "execution with spaces"
+        settings = read(self.config)
+        settings["Hosts"]["local"] = self.host(self.jobs)
+        write(self.config, settings)
+        self.write_target(
+            "Flags",
+            "set -eu\n"
+            'test "$#" -eq 5\n'
+            'test "$1" = --parameters\n'
+            'test "$2" = "$PWD/parameters.json"\n'
+            'test "$3" = --working-directory\n'
+            'test "$4" = "$PWD"\n'
+            'test "$5" = "literal with spaces; still one argument"\n'
+            'cp "$2" copied.json\n',
+            "parameters.json",
+            argv={
+                "3": "{run_directory}",
+                "0": "--parameters",
+                "4": "literal with spaces; still one argument",
+                "2": "--working-directory",
+                "1": "{parameters_file}",
+            },
+        )
+        self.write_target("NoArgs", 'test "$#" -eq 0\n', "parameters.json", argv={})
+        self.write_graph({"0": stage("Flags"), "1": stage("NoArgs")}, {})
+        result = self.invoke("run", self.network)
+        directory = Path(result["nodes"]["0"]["directory"])
+        self.assertEqual(read(directory / "copied.json"), {})
+        self.assertEqual(len(result["nodes"]["1"]["argv"]), 1)
+
+    def test_inline_workflow_requires_one_json_object_source(self):
+        self.write_graph({"0": stage("Success")}, {})
+        workflow_json = self.network.read_text(encoding="utf-8")
+        self.assertEqual(self.invoke("validate", "--workflow-json", workflow_json), {"valid": True})
+        for arguments, code in (
+            ((), "invalid_arguments"),
+            ((self.network, "--workflow-json", workflow_json), "invalid_arguments"),
+            (("--workflow-json", "{"), "invalid_input"),
+            (("--workflow-json", "null"), "invalid_input"),
+        ):
+            with self.subTest(arguments=arguments):
+                error = self.invoke("validate", *arguments, success=False)
+                self.assertEqual(error["code"], code)
+
+    def test_child_orchestrator_runs_an_inline_workflow(self):
+        child_profile = self.root / "child profile.json"
+        child_records = self.root / "child records"
+        settings = read(self.config)
+        child_settings = {
+            "runs_directory": leaf(str(child_records), "[DirectoryName]", ""),
+            "Hosts": {"local": self.host(self.root / "child workdir")},
+            "Executables": {"Success": settings["Executables"]["Success"]},
+        }
+        write(child_profile, child_settings)
+        child_json = json.dumps({
+            "workflow": {"nodes": {"0": stage("Success")}, "edges": {}},
+        }, indent=2)
+        child_argv = (
+            str(CLI), "--configuration", str(child_profile), "run", "--workflow-json", child_json,
+        )
+        settings["Executables"]["Child"] = {
+            "target": leaf("local", "[Anything]", ""),
+            "legacy_file_ports": leaf("true", "[Bool]", ""),
+            "node_id": leaf("Child", "[Anything]", ""),
+            "binary": leaf(sys.executable, "[FileName]", ""),
+            "parameter_file": leaf("", "[Anything]", ""),
+            "argv": {
+                str(index): leaf(arg, "[Anything]", "") for index, arg in enumerate(child_argv)
+            },
+        }
+        write(self.config, settings)
+        self.write_graph({"0": stage("Child")}, {})
+
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        child_run, = child_records.glob("run-*")
+        self.assertEqual(
+            read(child_run / "network.json")["workflow"]["nodes"]["0"]["type"],
+            "orchestrator::Success",
+        )
+
+    def test_target_environment_is_passed_as_values(self):
+        self.write_target("Env", 'test "$DEALIIX_TEST_VALUE" = "$1"', argv={"0": "two words; $literal"})
+        config = read(self.config)
+        config["Executables"]["Env"]["environment"] = {"DEALIIX_TEST_VALUE": leaf("two words; $literal", "[Anything]", "")}
+        write(self.config, config)
+        self.write_graph({"0": stage("Env")}, {})
+        self.assertEqual(self.invoke("run", self.network)["state"], "succeeded")
+
+    def test_python_script_instances_choose_their_script_arguments_and_host(self):
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        other = self.root / "other-host"
+        settings = read(self.config)
+        settings["Hosts"]["other"] = self.host(other)
+        settings["Executables"]["Python"] = {
+            key: leaf(value, "[Anything]", "") for key, value in {
+                "target": "local", "node_id": "Python", "display_name": "Run python script",
+                "legacy_file_ports": "true",
+                "binary": sys.executable, "script_directory": str(scripts), "parameter_file": "",
+            }.items()
+        }
+        write(self.config, settings)
+        nodes = {}
+        for index, (host, word) in enumerate((("local", "first value $literal"), ("other", "second"))):
+            filename = f"script{index}.py"
+            (scripts / filename).write_text(
+                "import sys\nfrom pathlib import Path\n"
+                f"Path('receipt').write_text({filename!r} + ': ' + sys.argv[1])\n"
+            )
+            nodes[str(index)] = stage("Python", configuration={
+                key: leaf(value, "[Anything]", "") for key, value in {
+                    "host": host, "script": filename, "arguments": json.dumps([word]),
+                }.items()
+            })
+        self.write_graph(nodes, {})
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        for index, (directory, word) in enumerate(((self.jobs, "first value $literal"), (other, "second"))):
+            receipt = directory / result["run_id"] / str(index) / "receipt"
+            self.assertEqual(receipt.read_text(), f"script{index}.py: {word}")
+        self.assertEqual(self.exchange("describe")["result"]["orchestrator::Python"]["display_name"],
+                         "Run python script")
+
+        (scripts / "outside.py").symlink_to(self.root / "outside.py")
+        (self.root / "outside.py").touch()
+        nodes["0"]["configuration"]["script"]["value"] = "outside.py"
+        self.write_graph(nodes, {})
+        self.assertEqual(self.invoke("validate", self.network, success=False)["code"], "invalid_configuration")
+
+    def test_script_profile_and_instance_named_files(self):
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        (scripts / "copy.py").write_text(
+            "from pathlib import Path\nimport sys\nPath(sys.argv[2]).write_text(Path(sys.argv[1]).read_text())\n"
+        )
+        settings = read(self.config)
+        settings["Executables"]["Copy"] = {
+            key: leaf(value, "[Anything]", "") for key, value in {
+                "target": "local", "node_id": "Copy", "binary": sys.executable,
+                "script_directory": str(scripts),
+            }.items()
+        }
+        settings["Executables"]["Copy"]["inputs"] = {"mesh": {
+            "value": "file", "default_value": "file", "documentation": "Profile input",
+            "editor": {"kind": "text"},
+        }}
+        write(self.config, settings)
+        self.jobs.mkdir()
+        (self.jobs / "input.txt").write_text("named handoff")
+        registry = self.exchange("describe")["result"]
+        file_type, script_type = "orchestrator::GenericFile", "orchestrator::Copy"
+        def edge(source, output, target, input_):
+            return {"source": {"node": source, "port": output}, "target": {"node": target, "port": input_}}
+        write(self.network, {
+            "version": 1, "registry": "orchestrator",
+            "registries": {"orchestrator": {kind: {k: registry[kind][k] for k in ("inputs", "outputs")}
+                                            for kind in (file_type, script_type)}},
+            "workflow": {"nodes": {
+                "0": {"kind": "registered", "type": file_type, "configuration": {"path": "input.txt", "input_file": True}},
+                "1": {"kind": "registered", "type": script_type, "file_outputs": [{"id": "result", "port_id": "out"}],
+                      "configuration": {"script": "copy.py", "arguments": json.dumps(["{inputs.mesh}", "{output:result}"])}},
+                "2": {"kind": "registered", "type": file_type,
+                      "configuration": {"path": "copied.txt", "input_file": False, "output_file": True, "location": "rundir"}},
+            }, "edges": {"0": edge("0", "Read by", "1", "mesh"), "1": edge("1", "out", "2", "Produced by")}},
+        })
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(Path(result["nodes"]["1"]["declared_outputs"]["copied.txt"]).read_text(), "named handoff")
+
+    def test_group_file_output_serves_internal_and_external_consumers(self):
+        self.write_target("Emit", "printf 'data' > shared.txt\n")
+        self.write_target("Read", 'cat "$1" > receipt.txt\n', argv={"0": "{input:shared.txt}"})
+        registry = self.exchange("describe")["result"]
+        artifact = "orchestrator::GenericFile"
+        writer = "orchestrator::Emit"
+        reader = "orchestrator::Read"
+
+        def link(source, output, target, input_):
+            return {"source": {"node": source, "port": output}, "target": {"node": target, "port": input_}}
+
+        document = {
+            "version": 1,
+            "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                type_name: {side: registry[type_name][side] for side in ("inputs", "outputs")}
+                for type_name in (artifact, writer, reader)
+            }},
+            "workflow": {
+                "nodes": {
+                    "0": {
+                        "kind": "group", "inputs": {},
+                        "outputs": {"shared": {"node": "1", "port": "Read by"}},
+                        "workflow": {
+                            "nodes": {
+                                "0": {"kind": "registered", "type": writer},
+                                "1": {"kind": "registered", "type": artifact, "configuration": {
+                                    "path": "shared.txt", "input_file": True,
+                                    "output_file": True, "location": "rundir",
+                                }},
+                                "2": {"kind": "registered", "type": reader},
+                            },
+                            "edges": {
+                                "0": link("0", "Output files", "1", "Produced by"),
+                                "1": link("1", "Read by", "2", "Input files"),
+                            },
+                        },
+                    },
+                    "1": {"kind": "registered", "type": reader},
+                    "2": {"kind": "registered", "type": reader},
+                },
+                "edges": {
+                    "0": link("0", "shared", "1", "Input files"),
+                    "1": link("0", "shared", "2", "Input files"),
+                },
+            },
+        }
+        inputs = document["registries"]["orchestrator"][reader]["inputs"]
+        inputs["Input files"] = {"name": "Input files", "type": "orchestrator::file", "max_connections": None}
+        write(self.network, document)
+        self.assertEqual(self.invoke("validate", self.network, success=False)["code"], "incompatible_port")
+        for graph in (document["workflow"], document["workflow"]["nodes"]["0"]["workflow"]):
+            for connection in graph["edges"].values():
+                if connection["target"]["port"] == "Input files":
+                    connection["target"]["port"] = "input-file-1"
+        del inputs["Input files"]
+        write(self.network, document)
+        self.assertTrue(self.invoke("validate", self.network)["valid"])
+        run = self.invoke("run", self.network)
+        self.assertEqual(run["state"], "succeeded")
+        for node in ("0_2", "1", "2"):
+            self.assertEqual((self.jobs / run["run_id"] / node / "receipt.txt").read_text(), "data")
+
+    def test_ordered_file_inputs_across_group_boundary(self):
+        names = ["left.txt", "right.txt"]
+        argv = {str(i): "{input:" + name + "}" for i, name in enumerate(names)}
+        self.write_target("Join", 'cat "$1" "$2" > receipt.txt\n', argv=argv)
+        self.jobs.mkdir()
+        for name in names:
+            (self.jobs / name).write_text(name + "\n")
+        registry = self.exchange("describe")["result"]
+        file_type, reader = "orchestrator::GenericFile", "orchestrator::Join"
+        ports = registry[reader]["inputs"]
+        # JSON object member order has no meaning in the contract.
+        self.assertEqual(list(sorted(ports)), ["After", "input-file-1", "input-file-2"])
+        self.assertEqual([ports[f"input-file-{i + 1}"]["name"] for i in range(2)],
+                         ["Input file 1 · left.txt", "Input file 2 · right.txt"])
+
+        children = {
+            "0": {
+                "kind": "registered", "type": reader,
+                "file_inputs": [{"port_id": key, "path": name} for key, name in zip(("lhs", "rhs"), names)],
+                "file_outputs": [{"port_id": "receipt", "path": "receipt.txt"}],
+            },
+        }
+        inputs = {f"file-{i}": {"node": "0", "port": key} for i, key in enumerate(("lhs", "rhs"), 1)}
+        nodes = {"2": {"kind": "group", "inputs": inputs, "outputs": {},
+                       "workflow": {"nodes": children, "edges": {}}}}
+        edges = {}
+        for i, name in enumerate(names):
+            nodes[str(i)] = {"kind": "registered", "type": file_type,
+                             "configuration": {"path": name, "input_file": True, "location": "workdir"}}
+            edges[str(i)] = {"source": {"node": str(i), "port": "Read by"},
+                             "target": {"node": "2", "port": f"file-{i + 1}"}}
+        document = {
+            "version": 1, "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                kind: {direction: registry[kind][direction] for direction in ("inputs", "outputs")}
+                for kind in (file_type, reader)
+            }},
+            "workflow": {"nodes": nodes, "edges": edges},
+        }
+        write(self.network, document)
+        run = self.invoke("run", self.network)
+        receipt = Path(run["nodes"]["2_0"]["directory"]) / "receipt.txt"
+        self.assertEqual(receipt.read_text(), "left.txt\nright.txt\n")
+        self.assertIn("receipt.txt", run["nodes"]["2_0"]["declared_outputs"])
+
+        edges["0"]["target"]["port"], edges["1"]["target"]["port"] = "file-2", "file-1"
+        write(self.network, document)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_file")
+        self.assertIn("expected", error["message"])
+
+        edges["1"]["target"]["port"] = "file-2"
+        write(self.network, document)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_edge")
+        self.assertIn("at most 1", error["message"])
+
+    def test_parameters_node_materializes_a_file_for_a_downstream_program(self):
+        import yaml
+
+        self.write_target("CopyParameters", 'cp "$1" receipt\n', argv={"0": "{input:settings.json}"})
+        profile = read(self.config)
+        for suffix, template in {
+            "json": '{"solver": {"steps": 4, "enabled": true, "list": [1, 2]}}',
+            "yaml": 'solver:\n  steps: 4\n  enabled: true\n  list: [1, 2]\n',
+            "prm": 'subsection solver\n  set steps = 4\n  set enabled = true\nend\n',
+            "default": None,
+        }.items():
+            with self.subTest(suffix=suffix):
+                filename = f"settings.{suffix if template is not None else 'json'}"
+                target = {key: leaf(value, "[Anything]", "") for key, value in {
+                    "target": "local", "filename": filename,
+                }.items()}
+                if template is not None:
+                    source = self.root / f"template.{suffix}"
+                    source.write_text(template)
+                    target["template"] = leaf(str(source), "[Anything]", "")
+                profile["Parameters"] = {"Parameters": target}
+                profile["Executables"]["CopyParameters"]["argv"]["0"]["value"] = "{input:" + filename + "}"
+                write(self.config, profile)
+                node = stage("Parameters", configuration={
+                    "parameters": {"solver": {"steps": leaf("8", "[Integer]", "")}},
+                })
+                self.write_graph({
+                    "0": node, "1": file_node(filename, input_file=True, output_file=True, location="rundir"),
+                    "2": stage("CopyParameters"),
+                }, {"0": file_edge(0, 1, produced=True), "1": file_edge(1, 2, produced=False)})
+                result = self.invoke("run", self.network)
+                self.assertEqual(result["state"], "succeeded")
+                text = (self.jobs / result["run_id"] / "2" / "receipt").read_text()
+                if suffix in {"json", "yaml"}:
+                    self.assertEqual(yaml.safe_load(text), {"solver": {"steps": 8, "enabled": True, "list": [1, 2]}})
+                elif suffix == "prm":
+                    self.assertIn("set steps = 8", text)
+                    self.assertIn("set enabled = true", text)
+                else:
+                    self.assertEqual(json.loads(text)["solver"]["steps"]["value"], "8")
+
+    def test_preview_reads_the_template_on_the_file_owner(self):
+        tree = read(self.config)
+        tree["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        other_root = self.root / "other"
+        other_root.mkdir()
+        (other_root / "template.yaml").write_text("steps: 3\n")
+        tree["Hosts"]["other"] = self.host(other_root)
+        tree["Executables"]["Success"]["target"] = leaf("other", "[Anything]", "")
+        write(self.config, tree)
+        source = file_node("template.yaml", input_file=True, kind="LocalFile", target="Success")
+        dest = file_node("solver.prm", output_file=True)
+        dest["configuration"]["workdir_collection"] = leaf("grids", "[Anything]", "")
+        def peer(node):
+            return {key: node[key] for key in ("type", "configuration")}
+
+        connections = {"inputs": {"template": [peer(source)]}, "outputs": {"Output files": [peer(dest)]}}
+        from protocol import configuration_digest
+
+        def preview():
+            return self.exchange("resolve_files", target_type="orchestrator::Parameters",
+                                 configuration_digest=configuration_digest(configuration(tree)),
+                                 connections=connections)["result"]
+        result = preview()
+        self.assertEqual(result["message"], "Parameter file destination: {workdir}/grids/<run>/<stage>/solver.prm")
+        self.assertEqual(result["inherited_configuration"]["parameters"]["steps"]["value"], "3")
+        source["configuration"]["output_file"]["value"] = "true"
+        self.assertIn("execution", preview()["message"])
+        connections["inputs"]["template"] = []
+        self.assertEqual(preview()["inherited_configuration"], {"parameters": {}})
+
+    def test_connected_template_persistent_destination_and_overwrite(self):
+        profile = read(self.config)
+        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        write(self.config, profile)
+        self.jobs.mkdir()
+        template = self.jobs / "template.yaml"
+        template.write_text("steps: 3\nsolver: cg\n")
+        destination = file_node("inputs/solver.json", input_file=True, output_file=True)
+        self.write_target("Read", 'cp "$1" received.json', argv={"0": "{input:inputs/solver.json}"})
+        nodes = {
+            "0": file_node("template.yaml", input_file=True),
+            "1": stage("Parameters", configuration={"parameters": {"steps": leaf("8", "[Integer]", "")}}),
+            "2": destination, "3": stage("Read"),
+        }
+        edges = {"0": file_edge(0, 1, produced=False), "1": file_edge(1, 2, produced=True),
+                 "2": file_edge(2, 3, produced=False)}
+        self.write_graph(nodes, edges)
+        first = self.invoke("run", self.network)
+        output = self.jobs / "inputs/solver.json"
+        original = {"steps": 8, "solver": "cg"}
+        self.assertEqual(read(output), original)
+        template.write_text("steps: 4\nsolver: gmres\n")
+        failed = self.invoke("run", self.network, success=False)
+        status = self.invoke("status", failed["run_id"])
+        self.assertEqual(status["nodes"]["1"]["error"]["code"], "output_publish_failed")
+        message = status["nodes"]["1"]["error"]["message"]
+        self.assertIn(str(output), message)
+        self.assertIn("if_missing", message)
+        self.assertEqual(status["nodes"]["2"]["state"], "cancelled")
+        self.assertEqual(status["nodes"]["2"]["error"]["code"], "not_produced")
+        self.assertEqual(self.invoke("logs", failed["run_id"], "1")["logs"]["1"], message)
+        self.assertEqual(read(output), original)
+
+        destination["configuration"]["overwrite"] = leaf("true", "[Bool]", "")
+        self.write_graph(nodes, edges)
+        final = self.invoke("run", self.network)
+        self.assertEqual(read(output), {"steps": 8, "solver": "gmres"})
+        self.assertEqual(read(self.jobs / final["run_id"] / "3/received.json"), read(output))
+        self.assertEqual(read(self.jobs / first["run_id"] / "1/inputs/solver.json"), original)
+        self.assertIn("inputs/solver.json", self.invoke("outputs", first["run_id"])["outputs"]["1"])
+
+    def test_generated_template_used_on_execution(self):
+        profile = read(self.config)
+        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        write(self.config, profile)
+        nodes = {
+            "0": stage("Parameters", configuration={"parameters": {"steps": leaf("7", "[Integer]", "")}}),
+            "1": file_node("upstream.yaml", input_file=True, output_file=True, location="auto"),
+            "2": stage("Parameters", configuration={"parameters": {"method": leaf("cg", "[Anything]", "")}}),
+            "3": file_node("effective.json", output_file=True, location="auto"),
+        }
+        edges = {"0": file_edge(0, 1, produced=True), "1": file_edge(1, 2, produced=False),
+                 "2": file_edge(2, 3, produced=True)}
+        self.write_graph(nodes, edges)
+        result = self.invoke("run", self.network)
+        path = self.jobs / result["run_id"] / "2/effective.json"
+        self.assertEqual(read(path), {"steps": 7, "method": "cg"})
+        self.assertFalse((self.jobs / "effective.json").exists())
+
+    def test_publish_rolls_back_replacement_if_next_destination_conflicts(self):
+        from file_artifacts import PUBLISH_FILES
+
+        source = self.root / "new"
+        source.write_text("replacement")
+        old = self.root / "existing"
+        old.write_text("original")
+        link = self.root / "link"
+        link.symlink_to(old)
+        files = [[str(source), str(dest), str(self.root), True] for dest in (old, link)]
+        result = subprocess.run([sys.executable, "-c", PUBLISH_FILES], input=json.dumps(files),
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("non-regular file", result.stderr)
+        self.assertEqual(old.read_text(), "original")
+        self.assertTrue(link.is_symlink())
+
+    def test_exposed_parameter_values_materialize_without_a_runtime_dependency(self):
+        path = ["parameters", "Degree"]
+        port = quote(json.dumps(path), safe="")
+        nodes = {
+            str(index): stage("Success", configuration={"parameters": {"Degree": leaf(value, "[Integer]", "")}},
+                              configuration_exposures={"exposures": [{"path": path, "type": "int", "input": index == 1, "output": index == 0}]})
+            for index, value in enumerate(("3", "7"))
+        }
+        self.write_graph(nodes, {"0": {
+            "source": 0, "target": 1, "source_handle": f"parameter-output-{port}", "target_handle": f"parameter-input-{port}",
+        }})
+        result = self.invoke("run", self.network)
+        record = self.runs / result["run_id"]
+        self.assertEqual(read(record / "network.json")["workflow"]["nodes"]["1"]["configuration"]["parameters"]["Degree"]["value"], "7")
+        self.assertEqual(read(self.jobs / result["run_id"] / "1/copied.json")["Degree"]["value"], "3")
+        self.assertEqual(read(record / "plan.json")["parents"]["1"], [])
+
+    def test_root_literals_bind_to_matching_exposed_parameters(self):
+        literals = [
+            ("bool", "bool", "false", "true", "true"),
+            ("int", "int", "0", "+003", "3"),
+            ("double", "double", "0", "-1.25e-3", "-1.25e-3"),
+            ("std::string", "string", "", "", ""),
+        ]
+        registry = self.exchange("describe")["result"]
+        parameters, ports, nodes, edges = {}, [], {}, {}
+        for index, (type_name, port_type, default, supplied, _) in enumerate(literals, 1):
+            definition = registry[type_name]
+            self.assertEqual(definition["node_type"], "elementary_constructor")
+            self.assertNotIn("arguments", definition)
+            self.assertEqual(definition["inputs"], {})
+            self.assertEqual(definition["outputs"], {"self": {"name": "self", "type": type_name}})
+            self.assertEqual(definition["value"], default)
+            self.assertEqual(definition["configuration"]["value"]["value"], default)
+            path = ["parameters", port_type]
+            parameters[port_type] = leaf("unused", "[Anything]", "")
+            ports.append({"path": path, "type": port_type, "input": True, "output": False})
+            nodes[str(index)] = {"type": type_name, "value": supplied}
+            edges[str(index)] = {
+                "source": index,
+                "source_output": 0,
+                "target": 0,
+                "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
+            }
+        self.assertEqual(registry["bool"]["display_name"], "Option")
+        nodes["0"] = stage(
+            "Success",
+            configuration={"parameters": parameters},
+            configuration_exposures={"exposures": ports},
+        )
+        self.write_graph(nodes, edges)
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        for index, value in enumerate((True, 3, -1.25e-3, ""), 1):
+            self.assertEqual(result["nodes"][str(index)], {
+                "qualified_id": str(index), "state": "succeeded", "input_value": value, "output_value": value,
+            })
+        record = self.runs / result["run_id"]
+        self.assertEqual(read(record / "plan.json")["parents"], {"0": []})
+        saved = read(record / "network.json")["workflow"]["nodes"]
+        self.assertEqual(saved["2"]["value"], "+003")
+        written = read(Path(result["nodes"]["0"]["directory"]) / "copied.json")
+        self.assertEqual(
+            {name: field["value"] for name, field in written.items()},
+            {port_type: expected for _, port_type, _, _, expected in literals},
+        )
+
+        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN")):
+            with self.subTest(node=key, value=invalid):
+                modified = {**nodes, key: {**nodes[key], "value": invalid}}
+                self.write_graph(modified, edges)
+                error = self.invoke("validate", self.network, success=False)
+                self.assertEqual(error["code"], "invalid_parameters")
+                self.assertIn("is invalid", error["message"])
+
+        edges["1"]["source"] = 2
+        self.write_graph(nodes, edges)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_edge")
+        self.assertIn("incompatible", error["message"])
+
+    def test_primitive_formulas_follow_typed_configuration_edges(self):
+        def primitive(kind, value, expression, *, linked=True):
+            return {
+                "type": "std::string" if kind == "string" else kind,
+                "configuration": {"value": leaf(value, "[Anything]", ""),
+                                  "output_value": leaf(expression, "[Anything]", "")},
+                **({"configuration_exposures": {"exposures": [{
+                    "path": ["value"], "type": kind, "input": True, "output": False,
+                }]}} if linked else {}),
+            }
+
+        def value_edge(source, target, param=None):
+            return {
+                "source": source, "target": target,
+                "target_handle": "parameter-input-" + quote('["value"]', safe=""),
+                **({"source_handle": "parameter-output-" + quote(json.dumps(["parameters", param]), safe="")}
+                   if param else {"source_output": 0}),
+            }
+
+        nodes = {
+            "0": stage("Success", configuration={"parameters": {
+                "filename": leaf("ciao", "[Anything]", ""),
+                "suffix": leaf("step1", "[Anything]", ""),
+                "enabled": leaf("false", "[Bool]", ""),
+            }}, configuration_exposures={"exposures": [
+                {"path": ["parameters", param], "type": kind, "input": False, "output": True}
+                for param, kind in (("suffix", "string"), ("enabled", "bool"))
+            ]}),
+            "1": primitive("string", "fallback", "{input_node1.config.filename}_{value}.pvd"),
+            "2": primitive("string", "fallback", "prefix/{value}"),
+            "3": primitive("bool", "true", '{value} | {input_node1.config.filename} == "ciao"'),
+            "4": primitive("int", "2", "{value}0", linked=False),
+            "5": primitive("int", "3", "{value}"),
+        }
+        edges = {str(k): edge for k, edge in enumerate((
+            value_edge(0, 1, "suffix"), value_edge(1, 2), value_edge(0, 3, "enabled"), value_edge(4, 5),
+        ))}
+        self.write_graph(nodes, edges)
+        registry = self.exchange("describe")["result"]["__backend"]
+        request = {
+            "registry_digest": registry["registry_digest"],
+            "configuration_digest": registry["configuration_digest"],
+            "network": read(self.network),
+        }
+        preview = self.exchange("validate", **request)["result"]["nodes"]
+        result = self.invoke("run", self.network)
+        status = self.exchange("status", run_id=result["run_id"])["result"]["nodes"]
+        for key, input_value, output_value in (
+            ("1", "step1", "ciao_step1.pvd"), ("2", "ciao_step1.pvd", "prefix/ciao_step1.pvd"),
+            ("3", False, True), ("4", 2, 20), ("5", 20, 20),
+        ):
+            with self.subTest(key=key):
+                for response in preview, result["nodes"], status:
+                    self.assertEqual(response[key]["input_value"], input_value)
+                    self.assertEqual(response[key]["output_value"], output_value)
+        nodes["5"]["configuration"]["output_value"]["value"] = "{value}.5"
+        self.write_graph(nodes, edges)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_parameters")
+        self.assertEqual(error["qualified_id"], "5")
+
+    def test_selection_binds_an_exposed_configuration_input(self):
+        condition = leaf("baseline", "[Selection baseline|alternate ]", "")
+        template = self.root / "template.json"
+        write(template, {"Case": condition})
+        config = read(self.config)
+        config["Executables"]["Success"]["parameter_template"] = leaf(str(template), "[Anything]", "")
+        write(self.config, config)
+        path = ["parameters", "Case"]
+        nodes = {
+            "0": stage("Selection", configuration={
+                "options": leaf("baseline | alternate", "[Anything]", ""),
+                "choice": leaf("alternate", "[Anything]", ""),
+            }),
+            "1": stage("Success", configuration={"parameters": {"Case": condition}},
+                       configuration_exposures={"exposures": [
+                           {"path": path, "type": "string", "input": True, "output": False},
+                       ]}),
+        }
+        edges = {"0": {
+            "source": 0, "source_output": 0, "target": 1,
+            "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
+        }}
+        self.write_graph(nodes, edges)
+        result = self.invoke("run", self.network)
+        self.assertEqual(read(self.jobs / result["run_id"] / "1/copied.json")["Case"]["value"], "alternate")
+        self.assertEqual(read(self.runs / result["run_id"] / "plan.json")["parents"], {"1": []})
+
+        self.write_graph(nodes, {})
+        result = self.invoke("run", self.network)
+        self.assertEqual(read(self.jobs / result["run_id"] / "1/copied.json")["Case"]["value"], "baseline")
+
+        nodes["0"]["configuration"]["options"]["value"] = "baseline | alternate | extra"
+        self.write_graph(nodes, edges)
+        self.assertEqual(self.invoke("validate", self.network, success=False)["code"], "invalid_edge")
+        nodes["0"]["configuration"]["choice"]["value"] = "unknown"
+        self.write_graph(nodes, edges)
+        self.assertEqual(self.invoke("validate", self.network, success=False)["code"], "invalid_parameters")
+
+    def test_group_ports_bind_to_stages_inside_nested_workflows(self):
+        condition = leaf("baseline", "[Selection baseline|alternate ]", "")
+        template = self.root / "template.json"
+        write(template, {"Case": condition})
+        config = read(self.config)
+        config["Executables"]["Success"]["parameter_template"] = leaf(str(template), "[Anything]", "")
+        write(self.config, config)
+
+        def group(node_id, node, arguments, inputs, outputs):
+            return {
+                "type": "coral::Network",
+                "node_type": "network",
+                "arguments": [
+                    {"name": name, "type": kind, "connection_type": direction}
+                    for name, kind, direction in arguments
+                ],
+                "inputs": inputs,
+                "outputs": outputs,
+                "value": {
+                    "backend": {"id": "orchestrator"},
+                    "workflow": {"nodes": {node_id: node}, "edges": {}},
+                },
+            }
+
+        success = stage(
+            "Success", configuration={"parameters": {"Case": condition}},
+            configuration_exposures={"exposures": [{
+                "path": ["parameters", "Case"], "type": "string", "input": True, "output": False,
+            }]},
+        )
+        arguments = [
+            ("After", "orchestrator::dependency", "input"),
+            ("Input files", "orchestrator::file", "input"),
+            ("Completed", "orchestrator::dependency", "output"),
+            ("Output files", "orchestrator::file", "output"),
+            ("parameters / Case", "std::string", "input"),
+        ]
+        inner = group("7", success, arguments, [0, 1, 4], [2, 3])
+        outer = group("4", inner, [arguments[index] for index in (0, 1, 4, 2, 3)],
+                      [0, 1, 2], [3, 4])
+        nodes = {
+            "0": stage("Selection", configuration={
+                "options": leaf("baseline | alternate", "[Anything]", ""),
+                "choice": leaf("alternate", "[Anything]", ""),
+            }),
+            "1": outer,
+            "2": file_node("copied.json", output_file=True),
+        }
+        edges = {
+            "0": {**linkage(0, 1), "target_input": 2},
+            "1": file_edge(1, 2, produced=True),
+        }
+        self.write_graph(nodes, edges)
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        result = self.invoke("run", self.network)
+        self.assertEqual(read(self.jobs / "copied.json")["Case"]["value"], "alternate")
+        states = self.exchange("status", run_id=result["run_id"])["result"]["nodes"]
+        for qid in ("1", "1_4", "1_4_7"):
+            self.assertEqual(states[qid], {"qualified_id": qid, "state": "succeeded"})
+        saved = read(self.runs / result["run_id"] / "network.json")
+        self.assertEqual(saved["workflow"]["nodes"]["1"]["type"], "coral::Network")
+
+        outer["arguments"][2]["name"] = "Wrong parameter"
+        self.write_graph(nodes, edges)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_network")
+        self.assertEqual(error["qualified_id"], "1")
+
+    def test_parent_workflow_inputs_materialize_child_parameter_files(self):
+        settings = read(self.config)
+        plugin = self.root / "plugin.so"
+        plugin.touch()
+        settings["Executables"]["Coral"] = {
+            name: leaf(value, "[Anything]", "")
+            for name, value in {
+                "binary": "/bin/true",
+                "target": "local",
+                "legacy_file_ports": "true",
+                "node_id": "Coral",
+                "plugin": str(plugin),
+            }.items()
+        }
+        config = configuration(settings)
+        template = config.targets["orchestrator::Coral"]
+        self.jobs.mkdir()
+        source = self.jobs / "request.json"
+        write(source, {"Time": {"Initial": leaf("0.0", "[Anything]", "")}})
+        native_registry = {
+            "std::string": {
+                "type": "std::string",
+                "node_type": "elementary_constructor",
+                "arguments": [], "inputs": [], "outputs": [-1], "value": "",
+            }
+        }
+        registry = describe(config, {
+            name: native_registry if target == template else {}
+            for name, target in config.targets.items()
+        })
+        path = ["Time", "Initial"]
+        child = {
+            "workflow": {"nodes": {"4": {
+                "type": "std::string", "value": source.name,
+                "parameter_bindings": {"exposures": [{
+                    "path": path, "type": "string", "input": True, "output": False,
+                }]},
+            }}, "edges": {}}
+        }
+        self.write_graph(
+            {
+                "0": {"type": "std::string", "value": "0.25"},
+                "1": {"type": "orchestrator::Coral", "node_type": "network", "value": child},
+            },
+            {"0": {
+                "source": 0, "source_output": 0, "target": 1,
+                "target_handle": "parameter-input-" + quote(json.dumps(["$workflow", "4", *path])),
+            }},
+        )
+        document = read(self.network)
+        _, stages, dependencies, definitions, occupied, _ = plan(
+            document, config, registry, None
+        )
+        files = materialize(stages["1"], definitions["1"], occupied)
+        output = json.loads(files["parameter-1_4.json"])
+        self.assertEqual(output["Time"]["Initial"]["value"], "0.25")
+        self.assertEqual(read(source)["Time"]["Initial"]["value"], "0.0")
+        self.assertEqual(dependencies, {"1": set()})
+        run_graph = json.loads(files["network.json"])
+        self.assertEqual(run_graph["workflow"]["nodes"]["4"]["value"], "parameter-1_4.json")
+        self.assertNotIn("parameter_bindings", run_graph["workflow"]["nodes"]["4"])
+
+        request = {"action": "prepare", "files": {
+            "parameters.prm": "subsection Time\n  set Initial = 0.0\nend\n",
+            "other.txt": "keep this companion file",
+        }}
+        write(source, request)
+        files = materialize(stages["1"], definitions["1"], occupied)
+        output = json.loads(files["parameter-1_4.json"])
+        self.assertEqual(output["action"], "prepare")
+        self.assertEqual(output["files"]["other.txt"], request["files"]["other.txt"])
+        self.assertIn("set Initial = 0.25", output["files"]["parameters.prm"])
+        self.assertEqual(read(source), request)
+
+        document["workflow"]["nodes"]["0"] = {"type": "int", "value": "2"}
+        with self.assertRaisesRegex(Error, "incompatible or repeated input"):
+            plan(document, config, registry, None)
+
+    def test_delegated_coral_strings_resolve_connected_file_aliases(self):
+        tree = read(self.config)
+        tree["Executables"]["Coral"] = {
+            key: leaf(value, "[Anything]", "") for key, value in {
+                "binary": "/bin/true", "plugin": str(self.root / "fixture.so"),
+                "target": "local", "node_id": "Coral",
+            }.items()
+        }
+        config = configuration(tree)
+        key = "orchestrator::Coral"
+        native = {"std::string": {
+            "type": "std::string", "node_type": "elementary_constructor",
+            "arguments": [], "inputs": [], "outputs": [-1], "value": "",
+        }}
+        registry = describe(config, {name: native if name == key else {} for name in config.targets})
+        templates = registry[key]["file_references"]
+        from file_preview import resolve_files
+        peer = {"type": "orchestrator::LocalFile", "configuration": {"path": leaf("{workdir}/case.prm", "[Anything]", "")}}
+        references = resolve_files(config, key, {
+            "file_inputs": [{"id": "settings", "port_id": "keep"}], "inputs": {"keep": [peer]},
+            "file_outputs": ["mesh.vtk"], "outputs": {},
+        })
+        self.assertEqual(references["choices"], [{"token": "{input:settings}", "label": "Input · settings — case.prm"}])
+        self.assertEqual(set(references["valid"]), {"{input:settings}", "{input:case.prm}", "{input_dir:case.prm}",
+                                                   "{input_dir:settings}", "{output:mesh.vtk}"})
+        child = {"workflow": {"nodes": {
+            "0": {"type": "std::string", "value": templates["inputs"].replace("{id}", "settings")},
+            "1": {"type": "std::string", "value": templates["outputs"].replace("{id}", "mesh")},
+        }, "edges": {}}}
+        stage_node = {"type": key, "node_type": "network", "value": child,
+                      "file_inputs": [{"id": "settings"}], "file_outputs": [{"id": "mesh"}]}
+        from file_ports import ordered_file_inputs, instance_file_outputs
+        ports = instance_file_outputs(ordered_file_inputs(registry[key], stage_node["file_inputs"]),
+                                      stage_node["file_outputs"])
+        stage_node.update({field: ports[field] for field in ("arguments", "inputs", "outputs")})
+        for settings in ("case.prm", "renamed.prm"):
+            self.write_graph(
+                {"0": file_node(settings, input_file=True), "1": stage_node,
+                 "2": file_node("mesh.vtk", output_file=True, location="rundir")},
+                {"0": linkage(0, 1), "1": linkage(1, 2)},
+            )
+            _, stages, _, definitions, occupied, _ = plan(read(self.network), config, registry, None)
+            files = materialize(stages["1"], definitions["1"], occupied)
+            files, _ = resolve_references(stages["1"], files, [], "example-run")
+            nodes = json.loads(files["network.json"])["workflow"]["nodes"]
+            self.assertEqual(nodes["0"]["value"], str(self.jobs / settings))
+            self.assertEqual(nodes["1"]["value"], str(self.jobs / "example-run" / "1" / "mesh.vtk"))
+
+    def test_immersx_target_publishes_concrete_family_metadata(self):
+        tree = read(self.config)
+        tree["Executables"]["ImmersXLocal"] = {
+            key: leaf(value, "[Anything]", "")
+            for key, value in {
+                "binary": "/opt/coral/bin/coral", "plugin": "/opt/immersx/plugin.so",
+                "plugin_id": "immersx", "target": "local",
+                "legacy_file_ports": "true",
+                "node_id": "immersx::coral", "display_name": "ImmersX CORAL",
+                "class_name": "ImmersX", "overload_group": "ImmersX CORAL", "variant_name": "Local",
+                "palette_subsection": "Local",
+            }.items()
+        }
+        config = configuration(tree)
+        child = {"__backend": {"id": "coral", "plugin": "immersx"}}
+        key = "orchestrator::immersx::coral"
+        discovery = {name: child if name == key else {} for name in config.targets}
+        node = describe(config, discovery)[key]
+        self.assertEqual((node["class_name"], node["overload_group"], node["variant_name"]),
+                         ("ImmersX", "ImmersX CORAL", "Local"))
+        self.assertEqual(node["value"]["registry"], child)
+        self.assertTrue(node["configuration_exposable"])
+        self.assertNotIn("palette_section", node)
+        self.assertEqual(node["palette_subsection"], "Local")
+
+    def test_selection_binds_file_path_before_resolving_input(self):
+        self.write_target("Copy", 'cp "$1" copied.txt', argv={"0": "{input:selected.txt}"})
+        self.jobs.mkdir()
+        (self.jobs / "selected.txt").write_text("selected input")
+        nodes = {
+            "0": stage(
+                "Selection",
+                configuration={
+                    "options": leaf("selected.txt|../outside", "[Anything]", ""),
+                    "choice": leaf("selected.txt", "[Anything]", ""),
+                },
+            ),
+            "1": file_node("default.txt", input_file=True, kind="LocalFile"),
+            "2": stage("Copy"),
+        }
+        nodes["1"]["configuration_exposures"] = {"exposures": [
+            {"path": ["path"], "type": "string", "input": True, "output": False},
+        ]}
+        edges = {
+            "0": {
+                "source": 0, "source_output": 0, "target": 1,
+                "target_handle": "parameter-input-" + quote(json.dumps(["path"]), safe=""),
+            },
+            "1": file_edge(1, 2, produced=False),
+        }
+        self.write_graph(nodes, edges)
+        result = self.invoke("run", self.network)
+        self.assertEqual(
+            (Path(result["nodes"]["2"]["directory"]) / "copied.txt").read_text(),
+            "selected input",
+        )
+        saved = read(self.runs / result["run_id"] / "network.json")
+        self.assertEqual(
+            saved["workflow"]["nodes"]["1"]["configuration"]["path"]["value"], "default.txt"
+        )
+
+        nodes["0"]["configuration"]["choice"]["value"] = "../outside"
+        self.write_graph(nodes, edges)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_file")
+        self.assertIn("relative file path", error["message"])
+
+    def test_produced_file_can_expose_its_path_to_its_producer(self):
+        path = ["parameters", "Path"]
+        nodes = {
+            "0": stage(
+                "Success",
+                configuration={"parameters": {"Path": leaf("default.json", "[Anything]", "")}},
+                configuration_exposures={"exposures": [
+                    {"path": path, "type": "string", "input": True, "output": False},
+                ]},
+            ),
+            "1": file_node("copied.json", output_file=True, location="rundir", kind="LocalFile"),
+        }
+        nodes["1"]["configuration_exposures"] = {"exposures": [
+            {"path": ["path"], "type": "string", "input": False, "output": True},
+        ]}
+        edges = {
+            "0": file_edge(0, 1, produced=True),
+            "1": {
+                "source": 1, "target": 0,
+                "source_handle": "parameter-output-" + quote(json.dumps(["path"]), safe=""),
+                "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
+            },
+        }
+        self.write_graph(nodes, edges)
+        result = self.invoke("run", self.network)
+        self.assertEqual(
+            read(Path(result["nodes"]["0"]["directory"]) / "copied.json")["Path"]["value"],
+            "copied.json",
+        )
+        self.assertEqual(read(self.runs / result["run_id"] / "plan.json")["parents"], {"0": []})
+
+    def test_invalid_argument_configuration_is_rejected(self):
+        for argv, message in [
+            ({"1": "--flag"}, "indexed consecutively from 0"),
+            ({"0": "{parameters_file}"}, "parameter_file is empty"),
+        ]:
+            with self.subTest(argv=argv):
+                self.write_target("Invalid", "exit 0\n", argv=argv)
+                error = self.invoke("register", success=False)
+                self.assertEqual(error["code"], "invalid_configuration")
+                self.assertIn(message, error["message"])
+
+    def test_failed_predecessor_and_independent_branch(self):
+        self.write_graph(
+            {"0": stage("Failure"), "1": stage("Slow"), "2": stage("Success")},
+            {"0": linkage(0, 1)},
+        )
+        error = self.invoke("run", self.network, success=False)
+        self.assertEqual(error["code"], "run_failed")
+        state = self.invoke("status", error["run_id"])
+        self.assertEqual(
+            [state["nodes"][k]["state"] for k in ("0", "1", "2")],
+            ["failed", "cancelled", "succeeded"],
+        )
+        self.assertEqual(state["nodes"]["0"]["exit_code"], 3)
+        blocked = self.exchange("status", run_id=error["run_id"])["result"]["nodes"]["1"]
+        self.assertEqual(blocked["outcome"], "blocked")
+        self.assertEqual((blocked["error"]["code"], blocked["error"]["qualified_id"]), ("dependency_failed", "0"))
+
+    def test_nested_group_retains_the_finite_capacity_of_its_producer(self):
+        from canonical_workflow import resolve
+        document = read(CLI.parents[2] / "test_files/group-output-capacity.json")
+        registry = {"__backend": {"id": "test"},
+                    "Emit": {"type": "Emit", "inputs": [], "outputs": [0],
+                             "arguments": [{"name": "out", "type": "double", "max_connections": 2}]},
+                    "Sink": {"type": "Sink", "inputs": [0], "outputs": [],
+                             "arguments": [{"name": "in", "type": "double"}]}}
+        network, _ = resolve(document, registry)
+        group = network["workflow"]["nodes"]["0"]
+        self.assertEqual(group["arguments"][group["outputs"][0]]["max_connections"], 1)
+        document["workflow"]["edges"]["1"] = {"source": {"node": "0", "port": "flow"},
+                                            "target": {"node": "2", "port": "in"}}
+        with self.assertRaisesRegex(Error, "connection limit"):
+            resolve(document, registry)
+
+    def test_conditional_and_dependent_stages_remain_visible(self):
+        self.write_graph(
+            {"0": stage("Failure", configuration={"run_policy": leaf("always", "[Anything]", "")},
+                        run_when={"path": ["run_policy"], "equals": "if_missing"}),
+             "1": stage("Failure"), "2": stage("Success")},
+            {"0": linkage(0, 1)},
+        )
+        header = self.exchange("describe")["result"]["__backend"]
+        checked = self.exchange("validate", network=read(self.network), **{
+            key: header[key] for key in ("configuration_digest", "registry_digest")})
+        self.assertEqual(checked["result"]["nodes"]["0"]["state"], "skipped")
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        nodes = result["nodes"]
+        self.assertEqual((nodes["0"]["state"], nodes["0"]["outcome"]), ("skipped", "condition_false"))
+        self.assertEqual((nodes["1"]["state"], nodes["1"]["outcome"]), ("skipped", "dependency_skipped"))
+        self.assertEqual(nodes["2"]["state"], "succeeded")
+
+    def test_cyclic_network_is_rejected_before_launch(self):
+        self.write_graph(
+            {"0": stage("Slow"), "1": stage("Slow")},
+            {"0": linkage(0, 1), "1": linkage(1, 0)},
+        )
+        error = self.invoke("submit", self.network, success=False)
+        self.assertEqual(error["code"], "cyclic_network")
+        self.assertFalse(self.runs.exists())
+
+    def test_required_external_input_and_optional_output(self):
+        self.write_target(
+            "Check", 'test "$(cat "$1")" = mesh', argv={"0": "{input:mesh.msh}"}
+        )
+        nodes = {
+            "0": stage("Check"),
+            "1": file_node("mesh.msh", input_file=True),
+            "2": file_node(
+                "extra.vtk", output_file=True, optional=True, location="rundir"
+            ),
+            "3": file_node("optional.data", input_file=True, optional=True),
+        }
+        self.write_graph(
+            nodes,
+            {
+                "0": file_edge(1, 0, produced=False),
+                "1": file_edge(0, 2, produced=True),
+                "2": file_edge(3, 0, produced=False),
+            },
+        )
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "missing_input")
+        header = self.exchange("describe")["result"]["__backend"]
+        revisions = {key: header[key] for key in ("registry_digest", "configuration_digest")}
+        for operation in ("validate", "submit"):
+            error = self.exchange(operation, network=read(self.network), **revisions)["error"]
+            self.assertEqual((error["code"], error["qualified_id"]), ("missing_input", "1"))
+        self.jobs.mkdir()
+        (self.jobs / "mesh.msh").write_text("mesh")
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        result = self.invoke("run", self.network)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(result["nodes"]["1"]["state"], "succeeded")
+        self.assertNotIn("2", result["nodes"])
+        self.assertNotIn("3", result["nodes"])
+
+    def test_status_reports_checks_and_a_file_that_disappears_after_preflight(self):
+        gate = self.root / "release"
+        self.write_target(
+            "Produce",
+            'while [ ! -f "$1" ]; do sleep 0.05; done\nprintf mesh > "$2"',
+            argv={"0": str(gate), "1": "{output:mesh.msh}"},
+        )
+        self.jobs.mkdir()
+        external = self.jobs / "external.txt"
+        external.write_text("original input")
+        self.write_graph(
+            {
+                "0": stage("Produce"),
+                "1": file_node("mesh.msh", input_file=True, output_file=True, location="rundir"),
+                "2": stage("Success"),
+                "3": file_node("external.txt", input_file=True),
+                "4": stage("Selection"),
+            },
+            {
+                "0": file_edge(0, 1, produced=True),
+                "1": file_edge(1, 2, produced=False),
+                "2": file_edge(3, 2, produced=False),
+            },
+        )
+        header = self.exchange("describe")["result"]["__backend"]
+        revisions = {key: header[key] for key in ("registry_digest", "configuration_digest")}
+        try:
+            result = self.exchange("submit", network=read(self.network), **revisions)["result"]
+            run_id = result["run_id"]
+            for _ in range(20):
+                result = self.exchange("status", run_id=run_id)["result"]
+                if result["nodes"]["1"]["state"] == "running":
+                    break
+                time.sleep(0.05)
+            self.assertEqual(
+                [result["nodes"][str(i)]["state"] for i in range(5)],
+                ["running", "running", "queued", "succeeded", "succeeded"],
+            )
+            external.unlink()
+        finally:
+            gate.touch()
+        for _ in range(20):
+            result = self.exchange("status", run_id=run_id)["result"]
+            if result["state"] == "failed":
+                break
+            time.sleep(0.05)
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["nodes"]["1"]["state"], "succeeded")
+        self.assertEqual(result["nodes"]["3"]["state"], "failed")
+        self.assertEqual(result["nodes"]["3"]["error"]["qualified_id"], "3")
+
+    def test_slurm_job_attributes_a_missing_input_found_after_queuing(self):
+        class LocalSlurm(Machine):
+            def call(self, argv, *args, **kwargs):
+                if argv[0] == "sbatch":
+                    return subprocess.CompletedProcess(argv, 0, stdout=b"42\n")
+                return super().call(argv, *args, **kwargs)
+
+        target = configuration(read(self.config)).targets["orchestrator::Success"]
+        stage = Stage(
+            "0", "0", target, {"type": "orchestrator::Success"},
+            {}, (False, 1, 1, "", ""),
+            inputs={
+                "optional.txt": FileBinding("1", "optional.txt", "workdir", True),
+                "required.txt": FileBinding("2", "required.txt", "workdir", False),
+            },
+        )
+        machine = LocalSlurm(target)
+        inputs = {name: str(self.root / name) for name in stage.inputs}
+        self.assertEqual(
+            submit_slurm(stage, machine, str(self.root), ["exit", "0"], [], inputs),
+            "42",
+        )
+        result = subprocess.run(
+            ["sh", "job.sh"], cwd=self.root, capture_output=True, check=False
+        )
+        self.assertEqual(result.returncode, 1)
+        failure = slurm_input_failure(stage, machine, str(self.root), inputs)
+        self.assertEqual((failure["code"], failure["qualified_id"]), ("missing_input", "2"))
+
+    def test_rundir_handoff_and_validation_on_every_run(self):
+        self.write_target(
+            "Produce", 'printf mesh > "$1"', argv={"0": "{output:files/mesh.msh}"}
+        )
+        consumer_dir = self.root / "separate consumer"
+        self.write_target(
+            "Consume",
+            'test "$(cat "$1")" = mesh && test "$2" = "$(dirname -- "$1")"',
+            argv={"0": "{input:files/mesh.msh}", "1": "{input_dir:files/mesh.msh}"},
+        )
+        config = read(self.config)
+        config["Hosts"]["consumer"] = self.host(consumer_dir)
+        config["Executables"]["Consume"]["target"]["value"] = "consumer"
+        write(self.config, config)
+        nodes = {
+            "0": stage(
+                "Produce",
+                configuration={"run_policy": leaf("if_missing", "[Anything]", "")},
+            ),
+            "1": file_node(
+                "files/mesh.msh", input_file=True, output_file=True, location="rundir"
+            ),
+            "2": stage("Consume"),
+        }
+        self.write_graph(
+            nodes,
+            {"0": file_edge(0, 1, produced=True), "1": file_edge(1, 2, produced=False)},
+        )
+        self.assertEqual(self.invoke("validate", self.network), {"valid": True})
+        first = self.invoke("run", self.network)
+        second = self.invoke("run", self.network)
+        path = first["nodes"]["0"]["declared_outputs"]["files/mesh.msh"]
+        self.assertEqual(first["nodes"]["2"]["argv"][-2:], [path, str(Path(path).parent)])
+        self.assertEqual(Path(path).read_text(), "mesh")
+        self.assertNotEqual(
+            path, second["nodes"]["0"]["declared_outputs"]["files/mesh.msh"]
+        )
+
+    def test_missing_output_fails_an_exit_zero_stage_and_blocks_consumer(self):
+        self.write_target("NoOutput", "exit 0")
+        nodes = {
+            "0": stage("NoOutput"),
+            "1": file_node(
+                "mesh.msh", input_file=True, output_file=True, location="rundir"
+            ),
+            "2": stage("Slow"),
+            "3": stage("Success"),
+        }
+        self.write_graph(
+            nodes,
+            {"0": file_edge(0, 1, produced=True), "1": file_edge(1, 2, produced=False)},
+        )
+        failure = self.invoke("run", self.network, success=False)
+        self.assertIn("required output was not created", failure["message"])
+        self.assertIn("mesh.msh", failure["message"])
+        nodes = self.invoke("status", failure["run_id"])["nodes"]
+        self.assertEqual(nodes["0"]["exit_code"], 0)
+        self.assertEqual(nodes["0"]["error"]["code"], "missing_output")
+        self.assertEqual(nodes["1"]["state"], "failed")
+        file_status = self.exchange("status", run_id=failure["run_id"])["result"]["nodes"]["1"]
+        self.assertEqual(file_status["error"]["qualified_id"], "1")
+        self.assertEqual(file_status["error"]["code"], "missing_output")
+        self.assertEqual(nodes["2"]["state"], "cancelled")
+        self.assertEqual(nodes["3"]["state"], "succeeded")
+
+    def test_workdir_collection_reuses_complete_generations(self):
+        self.write_target("Mesh", 'mkdir -p pieces; cp "$1" pieces/grid; echo pieces/grid > mesh.index',
+                          argv={"0": "{input:case.txt}"})
+        self.write_target("Solver", 'cd "$(dirname "$1")"; cat "$(cat mesh.index)" > "$2"',
+                          argv={"0": "{input:mesh.index}", "1": "{output:result.txt}"})
+        policy = {"run_policy": leaf("if_missing", "[Anything]", "")}
+        mesh = file_node("mesh.index", input_file=True, output_file=True)
+        mesh["configuration"]["workdir_collection"] = leaf("cache/mesh", "[Anything]", "")
+        result = file_node("result.txt", output_file=True)
+        result["configuration"]["workdir_collection"] = leaf("cache/solver", "[Anything]", "")
+        nodes = {"0": file_node("case.txt", input_file=True), "1": stage("Mesh", configuration=policy),
+                 "2": mesh, "3": stage("Solver", configuration=policy), "4": result}
+        edges = {"0": file_edge(0, 1, produced=False), "1": file_edge(1, 2, produced=True),
+                 "2": file_edge(2, 3, produced=False), "3": file_edge(3, 4, produced=True)}
+        self.write_graph(nodes, edges)
+        self.jobs.mkdir()
+        source = self.jobs / "case.txt"
+        def simulate(case):
+            source.write_text(case)
+            state = self.invoke("run", self.network)["nodes"]
+            self.assertEqual(Path(state["3"]["declared_outputs"]["result.txt"]).read_text(), case)
+            return state
+        first = simulate("baseline")
+        second = simulate("baseline")
+        self.assertTrue(all(second[key]["reused"] for key in ("1", "3")))
+        directory = Path(first["1"]["directory"])
+        self.assertTrue(directory.is_relative_to(self.jobs / "cache/mesh"))
+        self.assertEqual(second["1"]["directory"], str(directory))
+        different = simulate("hypertension")
+        self.assertNotEqual(different["1"]["directory"], str(directory))
+        self.assertTrue(simulate("baseline")["1"]["reused"])
+        (directory / "pieces/grid").unlink()
+        repaired = simulate("baseline")
+        self.assertFalse(repaired["1"].get("reused"))
+        self.assertNotEqual(repaired["1"]["directory"], str(directory))
+        self.assertEqual((Path(different["1"]["directory"]) / "pieces/grid").read_text(), "hypertension")
+
+    def test_permanent_output_is_published_once_and_reused(self):
+        self.write_target(
+            "Produce", 'printf permanent > "$1"', argv={"0": "{output:mesh.msh}"}
+        )
+        nodes = {
+            "0": stage(
+                "Produce",
+                configuration={"run_policy": leaf("if_missing", "[Anything]", "")},
+            ),
+            "1": file_node("mesh.msh", output_file=True),
+        }
+        edges = {"0": file_edge(0, 1, produced=True)}
+        self.write_graph(nodes, edges)
+        first = self.invoke("run", self.network)
+        second = self.invoke("run", self.network)
+        final = self.jobs / "mesh.msh"
+        self.assertEqual(
+            first["nodes"]["0"]["declared_outputs"], {"mesh.msh": str(final)}
+        )
+        self.assertEqual(
+            self.invoke("outputs", second["run_id"])["outputs"], {"0": [str(final)]}
+        )
+        self.assertTrue(second["nodes"]["0"]["reused"])
+        self.assertEqual(second["nodes"]["1"]["state"], "succeeded")
+
+        self.write_target(
+            "Produce", 'printf replacement > "$1"', argv={"0": "{output:mesh.msh}"}
+        )
+        self.write_graph({**nodes, "0": stage("Produce")}, edges)
+        failure = self.invoke("run", self.network, success=False)
+        state = self.invoke("status", failure["run_id"])
+        self.assertEqual(state["nodes"]["0"]["error"]["code"], "output_publish_failed")
+        message = state["nodes"]["0"]["error"]["message"]
+        self.assertIn(f"mesh.msh already exists at {final}", message)
+        self.assertIn("run_policy to if_missing", message)
+        self.assertEqual(final.read_text(), "permanent")
+
+    def test_reuse_requires_matching_inputs_parameters_and_output(self):
+        self.write_target(
+            "Produce",
+            'cat "$1" > "$2"',
+            "parameters.json",
+            argv={"0": "{input:source.txt}", "1": "{output:result.txt}"},
+        )
+        self.jobs.mkdir()
+        source = self.jobs / "source.txt"
+        source.write_text("original")
+        result = self.jobs / "result.txt"
+        nodes = {
+            "0": stage(
+                "Produce",
+                configuration={
+                    "run_policy": leaf("if_missing", "[Anything]", ""),
+                    "parameters": {"setting": leaf("1", "[Integer]", "")},
+                },
+            ),
+            "1": file_node("source.txt", input_file=True),
+            "2": file_node("result.txt", output_file=True),
+        }
+        edges = {"0": file_edge(1, 0, produced=False), "1": file_edge(0, 2, produced=True)}
+        self.write_graph(nodes, edges)
+        header = self.exchange("describe")["result"]["__backend"]
+
+        def verified_nodes():
+            return self.exchange(
+                "validate",
+                network=read(self.network),
+                registry_digest=header["registry_digest"],
+                configuration_digest=header["configuration_digest"],
+            )["result"]["nodes"]
+
+        def rejected_reuse():
+            error = self.invoke("run", self.network, success=False)
+            status = self.invoke("status", error["run_id"])
+            self.assertEqual(status["nodes"]["0"]["error"]["code"], "output_publish_failed")
+
+        result.write_text("unrecorded")
+        self.assertEqual(set(verified_nodes()), {"1"})
+        rejected_reuse()
+        result.unlink()
+        first = self.invoke("run", self.network)["nodes"]["0"]
+        self.assertIn("source.txt", first["input_hashes"])
+        self.assertIn("result.txt", first["output_hashes"])
+        self.assertEqual(verified_nodes()["0"], {
+            "qualified_id": "0", "state": "succeeded", "reused": True,
+        })
+        self.assertTrue(self.invoke("run", self.network)["nodes"]["0"]["reused"])
+
+        source.write_text("changed")
+        self.assertEqual(set(verified_nodes()), {"1"})
+        rejected_reuse()
+        self.assertEqual(result.read_text(), "original")
+        source.write_text("original")
+        nodes["0"]["configuration"]["parameters"]["setting"]["value"] = "2"
+        self.write_graph(nodes, edges)
+        self.assertEqual(set(verified_nodes()), {"1"})
+        rejected_reuse()
+        nodes["0"]["configuration"]["parameters"]["setting"]["value"] = "1"
+        self.write_graph(nodes, edges)
+        result.write_text("tampered")
+        self.assertEqual(set(verified_nodes()), {"1"})
+        rejected_reuse()
+        self.assertEqual(result.read_text(), "tampered")
+
+    def test_validation_only_marks_verified_inputs_and_reusable_stages(self):
+        self.write_target("Produce", 'cat "$1" > "$2"', argv={
+            "0": "{input:source.txt}", "1": "{output:intermediate.txt}",
+        })
+        self.write_target("Consume", 'cat "$1" > "$2"', argv={
+            "0": "{input:intermediate.txt}", "1": "{output:result.txt}",
+        })
+        self.jobs.mkdir()
+        (self.jobs / "source.txt").write_text("original")
+        policy = {"run_policy": leaf("if_missing", "[Anything]", "")}
+        nodes = {
+            "0": stage("Produce", configuration=policy),
+            "1": file_node("source.txt", input_file=True),
+            "2": file_node("intermediate.txt", input_file=True, output_file=True),
+            "3": stage("Consume", configuration=policy),
+            "4": file_node("result.txt", output_file=True),
+            "5": file_node("optional-input.txt", input_file=True, optional=True),
+            "6": file_node("optional-output.txt", output_file=True, optional=True),
+            "7": {"type": "int", "value": "7"},
+        }
+        edges = {
+            "0": file_edge(1, 0, produced=False),
+            "1": file_edge(0, 2, produced=True),
+            "2": file_edge(2, 3, produced=False),
+            "3": file_edge(3, 4, produced=True),
+            "4": file_edge(5, 3, produced=False),
+            "5": file_edge(0, 6, produced=True),
+        }
+        self.write_graph(nodes, edges)
+        header = self.exchange("describe")["result"]["__backend"]
+
+        def verified_nodes():
+            previous = set(self.runs.glob("run-*"))
+            response = self.exchange(
+                "validate",
+                network=read(self.network),
+                registry_digest=header["registry_digest"],
+                configuration_digest=header["configuration_digest"],
+            )
+            self.assertEqual(set(self.runs.glob("run-*")), previous)
+            return response["result"]["nodes"]
+
+        self.assertEqual(set(verified_nodes()), {"1", "7"})
+        self.invoke("run", self.network)
+        confirmed = verified_nodes()
+        self.assertEqual(set(confirmed), {"0", "1", "2", "3", "4", "7"})
+        self.assertTrue(confirmed["0"]["reused"])
+        self.assertTrue(confirmed["3"]["reused"])
+
+        optional = self.jobs / "optional-input.txt"
+        optional.write_text("new input")
+        self.assertEqual(set(verified_nodes()), {"0", "1", "2", "5", "7"})
+        optional.unlink()
+
+        nodes["0"] = stage("Produce")
+        self.write_graph(nodes, edges)
+        self.assertEqual(set(verified_nodes()), {"1", "7"})
+
+    def test_validates_file_dependencies_and_argv_bindings(self):
+        self.write_graph(
+            {
+                "0": stage("Success"),
+                "1": file_node(
+                    "mesh.msh", input_file=True, output_file=True, location="rundir"
+                ),
+            },
+            {"0": file_edge(0, 1, produced=True), "1": file_edge(1, 0, produced=False)},
+        )
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "cyclic_network")
+        self.write_target("NoBinding", "exit 0", argv={"0": "{input:mesh.msh}"})
+        self.write_graph({"0": stage("NoBinding")}, {})
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "unbound_file")
+
+    def test_local_transfer_can_use_a_file_only_configuration(self):
+        config = read(self.config)
+        write(self.config, {"runs_directory": config["runs_directory"], "Hosts": {}, "Executables": {}})
+        file_folder = self.runs / "files"
+        file_folder.mkdir(parents=True)
+        contents = bytes([0, 255]) + b"binary data\n"
+        (file_folder / "seed file.dat").write_bytes(contents)
+        self.invoke("register")
+        registry = read(self.root / "node_types.json")
+        for node_type in ("LocalFile", "RemoteFile", "Transfer"):
+            self.assertIn(f"orchestrator::{node_type}", registry)
+        self.write_graph(
+            {
+                "0": file_node("seed file.dat", input_file=True, kind="LocalFile"),
+                "1": stage("Transfer"),
+                "2": file_node(
+                    "out/copy.dat",
+                    output_file=True,
+                    location="rundir",
+                    kind="LocalFile",
+                ),
+            },
+            {"0": linkage(0, 1), "1": linkage(1, 2)},
+        )
+        result = self.invoke("run", self.network)
+        copied = Path(result["nodes"]["1"]["declared_outputs"]["out/copy.dat"])
+        self.assertEqual(copied.read_bytes(), contents)
+        self.assertEqual(result["nodes"]["1"]["commands"][0][0], "cp")
+
+    def test_stream_copy_reports_failure_on_either_side(self):
+        directory = self.root / "stage"
+        directory.mkdir()
+        copied = directory / "copied"
+        reader = [
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.write('partial'); sys.exit(7)",
+        ]
+        writer = [
+            sys.executable,
+            "-c",
+            "import sys; from pathlib import Path; Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
+            str(copied),
+        ]
+        self.assertEqual(stream_copy([reader, writer], directory), 7)
+
+        reader = [sys.executable, "-c", "import time; time.sleep(60)"]
+        writer = [sys.executable, "-c", "import sys; sys.exit(8)"]
+        self.assertEqual(stream_copy([reader, writer], directory), 8)
+
+    def test_transfer_rejects_missing_destination_and_legacy_file_at_its_boundary(self):
+        nodes = {
+            "0": file_node("source", input_file=True, kind="LocalFile"),
+            "1": stage("Transfer"),
+        }
+        self.write_graph(nodes, {"0": linkage(0, 1)})
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_file")
+        self.assertIn("requires one source", error["message"])
+        nodes["0"] = file_node("source", input_file=True)
+        nodes["2"] = file_node("out", output_file=True, kind="LocalFile")
+        self.write_graph(nodes, {"0": linkage(0, 1), "1": linkage(1, 2)})
+        error = self.invoke("validate", self.network, success=False)
+        self.assertIn("use LocalFile or RemoteFile", error["message"])
+
+    def test_cancel_a_detached_run(self):
+        self.write_graph({"0": stage("Slow")}, {})
+        result = self.invoke("submit", self.network)
+        run_id = result["run_id"]
+        self.addCleanup(self.invoke, "cancel", run_id)
+        deadline = time.monotonic() + 10
+        while self.invoke("status", run_id)["nodes"]["0"]["state"] != "running":
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        cancelled = self.exchange("cancel", run_id=run_id)["result"]
+        self.assertTrue(cancelled["cancellation_requested"])
+        while True:
+            result = self.invoke("status", run_id)
+            if result["state"] == "cancelled":
+                break
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        self.assertEqual(result["nodes"]["0"]["state"], "cancelled")
+
+    def test_pause_drains_a_running_stage_and_resume_keeps_the_run(self):
+        gate = self.root / "finish"
+        started = self.root / "started"
+        self.write_target(
+            "Barrier",
+            'printf once >> "$1"; while [ ! -f "$2" ]; do sleep 0.05; done',
+            argv={"0": str(started), "1": str(gate)},
+        )
+        self.write_graph({"0": stage("Barrier"), "1": stage("Success")}, {"0": linkage(0, 1)})
+        run_id = self.invoke("submit", self.network)["run_id"]
+        self.addCleanup(self.invoke, "cancel", run_id)
+
+        deadline = time.monotonic() + 10
+        while not started.is_file():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        pause = self.exchange("pause", run_id=run_id)["result"]["scheduling"]
+        self.assertEqual(pause, {"revision": 1, "state": "draining"})
+        self.assertEqual(self.invoke("pause", run_id)["scheduling"]["revision"], 1)
+        gate.touch()
+        while True:
+            snapshot = self.invoke("status", run_id)
+            if snapshot["scheduling"]["state"] == "paused":
+                break
+            self.assertLess(time.monotonic(), deadline)
+        self.assertEqual(snapshot["nodes"]["0"]["state"], "succeeded")
+        self.assertEqual(snapshot["nodes"]["1"]["state"], "queued")
+        self.assertFalse((self.jobs / run_id / "1").exists())
+
+        resumed = self.exchange("resume", run_id=run_id)["result"]
+        self.assertEqual(resumed["run_id"], run_id)
+        while True:
+            snapshot = self.invoke("status", run_id)
+            if snapshot["state"] == "succeeded":
+                break
+            self.assertLess(time.monotonic(), deadline)
+        self.assertEqual(started.read_text(), "once")
+        self.assertEqual(snapshot["nodes"]["1"]["state"], "succeeded")
+
+    def test_slurm_hold_preserves_job_id_and_leaves_existing_hold_alone(self):
+        commands = []
+
+        class Slurm:
+            def call(self, argv, **kwargs):
+                commands.append(argv)
+                return subprocess.CompletedProcess(argv, 0)
+
+        machine = Slurm()
+        own = SlurmHold()
+        sync_slurm_hold(machine, "42", "PENDING", "Dependency", "100", True, own)
+        self.assertTrue(own.owned)
+        self.assertFalse(own.confirmed)
+        sync_slurm_hold(machine, "42", "PENDING", "JobHeldUser", "0", True, own)
+        self.assertTrue(own.confirmed)
+        sync_slurm_hold(machine, "42", "PENDING", "JobHeldUser", "0", False, own)
+        self.assertFalse(own.owned)
+        preexisting = SlurmHold()
+        sync_slurm_hold(machine, "43", "PENDING", "JobHeldAdmin", "0", True, preexisting)
+        self.assertTrue(preexisting.confirmed)
+        sync_slurm_hold(machine, "43", "PENDING", "JobHeldAdmin", "0", False, preexisting)
+        sync_slurm_hold(machine, "44", "RUNNING", "None", "100", True, SlurmHold())
+        self.assertEqual(commands, [["scontrol", "hold", "42"], ["scontrol", "release", "42"]])
+
+
+if __name__ == "__main__":
+    unittest.main()
