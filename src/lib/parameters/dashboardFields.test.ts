@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
 import { parameterHandle } from '../graph/handleIds'
+import {
+  NodeType,
+  TypeField,
+  type LeanNodes,
+  type NetworkEdges,
+  type SubGraphNodeDefinition,
+} from '../types/nodeTypes'
 import { dashboardFields } from './dashboardFields'
 
 it('offers only exposed input leaves without an upstream producer', () => {
@@ -51,4 +58,115 @@ it('offers only exposed input leaves without an upstream producer', () => {
       group.fields.map((field) => [field.label, field.kind])
     )
   ).toEqual([[['Solver / steps', 'integer']]])
+})
+
+const path = (name: string) => ['parameters', name]
+const input = (name: string) => parameterHandle('input', path(name))
+
+function group(
+  name: string,
+  nodes: LeanNodes,
+  inputs: Record<string, { node: string; port: string }>,
+  edges: NetworkEdges = {}
+): SubGraphNodeDefinition {
+  return {
+    name,
+    type: TypeField.CORAL_NETWORK,
+    node_type: NodeType.NETWORK,
+    arguments: [],
+    inputs: [],
+    outputs: [],
+    group_ports: { inputs: Object.keys(inputs), outputs: [] },
+    group_bindings: { inputs: Object.values(inputs), outputs: [] },
+    value: {
+      author: '',
+      date_time_utc: '',
+      version: 1,
+      workflow: { nodes, edges },
+    },
+  }
+}
+
+it('offers a disconnected parameter exposed through every enclosing group', () => {
+  const parameter = {
+    value: 'normal',
+    default_value: 'normal',
+    documentation: '',
+    editor: { kind: 'selection' },
+  }
+  const inner = group(
+    'Simulation',
+    {
+      0: {
+        type: 'solver',
+        stable_id: 'solver',
+        name: 'Window',
+        configuration: {
+          parameters: {
+            condition: parameter,
+            internal: { ...parameter },
+            size: { ...parameter },
+            wired: { ...parameter },
+          },
+        },
+        configuration_exposures: {
+          exposures: ['condition', 'internal', 'size', 'wired'].map((name) => ({
+            path: path(name),
+            type: 'selection',
+            choices: ['normal', 'severe'],
+            input: true,
+            output: false,
+          })),
+        },
+      },
+      1: { type: 'Selection' },
+    },
+    {
+      condition: { node: 'solver', port: input('condition') },
+      inner: { node: 'solver', port: input('internal') },
+      size: { node: 'solver', port: input('size') },
+      wired: { node: 'solver', port: input('wired') },
+    },
+    { 0: { source: 1, target: 0, target_handle: input('wired') } }
+  )
+  const outer = group(
+    'Heart',
+    { 31: { ...inner, stable_id: 'simulation' } },
+    {
+      pressure: { node: 'simulation', port: 'condition' },
+      size: { node: 'simulation', port: 'size' },
+      wired: { node: 'simulation', port: 'wired' },
+    }
+  )
+  const network = {
+    workflow: {
+      nodes: { 0: { type: 'Selection' }, 1: { type: 'Selection' }, 25: outer },
+      edges: {
+        0: { source: 0, target: 25, target_input: 0 },
+        1: { source: 1, target: 25, target_handle: 'input-1' },
+      },
+    },
+  }
+  expect(dashboardFields(network)).toEqual([])
+
+  const disconnected = {
+    workflow: {
+      nodes: { 1: network.workflow.nodes[1], 25: outer },
+      edges: { 1: network.workflow.edges[1] },
+    },
+  }
+  const groups = dashboardFields(disconnected)
+  expect(groups).toHaveLength(1)
+  expect(groups[0].name).toBe('Heart / Simulation / Window')
+  expect(groups[0].fields).toEqual([
+    {
+      key: input('condition'),
+      label: 'parameters / condition',
+      leaf: parameter,
+      kind: 'selection',
+      choices: ['normal', 'severe'],
+    },
+  ])
+  groups[0].fields[0].leaf.value = 'severe'
+  expect(parameter.value).toBe('severe')
 })
