@@ -58,6 +58,11 @@ It includes JSON Schemas and examples for backend authors.
 
 See the [desktop workflow service guide](docs/workflow-service.md) for backend selection, workflow files, configuration ports, and run controls.
 
+Check **Enable MCP servers** in **Frontend Settings** and save to start the
+Platform MCP and discover the selected backend’s MCP. Use **Copy Codex
+configuration** to connect a local client. The desktop restores the servers
+when it starts. [MCP settings and backend discovery](tools/workflow-mcp/README.md#connect-to-a-live-desktop-session)
+
 ## Linting and Formatting
 
 ### Linting

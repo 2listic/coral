@@ -32,27 +32,28 @@ For a configurable service, pass `--configuration` with its profile path. Repeat
 
 ## Connect to a live desktop session
 
-On macOS or Linux, start the desktop with a Unix socket in a private directory. Use the same socket path when configuring the MCP server. The desktop's current settings determine the execution service.
+In the desktop app, open **Settings → Frontend Settings**, check **Enable MCP servers**, and click **Save**. The app starts the Platform MCP immediately and restores it on the next launch. Click **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same Streamable HTTP URLs and Authorization header. Both endpoints listen on `127.0.0.1` and share the port shown in the settings. The desktop stores the local credential in its user-data directory.
 
-```sh
-npm run build
-session_directory=$(mktemp -d /tmp/dealiix-mcp.XXXXXX)
-DEALIIX_MCP_SOCKET="$session_directory/workflow.sock" npm start
-```
+**Start backend MCP automatically** searches for a descriptor beside the selected backend's entry point or executable. If the backend publishes one, its endpoint appears in the same panel and is included in the copied configuration. Set **Backend MCP command** to a JSON array starting with an absolute executable path to choose a different stdio MCP. The Platform endpoint stays available when the backend MCP is missing or fails to start.
 
-In a second terminal or your local MCP client, use the socket path from the previous command.
-
-```sh
-codex mcp add dealiix-workflow-live -- "$(command -v node)" \
-  "$PWD/tools/workflow-mcp/src/server.ts" \
-  --desktop-socket /tmp/dealiix-mcp.XXXXXX/workflow.sock
-```
-
-Open the root canvas and close any open parameter editor. Read the canvas with `get_active_workflow`. Pass its `document` through the editing tools, then call `apply_active_workflow` with the edited document and the original `revision`. The update appears immediately and can be undone in the editor. If the canvas changed in the meantime, the desktop returns `workflow_conflict`. Fetch a fresh snapshot and reapply the intended changes. The live demo starts an isolated Electron session with the mock and exercises editing, validation, submission, stale edits and undo.
+Open the root canvas and close any open parameter editor. Read the canvas with `get_active_workflow`. Pass its `document` through the editing tools, then call `apply_active_workflow` with the edited document and the original `revision`. The update appears immediately and can be undone in the editor. If the canvas changed in the meantime, the desktop returns `workflow_conflict`. Fetch a fresh snapshot and reapply the intended changes. The Unix socket demo exercises the same editor connection with an isolated Electron session. The managed HTTP endpoint is exercised by `e2e/mcp-settings.spec.ts`.
 
 ```sh
 node tools/workflow-mcp/desktop-demo.mjs
 ```
+
+### Publish an MCP descriptor for a backend
+
+Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete filename including any extension. A descriptor can name a companion stdio server. The process starts in the descriptor's directory and receives the selected `DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION`.
+
+```json
+{
+  "kind": "stdio",
+  "command": ["./backend-mcp"]
+}
+```
+
+A backend that supports the v1 `configure` operation can use `{"kind":"configuration-admin","documentation":"README.md"}` to expose the bundled administration server. The Python orchestrator ships with this descriptor. The Platform MCP always uses the execution-service contract.
 
 ## Register executables with the optional administration MCP
 
