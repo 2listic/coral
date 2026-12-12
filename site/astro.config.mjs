@@ -36,6 +36,7 @@ export default defineConfig({
               items: [
                 { label: 'Workflow service in the desktop', slug: 'platform/guides/workflow-service' },
                 { label: 'Workflow dashboard', slug: 'platform/guides/workflow-dashboard' },
+                { label: 'Workflow dashboard editor', slug: 'platform/guides/workflow-dashboard-editor' },
                 { label: 'CORAL locally', slug: 'platform/guides/run-coral-local' },
                 { label: 'Executable locally', slug: 'platform/guides/run-executable-local' },
                 { label: 'Docker with SSH and Slurm', slug: 'platform/guides/run-coral-docker' },

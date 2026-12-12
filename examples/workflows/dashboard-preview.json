@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "registry": "preview-demo",
+  "registries": {
+    "preview-demo": {
+      "demo::PreviewWriter": {
+        "inputs": {},
+        "outputs": {
+          "Preview": {
+            "name": "Preview",
+            "type": "demo::File"
+          }
+        },
+        "dynamic_ports": {
+          "outputs": {
+            "type": "demo::File",
+            "label": "Preview",
+            "binding": "path",
+            "replace": ["Preview"]
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "group",
+        "type": "coral::Network",
+        "id": "circulation",
+        "name": "Circulation",
+        "inputs": {},
+        "outputs": {
+          "preview": {
+            "node": "solver",
+            "port": "preview"
+          },
+          "pressure": {
+            "node": "solver",
+            "port": "pressure"
+          }
+        },
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "demo::PreviewWriter",
+              "id": "solver",
+              "name": "Local preview writer",
+              "file_outputs": [
+                {
+                  "path": "preview.png",
+                  "port_id": "preview"
+                },
+                {
+                  "path": "pressure.csv",
+                  "port_id": "pressure"
+                }
+              ]
+            }
+          },
+          "edges": {}
+        }
+      }
+    },
+    "edges": {}
+  }
+}
