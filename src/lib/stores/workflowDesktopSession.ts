@@ -1,3 +1,4 @@
+import { desktopDashboardSession } from '../dashboard/desktopSession'
 import { snapshotCanvasWorkflow } from '../graph/graphParser'
 import type { ExecutionRequest, SavedWorkflow } from '../types/executionService'
 import { graphStackState } from './graphStack.svelte'
@@ -7,6 +8,13 @@ import { workflowService } from './workflowService.svelte'
 
 type Command =
   | { action: 'snapshot' }
+  | { action: 'open_dashboard'; view?: string; run_id?: string }
+  | {
+      action: 'open_artifact'
+      run_id: string
+      node_path: string[]
+      name: string
+    }
   | { action: 'apply'; document: SavedWorkflow; revision: string }
   | { action: 'exchange'; request: ExecutionRequest }
 
@@ -41,6 +49,24 @@ export async function serveDesktopSession(value: unknown) {
           message: 'Select an execution service in the desktop first',
         },
       }
+    if (command.action === 'open_artifact') {
+      const outputs = await workflowService.outputs(command.run_id)
+      const artifact = outputs
+        .find(
+          ({ key, path }) =>
+            JSON.stringify(path ?? [key]) === JSON.stringify(command.node_path)
+        )
+        ?.files.find(({ name }) => name === command.name)
+      if (!artifact)
+        return {
+          error: {
+            code: 'artifact_unavailable',
+            message: 'The service did not report this run artifact',
+          },
+        }
+      await desktopDashboardSession().openArtifact(artifact)
+      return { result: { opened: command.name } }
+    }
     if (graphStackState.canGoBack || parameterNodeEditorState.isOpen)
       return {
         error: {
@@ -50,6 +76,22 @@ export async function serveDesktopSession(value: unknown) {
       }
     const current = snapshot()
     if (command.action === 'snapshot') return { result: current }
+    const session = desktopDashboardSession()
+    if (session.draftOpen())
+      return {
+        error: {
+          code: 'dashboard_busy',
+          message:
+            'Save or close the dashboard editor before applying live changes',
+        },
+      }
+    if (command.action === 'open_dashboard') {
+      if (command.run_id) await workflowService.followRun(command.run_id)
+      await session.show(command.view, command.run_id)
+      return {
+        result: { opened: command.view ?? 'default', run_id: command.run_id },
+      }
+    }
     if (command.revision !== current.revision)
       return {
         error: {
@@ -59,7 +101,9 @@ export async function serveDesktopSession(value: unknown) {
         },
       }
     workflowService.applyDesktopDocument(command.document)
-    return { result: snapshot() }
+    const applied = snapshot()
+    await session.refresh(snapshotCanvasWorkflow())
+    return { result: applied }
   } catch (error) {
     return {
       error: {

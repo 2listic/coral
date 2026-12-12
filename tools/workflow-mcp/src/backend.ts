@@ -1,3 +1,4 @@
+import type { DashboardDocument } from '../../../src/lib/dashboard/model.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -52,6 +53,17 @@ const schemaId = 'https://github.com/2listic/dealiiX-platform/schemas/'
 const workflowSchema = ajv.compile({
   $ref: schemaId + 'workflow-v1.schema.json',
 })
+export const dashboardSchemaUrl = new URL('dashboard-v1.schema.json', schemas)
+const dashboardSchema = ajv.compile<DashboardDocument>({
+  $ref: schemaId + 'dashboard-v1.schema.json',
+})
+
+export function checkDashboard(document: unknown) {
+  if (!dashboardSchema(document))
+    fail('invalid_dashboard', ajv.errorsText(dashboardSchema.errors))
+  return document
+}
+
 const requestSchema = ajv.compile({
   $ref: schemaId + 'execution-service.schema.json#/$defs/request',
 })

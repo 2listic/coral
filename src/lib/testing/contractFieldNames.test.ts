@@ -74,7 +74,11 @@ function schemaNames(): Set<string> {
     }
   }
   schemaFiles('schemas')
-    .filter((path) => path !== 'schemas/dashboard-v1.schema.json')
+    .filter(
+      (path) =>
+        path !== 'schemas/dashboard-v1.schema.json' &&
+        !path.startsWith('schemas/desktop/')
+    )
     .forEach((path) =>
       visit(JSON.parse(readFileSync(join(ROOT, path), 'utf8')))
     )
