@@ -26,6 +26,7 @@ const documents: [ProtocolSchema, string][] = [
   ...jsonFiles('test_files', 'poisson-').map(checkedBy('network')),
   ...jsonFiles('e2e/fixtures').map(checkedBy('network')),
   ['workflow-v1', 'schemas/examples/workflow-v1.json'],
+  ['dashboard-v1', 'schemas/examples/dashboard-v1.json'],
   ['workflow-v1', 'schemas/examples/portable-workflow.json'],
   ['registry', 'schemas/examples/registry.json'],
   ['registry', 'schemas/examples/registry-executables.json'],
@@ -38,6 +39,25 @@ const documents: [ProtocolSchema, string][] = [
 describe('protocol schemas', () => {
   it.each(documents)('%s accepts %s', (schema, path) => {
     expect(protocolErrors(schema, read(path))).toEqual([])
+  })
+
+  it('requires a producer path for images and selected CSV columns for plots', () => {
+    const source = { node_path: ['group', 'solver'], name: 'preview.png' }
+    const dashboard = (item: object) => ({
+      version: 1,
+      default_view: 'monitor',
+      views: {
+        monitor: { name: 'Monitor', panels: [{ id: 'output', items: [item] }] },
+      },
+    })
+    for (const item of [
+      { id: 'preview', kind: 'image', source: { ...source, node_path: [] } },
+      { id: 'preview', kind: 'image', source, update_interval: 1000 },
+      { id: 'plot', kind: 'csv_plot', source, x_column: 'time', y_columns: [] },
+    ])
+      expect(
+        protocolErrors('dashboard-v1', dashboard(item)).length
+      ).toBeGreaterThan(0)
   })
 
   it('reserves extensions and accepts portable editors without native patterns', () => {
