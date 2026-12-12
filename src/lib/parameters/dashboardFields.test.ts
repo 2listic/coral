@@ -149,6 +149,17 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
   }
   expect(dashboardFields(network)).toEqual([])
 
+  const selected = ['condition', 'internal', 'size', 'wired'].map((name) => ({
+    node_path: ['25', 'simulation', 'solver'],
+    configuration_path: path(name),
+    label: name,
+  }))
+  expect(
+    dashboardFields(network, selected).flatMap(({ fields }) =>
+      fields.map(({ label }) => label)
+    )
+  ).toEqual(['internal'])
+
   const disconnected = {
     workflow: {
       nodes: { 1: network.workflow.nodes[1], 25: outer },

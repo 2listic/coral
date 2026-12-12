@@ -158,6 +158,30 @@
         },
         "kind": {
           "const": "inputs"
+        },
+        "fields": {
+          "description": "Optional explicit input selection. Omitted fields use the workflow's exposed root inputs.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": ["node_path", "configuration_path"],
+            "additionalProperties": false,
+            "properties": {
+              "node_path": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/identifier" }
+              },
+              "configuration_path": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "$ref": "#/$defs/identifier" }
+              },
+              "label": { "$ref": "#/$defs/identifier" }
+            }
+          }
         }
       },
       "required": ["id", "kind"],

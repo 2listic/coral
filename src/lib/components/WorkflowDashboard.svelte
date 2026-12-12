@@ -5,6 +5,7 @@
   import {
     canLinkDashboard,
     dashboardKey,
+    type DashboardInputSource,
     declaredArtifacts,
     readDashboards,
     validGridPosition,
@@ -102,13 +103,13 @@
   let textStyle = $state<DashboardTextStyle>({})
   let csvX = $state('')
   let csvY = $state('')
+  let sourceGraph = ''
   let runId = $state('')
   let runIds = $state<string[]>([])
   let saving = $state(false)
   let pending = $state(false)
   let error = $state('')
   const view = $derived(config.views[viewId])
-  const groups = $derived(workflow ? dashboardFields(workflow) : [])
   const declared = $derived(
     workflow ? declaredArtifacts(workflow.workflow) : []
   )
@@ -198,22 +199,52 @@
   export async function open(
     source: WorkflowDocument,
     label: string,
-    configure = false
+    configure = false,
+    initialView?: string,
+    selectedRun?: string
   ) {
+    const next = readDashboards(source.extensions?.[dashboardKey])
+    if (initialView && !Object.hasOwn(next.views, initialView))
+      throw new Error(`Unknown dashboard page ${initialView}`)
+    destroyGrid()
     workflow = { ...source, workflow: structuredClone(source.workflow) }
+    sourceGraph = JSON.stringify(source.workflow)
+    if (selectedRun) selectRun(selectedRun)
     title = label
     editing = configure
-    config = readDashboards(source.extensions?.[dashboardKey])
-    viewId = config.default_view
-    viewTrail = [viewId]
+    config = next
+    viewId = initialView ?? config.default_view
+    viewTrail =
+      viewId === config.default_view ? [viewId] : [config.default_view, viewId]
     nameDraft = undefined
     placement = undefined
     endDrag()
     error = ''
     shown = true
     await tick()
-    dialog.showModal()
+    if (!dialog.open) dialog.showModal()
     initializeGrid()
+  }
+
+  export function draftOpen() {
+    return shown && editing
+  }
+
+  export async function refreshWorkflow(source: WorkflowDocument) {
+    if (!shown || editing) return
+    const graph = JSON.stringify(source.workflow)
+    if (graph !== sourceGraph) {
+      sourceGraph = graph
+      workflow = { ...source, workflow: structuredClone(source.workflow) }
+    }
+    const next = readDashboards(source.extensions?.[dashboardKey])
+    if (JSON.stringify(config) === JSON.stringify(next)) return
+    await editGrid(() => {
+      config = next
+      const path = viewTrail.filter((id) => Object.hasOwn(next.views, id))
+      viewTrail = path.length ? path : [next.default_view]
+      viewId = viewTrail[viewTrail.length - 1]
+    })
   }
 
   function panelElements() {
@@ -703,6 +734,11 @@
     }
   }
 
+  function selectRun(id: string) {
+    runId = id
+    if (!runIds.includes(id)) runIds = [id, ...runIds]
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (
@@ -716,8 +752,7 @@
     error = ''
     try {
       const result = await workflowService.submit(workflow)
-      runId = result.run_id
-      if (!runIds.includes(runId)) runIds = [runId, ...runIds]
+      selectRun(result.run_id)
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
     } finally {
@@ -1192,7 +1227,7 @@
                 {/if}
                 <div inert={editing && item.kind !== 'dashboard_link'}>
                   {#if item.kind === 'inputs'}
-                    {@render inputFields()}
+                    {@render inputFields(item.fields)}
                   {:else if item.kind === 'run_controls'}
                     {#if workflowService.operations.includes('submit')}
                       <Button type="submit" variant="action" disabled={pending}
@@ -1298,7 +1333,8 @@
   </form>
 {/snippet}
 
-{#snippet inputFields()}
+{#snippet inputFields(fields?: DashboardInputSource[])}
+  {@const groups = workflow ? dashboardFields(workflow, fields) : []}
   {#key workflow}
     {#each groups as group (group.key)}
       <fieldset disabled={pending}>
@@ -1334,7 +1370,7 @@
                 value={field.leaf.value}
                 required
                 step={field.kind === 'integer' ? 1 : 'any'}
-                min={field.leaf.editor?.minimum}
+                min={field.minimum}
                 max={field.leaf.editor?.maximum}
                 oninput={(e) => (field.leaf.value = e.currentTarget.value)}
               />

@@ -6,11 +6,13 @@
     getNodesSnapshot,
     setNodes,
   } from '../../stores/nodes.svelte'
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import {
     importGraphFromProtocol,
     parseGraphWithQualifiedIds,
+    rememberWorkflowMetadata,
+    snapshotCanvasWorkflow,
   } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/openNewWindow'
@@ -56,11 +58,9 @@
 
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
   import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
+  import { registerDashboardSession } from '../../dashboard/desktopSession'
 
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
-  let dashboardLayout:
-    | { generation: number; layout: DashboardDocument }
-    | undefined
 
   const { fitView, getInternalNode } = useSvelteFlow()
 
@@ -248,27 +248,33 @@
     return artifact.viewer_url ? 'Open in viewer' : undefined
   }
 
+  async function openOutput(artifact: RunArtifact) {
+    if (artifact.viewer_url) {
+      const viewer = new URL(artifact.viewer_url)
+      if (
+        !['http:', 'https:'].includes(viewer.protocol) ||
+        viewer.username ||
+        viewer.password
+      )
+        throw new Error('Invalid artifact viewer URL')
+      return openNewWindow(viewer.href)
+    }
+    if (!artifact.view_path || !frontendSettingsState.visualizerUrl)
+      throw new Error(
+        'Configure the VTK visualizer or publish a viewer URL for this artifact'
+      )
+    return openNewWindow(
+      buildVtkVisualizerUrl(
+        frontendSettingsState.visualizerUrl,
+        artifact.view_path,
+        'open'
+      )
+    )
+  }
+
   const accessOutput = (artifact: RunArtifact) =>
     runAction(async () => {
-      if (artifact.viewer_url) {
-        const viewer = new URL(artifact.viewer_url)
-        if (
-          !['http:', 'https:'].includes(viewer.protocol) ||
-          viewer.username ||
-          viewer.password
-        )
-          throw new Error('Invalid artifact viewer URL')
-        await openNewWindow(viewer.href)
-        return
-      }
-      if (!artifact.view_path) return
-      await openNewWindow(
-        buildVtkVisualizerUrl(
-          frontendSettingsState.visualizerUrl,
-          artifact.view_path,
-          'open'
-        )
-      )
+      await openOutput(artifact)
     })
 
   const cancelLatestRun = () =>
@@ -549,23 +555,10 @@
    * exposures and their connections, so Import Graph can load it back.
    */
   const snapshotWorkflow = (dashboards?: DashboardDocument) => {
-    const network = parseGraphWithQualifiedIds(
-      getNodesSnapshot(),
-      getEdgesSnapshot(),
-      getRegistryBackend()
-    )
-    const saved =
-      dashboards ??
-      (dashboardLayout?.generation === graphStackState.generation
-        ? dashboardLayout.layout
-        : undefined)
-    if (saved) {
-      network.extensions = {
-        ...network.extensions,
-        [dashboardKey]: saved,
-      }
-    }
-    return { ...network, version: 1 as const }
+    const network = snapshotCanvasWorkflow()
+    if (dashboards)
+      network.extensions = { ...network.extensions, [dashboardKey]: dashboards }
+    return network
   }
 
   const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
@@ -580,16 +573,37 @@
       return value
     })
 
+  async function showDashboard(
+    configure = false,
+    view?: string,
+    runId?: string
+  ) {
+    if (!dashboard) throw new Error('The desktop dashboard is still loading')
+    const label =
+      activeOrigin?.kind === 'local'
+        ? activeOrigin.source.fileName
+        : activeOrigin?.kind === 'archive'
+          ? activeOrigin.source.name
+          : graphStackState.currentLabel
+    await dashboard.open(snapshotWorkflow(), label, configure, view, runId)
+  }
+
   const openDashboard = (configure = false) =>
-    runAction(async () => {
-      const label =
-        activeOrigin?.kind === 'local'
-          ? activeOrigin.source.fileName
-          : activeOrigin?.kind === 'archive'
-            ? activeOrigin.source.name
-            : graphStackState.currentLabel
-      await dashboard?.open(snapshotWorkflow(), label, configure)
+    runAction(() => showDashboard(configure))
+
+  onMount(() =>
+    registerDashboardSession({
+      draftOpen: () => dashboard?.draftOpen() ?? false,
+      show: (view, runId) => showDashboard(false, view, runId),
+      refresh: async (source) => {
+        if (source) await dashboard?.refreshWorkflow(source)
+      },
+      openArtifact: async (artifact) => {
+        if (!(await openOutput(artifact)))
+          throw new Error('The desktop could not open the artifact viewer')
+      },
     })
+  )
 
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
@@ -1052,7 +1066,7 @@
       const generation = graphStackState.generation
       const saved = await handleGraphSave(false, layout)
       if (saved && generation === graphStackState.generation) {
-        dashboardLayout = { generation, layout }
+        rememberWorkflowMetadata(snapshotWorkflow(layout))
       }
       return saved
     }}

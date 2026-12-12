@@ -10,7 +10,8 @@ import {
 } from '../types/nodeTypes'
 import { parameterAtPath } from '../parameters/parameterPorts'
 
-export const dashboardKey = 'dealiix.dashboard.v1'
+import { validGridPosition } from './layout'
+export { canLinkDashboard, dashboardKey, validGridPosition } from './layout'
 
 export type ArtifactSource = { node_path: string[]; name: string }
 export type GridPosition = { x: number; y: number; w: number; h: number }
@@ -20,9 +21,15 @@ export type DashboardTextStyle = {
   alignment?: 'left' | 'center' | 'right'
   bold?: boolean
 }
-type SimpleKind = 'inputs' | 'run_status' | 'run_controls' | 'stages'
+export type DashboardInputSource = {
+  node_path: string[]
+  configuration_path: string[]
+  label?: string
+}
+type SimpleKind = 'run_status' | 'run_controls' | 'stages'
 export type DashboardItem = { id: string; label?: string } & (
   | { kind: SimpleKind }
+  | { kind: 'inputs'; fields?: DashboardInputSource[] }
   | { kind: 'text'; text: string; style?: DashboardTextStyle }
   | { kind: 'dashboard_link'; view_id: string }
   | { kind: 'image' | 'open_artifact'; source: ArtifactSource }
@@ -98,49 +105,6 @@ export function readDashboards(value: unknown): DashboardDocument {
     default_view: 'dashboard',
     views: { dashboard: { name: 'Dashboard', panels } },
   }
-}
-
-/** A link can reuse a named view, provided it cannot lead back to its parent. */
-export function canLinkDashboard(
-  views: DashboardDocument['views'],
-  from: string,
-  to: string
-) {
-  if (!Object.hasOwn(views, to)) return false
-  const pending = [to]
-  const seen = new Set<string>()
-  while (pending.length) {
-    const id = pending.pop()!
-    if (id === from) return false
-    if (seen.has(id) || !Object.hasOwn(views, id)) continue
-    seen.add(id)
-    for (const { items } of views[id].panels) {
-      for (const item of items) {
-        if (item.kind === 'dashboard_link') pending.push(item.view_id)
-      }
-    }
-  }
-  return true
-}
-
-/** Return whether the current GridStack viewport can use this stored position. */
-export function validGridPosition(
-  position: Partial<GridPosition>
-): position is GridPosition {
-  const { x, y, w, h } = position
-  return (
-    x !== undefined &&
-    y !== undefined &&
-    w !== undefined &&
-    h !== undefined &&
-    [x, y, w, h].every(Number.isInteger) &&
-    x >= 0 &&
-    y >= 0 &&
-    w > 0 &&
-    h > 0 &&
-    x + w <= 12 &&
-    y + h <= 200
-  )
 }
 
 type ArtifactGraph = { nodes: LeanNodes; edges: NetworkEdges }

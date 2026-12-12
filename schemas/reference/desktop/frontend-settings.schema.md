@@ -357,7 +357,177 @@
 
 <details>
 <summary>
-<strong> <a id="Workflow_directory"></a>3. [Optional] Property Frontend settings > Workflow directory</strong>  
+<strong> <a id="Enable_MCP_servers"></a>3. [Optional] Property Frontend settings > Enable MCP servers</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<blockquote>
+
+| All of(Requirement)                    |
+| -------------------------------------- |
+| [leaf](#Enable_MCP_servers_allOf_i0)   |
+| [item 1](#Enable_MCP_servers_allOf_i1) |
+
+<blockquote>
+
+### <a id="Enable_MCP_servers_allOf_i0"></a>3.1. Property `Frontend settings > Enable MCP servers > allOf > leaf`
+
+|                           |                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                               |
+| **Required**              | No                                                                                     |
+| **Additional properties** | Any type allowed                                                                       |
+| **Defined in**            | https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf |
+
+</blockquote>
+<blockquote>
+
+### <a id="Enable_MCP_servers_allOf_i1"></a>3.2. Property `Frontend settings > Enable MCP servers > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Enable_MCP_servers_allOf_i1_value"></a>3.2.1. [Optional] Property Frontend settings > Enable MCP servers > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "true"
+* "false"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Start_backend_MCP_automatically"></a>4. [Optional] Property Frontend settings > Start backend MCP automatically</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<blockquote>
+
+| All of(Requirement)                                 |
+| --------------------------------------------------- |
+| [leaf](#Start_backend_MCP_automatically_allOf_i0)   |
+| [item 1](#Start_backend_MCP_automatically_allOf_i1) |
+
+<blockquote>
+
+### <a id="Start_backend_MCP_automatically_allOf_i0"></a>4.1. Property `Frontend settings > Start backend MCP automatically > allOf > leaf`
+
+|                           |                                                             |
+| ------------------------- | ----------------------------------------------------------- |
+| **Type**                  | `object`                                                    |
+| **Required**              | No                                                          |
+| **Additional properties** | Any type allowed                                            |
+| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+
+</blockquote>
+<blockquote>
+
+### <a id="Start_backend_MCP_automatically_allOf_i1"></a>4.2. Property `Frontend settings > Start backend MCP automatically > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Start_backend_MCP_automatically_allOf_i1_value"></a>4.2.1. [Optional] Property Frontend settings > Start backend MCP automatically > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "true"
+* "false"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="MCP_port"></a>5. [Optional] Property Frontend settings > MCP port</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                             |
+| ------------------------- | ----------------------------------------------------------- |
+| **Type**                  | `object`                                                    |
+| **Required**              | No                                                          |
+| **Additional properties** | Any type allowed                                            |
+| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Backend_MCP_command"></a>6. [Optional] Property Frontend settings > Backend MCP command</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                             |
+| ------------------------- | ----------------------------------------------------------- |
+| **Type**                  | `object`                                                    |
+| **Required**              | No                                                          |
+| **Additional properties** | Any type allowed                                            |
+| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Workflow_directory"></a>7. [Optional] Property Frontend settings > Workflow directory</strong>  
 
 </summary>
 <blockquote>
@@ -376,7 +546,7 @@
 
 <details>
 <summary>
-<strong> <a id="Theme"></a>4. [Required] Property Frontend settings > Theme</strong>  
+<strong> <a id="Theme"></a>8. [Required] Property Frontend settings > Theme</strong>  
 
 </summary>
 <blockquote>
@@ -396,7 +566,7 @@
 
 <blockquote>
 
-### <a id="Theme_allOf_i0"></a>4.1. Property `Frontend settings > Theme > allOf > leaf`
+### <a id="Theme_allOf_i0"></a>8.1. Property `Frontend settings > Theme > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -408,7 +578,7 @@
 </blockquote>
 <blockquote>
 
-### <a id="Theme_allOf_i1"></a>4.2. Property `Frontend settings > Theme > allOf > item 1`
+### <a id="Theme_allOf_i1"></a>8.2. Property `Frontend settings > Theme > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -418,7 +588,7 @@
 
 <details>
 <summary>
-<strong> <a id="Theme_allOf_i1_value"></a>4.2.1. [Optional] Property Frontend settings > Theme > allOf > item 1 > value</strong>  
+<strong> <a id="Theme_allOf_i1_value"></a>8.2.1. [Optional] Property Frontend settings > Theme > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -445,7 +615,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Preview_refresh_interval"></a>5. [Optional] Property Frontend settings > Preview refresh interval</strong>  
+<strong> <a id="Preview_refresh_interval"></a>9. [Optional] Property Frontend settings > Preview refresh interval</strong>  
 
 </summary>
 <blockquote>
@@ -464,7 +634,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Activity_animation"></a>6. [Optional] Property Frontend settings > Activity animation</strong>  
+<strong> <a id="Activity_animation"></a>10. [Optional] Property Frontend settings > Activity animation</strong>  
 
 </summary>
 <blockquote>
@@ -486,7 +656,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="Activity_animation_allOf_i0"></a>6.1. Property `Frontend settings > Activity animation > allOf > leaf`
+### <a id="Activity_animation_allOf_i0"></a>10.1. Property `Frontend settings > Activity animation > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -498,7 +668,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="Activity_animation_allOf_i1"></a>6.2. Property `Frontend settings > Activity animation > allOf > item 1`
+### <a id="Activity_animation_allOf_i1"></a>10.2. Property `Frontend settings > Activity animation > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -508,7 +678,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Activity_animation_allOf_i1_value"></a>6.2.1. [Optional] Property Frontend settings > Activity animation > allOf > item 1 > value</strong>  
+<strong> <a id="Activity_animation_allOf_i1_value"></a>10.2.1. [Optional] Property Frontend settings > Activity animation > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -534,7 +704,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="VTK_visualizer_URL"></a>7. [Required] Property Frontend settings > VTK visualizer URL</strong>  
+<strong> <a id="VTK_visualizer_URL"></a>11. [Required] Property Frontend settings > VTK visualizer URL</strong>  
 
 </summary>
 <blockquote>
@@ -551,7 +721,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Project_server_URL"></a>8. [Required] Property Frontend settings > Project server URL</strong>  
+<strong> <a id="Project_server_URL"></a>12. [Required] Property Frontend settings > Project server URL</strong>  
 
 </summary>
 <blockquote>
