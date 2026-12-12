@@ -25,6 +25,7 @@ export interface ElectronAPI {
     setTheme(theme: FrontendTheme): Promise<FrontendSettingsSave>
   }
   workflow: {
+    serveDesktopSession?(handler: (command: unknown) => Promise<unknown>): () => void
     enabled(): Promise<boolean>
     downloadArtifact(
       request: Extract<ExecutionRequest, { operation: 'artifact' }>

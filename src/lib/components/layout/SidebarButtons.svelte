@@ -8,7 +8,10 @@
   } from '../../stores/nodes.svelte'
   import { tick } from 'svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
-  import { importGraphFromProtocol } from '../../graph/graphParser'
+  import {
+    importGraphFromProtocol,
+    parseGraphWithQualifiedIds,
+  } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/openNewWindow'
   import Modal, { getModal } from './Modal.svelte'
@@ -35,7 +38,6 @@
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
   import { currentProjectState } from '../../stores/currentProjectStore.svelte'
-  import { parseGraphWithQualifiedIds } from '../../graph/graphParser'
   import { updateProject } from '../../requests/projects'
   import { WorkflowRequestError } from '../../types/executionService'
   import { confirmAction } from '../../stores/confirmation.svelte'
