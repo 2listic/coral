@@ -10,7 +10,7 @@
  *   Validation:       validateGraphData()
  */
 
-import { setEdges, setNodes, updateLastNodeId } from '../stores/nodes.svelte'
+import { getEdgesSnapshot, getNodesSnapshot, setEdges, setNodes, updateLastNodeId } from '../stores/nodes.svelte'
 import { graphStackState } from '../stores/graphStack.svelte'
 import {
   addNetworkNode,
@@ -123,6 +123,11 @@ export const importGraphFromProtocol = async (
     cleanedGraph.workflow.nodes,
     validEdges
   )
+  rememberWorkflowMetadata(graph)
+  return { invalidEdges, registeredNetworkNodes }
+}
+
+export function rememberWorkflowMetadata(graph: Network | QualifiedNetwork) {
   importedMetadata = {
     ...(graph[editorSource] && { [editorSource]: graph[editorSource] }),
     ...(graph.extensions && { extensions: graph.extensions }),
@@ -131,7 +136,6 @@ export const importGraphFromProtocol = async (
     }),
   }
   importedGeneration = graphStackState.generation
-  return { invalidEdges, registeredNetworkNodes }
 }
 
 /**
@@ -735,4 +739,12 @@ export const parseGraphWithQualifiedIds = (
   if (importedGeneration === graphStackState.generation)
     Object.assign(network, importedMetadata)
   return addQualifiedIds(network)
+}
+
+/** Snapshot the workflow that is currently displayed on the canvas. */
+export function snapshotCanvasWorkflow() {
+  return {
+    ...parseGraphWithQualifiedIds(getNodesSnapshot(), getEdgesSnapshot()),
+    version: 1 as const,
+  }
 }
