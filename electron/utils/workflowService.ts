@@ -36,7 +36,8 @@ const mutations = new Set([
   'write_parameters',
 ])
 
-export type BackendLaunch = { command: string[]; configuration?: string }
+import type { BackendLaunch } from '../../src/lib/types/frontendSettings.js'
+export type { BackendLaunch } from '../../src/lib/types/frontendSettings.js'
 
 type BackendSession = {
   launch: BackendLaunch

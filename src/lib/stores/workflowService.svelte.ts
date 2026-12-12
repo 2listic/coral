@@ -122,7 +122,7 @@ export const workflowService = {
   async desktopExchange(request: ExecutionRequest): Promise<ExecutionReply> {
     const reply = await window.electron.workflow.exchange(request)
     if ('result' in reply) {
-      if (reply.operation === 'describe') acceptRegistry(reply.result)
+      if (reply.operation === 'describe' || reply.operation === 'configure') acceptRegistry(reply.result)
       switch (reply.operation) {
         case 'submit':
         case 'status':

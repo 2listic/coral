@@ -48,14 +48,17 @@ app.whenReady().then(async () => {
   const { registerFrontendSettings } = await import(
     './utils/frontendSettings.js'
   )
-  registerFrontendSettings(app.getAppPath())
+  const { createWorkflowDesktop, serveWorkflowDesktop } = await import('./utils/workflowDesktopSession.js')
+  const { registerManagedMcp } = await import('./utils/managedMcp.js')
+  const dispatch = createWorkflowDesktop(() => mainWindow)
+  const configureMcp = registerManagedMcp(app.getAppPath(), dispatch)
+  registerFrontendSettings(app.getAppPath(), configureMcp)
   createWindow()
 
   const socket = process.env.DEALIIX_MCP_SOCKET
   if (socket) {
     try {
-      const { serveWorkflowDesktop } = await import('./utils/workflowDesktopSession.js')
-      const session = serveWorkflowDesktop(socket, app.getAppPath(), () => mainWindow)
+      const session = serveWorkflowDesktop(socket, app.getAppPath(), dispatch)
       app.once('before-quit', () => session.close())
     } catch (error) {
       console.error('Cannot open workflow MCP session:', error)

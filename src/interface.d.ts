@@ -6,6 +6,7 @@ import type {
   RegistryProgress,
 } from './lib/types/executionService'
 import type {
+  DesktopMcpStatus,
   FrontendSettingsSave,
   FrontendSettingsSnapshot,
   FrontendPreferences,
@@ -20,6 +21,8 @@ export interface ElectronAPI {
   >
   frontendSettings: {
     get(): Promise<FrontendSettingsSnapshot>
+    mcpStatus(): Promise<DesktopMcpStatus>
+    copyMcpConfiguration(): Promise<void>
     importConfiguration(): Promise<FrontendPreferences | null>
     save(configuration: ParameterTree): Promise<FrontendSettingsSave>
     setTheme(theme: FrontendTheme): Promise<FrontendSettingsSave>
