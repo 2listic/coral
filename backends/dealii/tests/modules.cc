@@ -316,13 +316,29 @@ INSTANTIATE_TEST_SUITE_P(NetworkNodeVariants,
 
 // Parametrized test for VTK generation tests
 class VtkGenerationTest : public ::testing::TestWithParam<std::string>
-{};
+{
+protected:
+  void
+  SetUp() override
+  {
+    // Each graph writes a relative filename, including nodes in subgraphs.
+    std::filesystem::current_path(output_dir.path());
+  }
+
+  void
+  TearDown() override
+  {
+    std::filesystem::current_path(original_dir);
+  }
+
+  const std::filesystem::path original_dir = std::filesystem::current_path();
+  ScopedTestOutputDir         output_dir{"Modules_Vtk_" + GetParam(),
+                                 original_dir / "test_output"};
+};
 
 TEST_P(VtkGenerationTest, GenerateAndVerify)
 {
   const std::string filename = GetParam();
-
-  ScopedTestOutputDir output_dir("Modules_Vtk_" + filename);
 
   const std::string path = SOURCE_DIR "/test_files/" + filename + ".json";
   const std::string output_file = "grid-1.vtk";
@@ -354,9 +370,6 @@ TEST_P(VtkGenerationTest, GenerateAndVerify)
 
   // Verify status files
   verify_status_files(network, output_dir);
-
-  // Remove the output file
-  std::remove(output_file.c_str());
 }
 
 INSTANTIATE_TEST_SUITE_P(VtkVariants,
