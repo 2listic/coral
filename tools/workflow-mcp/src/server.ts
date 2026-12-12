@@ -1,10 +1,7 @@
-import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { McpServer } from '@modelcontextprotocol/server'
 import { serveStdio } from '@modelcontextprotocol/server/stdio'
 import * as z from 'zod/v4'
-import { saveWorkflow } from '../../../protocol/workflow.mjs'
 import type { SavedWorkflow } from '../../../src/lib/types/executionService.js'
 import {
   Backend,
@@ -14,59 +11,41 @@ import {
   fail,
   registryAt,
 } from './backend.ts'
-import type { JsonObject, Registry } from './backend.ts'
-import { addConfigurationEntry, readConfiguration } from './configuration.ts'
-import { discoverExecutables, inspectExecutable } from './executables.ts'
+import type { JsonObject } from './backend.ts'
+import { tool } from './tool.ts'
+import { desktopRequest } from './desktop.ts'
+import { addNode, graphAt, locateNode, unusedKey } from './graph.ts'
 
 const { values } = parseArgs({
   options: {
     backend: { type: 'string' },
     'backend-arg': { type: 'string', multiple: true },
     configuration: { type: 'string' },
-    'backend-docs': { type: 'string' },
+    'desktop-socket': { type: 'string' },
   },
 })
-if (!values.backend)
+const socket = values['desktop-socket']
+if (
+  Boolean(socket) === Boolean(values.backend) ||
+  (socket && (values.configuration || values['backend-arg']))
+)
   throw new Error(
-    'Usage: server.ts --backend PROGRAM [--backend-arg ARG] [--configuration FILE] [--backend-docs FILE]'
+    'Use --desktop-socket PATH or --backend PROGRAM [--backend-arg ARG] [--configuration FILE]'
   )
 const backend = new Backend(
-  values.backend,
+  values.backend ?? '',
   values['backend-arg'] ?? [],
-  values.configuration
+  values.configuration,
+  socket
+    ? (request) => desktopRequest(socket, { action: 'exchange', request })
+    : undefined
 )
 
-function response(data: JsonObject, isError = false) {
-  return {
-    structuredContent: data,
-    content: [{ type: 'text' as const, text: JSON.stringify(data) }],
-    ...(isError && { isError }),
-  }
-}
-
-async function tool(call: () => JsonObject | Promise<JsonObject>) {
-  try {
-    return response(await call())
-  } catch (error) {
-    if (error instanceof DiagnosticError)
-      return response({ error: error.diagnostic }, true)
-    throw error
-  }
-}
-
-const documentationFile =
-  values['backend-docs'] && resolve(values['backend-docs'])
-const documentationUri = 'dealiix://backend/documentation'
 const object = z.record(z.string(), z.unknown())
 const documentInput = object.describe(
   'The entire saved workflow v1 JSON document'
 )
 const identifier = z.string().min(1)
-const sectionPath = z
-  .array(identifier)
-  .describe(
-    'Exact configuration keys from the root to a section. Use [] for the root.'
-  )
 const scopeInput = z
   .array(identifier)
   .default([])
@@ -79,67 +58,27 @@ const endpoint = z.object({
 })
 const annotations = { readOnlyHint: true, openWorldHint: false }
 
-function unusedKey(entries: Record<string, unknown>) {
-  let index = 0
-  while (Object.hasOwn(entries, String(index))) index++
-  return String(index)
-}
-
-function nodeIds(nodes: Record<string, unknown>) {
-  return new Set(
-    Object.entries(nodes).map(
-      ([key, node]) => (node as { id?: string }).id ?? key
-    )
-  )
-}
-
 await serveStdio(() => {
   const server = new McpServer(
     { name: 'dealiix-workflow', version: '0.1.0' },
     {
       instructions:
-        'Use describe_service for backend capabilities and revisions. To register an executable, use the backend documentation, inspect it with the requested help flag, and send a v1 parameter tree entry with the current configuration digest. Keep the workflow JSON returned by edits and use named port IDs from describe_node.',
+        'Use describe_service for backend capabilities. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.',
     }
   )
-
-  if (documentationFile) {
-    server.registerResource(
-      'backend-documentation',
-      documentationUri,
-      {
-        description: 'Documentation for the selected execution service',
-        mimeType: 'text/markdown',
-      },
-      async (uri) => ({
-        contents: [
-          {
-            uri: uri.href,
-            mimeType: 'text/markdown',
-            text: await readFile(documentationFile, 'utf8'),
-          },
-        ],
-      })
-    )
-  }
 
   server.registerTool(
     'describe_service',
     {
       description:
-        'Read service identity, capabilities, and revisions. Request configuration_path to read a section of the editable parameter tree.',
-      inputSchema: z.object({
-        refresh: z
-          .boolean()
-          .default(false)
-          .describe('Refresh the registry and digests before editing again'),
-        configuration_path: sectionPath.optional(),
-      }),
+        'Read the selected service identity, operations, features and workflow digests.',
+      inputSchema: z.object({ refresh: z.boolean().default(false) }),
       annotations,
     },
-    ({ refresh, configuration_path }) =>
+    ({ refresh }) =>
       tool(async () => {
-        const discovery = await backend.describe(refresh)
-        const { header, digests, configuration } = discovery
+        const { header, digests, configuration } =
+          await backend.describe(refresh)
         const {
           id,
           version,
@@ -156,103 +95,10 @@ await serveStdio(() => {
           type_matching,
           unavailable_targets,
           ...digests,
-          using_configuration_file: configuration !== undefined,
-          ...(documentationFile && { backend_documentation: documentationUri }),
-          ...(configuration_path !== undefined && {
-            configuration: readConfiguration(discovery, configuration_path),
+          ...(!socket && {
+            using_configuration_file: configuration !== undefined,
           }),
-        }
-      })
-  )
-
-  const executableInput = identifier.describe(
-    'Command name on the MCP host PATH, or an absolute local path'
-  )
-  server.registerTool(
-    'discover_executables',
-    {
-      description:
-        'Find local executable paths in PATH order without launching them.',
-      inputSchema: z.object({ executable: executableInput }),
-      annotations,
-    },
-    ({ executable }) =>
-      tool(async () => ({ paths: await discoverExecutables(executable) }))
-  )
-
-  server.registerTool(
-    'inspect_executable',
-    {
-      description:
-        'Run a local executable with only the requested help flag. A name resolves to the first PATH match. Read stdout and stderr to construct the documented interface.',
-      inputSchema: z.object({
-        executable: executableInput,
-        help_flag: z.enum(['-h', '--help']),
-      }),
-      annotations: { readOnlyHint: false, openWorldHint: true },
-    },
-    ({ executable, help_flag }) =>
-      tool(() => inspectExecutable(executable, help_flag))
-  )
-
-  server.registerTool(
-    'register_executable',
-    {
-      description:
-        'Persist a new entry in an existing backend configuration section using configure. Use the backend documentation and executable help to construct the entry in v1 parameter tree form. Pass the digest from describe_service.',
-      inputSchema: z.object({
-        section_path: sectionPath,
-        entry: identifier.describe('New key to add to that section'),
-        definition: object.describe(
-          'The v1 parameter subtree for this executable in the format documented by the selected backend'
-        ),
-        configuration_digest: identifier,
-      }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: true,
-      },
-    },
-    ({ section_path, entry, definition, configuration_digest }) =>
-      tool(async () => {
-        const discovery = await backend.describe()
-        if (!discovery.header.operations?.includes('configure'))
-          fail(
-            'unsupported_operation',
-            'The selected service does not advertise configure'
-          )
-        if (configuration_digest !== discovery.digests.configuration_digest)
-          fail(
-            'stale_configuration',
-            'Refresh the backend configuration before registering an executable'
-          )
-        const configuration = addConfigurationEntry(
-          discovery,
-          section_path,
-          entry,
-          definition
-        )
-        const reply = await backend.configure(discovery, configuration)
-        if ('error' in reply) return reply
-        const { __backend, ...entries } = reply.result as Registry
-        return {
-          version: reply.version,
-          operation: reply.operation,
-          result: {
-            entry_path: [...section_path, entry],
-            configuration_digest: __backend?.configuration_digest,
-            registry_digest: __backend?.registry_digest,
-            added_types: Object.keys(entries)
-              .filter(
-                (type) =>
-                  !type.startsWith('__') &&
-                  !Object.hasOwn(discovery.registry, type)
-              )
-              .sort(),
-            unavailable_targets: __backend?.unavailable_targets,
-          },
+          mode: socket ? 'desktop' : 'standalone',
         }
       })
   )
@@ -379,130 +225,170 @@ await serveStdio(() => {
       })
   )
 
+  const graphPath = z
+    .array(identifier)
+    .default([])
+    .describe('Workflow instance IDs from the root to the graph being edited')
+  const position = z.object({ x: z.number(), y: z.number() })
+  const edit = { document: documentInput, path: graphPath }
+
   server.registerTool(
     'add_workflow_node',
     {
       description:
-        'Add a registered node at the root of a saved workflow. Omit document to start a new workflow. Returns the new JSON document.',
+        'Add a registered node or a delegated stage with an empty child graph. Omit document to start a workflow.',
       inputSchema: z.object({
+        ...edit,
         document: documentInput.optional(),
         type: identifier,
         id: identifier,
         settings: object
           .optional()
           .describe(
-            'Optional canonical instance fields such as name, configuration, value, choices, and file_inputs'
+            'Canonical instance fields such as name, position, configuration, value and file_outputs'
           ),
       }),
       annotations,
     },
-    ({ document, type, id, settings }) =>
-      tool(async () => {
-        if (document !== undefined) checkWorkflow(document)
-        const { registry, header } = await backend.describe()
-        const definition = definitionFor(registry, type)
-        if (definition.node_type === 'network')
-          fail(
-            'unsupported_node',
-            'Add registered leaves here. Supply an existing document to connect a delegated stage.'
-          )
-        const entry = saveWorkflow(
-          {
-            version: 1,
-            workflow: { nodes: { '0': { type, stable_id: id } }, edges: {} },
-          },
-          { __backend: header, [type]: definition }
-        )
-        const workflow = (document ?? entry) as SavedWorkflow
-        const graph = document ? workflow.workflow : { nodes: {}, edges: {} }
-        if (nodeIds(graph.nodes).has(id))
-          fail('duplicate_node', `Node ID ${id} already exists`)
-        const recorded = workflow.registries[workflow.registry] as
-          | JsonObject
-          | undefined
-        if (!recorded || !Object.hasOwn(workflow.registries, workflow.registry))
-          fail(
-            'invalid_workflow',
-            'The document is missing its root registry scope'
-          )
-        const signature = (entry.registries[entry.registry] as JsonObject)[type]
-        const existing = Object.hasOwn(recorded, type)
-          ? (recorded[type] as JsonObject)
-          : {}
-        const current = signature as JsonObject
-        // Keep saved ports for existing instances. New IDs can come from the live definition.
-        const merged = {
-          ...current,
-          ...existing,
-          inputs: {
-            ...(current.inputs as JsonObject),
-            ...(existing.inputs as JsonObject),
-          },
-          outputs: {
-            ...(current.outputs as JsonObject),
-            ...(existing.outputs as JsonObject),
-          },
-        }
-        const node: JsonObject = {
-          ...(entry.workflow.nodes['0'] as JsonObject),
-          ...settings,
-          kind: 'registered',
+    ({ document, path, type, id, settings }) =>
+      tool(async () => ({
+        document: addNode(
+          await backend.describe(),
+          document,
+          path,
           type,
           id,
-        }
-        // A literal's explicit value must take precedence over the editor's default configuration.
-        if (
-          definition.scalar &&
-          settings &&
-          Object.hasOwn(settings, 'value') &&
-          !Object.hasOwn(settings, 'configuration')
-        )
-          delete node.configuration
-        return {
-          document: checkWorkflow({
-            ...workflow,
-            registries: {
-              ...workflow.registries,
-              [workflow.registry]: { ...recorded, [type]: merged },
-            },
-            workflow: {
-              ...graph,
-              nodes: { ...graph.nodes, [unusedKey(graph.nodes)]: node },
-            },
-          }),
-        }
-      })
+          settings
+        ),
+      }))
   )
 
   server.registerTool(
     'connect_workflow_ports',
     {
       description:
-        'Add a root-level edge from a named output to a named input. Call validate_workflow to check the edited graph against the service.',
+        'Connect one named output to one named input in the selected graph. Validate the edited document with the execution service.',
+      inputSchema: z.object({ ...edit, source: endpoint, target: endpoint }),
+      annotations,
+    },
+    ({ document, path, source, target }) =>
+      tool(() => {
+        const updated = structuredClone(
+          checkWorkflow(document)
+        ) as SavedWorkflow
+        const { graph } = graphAt(updated, path)
+        locateNode(graph, source.node)
+        locateNode(graph, target.node)
+        graph.edges[unusedKey(graph.edges)] = { source, target }
+        return { document: checkWorkflow(updated) }
+      })
+  )
+
+  server.registerTool(
+    'disconnect_workflow_ports',
+    {
+      description:
+        'Remove the edge with the given key from the selected graph.',
+      inputSchema: z.object({ ...edit, edge: identifier }),
+      annotations,
+    },
+    ({ document, path, edge }) =>
+      tool(() => {
+        const updated = structuredClone(
+          checkWorkflow(document)
+        ) as SavedWorkflow
+        const { graph } = graphAt(updated, path)
+        if (!Object.hasOwn(graph.edges, edge))
+          fail('unknown_edge', 'The selected graph has no such edge')
+        delete graph.edges[edge]
+        return { document: checkWorkflow(updated) }
+      })
+  )
+
+  server.registerTool(
+    'add_workflow_group',
+    {
+      description:
+        'Create a transparent group with an empty child graph in the selected workflow.',
       inputSchema: z.object({
-        document: documentInput,
-        source: endpoint,
-        target: endpoint,
+        ...edit,
+        id: identifier,
+        name: identifier.optional(),
+        position: position.optional(),
       }),
       annotations,
     },
-    ({ document, source, target }) =>
+    ({ document, path, id, name, position }) =>
       tool(() => {
-        const { workflow } = checkWorkflow(document) as SavedWorkflow
-        const ids = nodeIds(workflow.nodes)
-        for (const id of [source.node, target.node]) {
-          if (!ids.has(id)) fail('unknown_node', `The graph has no node ${id}`)
+        const updated = structuredClone(
+          checkWorkflow(document)
+        ) as SavedWorkflow
+        const { graph } = graphAt(updated, path)
+        graph.nodes[unusedKey(graph.nodes)] = {
+          kind: 'group',
+          id,
+          name,
+          position,
+          inputs: {},
+          outputs: {},
+          workflow: { nodes: {}, edges: {} },
         }
-        const edges = {
-          ...workflow.edges,
-          [unusedKey(workflow.edges)]: { source, target },
-        }
-        return {
-          document: checkWorkflow({
-            ...document,
-            workflow: { ...workflow, edges },
-          }),
-        }
+        if (
+          Object.entries(graph.nodes).filter(
+            ([key, node]) => (node.id ?? key) === id
+          ).length !== 1
+        )
+          fail('duplicate_node', `Node ID ${id} already exists`)
+        return { document: checkWorkflow(updated) }
+      })
+  )
+
+  server.registerTool(
+    'set_group_ports',
+    {
+      description:
+        'Set the named input and output bindings of a transparent group. Each endpoint identifies a direct child and its port.',
+      inputSchema: z.object({
+        ...edit,
+        id: identifier,
+        inputs: z.record(identifier, endpoint),
+        outputs: z.record(identifier, endpoint),
+      }),
+      annotations,
+    },
+    ({ document, path, id, inputs, outputs }) =>
+      tool(() => {
+        const updated = structuredClone(
+          checkWorkflow(document)
+        ) as SavedWorkflow
+        const group = locateNode(graphAt(updated, path).graph, id)
+        if (group.kind !== 'group' || !group.workflow)
+          fail('unsupported_node', 'Select a transparent group')
+        for (const binding of [
+          ...Object.values(inputs),
+          ...Object.values(outputs),
+        ])
+          locateNode(group.workflow, binding.node)
+        Object.assign(group, { inputs, outputs })
+        return { document: checkWorkflow(updated) }
+      })
+  )
+
+  server.registerTool(
+    'move_workflow_node',
+    {
+      description:
+        'Set the canvas coordinates of a node in the selected graph.',
+      inputSchema: z.object({ ...edit, id: identifier, position }),
+      annotations,
+    },
+    ({ document, path, id, position }) =>
+      tool(() => {
+        const updated = structuredClone(
+          checkWorkflow(document)
+        ) as SavedWorkflow
+        locateNode(graphAt(updated, path).graph, id).position = position
+        return { document: checkWorkflow(updated) }
       })
   )
 
@@ -524,6 +410,112 @@ await serveStdio(() => {
         })
       })
   )
+
+  server.registerTool(
+    'submit_workflow',
+    {
+      description:
+        'Submit a saved workflow. Reuse the same request_key for retries. Supply accept_partial only with the token from validation after the user consents.',
+      inputSchema: z.object({
+        document: documentInput,
+        request_key: identifier.max(200),
+        accept_partial: identifier.optional(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    ({ document, request_key, accept_partial }) =>
+      tool(async () => {
+        checkWorkflow(document)
+        const discovery = await backend.describe()
+        return backend.call(discovery, 'submit', {
+          network: document,
+          ...discovery.digests,
+          request_key,
+          ...(accept_partial && { accept_partial }),
+        })
+      })
+  )
+
+  server.registerTool(
+    'inspect_workflow_run',
+    {
+      description:
+        'Read status, logs or outputs for a run ID. The backend must advertise the selected operation.',
+      inputSchema: z.object({
+        run_id: identifier,
+        operation: z.enum(['status', 'logs', 'outputs']).default('status'),
+      }),
+      annotations: { ...annotations, openWorldHint: true },
+    },
+    ({ run_id, operation }) =>
+      tool(async () =>
+        backend.call(await backend.describe(), operation, { run_id })
+      )
+  )
+
+  server.registerTool(
+    'control_workflow_run',
+    {
+      description:
+        'Cancel, pause, resume or replay a run when the selected service advertises the operation.',
+      inputSchema: z.object({
+        run_id: identifier,
+        operation: z.enum(['cancel', 'pause', 'resume', 'replay']),
+      }),
+      annotations: { readOnlyHint: false, openWorldHint: true },
+    },
+    ({ run_id, operation }) =>
+      tool(async () =>
+        backend.call(await backend.describe(), operation, { run_id })
+      )
+  )
+
+  if (socket) {
+    server.registerTool(
+      'get_active_workflow',
+      {
+        description:
+          'Read the canonical document and revision of the desktop canvas.',
+        inputSchema: z.object({}),
+        annotations,
+      },
+      () =>
+        tool(
+          async () =>
+            (await desktopRequest(socket, { action: 'snapshot' })) as JsonObject
+        )
+    )
+
+    server.registerTool(
+      'apply_active_workflow',
+      {
+        description:
+          'Apply an edited canonical document to the open desktop workflow if its revision still matches.',
+        inputSchema: z.object({
+          document: documentInput,
+          revision: identifier,
+        }),
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          openWorldHint: false,
+        },
+      },
+      ({ document, revision }) =>
+        tool(
+          async () =>
+            (await desktopRequest(socket, {
+              action: 'apply',
+              document: checkWorkflow(document),
+              revision,
+            })) as JsonObject
+        )
+    )
+  }
 
   return server
 })
