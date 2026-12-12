@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('electron', {
   importSettingsFile: () => ipcRenderer.invoke('settings:import-file'),
   frontendSettings: {
     get: () => ipcRenderer.invoke('frontend-settings:get'),
+    mcpStatus: () => ipcRenderer.invoke('frontend-settings:mcp-status'),
+    copyMcpConfiguration: () => ipcRenderer.invoke('frontend-settings:mcp-copy'),
     importConfiguration: () => ipcRenderer.invoke('frontend-settings:import'),
     save: (configuration: unknown) =>
       ipcRenderer.invoke('frontend-settings:save', configuration),

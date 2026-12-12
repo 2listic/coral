@@ -1,0 +1,225 @@
+import { _electron as electron, expect, test } from '@playwright/test'
+import {
+  Client,
+  StreamableHTTPClientTransport,
+} from '@modelcontextprotocol/client'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
+import { dirname, join } from 'node:path'
+
+async function localPort() {
+  const server = createServer()
+  await new Promise<void>((ready, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', ready)
+  })
+  const { port } = server.address() as AddressInfo
+  await new Promise<void>((ready) => server.close(() => ready()))
+  return port
+}
+
+test('frontend settings start, expose, restore and stop desktop MCP servers', async ({}, info) => {
+  const backend = info.outputPath('backend.cjs')
+  const companion = info.outputPath('backend-mcp.cjs')
+  const userData = info.outputPath('userdata')
+  const port = await localPort()
+  const url = `http://127.0.0.1:${port}`
+  await mkdir(dirname(backend), { recursive: true })
+  await writeFile(
+    backend,
+    `require(${JSON.stringify(join(process.cwd(), 'test_files/protocol-mock/backend.cjs'))})`
+  )
+  await writeFile(backend + '.mcp.json', '{"kind":"configuration-admin"}')
+  await writeFile(
+    companion,
+    `
+    const { createInterface } = require('node:readline')
+    createInterface({ input: process.stdin }).on('line', line => {
+      const { id, method } = JSON.parse(line)
+      if (id === undefined) return
+      const result = {
+        initialize: { protocolVersion: '2025-11-25', serverInfo: { name: 'backend-fixture', version: '1' }, capabilities: { tools: {} } },
+        'tools/list': { tools: [{ name: 'profile', inputSchema: { type: 'object' } }] },
+        'tools/call': { content: [{ type: 'text', text: process.env.DEALIIX_BACKEND_COMMAND }] }
+      }[method]
+      console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: 'Unknown method' } }) }))
+    })
+  `
+  )
+  const launch = () =>
+    electron.launch({
+      args: [process.cwd(), '--no-sandbox'],
+      env: {
+        ...process.env,
+        E2E_TEST: '1',
+        ELECTRON_USERDATA: userData,
+        XDG_CONFIG_HOME: info.outputPath('config'),
+        XDG_STATE_HOME: info.outputPath('state'),
+        DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
+      },
+    })
+  let app = await launch()
+  const openSettings = async () => {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Frontend Settings', exact: true })
+      .click()
+    return page.locator('#frontend-settings-modal')
+  }
+  async function connect(endpoint: string, token: string) {
+    const client = new Client({ name: 'desktop-test-client', version: '1' })
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(endpoint), {
+        requestInit: { headers: { Authorization: 'Bearer ' + token } },
+      })
+    )
+    return client
+  }
+  try {
+    let settings = await openSettings()
+    await expect(
+      settings.getByRole('checkbox', { name: 'Enable MCP servers' })
+    ).not.toBeChecked()
+    await settings.getByRole('checkbox', { name: 'Enable MCP servers' }).check()
+    await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(
+      settings.getByText('Platform MCP', { exact: false })
+    ).toBeVisible()
+    await expect(
+      settings
+        .getByText('Backend MCP', { exact: false })
+        .filter({ hasText: '/backend/mcp' })
+    ).toBeVisible()
+
+    await app.evaluate(({ clipboard }) => {
+      clipboard.writeText = (text) => {
+        Object.assign(globalThis, { copiedMcpConfiguration: text })
+      }
+    })
+    await settings
+      .getByRole('button', { name: 'Copy Codex configuration' })
+      .click()
+    await expect(settings.getByText('Configuration copied.')).toBeVisible()
+    const copied = await app.evaluate(
+      () =>
+        (globalThis as typeof globalThis & { copiedMcpConfiguration: string })
+          .copiedMcpConfiguration
+    )
+    const token = (await readFile(join(userData, 'mcp-token'), 'utf8')).trim()
+    expect(copied.includes('Bearer ' + token)).toBe(true)
+    expect(copied).toContain('[mcp_servers.dealiix-workflow]')
+    expect(copied).toContain('[mcp_servers.dealiix-backend]')
+    expect((await fetch(url + '/mcp')).status).toBe(401)
+    const platform = await connect(url + '/mcp', token)
+    const admin = await connect(url + '/backend/mcp', token)
+    try {
+      expect(
+        (await platform.listTools()).tools.map((tool) => tool.name)
+      ).toContain('get_active_workflow')
+      expect(
+        (await admin.listTools()).tools.map((tool) => tool.name)
+      ).toContain('register_executable')
+      const result = await platform.callTool({
+        name: 'describe_service',
+        arguments: {},
+      })
+      expect(result.structuredContent?.id).toBe('mock')
+      const current = await platform.callTool({
+        name: 'get_active_workflow',
+        arguments: {},
+      })
+      expect(current.structuredContent?.revision).toBeTruthy()
+    } finally {
+      await Promise.all([platform.close(), admin.close()])
+    }
+
+    await app.close()
+    app = await launch()
+    settings = await openSettings()
+    await expect(
+      settings.getByText(url + '/mcp', { exact: true })
+    ).toBeVisible()
+    await expect(
+      settings.getByText(url + '/backend/mcp', { exact: true })
+    ).toBeVisible()
+    expect(
+      (await readFile(join(userData, 'mcp-token'), 'utf8')).trim() === token
+    ).toBe(true)
+    await settings
+      .getByRole('textbox', { name: 'Backend MCP command' })
+      .fill(JSON.stringify([process.execPath, companion]))
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect
+      .poll(async () => {
+        const current = await connect(url + '/backend/mcp', token).catch(
+          () => undefined
+        )
+        if (!current) return ''
+        try {
+          return (await current.listTools()).tools[0]?.name
+        } finally {
+          await current.close()
+        }
+      })
+      .toBe('profile')
+    const native = await connect(url + '/backend/mcp', token)
+    try {
+      const answer = await native.callTool({ name: 'profile', arguments: {} })
+      expect(answer.content).toEqual([
+        { type: 'text', text: JSON.stringify([process.execPath, backend]) },
+      ])
+    } finally {
+      await native.close()
+    }
+
+    await settings
+      .getByRole('textbox', { name: 'Backend MCP command' })
+      .fill('')
+    await settings
+      .getByRole('textbox', { name: 'Backend command', exact: true })
+      .fill(
+        JSON.stringify([
+          process.execPath,
+          join(process.cwd(), 'test_files/protocol-mock/backend.cjs'),
+        ])
+      )
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(
+      settings.getByText('The selected backend has no MCP descriptor.')
+    ).toBeVisible()
+    await expect(
+      settings.getByText(url + '/mcp', { exact: true })
+    ).toBeVisible()
+
+    await settings
+      .getByRole('checkbox', { name: 'Start backend MCP automatically' })
+      .uncheck()
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(
+      settings.getByText(url + '/backend/mcp', { exact: true })
+    ).toBeHidden()
+    expect(
+      (
+        await fetch(url + '/backend/mcp', {
+          headers: { Authorization: 'Bearer ' + token },
+        })
+      ).status
+    ).toBe(404)
+
+    await settings
+      .getByRole('checkbox', { name: 'Enable MCP servers' })
+      .uncheck()
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(
+      settings.getByRole('button', { name: 'Copy Codex configuration' })
+    ).toBeHidden()
+    const closed = await fetch(url + '/mcp').catch(() => null)
+    expect(closed).toBeNull()
+  } finally {
+    await app.close()
+  }
+})
