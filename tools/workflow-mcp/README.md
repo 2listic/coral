@@ -96,3 +96,31 @@ The JavaScript reference service also advertises an example parameter resource. 
 ```sh
 npm --prefix tools/workflow-mcp run check
 ```
+
+## Author and run the CORAL dashboard
+
+Use the same CORAL and orchestrator setup as above. The interpreter passed as `--preview-python` must have `vtk` and `matplotlib`. It can be the orchestrator interpreter if both modules are installed there.
+
+```sh
+npm --prefix tools/workflow-mcp run demo -- \
+  --python /absolute/path/to/orchestrator-venv/bin/python \
+  --coral /absolute/path/to/coral \
+  --plugin /absolute/path/to/libcoral_backend_dealii.so \
+  --preview-python /absolute/path/to/vtk-venv/bin/python \
+  --run-dashboard \
+  --viewer-url http://127.0.0.1:8008
+```
+
+The example registers two Python preview stages in the temporary backend profile. CORAL generates and refines a unit-square mesh. The field stage writes `solution.vtu` with the deterministic sample field `x + 2y`. The two preview stages independently render the input mesh and the resulting field as `mesh.png` and `solution.png`. The demo submits the workflow and verifies all three outputs by producer and media type. Omit `--run-dashboard` to generate and validate the graph without running its stages.
+
+Select the printed `backend.config.json` in the desktop frontend settings and import the printed `workflow.json`. Open **Dashboard → Open**. Set **Global refinements** and select **Start run**. The player keeps changes to run inputs in its own copy of the graph. The controls span the top, both previews appear underneath, and **Mesh details** and **Solution details** open separate pages. With the optional `--viewer-url`, start [Coral Visualizer](https://github.com/2listic/coral-visualizer) against the demo directory's `runs` folder, for example with `python app.py --server --host 127.0.0.1 --port 8008 --data-directory /path/to/demo/runs`. **Open solution VTU** opens the dataset there. The dashboard can download the VTU when a viewer URL is unavailable.
+
+| Task                                          | Tools                                                                                                                        |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Discover pages, inputs, grid size and results | `inspect_workflow_dashboard` `run_id` to include reported artifacts                                                          |
+| Build a dashboard                             | `set_workflow_dashboard`. The MCP resource `dealiix://workflow/dashboard-v1.schema.json` describes widgets                   |
+| Add or edit pages, panels and widgets         | `edit_workflow_dashboard` to batch edits and identify each page or panel by its stable ID                                    |
+| Make a configuration value editable           | `expose_dashboard_input`. Select the value in an `inputs.fields` widget by node path and configuration path                  |
+| Open a live page or a result                  | `open_active_dashboard` with optional `view` and `run_id`, or `open_workflow_artifact` with `run_id`, `node_path` and `name` |
+
+For a layout change from Codex, read the active workflow, call `edit_workflow_dashboard` with its document, then apply the returned document with the original revision. The demo first creates a two-column dashboard with separate result pages, then uses `put_panel` to stretch the commands across all 12 columns and add two six-column previews underneath. The batch also moves the page links clear of the new panels. To see the edit in real time, leave the dashboard player open while applying the change. To show a run submitted through MCP, call `open_active_dashboard` with the returned run ID.

@@ -100,6 +100,70 @@ try {
   await node.waitFor({ state: 'detached' })
   const undone = await call('get_active_workflow')
   assert.deepEqual(undone.document.workflow.nodes, {})
+  let { document } = await call('edit_workflow_dashboard', {
+    document: undone.document,
+    edits: [
+      { action: 'put_view', view: 'details', name: 'Result details' },
+      {
+        action: 'put_panel',
+        view: 'dashboard',
+        panel: 'controls',
+        label: 'Simulation controls',
+        grid: { x: 0, y: 0, w: 6, h: 4 },
+        items: [{ id: 'run', kind: 'run_controls' }],
+      },
+      {
+        action: 'put_item',
+        view: 'dashboard',
+        panel: 'controls',
+        item: {
+          id: 'details',
+          kind: 'dashboard_link',
+          view_id: 'details',
+          label: 'Result details',
+        },
+      },
+    ],
+  })
+  let canvas = await call('apply_active_workflow', {
+    document,
+    revision: undone.revision,
+  })
+  await call('open_active_dashboard')
+  const panel = page.locator('[data-panel="controls"]')
+  await panel.waitFor()
+  assert.equal(await panel.getAttribute('gs-w'), '6')
+  ;({ document } = await call('edit_workflow_dashboard', {
+    document: canvas.document,
+    edits: [
+      {
+        action: 'put_panel',
+        view: 'dashboard',
+        panel: 'controls',
+        grid: { x: 0, y: 0, w: 12, h: 4 },
+      },
+    ],
+  }))
+  canvas = await call('apply_active_workflow', {
+    document,
+    revision: canvas.revision,
+  })
+  await page.locator('[data-panel="controls"][gs-w="12"]').waitFor()
+  await page
+    .getByRole('button', { name: 'Result details', exact: true })
+    .click()
+  await page
+    .locator('[aria-current="page"]')
+    .getByText('Result details')
+    .waitFor()
+  assert.equal(
+    canvas.document.extensions['dealiix.dashboard.v1'].views.dashboard.panels[0]
+      .items.length,
+    2
+  )
+  console.log(
+    'Desktop MCP created a dashboard, resized its open GridStack panel and followed a page link.'
+  )
   console.log(
     'Desktop MCP applied a visible positioned node, validated and submitted the graph, rejected a stale edit and supported editor undo.'
   )
