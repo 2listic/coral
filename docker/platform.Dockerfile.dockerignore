@@ -13,6 +13,11 @@
 !protocol
 !schemas
 !electron
+!tools
+tools/*
+!tools/workflow-mcp
+tools/workflow-mcp/*
+!tools/workflow-mcp/src
 !public
 !examples
 # Local build output of the example executables, git-ignored.
