@@ -21,10 +21,50 @@ const operations = new Set([
 ])
 const limit = 32 * 1024 * 1024
 
+export function createWorkflowDesktop(window: () => BrowserWindow | null) {
+  const channel = 'workflow:desktop-session'
+  const pending = new Map<
+    string,
+    { sender: number; reply: (value: unknown) => void }
+  >()
+  ipcMain.on(channel + ':reply', (event, id: string, value: unknown) => {
+    const call = pending.get(id)
+    if (call?.sender === event.sender.id) call.reply(value)
+  })
+  return (command: unknown): Promise<unknown> =>
+    new Promise((resolve) => {
+      const target = window()?.webContents
+      const unavailable = (message: string) => ({
+        error: { code: 'desktop_unavailable', message },
+      })
+      if (!target || target.isDestroyed() || target.isLoadingMainFrame()) {
+        resolve(unavailable('The editor is still loading or was closed'))
+        return
+      }
+      const id = randomUUID()
+      const finish = (value: unknown) => {
+        clearTimeout(timer)
+        pending.delete(id)
+        resolve(value)
+      }
+      const timer = setTimeout(
+        () => finish(unavailable('The desktop did not respond')),
+        62_000
+      )
+      timer.unref()
+      pending.set(id, { sender: target.id, reply: finish })
+      try {
+        target.send(channel, id, command)
+      } catch {
+        finish(unavailable('The editor was closed'))
+      }
+    })
+}
+
 export function serveWorkflowDesktop(
   path: string,
   appPath: string,
-  window: () => BrowserWindow | null
+  dispatch: (command: unknown) => Promise<unknown>
 ) {
   const parent = lstatSync(dirname(path))
   if (
@@ -45,19 +85,6 @@ export function serveWorkflowDesktop(
     ajv.addSchema(JSON.parse(readFileSync(join(directory, name), 'utf8')))
   const workflow = ajv.compile({
     $ref: 'https://github.com/2listic/dealiiX-platform/schemas/workflow-v1.schema.json',
-  })
-
-  const pending = new Map<
-    string,
-    {
-      sender: number
-      finish: (reply: unknown) => void
-    }
-  >()
-  const channel = 'workflow:desktop-session'
-  ipcMain.on(channel + ':reply', (event, id: string, reply: unknown) => {
-    const call = pending.get(id)
-    if (call?.sender === event.sender.id) call.finish(reply)
   })
 
   const server = createServer((socket) => {
@@ -96,22 +123,9 @@ export function serveWorkflowDesktop(
           operations.has(command.request?.operation))
       if (!valid)
         return error('invalid_request', 'Unsupported desktop session request')
-      const target = window()?.webContents
-      if (!target || target.isDestroyed() || target.isLoadingMainFrame())
-        return error(
-          'desktop_unavailable',
-          'The editor is still loading or was closed'
-        )
-      const id = randomUUID()
-      pending.set(id, {
-        sender: target.id,
-        finish(reply) {
-          pending.delete(id)
-          send(reply)
-        },
-      })
-      socket.once('close', () => pending.delete(id))
-      target.send(channel, id, command)
+      void dispatch(command).then(send, () =>
+        error('desktop_unavailable', 'The desktop workflow request failed')
+      )
     })
   })
   server.on('error', (error) =>

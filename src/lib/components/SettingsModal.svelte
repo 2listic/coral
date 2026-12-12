@@ -13,6 +13,7 @@
     ParameterTree,
   } from '../types/parameterTypes'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
+  import McpConnectionStatus from './McpConnectionStatus.svelte'
   import ParametersView from './ParametersView.svelte'
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
@@ -29,6 +30,14 @@
   let importedTarget: SettingsTarget | undefined
   let busy = $state(false)
   let error = $state('')
+  let savedMcpSettings = ''
+  const mcpSettings = (draft: ParameterTree) => JSON.stringify(
+    ['Enable MCP servers', 'Start backend MCP automatically', 'MCP port', 'Backend MCP command']
+      .map((key) => {
+        const entry = draft[key]
+        return typeof entry === 'object' ? entry?.value : undefined
+      })
+  )
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -54,6 +63,7 @@
     try {
       if (scope === 'frontend') {
         parameters = await frontendSettingsState.getConfiguration()
+        savedMcpSettings = mcpSettings(parameters)
       } else {
         const configuration = workflowService.getConfiguration()
         if (!configuration) return
@@ -75,6 +85,7 @@
     error = ''
     try {
       const draft = $state.snapshot(parameters)
+      const mcpChanged = scope === 'frontend' && mcpSettings(draft) !== savedMcpSettings
       if (scope === 'frontend') {
         if (
           frontendSettingsState.changesBackend(draft) &&
@@ -100,7 +111,8 @@
           workflowService.configure(draft, backendRevision, importedTarget)
         )
       }
-      getModal(modalId)?.close()
+      if (mcpChanged) savedMcpSettings = mcpSettings(draft)
+      else getModal(modalId)?.close()
       toastState.add({
         message:
           scope === 'backend'
@@ -160,6 +172,9 @@
             onEdit={() => {}}
           />
         </fieldset>
+        {#if scope === 'frontend'}
+          <McpConnectionStatus />
+        {/if}
       </div>
     {/if}
     {#if error}
