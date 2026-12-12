@@ -52,9 +52,12 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(
       page.getByRole('button', { name: 'Configure Prepared stage' })
     ).toBeVisible()
-    const open = async () => {
-      await page.getByTitle('Run', { exact: true }).click()
-      await page.getByRole('button', { name: 'Workflow dashboard' }).click()
+    const open = async (mode: 'Open' | 'Configure' = 'Open') => {
+      await page.getByTitle('Dashboard', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: mode, exact: true })
+        .click()
     }
     await open()
     const panel = page.getByRole('dialog', { name: 'dashboard-mock.json' })
@@ -74,10 +77,6 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(panel.getByRole('status')).toContainText('succeeded', {
       timeout: 30000,
     })
-    await info.attach('Workflow dashboard after a mock run', {
-      body: await panel.screenshot(),
-      contentType: 'image/png',
-    })
     const runId = await panel.locator('code').innerText()
     const record = JSON.parse(
       await readFile(profile + '.runs/' + runId + '.json', 'utf8')
@@ -88,13 +87,89 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       enabled: 'false',
       outcome: 'success',
     })
-    await panel.getByRole('button', { name: 'Back to editor' }).click()
+    const backToDashboardEditor = () =>
+      panel
+        .getByRole('navigation', { name: 'Dashboard breadcrumb' })
+        .getByRole('button', { name: 'Back to dashboard editor', exact: true })
+        .click()
+    await backToDashboardEditor()
+    await panel
+      .getByRole('complementary', { name: 'Dashboard actions' })
+      .getByRole('button', { name: 'Back to editor', exact: true })
+      .click()
     await open()
     await expect(panel.getByRole('textbox', { name: 'message' })).toHaveValue(
       'Baseline'
     )
     await expect(panel.getByRole('status')).toContainText(runId)
     expect(await readFile(file, 'utf8')).toBe(original)
+    await backToDashboardEditor()
+    await panel
+      .getByRole('complementary', { name: 'Dashboard actions' })
+      .getByRole('button', { name: 'Back to editor', exact: true })
+      .click()
+    await open('Configure')
+    const inputs = panel.locator('[data-panel="inputs"]')
+    const stages = panel.locator('[data-panel="stages"]')
+    await expect(inputs).toHaveAttribute('gs-h', '8')
+    const corner = await inputs.locator('.ui-resizable-se').boundingBox()
+    expect(corner).not.toBeNull()
+    await page.mouse.move(
+      corner!.x + corner!.width / 2,
+      corner!.y + corner!.height / 2
+    )
+    await page.mouse.down()
+    await page.mouse.move(
+      corner!.x + corner!.width / 2,
+      corner!.y + corner!.height / 2 + 55,
+      { steps: 10 }
+    )
+    await page.mouse.up()
+    await expect(inputs).toHaveAttribute('gs-h', '9')
+    const stageHeading = await stages
+      .getByRole('heading', { name: 'Run stages' })
+      .boundingBox()
+    expect(stageHeading).not.toBeNull()
+    await page.mouse.move(stageHeading!.x + 25, stageHeading!.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(stageHeading!.x + 25, stageHeading!.y + 65, {
+      steps: 10,
+    })
+    await page.mouse.up()
+    await expect(stages).toHaveAttribute('gs-y', '5')
+    await panel
+      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .click()
+    await expect(inputs).toHaveAttribute('gs-h', '9')
+    await expect(stages).toHaveAttribute('gs-y', '5')
+    await backToDashboardEditor()
+    await expect(inputs).toHaveAttribute('gs-h', '9')
+    await expect(stages).toHaveAttribute('gs-y', '5')
+    await panel.screenshot({
+      path: info.outputPath('gridstack-dashboard.png'),
+      scale: 'css',
+    })
+    await panel.getByRole('button', { name: 'Save dashboard' }).click()
+    await expect(panel).toBeHidden()
+    const saved = JSON.parse(await readFile(file, 'utf8')).extensions[
+      'dealiix.dashboard.v1'
+    ]
+    expect(
+      saved.views[saved.default_view].panels.map(
+        ({ id, grid }: { id: string; grid: object }) => ({ id, ...grid })
+      )
+    ).toEqual([
+      { id: 'inputs', x: 0, y: 0, w: 7, h: 9 },
+      { id: 'status', x: 7, y: 0, w: 5, h: 4 },
+      { id: 'stages', x: 7, y: 5, w: 5, h: 4 },
+    ])
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await open()
+    await expect(inputs).toHaveAttribute('gs-h', '9')
+    await expect(stages).toHaveAttribute('gs-y', '5')
   } finally {
     await app.close()
   }

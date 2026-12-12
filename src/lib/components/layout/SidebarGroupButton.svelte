@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import EditorActionButton from './EditorActionButton.svelte'
 
   let {
     title,
@@ -37,18 +38,13 @@
 </script>
 
 <div class="popover-wrapper" bind:this={popoverEl}>
-  <div class="button-container">
-    <button
-      class="element-label"
-      class:disabled
-      onclick={toggle}
-      {title}
-      {disabled}
-    >
-      {@render icon()}
-    </button>
-    <span class="button-text">{title}</span>
-  </div>
+  <EditorActionButton
+    {title}
+    {icon}
+    {disabled}
+    onclick={toggle}
+    expanded={isOpen}
+  />
   {#if isOpen}
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
@@ -65,46 +61,6 @@
 <style>
   .popover-wrapper {
     position: relative;
-  }
-
-  .button-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 0.3rem 0.3rem;
-  }
-
-  .element-label {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--btn-size);
-    height: var(--btn-size);
-    background-color: var(--background-color-secondary);
-    border: 1px solid grey;
-    border-radius: 10px;
-    cursor: pointer;
-    margin: 0.5rem 0.2rem;
-    color: inherit;
-  }
-
-  .element-label:hover:not(.disabled) {
-    border-color: var(--border-color-hover);
-  }
-
-  .element-label.disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-
-  .button-text {
-    font-size: 0.8rem;
-    color: var(--ternary-color);
-    text-align: center;
-    font-weight: bold;
-    line-height: 1.2;
-    max-width: calc(var(--btn-size) + 15px);
-    word-wrap: break-word;
   }
 
   .popover {

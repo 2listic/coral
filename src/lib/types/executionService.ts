@@ -7,7 +7,7 @@ export const executionVersion = 1 as const
 
 export type WorkflowDocument = Pick<
   Network,
-  'backend' | 'workflow' | typeof editorSource
+  'backend' | 'workflow' | 'extensions' | typeof editorSource
 > &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
