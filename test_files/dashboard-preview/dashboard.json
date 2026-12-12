@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "default_view": "monitor",
+  "views": {
+    "monitor": {
+      "name": "Simulation monitor",
+      "panels": [
+        {
+          "id": "run",
+          "label": "Execution",
+          "grid": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 9
+          },
+          "items": [
+            {
+              "id": "controls",
+              "kind": "run_controls"
+            },
+            {
+              "id": "results",
+              "kind": "dashboard_link",
+              "view_id": "results"
+            },
+            {
+              "id": "status",
+              "kind": "run_status"
+            },
+            {
+              "id": "stages",
+              "kind": "stages"
+            },
+            {
+              "id": "save-pressure",
+              "kind": "open_artifact",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "pressure.csv"
+              }
+            }
+          ]
+        },
+        {
+          "id": "preview",
+          "label": "Simulation preview",
+          "grid": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 9
+          },
+          "items": [
+            {
+              "id": "field",
+              "kind": "image",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "preview.png"
+              }
+            }
+          ]
+        },
+        {
+          "id": "statistics",
+          "label": "Pressure over time",
+          "grid": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 9
+          },
+          "items": [
+            {
+              "id": "pressure",
+              "kind": "csv_plot",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "pressure.csv"
+              },
+              "x_column": "time",
+              "y_columns": ["inlet_pressure", "outlet_pressure"]
+            }
+          ]
+        }
+      ]
+    },
+    "results": {
+      "name": "Results",
+      "panels": [
+        {
+          "id": "preview",
+          "label": "Latest preview",
+          "grid": {
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 10
+          },
+          "items": [
+            {
+              "id": "field",
+              "kind": "image",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "preview.png"
+              }
+            }
+          ]
+        },
+        {
+          "id": "statistics",
+          "label": "Pressure history",
+          "grid": {
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 10
+          },
+          "items": [
+            {
+              "id": "pressure",
+              "kind": "csv_plot",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "pressure.csv"
+              },
+              "x_column": "time",
+              "y_columns": ["inlet_pressure", "outlet_pressure"]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
