@@ -1,0 +1,1114 @@
+#!/usr/bin/env python3
+"""Run dealiiX workflows against configured CORAL plugins and executables."""
+
+import fcntl
+import hashlib
+import argparse
+from canonical_workflow import resolve, locate
+import base64
+import json
+import os
+import mimetypes
+from urllib.parse import urlencode
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
+from graphlib import TopologicalSorter
+from pathlib import Path
+
+try:
+    from execution import Machine, discover, execute, materialize, stage_argv, stopped
+    from file_artifacts import (
+        cached_outputs,
+        cached_collection,
+        bind_collection_inputs,
+        is_collection,
+        can_cache_outputs,
+        check_inputs,
+        check_output_names,
+        input_digests,
+        resolve_references,
+        stage_directory,
+        stage_fingerprints,
+    )
+    from scheduling import change_scheduling, initialize_scheduling, scheduling_status
+    from protocol import (
+        Error,
+        FileBinding,
+        IDENTITY,
+        Stage,
+        Target,
+        VALUE_TYPES,
+        VERSION,
+        WORKFLOW_OPERATIONS,
+        check,
+        configuration,
+        describe,
+        diagnostic,
+        configuration_digest,
+        digest,
+        encode,
+        identify,
+        leaf,
+        migrate,
+        plan,
+        read,
+        values,
+        write,
+    )
+    from public_registry import public_registry
+    from workflow_groups import report_group_states, workflow_group_members, workflow_nodes
+except ModuleNotFoundError as error:
+    sys.exit(
+        json.dumps(
+            {
+                "error": {
+                    "code": "missing_dependency",
+                    "message": f"{error}. Install tools/orchestrator/requirements.txt in the Python environment.",
+                }
+            }
+        )
+    )
+
+
+RUN_ID = re.compile(r"run-[a-f0-9]{32}")
+TERMINAL = {"succeeded", "failed", "cancelled"}
+ARTIFACT_CHUNK = 1024 * 1024
+ARTIFACT_METADATA = """
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+def allowed(path, root):
+    return path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root.resolve())
+
+def revision(stat):
+    fields = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return hashlib.sha256(repr(fields).encode()).hexdigest()
+"""
+
+LIST_ARTIFACTS = ARTIFACT_METADATA + """
+result = {}
+for name, filename, directory in json.load(sys.stdin):
+    path = Path(filename)
+    try:
+        if allowed(path, Path(directory)):
+            result[name] = revision(path.stat())
+    except FileNotFoundError:
+        pass
+print(json.dumps(result))
+"""
+
+READ_ARTIFACT = ARTIFACT_METADATA + """
+path, root = map(Path, sys.argv[1:3])
+if not allowed(path, root):
+    if sys.argv[5]:
+        sys.stdout.buffer.write(b"changed")
+        sys.exit(0)
+    sys.exit('Artifact is not a regular file within the execution directory')
+with path.open('rb') as stream:
+    before = revision(os.fstat(stream.fileno()))
+    stream.seek(int(sys.argv[3]))
+    data = stream.read(int(sys.argv[4]))
+    if before != revision(os.fstat(stream.fileno())) or (sys.argv[5] and before != sys.argv[5]):
+        sys.stdout.buffer.write(b"changed")
+    else:
+        sys.stdout.buffer.write(before.encode() + b"\\n" + data)
+"""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Error("invalid_arguments", message)
+
+
+def parser():
+    result = Parser(description=__doc__)
+    result.add_argument("--configuration", "-p", "--plugin", metavar="FILE", type=Path)
+    commands = result.add_subparsers(dest="operation", required=True)
+    register = commands.add_parser("register")
+    register.add_argument("--registry-path", type=Path, default=Path("node_types.json"))
+    commands.add_parser("exchange", help="Read one JSON request and write one JSON response")
+    for operation in ("validate", "run", "submit"):
+        command = commands.add_parser(operation)
+        source = command.add_mutually_exclusive_group(required=True)
+        source.add_argument("network", nargs="?", type=Path, help="path to a workflow JSON file")
+        source.add_argument("--workflow-json", metavar="JSON", help="workflow document as JSON text")
+        if operation != "validate":
+            command.add_argument("--touch-dir", type=Path)
+    for operation in ("status", "cancel", "pause", "resume", "outputs", "logs", "replay"):
+        command = commands.add_parser(operation)
+        command.add_argument("run_id")
+        if operation == "logs":
+            command.add_argument("qualified_id", nargs="?")
+            command.add_argument("--cursor")
+            command.add_argument("--limit", type=int, default=LOG_PAGE_BYTES)
+    worker = commands.add_parser("_worker", help=argparse.SUPPRESS)
+    worker.add_argument("directory", type=Path)
+    return result
+
+
+def registry_for(config, progress=None):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {
+            pool.submit(discover, target): key
+            for key, target in config.targets.items()
+        }
+        failures = {}
+
+        def completed():
+            for future in as_completed(futures):
+                key = futures[future]
+                try:
+                    definition = future.result()
+                except Error as error:
+                    if error.code not in {"target_unavailable", "target_error"}:
+                        raise
+                    failures[key] = error
+                    continue
+                yield key, definition
+            if failures and len(failures) == len(futures):
+                raise next(iter(failures.values()))
+
+        try:
+            registry = describe(config, completed(), progress)
+        finally:
+            for key, error in sorted(failures.items()):
+                print(f"Discovery skipped {key}: {error}", file=sys.stderr)
+        if failures:
+            registry["__backend"]["unavailable_targets"] = {key: str(error) for key, error in sorted(failures.items())}
+        return registry
+
+
+def report_registry_progress(completed, total, nodes):
+    payload = {
+        "version": VERSION,
+        "completed": completed,
+        "total": total,
+        "nodes": nodes,
+        "backend": IDENTITY,
+    }
+    print(
+        "dealiix-registry-progress " + json.dumps(
+            payload, separators=(",", ":"), allow_nan=False
+        ),
+        file=sys.stderr,
+        flush=True,
+    )
+
+
+def preparation(document, config, registry):
+    if "registries" in document:
+        document, _ = resolve(document, registry)
+    skipped = {}
+    network, stages, parents, native_registries, occupied, primitive_values = plan(
+        document, config, registry, discover, skipped
+    )
+    artifacts = {}
+    verified_inputs = set()
+    for key, stage in stages.items():
+        verified_inputs.update(check_inputs(stage, Machine(stage.target)))
+        files = materialize(stage, native_registries.get(key), occupied)
+        check_output_names(stage, files)
+        preview_id = "run-preview"
+        resolve_references(
+            stage,
+            files,
+            stage_argv(stage, stage_directory(stage, preview_id)),
+            preview_id,
+        )
+        artifacts[key] = files
+    return network, stages, parents, artifacts, verified_inputs, primitive_values, skipped
+
+
+def validation_result(config, network, stages, parents, artifacts, verified_inputs, primitive_values, skipped):
+    """Report the checks and cache hits that need no execution at preflight time."""
+    available = set(verified_inputs)
+    deferred = {stage.qid for stage in stages.values() if stage.scalar_source}
+    evaluated = {
+        node["qualified_id"] for node in workflow_nodes(network)
+        if node["type"] in VALUE_TYPES and node["qualified_id"] not in deferred
+    }
+    nodes = {qid: {"qualified_id": qid, "state": "succeeded", **primitive_values.get(qid, {})}
+             for qid in available | evaluated}
+    reusable = set()
+    collections = {}
+    preview = config.runs_directory / "run-preview"
+    for key in TopologicalSorter(parents).static_order():
+        stage = stages[key]
+        if not (parents[key] <= reusable and can_cache_outputs(stage)):
+            continue
+        machine = Machine(stage.target)
+        try:
+            bind_collection_inputs(stage, collections.get)
+            hashes = input_digests(stage, machine, preview.name, available)
+            fingerprint, _ = stage_fingerprints(
+                stage, machine, hashes, artifacts[key], stage_argv(stage, "{run_directory}"), run_id=preview.name
+            )
+            if is_collection(stage):
+                record = cached_collection(stage, machine, preview, fingerprint)
+                if record is None:
+                    continue
+                collections[stage.qid] = record
+                cached = record["declared_outputs"], record["output_hashes"]
+            else:
+                cached = cached_outputs(stage, machine, preview, fingerprint)
+        except (Error, OSError, ValueError):
+            # A cache check cannot promise reuse. Runtime checks still apply.
+            continue
+        if cached is None:
+            continue
+        reusable.add(key)
+        nodes[stage.qid] = {"qualified_id": stage.qid, "state": "succeeded", "reused": True}
+        for name in cached[0]:
+            qid = stage.outputs[name].qid
+            available.add(qid)
+            nodes[qid] = {"qualified_id": qid, "state": "succeeded"}
+    nodes.update(skipped_nodes(skipped))
+    report_group_states(nodes, workflow_group_members(network), require_all=True)
+    return {"valid": True, "nodes": nodes}
+
+
+def skipped_nodes(reasons):
+    return {qid: {"qualified_id": qid, "state": "skipped", "outcome": reason}
+            for qid, reason in reasons.items()}
+
+
+def new_run(config, network, stages, parents, artifacts, verified_inputs, primitive_values, skipped, touch):
+    run = allocate_run(config.runs_directory)
+    deferred = {stage.qid for stage in stages.values() if stage.scalar_source}
+    if touch is not None:
+        touch = touch.resolve()
+        touch.mkdir(parents=True, exist_ok=True)
+    write(run / "network.json", network)
+    write(run / "backend.config.json", config.tree)
+    write(
+        run / "plan.json",
+        {
+            "stages": {key: asdict(stage) for key, stage in stages.items()},
+            "parents": {key: sorted(items) for key, items in parents.items()},
+            "verified_inputs": sorted(verified_inputs),
+            "primitive_values": primitive_values,
+            "skipped": skipped,
+            "evaluated": [
+                item["qualified_id"]
+                for item in workflow_nodes(network)
+                if item["type"] in VALUE_TYPES and item["qualified_id"] not in deferred
+            ],
+            "groups": list(workflow_group_members(network)),
+            "touch": str(touch) if touch is not None else None,
+        },
+    )
+    effective = run / "effective"
+    effective.mkdir()
+    for key, files in artifacts.items():
+        directory = effective / key
+        directory.mkdir()
+        for filename, contents in files.items():
+            (directory / filename).parent.mkdir(parents=True, exist_ok=True)
+            (directory / filename).write_text(contents, encoding="utf-8")
+    write(run / "state.json", {"run_id": run.name, "state": "queued"})
+    return run
+
+
+def allocate_run(directory):
+    run = directory / f"run-{uuid.uuid4().hex}"
+    run.mkdir(parents=True, mode=0o700)
+    (run / "status").mkdir()
+    initialize_scheduling(run)
+    return run
+
+
+def new_replay(source):
+    if read(source / "state.json")["state"] != "succeeded":
+        raise Error("replay_unavailable", "Replay requires a successful run")
+    for filename in ("plan.json", "network.json", "backend.config.json", "effective"):
+        if not (source / filename).exists():
+            raise Error("replay_unavailable", f"Missing recorded replay context: {filename}")
+    plan = read(source / "plan.json")
+    expected = {}
+    for key, stage in plan["stages"].items():
+        qid = stage["qid"]
+        state_file = source / qid / "state.json"
+        if not state_file.is_file() or not (source / "effective" / key).is_dir():
+            raise Error("replay_unavailable", f"{qid}: missing recorded stage context", qualified_id=qid)
+        fingerprint = read(state_file).get("replay_fingerprint")
+        if fingerprint is None:
+            raise Error("replay_unavailable", f"{qid}: the source run has no recorded fingerprint")
+        expected[qid] = fingerprint
+    run = allocate_run(source.parent)
+    try:
+        for filename in ("network.json", "backend.config.json"):
+            shutil.copyfile(source / filename, run / filename)
+        for filename in ("workflow.json", "node-paths.json", "registry.json"):
+            if (source / filename).exists():
+                shutil.copyfile(source / filename, run / filename)
+        shutil.copytree(source / "effective", run / "effective")
+        write(run / "plan.json", {
+            **plan, "touch": None, "verified_inputs": [],
+            "expected_fingerprints": expected, "source_run_id": source.name,
+        })
+        write(run / "state.json", {"run_id": run.name, "state": "queued", "source_run_id": source.name})
+    except OSError as error:
+        shutil.rmtree(run)
+        raise Error("replay_unavailable", "Cannot recover the recorded run context") from error
+    return run
+
+
+def worker(run):
+    # A client retry may start a second worker before the first one has started.
+    try:
+        (run / "worker.started").touch(exist_ok=False)
+    except FileExistsError:
+        return status(run)
+    state = {**read(run / "state.json"), "state": "running"}
+    write(run / "state.json", state)
+
+    def cancel(_signal, _frame):
+        (run / "cancel").touch()
+
+    signal.signal(signal.SIGINT, cancel)
+    signal.signal(signal.SIGTERM, cancel)
+    try:
+        snapshot = read(run / "plan.json")
+        stages = {}
+        artifacts = {}
+        for key, data in snapshot["stages"].items():
+            data["target"] = Target(**data["target"])
+            for direction in ("inputs", "outputs"):
+                data[direction] = {
+                    name: FileBinding(
+                        **{
+                            **binding,
+                            "target": Target(**binding["target"])
+                            if binding.get("target")
+                            else None,
+                        }
+                    )
+                    for name, binding in data.get(direction, {}).items()
+                }
+            stages[key] = Stage(**data)
+            artifacts[key] = {
+                str(path.relative_to(run / "effective" / key)): path.read_text(encoding="utf-8")
+                for path in (run / "effective" / key).rglob("*") if path.is_file()
+            }
+        touches = [run / "status"]
+        if snapshot["touch"] is not None:
+            touches.append(Path(snapshot["touch"]))
+        results = execute(
+            stages, snapshot["parents"], artifacts, run, touches,
+            snapshot.get("expected_fingerprints", {}),
+        )
+        if stopped(run):
+            state["state"] = "cancelled"
+        elif not snapshot.get("excluded") and all(result == "succeeded" for result in results.values()):
+            state["state"] = "succeeded"
+        else:
+            incomplete = [
+                stages[key].qid
+                for key, result in results.items()
+                if result != "succeeded"
+            ]
+            details = []
+            for qid in incomplete:
+                error = read(run / qid / "state.json").get("error")
+                if error:
+                    details.append(error["message"])
+            incomplete.extend(snapshot.get("excluded", {}))
+            message = "Nodes that did not complete: " + ", ".join(incomplete)
+            state.update(
+                state="failed",
+                error={"code": "run_failed", "message": "\n".join([message, *details])},
+            )
+    except Exception as error:  # noqa: BLE001 - a detached worker must leave a terminal record.
+        state.update(state="failed", error=diagnostic(error, "execution_error"))
+    write(run / "state.json", state)
+    return status(run)
+
+
+def find_run(config, run_id):
+    if not RUN_ID.fullmatch(run_id):
+        raise Error("unknown_run", f"Invalid run id {run_id!r}")
+    run = config.runs_directory / run_id
+    if not (run / "state.json").is_file():
+        raise Error("unknown_run", f"Run {run_id} does not exist")
+    return run
+
+
+def status(run):
+    # Capture and number observations under the same lock across exchange processes.
+    with (run / "observation.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = collect_status(run)
+        revision_file = run / "observation.json"
+        previous = read(revision_file) if revision_file.exists() else {}
+        fingerprint = digest(public_status(state))
+        if previous.get("digest") != fingerprint:
+            previous = {"digest": fingerprint, "revision": previous.get("revision", 0) + 1}
+            write(revision_file, previous)
+        state["revision"] = previous["revision"]
+        return state
+
+
+def collect_status(run):
+    state = read(run / "state.json")
+    snapshot = read(run / "plan.json")
+    verified = set(snapshot.get("verified_inputs", ()))
+    terminal = state["state"] in TERMINAL
+    scheduling = scheduling_status(run) if not terminal else None
+    if (run / "cancel").is_file() and not terminal:
+        state["cancellation_requested"] = True
+    elif scheduling is not None:
+        state["scheduling"] = scheduling
+    primitive_values = snapshot.get("primitive_values", {})
+    nodes = {
+        qid: {"qualified_id": qid, "state": "succeeded", **primitive_values.get(qid, {})}
+        for qid in snapshot.get("evaluated", snapshot.get("selections", ()))
+    }
+    state["nodes"] = nodes
+
+    # A runtime check may fail after the same file passed an earlier check.
+    phases = {"queued": 0, "running": 1, "cancelled": 2, "succeeded": 3, "failed": 4}
+    for marker in (run / "status").iterdir():
+        qid, _, phase = marker.name.rpartition(".")
+        if not qid or phase not in phases:
+            continue
+        if qid not in nodes or phases[phase] > phases[nodes[qid]["state"]]:
+            nodes[qid] = {"qualified_id": qid, "state": phase}
+    file_errors = {}
+    for data in snapshot["stages"].values():
+        qid = data["qid"]
+        path = run / qid / "state.json"
+        record = (
+            read(path)
+            if path.is_file()
+            else {
+                "qualified_id": qid,
+                "state": "queued",
+            }
+        )
+        if record.get("error", {}).get("code") == "dependency_failed":
+            record["outcome"] = "blocked"
+        nodes[qid] = record
+        for binding in data.get("inputs", {}).values():
+            file_id = binding["qid"]
+            if terminal and binding["optional"] and file_id not in verified:
+                continue
+            nodes.setdefault(file_id, {
+                "qualified_id": file_id,
+                "state": "succeeded" if file_id in verified else "queued",
+            })
+        for binding in data.get("outputs", {}).values():
+            file_id = binding["qid"]
+            if file_id != qid and record["state"] in {"failed", "cancelled"}:
+                nodes[file_id] = {"qualified_id": file_id, "state": "cancelled", "outcome": "not_produced", "error": {
+                    "code": "not_produced", "message": f"Not produced: stage {qid} {record['state']}.",
+                    "qualified_id": qid}}
+                continue
+            if terminal and binding["optional"]:
+                continue
+            file_node = nodes.setdefault(file_id, {"qualified_id": file_id, "state": "queued"})
+            if file_node["state"] == "queued" and record["state"] == "running":
+                file_node["state"] = "running"
+        error = record.get("error", {})
+        if record["state"] == "failed" and error.get("qualified_id") not in {None, qid}:
+            file_errors[error["qualified_id"]] = error
+    nodes.update(skipped_nodes(snapshot.get("skipped", {})))
+    for qid, path in snapshot.get("excluded", {}).items():
+        nodes[qid] = {"qualified_id": qid, "state": "failed", "outcome": "excluded", "error": {
+            "code": "target_unavailable", "message": "Excluded by the accepted preflight warning",
+            "qualified_id": qid, "node_path": path}}
+    for file_id, error in file_errors.items():
+        nodes[file_id] = {"qualified_id": file_id, "state": "failed", "error": error}
+    groups = snapshot.get("groups")
+    if groups is None:
+        network = run / "network.json"
+        groups = workflow_group_members(read(network)) if network.is_file() else ()
+    report_group_states(nodes, groups)
+    return state
+
+
+LOG_PAGE_BYTES = 64 * 1024
+LOG_PAGE_NODES = 64
+
+
+def log_chunk(run, key, stage, node, offset, size):
+    directory = node.get("directory")
+    local = run / key / "run.log"
+    if directory and not local.is_file():
+        machine = Machine(Target(**stage["target"]))
+        if machine.ssh:
+            script = ("import os,sys; f=open('run.log','rb'); f.seek(int(sys.argv[1])); "
+                      "sys.stdout.buffer.write(b'1'+f.read(int(sys.argv[2])) if os.fstat(f.fileno()).st_size else b'0')")
+            result = machine.call(["python3", "-c", script, str(offset), str(size)],
+                                  directory, required=False)
+            if result.stdout.startswith(b"1"):
+                return result.stdout[1:]
+        else:
+            local = Path(directory) / "run.log"
+    if not local.is_file():
+        local = run / key / "transport.log"
+    if local.is_file() and local.stat().st_size:
+        with local.open("rb") as stream:
+            stream.seek(offset)
+            return stream.read(size)
+    if directory or node.get("error"):
+        message = node.get("error", {}).get("message", "No log output.").encode()
+        return message[offset:offset + size]
+    return None
+
+
+def log_page(run, stages, nodes, cursor, budget):
+    import codecs
+    index, offset = 0, 0
+    if not 4 <= budget <= LOG_PAGE_BYTES:
+        raise Error("invalid_request", "Log byte limit must be between 4 and 65536")
+    if cursor:
+        match = re.fullmatch(r"([0-9]{1,9})[.]([0-9]{1,16})", cursor)
+        if not match:
+            raise Error("invalid_cursor", "Invalid log cursor")
+        index, offset = map(int, match.groups())
+        if index >= len(stages):
+            raise Error("invalid_cursor", "Log cursor is outside this run")
+    response = {}
+    keys = sorted(stages)
+    for _ in range(LOG_PAGE_NODES):
+        if index == len(keys) or budget < 4:
+            break
+        key = keys[index]
+        data = log_chunk(run, key, stages[key], nodes[key], offset, budget + 1)
+        if data is not None:
+            more = len(data) > budget
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+            response[key] = decoder.decode(data[:budget], final=not more)
+            consumed = min(len(data), budget) - len(decoder.getstate()[0])
+            budget -= consumed
+            if more:
+                offset += consumed
+                break
+        index += 1
+        offset = 0
+    return {"run_id": run.name, "logs": response,
+            "next_cursor": f"{index}.{offset}" if index < len(keys) else None}
+
+
+def inspect_run(run, operation, qid=None, cursor=None, limit=LOG_PAGE_BYTES):
+    if operation in {"pause", "resume"}:
+        change_scheduling(run, operation == "pause", TERMINAL)
+        return status(run)
+    result = status(run)
+    if operation == "status":
+        return result
+    if operation == "cancel":
+        if result["state"] not in TERMINAL:
+            (run / "cancel").touch()
+        return status(run)
+    entries = read(run / "plan.json")["stages"].values()
+    stages = {data["qid"]: data for data in entries}
+    if qid is not None and qid not in stages:
+        raise Error("unknown_node", f"No execution node with qualified_id {qid!r}")
+    if operation == "logs":
+        return log_page(run, {k: v for k, v in stages.items() if qid is None or k == qid}, result["nodes"], cursor, limit)
+    response = {}
+    for key, stage in stages.items():
+        target = Target(**stage["target"])
+        if qid is not None and qid != key:
+            continue
+        node = result["nodes"][key]
+        directory = node.get("directory")
+        if not directory:
+            if operation == "logs" and node.get("error"):
+                response[key] = node["error"]["message"]
+            continue
+        machine = Machine(target)
+        if operation == "outputs":
+            internal = {
+                "run.log",
+                "job.sh",
+                ".exit-code",
+                ".exit-code.tmp",
+                "network.json",
+                target.parameter_file,
+            }
+            internal.update(
+                path.name for path in (run / key).iterdir() if path.name != "state.json"
+            )
+            files = (name.removeprefix("./") for name in machine.files(directory))
+            snapshots = {name for name, binding in stage["outputs"].items()
+                         if binding.get("producer_run_root") and name in node.get("declared_outputs", {})}
+            if target.parameter_generator and node["state"] == "succeeded":
+                snapshots.add(target.parameter_file)
+            permanent = {
+                name: path
+                for name, path in node.get("declared_outputs", {}).items()
+                if name not in snapshots and not path.startswith(directory + "/")
+            }
+            response[key] = sorted(
+                {
+                    name
+                    for name in files
+                    if name not in internal
+                    and name not in permanent
+                    and not name.startswith("status/")
+                }
+                | set(permanent.values()) | snapshots
+            )
+    return {"run_id": run.name, operation: response}
+
+
+def enqueue(run):
+    with (run / "worker.log").open("wb") as log:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).resolve()), "_worker", str(run)],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    return status(run)
+
+
+def output_media_type(name):
+    extension = Path(name).suffix.lower()
+    if extension in {".vtk", ".vtu", ".pvd", ".pvtu"}:
+        return "application/vnd.vtk"
+    if extension == ".pvsm":
+        return "application/vnd.paraview.state+xml"
+    return mimetypes.guess_type(name)[0] or "application/octet-stream"
+
+
+def artifact_location(directory, name, target):
+    path = directory / name
+    if path.is_relative_to(directory):
+        return path, str(directory)
+    if target.workflow_directory and path.is_relative_to(target.workflow_directory):
+        return path, target.workflow_directory
+    return path, target.directory
+
+
+def describe_outputs(run):
+    listings = inspect_run(run, "outputs")
+    stages = {stage["qid"]: stage for stage in read(run / "plan.json")["stages"].values()}
+    paths = stored_paths(run)
+    if paths:
+        listings["node_paths"] = paths
+    for qid, filenames in listings["outputs"].items():
+        target = Target(**stages[qid]["target"])
+        root = target.visualizer_root
+        directory = Path(read(run / qid / "state.json")["directory"])
+        locations = [(name, *artifact_location(directory, name, target)) for name in filenames]
+        entries = []
+        if locations:
+            machine = Machine(target)
+            python = "python3" if machine.ssh else sys.executable
+            request = json.dumps([(name, str(path), folder) for name, path, folder in locations])
+            revisions = json.loads(machine.call([python, "-c", LIST_ARTIFACTS], data=request.encode()).stdout)
+            for name, path, _ in locations:
+                if name not in revisions:
+                    continue
+                entry = {"name": name, "media_type": output_media_type(name), "artifact_revision": revisions[name]}
+                if root and path.is_relative_to(root):
+                    entry["view_path"] = path.relative_to(root).as_posix()
+                    if target.visualizer_url and entry["media_type"] in {"application/vnd.vtk", "application/vnd.paraview.state+xml"}:
+                        entry["viewer_url"] = target.visualizer_url.rstrip("/") + "/api/open?" + urlencode({"file": entry["view_path"]})
+                entries.append(entry)
+        listings["outputs"][qid] = entries
+    return listings
+
+
+def artifact(run, qid, name, offset, expected=None):
+    outputs = inspect_run(run, "outputs", qid)["outputs"].get(qid, [])
+    if name not in outputs:
+        if expected:
+            raise Error("artifact_changed", "Listed artifact is no longer available", qualified_id=qid)
+        raise Error("unknown_output", "Select an output listed for this stage")
+    stage = next(item for item in read(run / "plan.json")["stages"].values() if item["qid"] == qid)
+    target = Target(**stage["target"])
+    directory = Path(read(run / qid / "state.json")["directory"])
+    path, root = artifact_location(directory, name, target)
+    machine = Machine(target)
+    python = "python3" if machine.ssh else sys.executable
+    packet = machine.call([python, "-c", READ_ARTIFACT, str(path), root, str(offset),
+                           str(ARTIFACT_CHUNK + 1), expected or ""]).stdout
+    if packet == b"changed":
+        raise Error("artifact_changed", "Artifact changed during the read", qualified_id=qid)
+    revision, data = packet.split(b"\n", 1)
+    return {
+        "artifact_revision": revision.decode(),
+        "name": path.name,
+        "media_type": output_media_type(path.name),
+        "data": base64.b64encode(data[:ARTIFACT_CHUNK]).decode("ascii"),
+        "next_offset": offset + ARTIFACT_CHUNK if len(data) > ARTIFACT_CHUNK else None,
+    }
+
+
+def public_status(state):
+    result = {
+        key: state[key]
+        for key in ("run_id", "revision", "state", "error", "cancellation_requested", "source_run_id", "scheduling")
+        if key in state
+    }
+    result["nodes"] = {
+        node_id: {
+            key: node[key]
+            for key in ("qualified_id", "state", "outcome", "error", "reused", "waiting_for", "input_value", "output_value", "port_values")
+            if key in node
+        }
+        for node_id, node in state["nodes"].items()
+    }
+    return result
+
+
+def require_configuration(request, config):
+    if request["configuration_digest"] != configuration_digest(config):
+        raise Error("stale_configuration", "Refresh the active backend configuration")
+
+
+def run_workflow_key(network, stages, authored):
+    def remove_presentation(graph):
+        for node in graph["nodes"].values():
+            node.pop("position", None)
+            node.pop("name", None)
+            stage = stages.get(node["qualified_id"])
+            if stage is not None:
+                # The planner uses the registered root-stage ports.
+                for field in ("arguments", "inputs", "outputs"):
+                    node.pop(field, None)
+                configuration = node.pop("configuration", {})
+                effective = values(stage["choices"])
+                overrides = {
+                    key: value for key, value in values(configuration).items()
+                    if key in authored.get(node["qualified_id"], {})
+                    or key not in effective or value != effective[key]
+                }
+                if overrides:
+                    node["configuration"] = overrides
+            if node.get("node_type") == "network":
+                child = node["value"]
+                child.pop("date_time_utc", None)
+                remove_presentation(child["workflow"])
+
+    identify(network, "", set())
+    remove_presentation(network["workflow"])
+    return digest(network["workflow"])
+
+
+def submit_once(config, request, create):
+    key = request.get("request_key")
+    if key is None:
+        return create()
+    directory = config.runs_directory / ".requests"
+    directory.mkdir(parents=True, exist_ok=True)
+    marker = directory / hashlib.sha256(key.encode()).hexdigest()
+    fingerprint = digest(request)
+    with marker.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if marker.exists():
+            record = read(marker)
+            if record["digest"] != fingerprint:
+                raise Error("request_conflict", "This request key already identifies another submission")
+            return find_run(config, record["run_id"])
+        run = create()
+        write(marker, {"digest": fingerprint, "run_id": run.name})
+        return run
+
+
+def stored_paths(run):
+    return read(run / "node-paths.json") if (run / "node-paths.json").exists() else {}
+
+
+def feasible_document(document, missing):
+    """Offer the reachable subset when a configured root installation is offline."""
+    if not missing or "registries" not in document:
+        return document, {}
+    graph = document["workflow"]
+    roots = graph["nodes"]
+    unavailable = {node.get("id", key) for key, node in roots.items() if node.get("type") in missing}
+    if not unavailable:
+        return document, {}
+    parents = {node.get("id", key): set() for key, node in roots.items()}
+    if len(parents) != len(roots):
+        raise Error("invalid_network", "Duplicate root node identity")
+    for edge in graph["edges"].values():
+        source, target = edge["source"]["node"], edge["target"]["node"]
+        if source not in parents or target not in parents:
+            raise Error("invalid_network", "Unknown edge endpoint")
+        parents[target].add(source)
+    for identity in TopologicalSorter(parents).static_order():
+        if parents[identity] & unavailable:
+            unavailable.add(identity)
+    if len(unavailable) == len(parents):
+        key, node = next((k, n) for k, n in roots.items() if n.get("type") in missing)
+        error = Error("target_unavailable", f"Target {node['type']} is unavailable; no feasible nodes remain",
+                      qualified_id=key)
+        error.node_path = [node.get("id", key)]
+        raise error
+    excluded = {}
+
+    def record(node, key, path):
+        excluded[key] = path
+        for child_key, child in node.get("workflow", {}).get("nodes", {}).items():
+            record(child, key + "_" + child_key, [*path, child.get("id", child_key)])
+
+    kept = {}
+    for key, node in roots.items():
+        identity = node.get("id", key)
+        if identity in unavailable:
+            record(node, key, [identity])
+        else:
+            kept[key] = node
+    edges = {k: e for k, e in graph["edges"].items() if e["source"]["node"] not in unavailable
+             and e["target"]["node"] not in unavailable}
+    return {**document, "workflow": {**graph, "nodes": kept, "edges": edges}}, excluded
+
+
+def load_configuration(path, *, use_defaults):
+    try:
+        document = read(path)
+    except FileNotFoundError:
+        if not use_defaults:
+            raise
+        state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        document = {
+            "runs_directory": leaf(str(state / "dealiix/runs"), "[DirectoryName]", "Run records"),
+            "Hosts": {},
+            "Executables": {},
+            "Parameters": {"Parameters": {}},
+        }
+    return configuration(document)
+
+
+def configure(request, path, *, use_defaults):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_name(path.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        from public_registry import native_settings
+        current = load_configuration(path, use_defaults=use_defaults)
+        require_configuration(request, current)
+        candidate = configuration(native_settings(current.tree, request["configuration"]))
+        registry = registry_for(candidate)
+        write(path, {"backend": IDENTITY, "configuration": candidate.tree})
+    return registry
+
+
+def dispatch(request, path, registry_progress=None):
+    operation = request["operation"]
+    use_defaults = path is None
+    if use_defaults:
+        settings = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        path = settings / "dealiix/orchestrator.json"
+    if operation == "configure":
+        return public_registry(configure(request, path, use_defaults=use_defaults))
+    config = load_configuration(path, use_defaults=use_defaults)
+    if operation == "resolve_files":
+        from file_preview import resolve_files
+        require_configuration(request, config)
+        return resolve_files(config, request["target_type"], request["connections"])
+    if operation in {"read_parameters", "write_parameters"}:
+        from parameter_file_edit import access_parameter_file
+        require_configuration(request, config)
+        return access_parameter_file(config, request)
+    if operation in WORKFLOW_OPERATIONS:
+        from workflow_archive import access_workflows
+        require_configuration(request, config)
+        return access_workflows(config, request)
+    if operation == "describe":
+        return public_registry(registry_for(config, registry_progress))
+    if operation == "migrate":
+        return migrate(request["document"], config, registry_for(config))
+    if operation == "artifact":
+        run = find_run(config, request["run_id"])
+        key = request.get("qualified_id")
+        if "node_path" in request:
+            key = next((k for k, v in stored_paths(run).items() if v == request["node_path"]), None)
+            if key is None:
+                raise Error("unknown_node", "Unknown artifact producer")
+        return artifact(run, key, request["name"], request["offset"], request.get("artifact_revision"))
+    if operation == "outputs":
+        return describe_outputs(find_run(config, request["run_id"]))
+    if operation == "replay":
+        run = new_replay(find_run(config, request["run_id"]))
+        return locate(public_status(enqueue(run)), stored_paths(run))
+    if operation in {"status", "logs", "cancel", "pause", "resume"}:
+        run = find_run(config, request["run_id"])
+        if operation == "status" and "network" in request and (run / "workflow.json").is_file():
+            if request["network"] == read(run / "workflow.json"):
+                return locate(public_status(status(run)), stored_paths(run))
+        if operation == "status" and "network" in request:
+            if "registries" in request["network"]:
+                if not (run / "registry.json").exists():
+                    reference = registry_for(config)
+                else:
+                    reference = read(run / "registry.json")
+                attached, paths = resolve(request["network"], reference)
+                if stored_paths(run) and paths != stored_paths(run):
+                    raise Error("run_workflow_mismatch", "The node identities differ from this run")
+                request = {**request, "network": attached}
+            stages = {stage["qid"]: stage for stage in read(run / "plan.json")["stages"].values()}
+            saved = read(run / "network.json")
+            authored = {
+                node["qualified_id"]: node.get("configuration", {})
+                for node in workflow_nodes(saved)
+            }
+            if run_workflow_key(saved, stages, authored) != run_workflow_key(request["network"], stages, authored):
+                raise Error("run_workflow_mismatch", "The graph differs from this run's workflow")
+        result = inspect_run(run, operation, cursor=request.get("cursor"), limit=request.get("limit", LOG_PAGE_BYTES))
+        paths = stored_paths(run)
+        if operation == "logs":
+            return {**result, **({"node_paths": {key: paths[key] for key in result["logs"] if key in paths}} if paths else {})}
+        return locate(public_status(result), paths)
+    def prepare_request():
+        require_configuration(request, config)
+        registry = registry_for(config)
+        document = request["network"]
+        paths = {}
+        document, excluded = feasible_document(document, config.targets.keys() - registry.keys())
+        if "registries" in document:
+            document, paths = resolve(document, registry)
+        elif request["registry_digest"] != registry["__backend"]["registry_digest"]:
+            raise Error("stale_registry", "Refresh the active backend registry")
+        try:
+            prepared = preparation(document, config, registry)
+        except Error as error:
+            error.node_path = paths.get(error.qualified_id)
+            raise
+        consent = request.get("accept_partial")
+        if excluded:
+            unavailable = sorted(excluded.values())
+            token = digest([request["network"], request["registry_digest"], registry["__backend"]["registry_digest"],
+                            request["configuration_digest"], unavailable])
+            if consent != token:
+                error = Error("partial_execution_available",
+                              "Some nodes and their dependents are unavailable. Run the remaining nodes?")
+                error.partial = {"token": token, "unavailable": unavailable}
+                raise error
+        elif consent:
+            raise Error("invalid_consent", "The partial execution offer is no longer current")
+        return prepared, registry, {**paths, **excluded}, excluded
+
+    if operation == "validate":
+        prepared, _, paths, _ = prepare_request()
+        return locate(validation_result(config, *prepared), paths)
+
+    def create():
+        prepared, registry, paths, excluded = prepare_request()
+        run = new_run(config, *prepared, None)
+        if excluded:
+            snapshot = read(run / "plan.json")
+            write(run / "plan.json", {**snapshot, "excluded": excluded})
+        if "registries" in request["network"]:
+            write(run / "workflow.json", request["network"])
+            write(run / "node-paths.json", paths)
+            write(run / "registry.json", registry)
+        return run
+
+    run = submit_once(config, request, create)
+    state = status(run) if (run / "worker.started").exists() else enqueue(run)
+    return locate(public_status(state), stored_paths(run))
+
+
+def exchange(path):
+    response = {"version": VERSION}
+    try:
+        request = json.load(sys.stdin)
+        if isinstance(request, dict) and "version" in request and (
+            isinstance(request["version"], bool) or request["version"] != VERSION
+        ):
+            raise Error("incompatible_protocol", f"Expected execution protocol {VERSION}")
+        check("execution-service#/$defs/request", request, "invalid_request")
+        response["operation"] = request["operation"]
+        progress = (
+            report_registry_progress
+            if request["operation"] == "describe"
+            and os.environ.get("DEALIIX_REGISTRY_PROGRESS") == "1"
+            else None
+        )
+        response["result"] = dispatch(request, path, progress)
+        check("execution-service#/$defs/response", response, "invalid_response")
+    except (Error, OSError, ValueError) as error:
+        response.pop("result", None)
+        response["error"] = diagnostic(error, "invalid_input")
+    check("execution-service#/$defs/response", response, "invalid_response")
+    sys.stdout.write(encode(response))
+    return 0
+
+
+def main():
+    try:
+        args = parser().parse_args()
+        if args.operation == "_worker":
+            result = worker(args.directory)
+            return 0 if result["state"] == "succeeded" else 1
+        if args.operation == "exchange":
+            path = args.configuration.resolve() if args.configuration is not None else None
+            return exchange(path)
+        if args.configuration is None:
+            raise Error("invalid_arguments", "--configuration is required")
+        config = configuration(read(args.configuration))
+        if args.operation == "replay":
+            result = enqueue(new_replay(find_run(config, args.run_id)))
+        elif args.operation in {"status", "cancel", "pause", "resume", "logs", "outputs"}:
+            result = inspect_run(
+                find_run(config, args.run_id),
+                args.operation,
+                getattr(args, "qualified_id", None),
+                getattr(args, "cursor", None), getattr(args, "limit", LOG_PAGE_BYTES),
+            )
+        else:
+            registry = registry_for(config)
+            if args.operation == "register":
+                write(args.registry_path, public_registry(registry))
+                return 0
+            document = (
+                read(args.network) if args.network is not None else json.loads(args.workflow_json)
+            )
+            if not isinstance(document, dict):
+                raise Error("invalid_input", "The workflow JSON must be an object")
+            prepared = preparation(document, config, registry)
+            if args.operation == "validate":
+                result = {"valid": True}
+            else:
+                run = new_run(config, *prepared, args.touch_dir)
+                if "registries" in document:
+                    _, paths = resolve(document, registry)
+                    write(run / "workflow.json", document)
+                    write(run / "registry.json", registry)
+                    write(run / "node-paths.json", paths)
+                if args.operation == "submit":
+                    result = enqueue(run)
+                else:
+                    result = locate(worker(run), stored_paths(run))
+                    if result["state"] != "succeeded":
+                        error = result.get(
+                            "error",
+                            {"code": "run_cancelled", "message": "Run cancelled"},
+                        )
+                        emit_error(error["code"], error["message"], run.name)
+                        return 1
+        sys.stdout.write(encode(result))
+        return 0
+    except Error as error:
+        emit_error(error.code, str(error), qualified_id=error.qualified_id)
+    except (OSError, ValueError) as error:
+        emit_error("invalid_input", str(error))
+    return 1
+
+
+def emit_error(code, message, run_id=None, qualified_id=None):
+    error = {"code": code, "message": message}
+    if run_id is not None:
+        error["run_id"] = run_id
+    if qualified_id is not None:
+        error["qualified_id"] = qualified_id
+    print(json.dumps({"error": error}), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
