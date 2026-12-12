@@ -2,9 +2,9 @@
 
 import json
 from collections import Counter
-from urllib.parse import quote, unquote
+from urllib.parse import quote
 
-from parameter_files import LITERAL_TYPES, workflow_input_ports
+from parameter_files import LITERAL_TYPES, parameter_handle_path, workflow_input_ports
 from protocol import Error, IDENTITY
 
 GROUP_TYPES = {"coral::Network", "network::coral"}
@@ -79,7 +79,7 @@ def node_ports(node, registry):
                 yield side, PORT_FIELDS[side], index, port
     metadata = node.get("configuration_exposures", node.get("parameter_bindings", {}))
     exposures = list(metadata.get("exposures", []))
-    if definition.get("workflow_inputs") and node.get("node_type") == "network":
+    if (definition.get("workflow_inputs") or definition.get("_unavailable")) and node.get("node_type") == "network":
         exposures.extend(
             {**port, "path": path, "output": False}
             for path, (_, port) in workflow_input_ports(node["value"]).items()
@@ -97,13 +97,21 @@ def node_ports(node, registry):
             }
 
 
+def port_identity(field, port):
+    if field in {"target_handle", "source_handle"}:
+        direction = "input" if field == "target_handle" else "output"
+        return parameter_handle_path(port, direction)
+    return port
+
+
 def boundary(group, registry, *, populate=False, shared_outputs=False):
     """Recover the serialized boundary in the order used to create the group."""
     workflow = group["value"]["workflow"]
     occupied = {side: Counter() for side in PORT_FIELDS}
     for edge in workflow["edges"].values():
         for side, field in PORT_FIELDS.items():
-            port = edge[field] if field in edge else unquote(edge[side + "_handle"])
+            field = field if field in edge else side + "_handle"
+            port = port_identity(field, edge[field])
             occupied[side][str(edge[side]), port] += 1
 
     free = {}
@@ -113,13 +121,13 @@ def boundary(group, registry, *, populate=False, shared_outputs=False):
     # visiting ordinary ports before the configuration and parameter ports.
     for key, node in sorted(workflow["nodes"].items(), key=lambda item: int(item[0])):
         for side, field, port, argument in node_ports(node, registry):
-            identity = unquote(port) if isinstance(port, str) else port
+            identity = port_identity(field, port)
             used = occupied[side][key, identity]
             limit = argument.get("max_connections")
             reduced_output = side == "source" and used and limit is not None
             if (not used or shared_outputs and side == "source") and (limit is None or used < limit):
                 if isinstance(port, str):
-                    native_id = identity.split("-", 2)[2]
+                    native_id = identity
                 else:
                     definition = {**registry.get(node["type"], {}), **node}
                     native_id = definition["outputs" if side == "source" else "inputs"][port]
@@ -177,7 +185,7 @@ def boundary(group, registry, *, populate=False, shared_outputs=False):
     return mappings
 
 
-def flatten_workflow(workflow, registry):
+def flatten_workflow(workflow, registry, *, native=False):
     if not any(node["type"] in GROUP_TYPES for node in workflow["nodes"].values()):
         return workflow
 
@@ -192,15 +200,16 @@ def flatten_workflow(workflow, registry):
                 continue
             child = node["value"]
             identity = child.get("backend", IDENTITY)
-            if identity["id"] != IDENTITY["id"] or identity.get("plugin") or "plugin" in child:
+            if not native and (identity["id"] != IDENTITY["id"] or identity.get("plugin") or "plugin" in child):
                 raise Error(
                     "incompatible_backend", f"{qid}: group requires an orchestrator registry",
                     qualified_id=qid,
                 )
             child_endpoint = mount(child["workflow"], f"{qid}_")
+            group = dict(node) if native else node
             groups[key] = {
                 side: [child_endpoint(side, *item) for item in endpoints]
-                for side, endpoints in boundary(node, registry).items()
+                for side, endpoints in boundary(group, registry, populate=native and "arguments" not in node).items()
             }
 
         def endpoint(side, key, field, port):

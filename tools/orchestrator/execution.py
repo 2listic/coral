@@ -101,8 +101,9 @@ def ssh_options(connection):
 
 
 class Machine:
-    def __init__(self, target):
+    def __init__(self, target, *, deadline=None):
         self.target = target
+        self.deadline = deadline
         self.ssh = []
         if target.ssh:
             connection = target.ssh
@@ -118,7 +119,7 @@ class Machine:
             self.ssh.extend(["--", connection["host"]])
 
     def for_file(self, binding):
-        return Machine(binding.target) if binding.target is not None else self
+        return Machine(binding.target, deadline=self.deadline) if binding.target is not None else self
 
     def invocation(self, argv, cwd=None):
         if not self.ssh:
@@ -130,6 +131,9 @@ class Machine:
 
     def call(self, argv, cwd=None, data=None, required=True):
         command, local_cwd = self.invocation(argv, cwd)
+        timeout = min(45, self.deadline - time.monotonic()) if self.deadline is not None else 45
+        if timeout <= 0:
+            raise Error("discovery_timeout", f"{self.target.name}: discovery deadline exceeded")
         try:
             result = subprocess.run(
                 command,
@@ -137,9 +141,12 @@ class Machine:
                 input=data if data is not None else b"",
                 capture_output=True,
                 check=False,
-                timeout=45,
+                timeout=timeout,
             )
-        except (OSError, subprocess.TimeoutExpired) as error:
+        except subprocess.TimeoutExpired as error:
+            code = "discovery_timeout" if self.deadline is not None else "target_unavailable"
+            raise Error(code, f"{self.target.name}: {argv[0]} timed out") from error
+        except OSError as error:
             raise Error("target_unavailable", f"{self.target.name}: {error}") from error
         if result.returncode and (required or self.ssh and result.returncode == 255):
             details = (result.stderr or result.stdout).decode(errors="replace").strip()
@@ -178,8 +185,10 @@ class Machine:
         ]
 
 
-def discover(target, initialization=None):
-    machine = Machine(target)
+def discover(target, initialization=None, *, deadline=None):
+    machine = Machine(target, deadline=deadline)
+    if deadline is not None and time.monotonic() >= deadline:
+        raise Error("discovery_timeout", f"{target.name}: discovery deadline exceeded")
     if target.parameter_generator:
         return template_for(target, machine)[0]
     if machine.call(["test", "-x", target.binary], required=False).returncode:
@@ -215,7 +224,12 @@ def discover(target, initialization=None):
             result["__backend"] = {"id": "coral", "plugin": target.plugin_id}
         return result
     finally:
-        machine.call(["rm", "-rf", "--", directory], required=False)
+        try:
+            # Give an expired registration a small independent cleanup budget.
+            cleanup = Machine(target, deadline=time.monotonic() + 2) if deadline is not None else machine
+            cleanup.call(["rm", "-rf", "--", directory], required=False)
+        except Error:
+            pass
 
 
 def launch_environment(target, command, **overrides):

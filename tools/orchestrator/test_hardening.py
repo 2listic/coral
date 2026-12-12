@@ -1,0 +1,261 @@
+"""Regression cases for canonical preflight, scheduling, recovery and results."""
+
+import base64
+import json
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from protocol import Error, configuration, leaf, read, write
+
+CLI = Path(__file__).with_name("orchestrator")
+BACKEND = runpy.run_path(str(CLI), run_name="hardening_tests")
+
+
+def setting(value):
+    return leaf(str(value), "[Anything]", "")
+
+
+def node(type_name, **fields):
+    return {"kind": "registered", "type": type_name, **fields}
+
+
+def stage(name, **fields):
+    return node(f"orchestrator::{name}", **fields)
+
+
+def edge(source, output, target, input_):
+    return {
+        "source": {"node": str(source), "port": output},
+        "target": {"node": str(target), "port": input_},
+    }
+
+
+def graph(nodes, edges=()):
+    return {"nodes": dict(zip(map(str, range(len(nodes))), nodes)),
+            "edges": dict(zip(map(str, range(len(edges))), edges))}
+
+
+class HardeningTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="orchestrator-hardening-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.profile = self.root / "profile.json"
+        self.records = self.root / "records"
+        self.work = self.root / "work"
+        self.jobs = self.root / "jobs"
+        self.work.mkdir()
+        self.config = {
+            "runs_directory": setting(self.records),
+            "Hosts": {"local": {"workdir": setting(self.work), "rundir": setting(self.jobs)}},
+            "Executables": {},
+        }
+
+    def executable(self, name, script="exit 0", **fields):
+        binary = self.root / name
+        binary.write_text(f"#!/bin/sh\n{script}\n")
+        binary.chmod(0o700)
+        self.config["Executables"][name] = {
+            "target": setting("local"), "node_id": setting(name), "binary": setting(binary),
+            "dependency_ports": setting("true"), **fields,
+        }
+        write(self.profile, self.config)
+        return binary
+
+    def send(self, operation, **fields):
+        result = subprocess.run(
+            [sys.executable, CLI, "--configuration", self.profile, "exchange"],
+            input=json.dumps({"version": 1, "operation": operation, **fields}),
+            capture_output=True, check=True, text=True, timeout=20,
+        )
+        return json.loads(result.stdout)
+
+    def publication(self, registry):
+        return {key: registry["__backend"][key] for key in ("configuration_digest", "registry_digest")}
+
+    def signatures(self, registry):
+        return {key: {field: value for field, value in item.items()
+                      if field in {"inputs", "outputs", "dynamic_ports", "file_inputs", "file_outputs"}}
+                for key, item in registry.items() if not key.startswith("__")}
+
+    def document(self, registry, nodes, edges=(), **scopes):
+        return {"version": 1, "registry": "root", "registries": {"root": self.signatures(registry), **scopes},
+                "workflow": graph(nodes, edges)}
+
+    def wait_for(self, fn):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            value = fn()
+            if value:
+                return value
+            time.sleep(.05)
+        self.fail("Timed out waiting for the test condition")
+
+    def finished(self, run_id):
+        def terminal():
+            status = self.send("status", run_id=run_id)["result"]
+            return status if status["state"] in {"succeeded", "failed", "cancelled"} else None
+        return self.wait_for(terminal)
+
+    def rejected(self, network, registry, code, path=None):
+        for operation in ("validate", "submit"):
+            with self.subTest(operation=operation, code=code):
+                reply = self.send(operation, network=network, **self.publication(registry))
+                self.assertEqual(reply.get("error", {}).get("code"), code, reply)
+                if path is not None:
+                    self.assertEqual(reply["error"]["node_path"], path, reply)
+        self.assertFalse(list(self.records.glob("run-*")))
+
+    def test_validate_full_graph_before_evaluating_conditions(self):
+        self.executable("Stage")
+        registry = self.send("describe")["result"]
+        condition = {"path": ["run_policy"], "equals": "always"}
+        target = stage("Stage", id="stage.with:punctuation", run_when=condition)
+        doc = self.document(registry, [target])
+        self.assertTrue(self.send("validate", network=doc, **self.publication(registry))["result"]["valid"])
+
+        target["run_when"] = {**condition, "equals": "if_missing"}
+        doc = self.document(registry, [node("int", value=2), target],
+                            [edge(0, "self", target["id"], "After")])
+        self.rejected(doc, registry, "invalid_edge", [target["id"]])
+
+    def test_nested_unavailability_checks_structure_and_preserves_partial_reconnect(self):
+        self.executable("Stage")
+        offline = self.executable("Offline")
+        original = self.send("describe")["result"]
+        child = {"kind": "group", "id": "group.with:punctuation",
+                 "workflow": graph([stage("Offline", id="offline")]),
+                 "inputs": {}, "outputs": {"done": {"node": "offline", "port": "Completed"}}}
+        nodes = [stage("Stage", id="independent"), child, stage("Stage", id="dependent")]
+        offline.unlink()
+        current = self.send("describe")["result"]
+        invalid = self.document(original, nodes, [edge(child["id"], "missing", "dependent", "After")])
+        self.rejected(invalid, current, "invalid_edge", [child["id"]])
+        cyclic = self.document(original, [nodes[0], stage("Offline", id="offline")],
+                               [edge("offline", "Completed", "offline", "After")])
+        self.rejected(cyclic, current, "cyclic_network", ["offline"])
+
+        doc = self.document(original, nodes, [edge(child["id"], "done", "dependent", "After")])
+        args = {"network": doc, **self.publication(current)}
+        offer = self.send("validate", **args)["error"]
+        self.assertEqual(offer["code"], "partial_execution_available")
+        self.assertEqual(set(map(tuple, offer["partial"]["unavailable"])),
+                         {(child["id"], "offline"), ("dependent",)})
+        run = self.send("submit", **args, accept_partial=offer["partial"]["token"])["result"]["run_id"]
+        self.assertEqual(self.finished(run)["nodes"]["0"]["state"], "succeeded")
+        nodes[0]["position"] = {"x": 40, "y": 2}
+        reconnected = self.send("status", run_id=run, network=doc)["result"]
+        self.assertEqual(reconnected["nodes"]["1_0"]["outcome"], "excluded")
+        self.assertEqual(reconnected["nodes"]["1_0"]["node_path"], [child["id"], "offline"])
+        nodes[0]["configuration"] = {"run_policy": "if_missing"}
+        self.assertEqual(self.send("status", run_id=run, network=doc)["error"]["code"], "run_workflow_mismatch")
+
+    def test_delegated_minimum_is_counted_through_transparent_group(self):
+        registry_file = self.root / "native.json"
+        write(registry_file, {
+            "Sink": {"type": "Sink", "node_type": "void_function", "inputs": [0], "outputs": [],
+                     "arguments": [{"name": "required", "type": "int", "connection_type": "input",
+                                    "min_connections": 1}]},
+            "int": {"type": "int", "node_type": "elementary_constructor",
+                    "arguments": [], "inputs": [], "outputs": [-1], "value": "0"},
+        })
+        binary = self.executable("Child", f'if [ "$3" = register ]; then cp "{registry_file}" node_types.json; fi',
+                                 plugin=setting(registry_file), plugin_id=setting("fixture"))
+        registry = self.send("describe")["result"]
+        scope = self.signatures(registry["orchestrator::Child"]["value"]["registry"])
+        group = {"kind": "group", "id": "group", "workflow": graph([node("Sink", id="leaf")]),
+                 "inputs": {"required": {"node": "leaf", "port": "required"}}, "outputs": {}}
+        child = {"kind": "delegated", "id": "native", "type": "orchestrator::Child", "registry": "inner",
+                 "workflow": graph([group, node("int", value=7)])}
+        doc = self.document(registry, [child], inner=scope)
+        self.rejected(doc, registry, "invalid_edge", ["native", "group", "leaf"])
+        child["run_when"] = {"path": ["run_policy"], "equals": "if_missing"}
+        child["metadata"] = {"plugin": {"MPI": {"enabled": False}}}
+        self.rejected(doc, registry, "invalid_edge", ["native", "group", "leaf"])
+        child.pop("metadata")
+        child.pop("run_when")
+        child["workflow"]["edges"] = {"0": edge(1, "self", "group", "required")}
+        self.assertTrue(self.send("validate", network=doc, **self.publication(registry))["result"]["valid"])
+        child["file_inputs"] = [{"port_id": "wrong-family", "path": "local.txt"}]
+        self.rejected(doc, registry, "incompatible_port", ["native"])
+        child.pop("file_inputs")
+        child["registry"] = "missing"
+        self.rejected(doc, registry, "invalid_network", ["native"])
+        child["registry"] = "inner"
+        child["workflow"]["edges"]["0"]["target"]["port"] = "incorrect"
+        self.executable("Stage")
+        binary.unlink()
+        latest = self.send("describe")["result"]
+        with_independent = self.document(registry, [child, stage("Stage")], inner=scope)
+        with_independent["registries"]["root"]["orchestrator::Stage"] = self.signatures(latest)["orchestrator::Stage"]
+        self.rejected(with_independent, latest, "invalid_edge", ["native", "group"])
+
+    def test_editor_descriptors_validate_nested_values_and_exposures(self):
+        bounded = {"value": "2", "default_value": "2", "documentation": "",
+                   "editor": {"kind": "integer", "minimum": 1, "maximum": 4}}
+        selection = {"value": "CG", "default_value": "CG", "documentation": "",
+                     "editor": {"kind": "selection", "choices": ["CG", "LU"]}}
+        self.executable("Stage", config={"solver": {"count": bounded, "method": selection}},
+                        argv=["{config.solver.count}", "{config.solver.method}"])
+        registry = self.send("describe")["result"]
+        target = stage("Stage", id="typed", configuration={"solver": {"count": 3, "method": "LU"}})
+        doc = self.document(registry, [target])
+        self.assertTrue(self.send("validate", network=doc, **self.publication(registry))["result"]["valid"])
+        target["configuration"]["solver"]["count"] = 20
+        self.rejected(doc, registry, "invalid_parameters", ["typed"])
+        target["configuration"]["solver"].update(count=3, method="unknown")
+        self.rejected(doc, registry, "invalid_parameters", ["typed"])
+        target["configuration"]["solver"]["method"] = "CG"
+        target["configuration_exposures"] = {"exposures": [
+            {"path": ["solver", "count"], "type": "string", "input": True, "output": False},
+        ]}
+        self.rejected(doc, registry, "invalid_parameters", ["typed"])
+
+    def test_selection_domain_and_multiple_inputs_sharing_a_file(self):
+        self.config["json_selection_choices"] = setting('["CG","LU"]')
+        self.executable("Stage", 'test "$(cat "$1")" = "$(cat "$2")" && printf %s "$3" > result',
+                        inputs={"left": "file", "right": "file", "method": {"type": "selection", "choices": ["CG", "LU"]}},
+                        argv=["{inputs.left}", "{inputs.right}", "{inputs.method}"])
+        (self.work / "sample.txt").write_text("sample")
+        registry = self.send("describe")["result"]
+        selected = stage("Selection", choices=["CG"], value="CG")
+        selection_port = next(iter(registry["orchestrator::Selection"]["outputs"]))
+        inputs = [stage("LocalFile", configuration={"path": "sample.txt"}), selected, stage("Stage")]
+        edges = [edge(0, "Read by", 2, "left"), edge(0, "Read by", 2, "right"),
+                 edge(1, selection_port, 2, "method")]
+        doc = self.document(registry, inputs, edges)
+        selected["choices"].append("GMRES")
+        self.rejected(doc, registry, "invalid_edge", ["2"])
+        del selected["choices"]
+        self.rejected(doc, registry, "invalid_parameters", ["1"])
+        selected["choices"] = ["CG"]
+        run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+        self.assertEqual((self.jobs / run / "2/result").read_text(), "CG")
+
+        (self.work / "sample.txt").write_text('{"result":"LU"}')
+        reader = registry["orchestrator::ReadJsonSelection"]
+        self.assertEqual(reader["outputs"]["Result"]["choices"], ["CG", "LU"])
+        self.assertNotIn("options", reader["configuration"])
+        inputs[1] = stage("ReadJsonSelection")
+        doc = self.document(registry, inputs, [*edges[:2], edge(0, "Read by", 1, "Input file"),
+                                               edge(1, "Result", 2, "method")])
+        inputs[1]["configuration"] = {"options": ["CG", "LU", "GMRES"]}
+        rejected = self.send("validate", network=doc, **self.publication(registry))["error"]
+        self.assertEqual((rejected["code"], rejected["node_path"]), ("invalid_parameters", ["1"]))
+        inputs[1].pop("configuration")
+        run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+        self.assertEqual((self.jobs / run / "2/result").read_text(), "LU")
+
+
+
+
+if __name__ == "__main__":
+    unittest.main()

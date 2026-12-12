@@ -1523,7 +1523,7 @@ printf 'message to stderr' >&2
         self.assertEqual(read(source), request)
 
         document["workflow"]["nodes"]["0"] = {"type": "int", "value": "2"}
-        with self.assertRaisesRegex(Error, "incompatible or repeated input"):
+        with self.assertRaisesRegex(Error, "incompatible"):
             plan(document, config, registry, None)
 
     def test_delegated_coral_strings_resolve_connected_file_aliases(self):

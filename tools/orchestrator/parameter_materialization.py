@@ -3,7 +3,7 @@
 import json
 from pathlib import PurePosixPath
 
-from parameter_files import parse_prm
+from parameter_files import parse_prm, validate_parameter_values
 from protocol import Error, check, encode, leaf, parameter_text
 
 
@@ -108,6 +108,7 @@ def render_parameters(stage, machine, source=None):
     filename = target.parameter_file
     defaults, prototype = template_for(target, machine, source)
     tree = merge_tree(defaults, stage.choices["parameters"])
+    validate_parameter_values(defaults, tree, stage.qid)
     try:
         if filename.endswith(".prm") or (filename.endswith(".json") and prototype is None):
             return parameter_text(tree, filename)

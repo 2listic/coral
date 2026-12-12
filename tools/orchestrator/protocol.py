@@ -13,7 +13,6 @@ from dataclasses import field as dataclass_field
 from graphlib import CycleError, TopologicalSorter
 from urllib.parse import urlsplit
 from pathlib import Path, PurePosixPath
-from urllib.parse import unquote
 
 from executable_ports import (
     argument_at, arguments_for, expand_arguments, normalize_profile, parse_interface, relative_path,
@@ -54,18 +53,20 @@ REGISTRY_LABELS = (
 QID = re.compile(r"[A-Za-z0-9_-]+")
 POSITIVE = "[Integer range 1...2147483647 (inclusive)]"
 CONTROL = "orchestrator::dependency"
+DEFAULT_PARALLEL_STAGES = 8
 FILE_TYPE = "orchestrator::GenericFile"
 LOCAL_FILE = "orchestrator::LocalFile"
 REMOTE_FILE = "orchestrator::RemoteFile"
 FILE_TYPES = {FILE_TYPE, LOCAL_FILE, REMOTE_FILE}
 TRANSFER_TYPE = "orchestrator::Transfer"
 SELECTION_TYPE = "orchestrator::Selection"
+JSON_SELECTION_READER = "orchestrator::ReadJsonSelection"
 JSON_READERS = {
     "orchestrator::ReadJsonDouble": "double",
     "orchestrator::ReadJsonInt": "int",
     "orchestrator::ReadJsonBool": "bool",
     "orchestrator::ReadJsonString": "std::string",
-    "orchestrator::ReadJsonSelection": "selection",
+    JSON_SELECTION_READER: "selection",
 }
 LITERAL_DEFAULTS = {"bool": "false", "int": "0", "double": "0", "std::string": ""}
 VALUE_TYPES = {*LITERAL_DEFAULTS, SELECTION_TYPE}
@@ -161,7 +162,7 @@ def absolute(path, label):
 
 
 def positive(value, label, maximum=2147483647):
-    if not re.fullmatch(r"[0-9]{1,10}", value) or not 1 <= int(value) <= maximum:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,10}", value) or not 1 <= int(value) <= maximum:
         raise Error(
             "invalid_configuration", f"{label} must be an integer from 1 to {maximum}"
         )
@@ -249,6 +250,8 @@ class Configuration:
     workflow_locations: dict[str, WorkflowLocation]
     hosts: dict[str, Host]
     section_renames: list = dataclass_field(default_factory=list)
+    max_parallel_stages: int = DEFAULT_PARALLEL_STAGES
+    json_selection_choices: tuple[str, ...] = ("value",)
 
 
 def ssh_settings(name, ssh):
@@ -354,6 +357,8 @@ def structured_hosts(group):
 
 
 def configuration(tree):
+    from json_values import selection_options
+
     if (
         isinstance(tree, dict)
         and isinstance(tree.get("backend"), dict)
@@ -376,6 +381,14 @@ def configuration(tree):
     settings = values(tree)
     settings.setdefault("Parameters", {})
     root = Path(absolute(settings.pop("runs_directory", ""), "runs_directory"))
+    max_parallel_stages = positive(
+        settings.pop("max_parallel_stages", str(DEFAULT_PARALLEL_STAGES)),
+        "max_parallel_stages", maximum=128,
+    )
+    choices = settings.pop("json_selection_choices", '["value"]')
+    if not isinstance(choices, str):
+        raise Error("invalid_configuration", "json_selection_choices must be a JSON array of strings")
+    json_selection_choices = tuple(selection_options(choices, "json_selection_choices"))
     if settings.keys() != {"Hosts", "Executables", "Parameters"} or any(
         not isinstance(settings[key], dict) for key in ("Executables", "Parameters")
     ):
@@ -603,7 +616,8 @@ def configuration(tree):
     ]
     if "Parameters" in tree:
         section_renames.append({"path": ["Parameters"], "key_pattern": pattern})
-    return Configuration(tree, root, targets, locations, hosts, section_renames)
+    return Configuration(tree, root, targets, locations, hosts, section_renames,
+                         max_parallel_stages, json_selection_choices)
 
 
 def host_workflow_locations(records, hosts):
@@ -672,7 +686,7 @@ def defaults(target, parameters, hosts):
     return result
 
 
-def describe(config, discovery, progress=None):
+def describe(config, discovery, progress=None, *, rejected=None):
     """Build the registry from target results, supplied as a mapping or completion stream."""
     registry = {
         "__backend": {
@@ -719,12 +733,13 @@ def describe(config, discovery, progress=None):
             "arguments": [
                 {"name": "Input file", "type": FILE_PORT, "connection_type": "input"},
                 {"name": "Result", "type": output, "connection_type": "output", "runtime_value": True,
-                 **({"choices": ["value"]} if output == "selection" else {})},
+                 **({"choices": list(config.json_selection_choices)} if output == "selection" else {})},
             ],
             "inputs": [0], "outputs": [1],
             "configuration": {
                 "pointer": leaf("/result", "[Anything]", "JSON Pointer. Use an empty pointer for the entire document."),
-                **({"options": leaf('["value"]', "[Anything]", "Allowed values as a JSON array of strings.")}
+                **({"options": leaf(json.dumps(config.json_selection_choices, ensure_ascii=False), "[Anything]",
+                                    "Allowed values from the backend profile.")}
                    if output == "selection" else {}),
             },
         }
@@ -838,77 +853,18 @@ def describe(config, discovery, progress=None):
         else discovery
     )
     for key, discovered in results:
-        target = config.targets[key]
-        arguments = []
-        inputs, outputs = [], []
-        if target.dependency_ports:
-            inputs.append(len(arguments))
-            arguments.append({"name": "After", "type": CONTROL, "connection_type": "input",
-                              "max_connections": None})
-            outputs.append(len(arguments))
-            arguments.append({"name": "Completed", "type": CONTROL, "connection_type": "output"})
-        if target.parameter_generator:
-            inputs.append(len(arguments))
-            arguments.append({"port_id": "template", "name": "Template", "type": FILE_PORT,
-                              "connection_type": "input", "min_connections": 0, "max_connections": 1})
-        if target.legacy_file_ports and not target.parameter_generator:
-            inputs.append(len(arguments))
-            arguments.append({"name": LEGACY_FILE_INPUT, "type": FILE_PORT,
-                              "connection_type": "input", "max_connections": None})
-        if target.legacy_file_ports or target.parameter_generator:
-            outputs.append(len(arguments))
-            arguments.append({"name": "Output files", "type": FILE_PORT, "connection_type": "output",
-                              **({"name": "Parameter file", "port_id": "Output files", "max_connections": 1} if target.parameter_generator else {})})
-        for side, indices in (("inputs", inputs), ("outputs", outputs)):
-            for port in arguments_for(target.interface, side):
-                indices.append(len(arguments))
-                arguments.append(port)
-        definition = {
-            "type": key,
-            "display_name": target.display_name or key.removeprefix("orchestrator::"),
-            "node_type": target.node_type,
-            "supports_run_when": True,
-            "arguments": arguments,
-            "inputs": inputs,
-            "outputs": outputs,
-            "_file_inputs": input_paths(target.argv) if target.legacy_file_ports else [],
-        }
-        families = {}
-        named_script_ports = bool(target.script_directory) and not target.legacy_file_ports
-        if target.plugin or target.parameter_generator or target.legacy_file_ports or named_script_ports:
-            families["inputs"] = dynamic_file_family(
-                "inputs", "path" if target.legacy_file_ports and not target.parameter_generator and not target.plugin else "alias",
-                [LEGACY_FILE_INPUT] if target.legacy_file_ports and not target.parameter_generator else [],
-            )
-        if target.plugin or named_script_ports or (target.legacy_file_ports and not target.parameter_generator):
-            families["outputs"] = dynamic_file_family(
-                "outputs", "alias" if target.plugin or named_script_ports else "path",
-                ["Output files"] if target.legacy_file_ports else [])
-        if families:
-            definition["dynamic_ports"] = families
-        definition = {
-            **definition,
-            "configuration": defaults(target, {} if target.plugin else discovered, config.hosts),
-            "configuration_exposable": True,
-            **({"workflow_inputs": True} if target.plugin else {}),
-        }
-        if target.parameter_generator:
-            definition["configuration_preview"] = True
-            definition["configuration"]["parameters"] = {}
-        definition.update(target.registry_labels)
-        if "class_name" not in target.registry_labels:
-            definition.setdefault("palette_section", "Orchestrator")
-        if target.plugin:
-            definition["value"] = {"registry": discovered}
-            definition["file_references"] = {
-                "file_type": FILE_PORT, "inputs": "{input:{id}}", "outputs": "{output:{id}}",
-                "input_directory": "{input_dir:{id}}",
-            }
+        try:
+            definition = describe_target(config, key, discovered)
+            batch = public_registry({key: definition})
+            check("registry", batch, "invalid_registry")
+        except (Error, IndexError, KeyError, TypeError, ValueError) as error:
+            if rejected is None:
+                raise
+            rejected[key] = Error("invalid_registry", f"{key}: {error}")
+            continue
         definitions[key] = definition
         if progress is not None:
-            batch = {key: definition}
-            check("registry", public_registry(batch), "invalid_registry")
-            progress(len(definitions), len(config.targets), public_registry(batch))
+            progress(len(definitions), len(config.targets), batch)
 
     if progress is not None and len(definitions) < len(config.targets):
         progress(len(config.targets), len(config.targets), {})
@@ -920,6 +876,76 @@ def describe(config, discovery, progress=None):
     )
     check("registry", public_registry(registry), "invalid_registry")
     return registry
+
+
+def describe_target(config, key, discovered):
+    target = config.targets[key]
+    arguments = []
+    inputs, outputs = [], []
+    if target.dependency_ports:
+        inputs.append(len(arguments))
+        arguments.append({"name": "After", "type": CONTROL, "connection_type": "input",
+                          "max_connections": None})
+        outputs.append(len(arguments))
+        arguments.append({"name": "Completed", "type": CONTROL, "connection_type": "output"})
+    if target.parameter_generator:
+        inputs.append(len(arguments))
+        arguments.append({"port_id": "template", "name": "Template", "type": FILE_PORT,
+                          "connection_type": "input", "min_connections": 0, "max_connections": 1})
+    if target.legacy_file_ports and not target.parameter_generator:
+        inputs.append(len(arguments))
+        arguments.append({"name": LEGACY_FILE_INPUT, "type": FILE_PORT,
+                          "connection_type": "input", "max_connections": None})
+    if target.legacy_file_ports or target.parameter_generator:
+        outputs.append(len(arguments))
+        arguments.append({"name": "Output files", "type": FILE_PORT, "connection_type": "output",
+                          **({"name": "Parameter file", "port_id": "Output files", "max_connections": 1} if target.parameter_generator else {})})
+    for side, indices in (("inputs", inputs), ("outputs", outputs)):
+        for port in arguments_for(target.interface, side):
+            indices.append(len(arguments))
+            arguments.append(port)
+    definition = {
+        "type": key,
+        "display_name": target.display_name or key.removeprefix("orchestrator::"),
+        "node_type": target.node_type,
+        "supports_run_when": True,
+        "arguments": arguments,
+        "inputs": inputs,
+        "outputs": outputs,
+        "_file_inputs": input_paths(target.argv) if target.legacy_file_ports else [],
+    }
+    families = {}
+    named_script_ports = bool(target.script_directory) and not target.legacy_file_ports
+    if target.plugin or target.parameter_generator or target.legacy_file_ports or named_script_ports:
+        families["inputs"] = dynamic_file_family(
+            "inputs", "path" if target.legacy_file_ports and not target.parameter_generator and not target.plugin else "alias",
+            [LEGACY_FILE_INPUT] if target.legacy_file_ports and not target.parameter_generator else [],
+        )
+    if target.plugin or named_script_ports or (target.legacy_file_ports and not target.parameter_generator):
+        families["outputs"] = dynamic_file_family(
+            "outputs", "alias" if target.plugin or named_script_ports else "path",
+            ["Output files"] if target.legacy_file_ports else [])
+    if families:
+        definition["dynamic_ports"] = families
+    definition = {
+        **definition,
+        "configuration": defaults(target, {} if target.plugin else discovered, config.hosts),
+        "configuration_exposable": True,
+        **({"workflow_inputs": True} if target.plugin else {}),
+    }
+    if target.parameter_generator:
+        definition["configuration_preview"] = True
+        definition["configuration"]["parameters"] = {}
+    definition.update(target.registry_labels)
+    if "class_name" not in target.registry_labels:
+        definition.setdefault("palette_section", "Orchestrator")
+    if target.plugin:
+        definition["value"] = {"registry": discovered}
+        definition["file_references"] = {
+            "file_type": FILE_PORT, "inputs": "{input:{id}}", "outputs": "{output:{id}}",
+            "input_directory": "{input_dir:{id}}",
+        }
+    return definition
 
 
 def configuration_digest(config):
@@ -998,21 +1024,30 @@ def merge_choices(template, supplied, label):
         raise Error(
             "invalid_configuration", f"{label}: unknown node configuration entries"
         )
-    result = deepcopy(template)
-    for key, entry in supplied.items():
-        if key == "__extra":
-            continue
-        if key == "parameters" and not isinstance(entry.get("value"), str):
-            result[key] = clean_parameters(entry)
-        elif isinstance(result[key].get("value"), str) and isinstance(
-            entry.get("value"), str
-        ):
-            result[key]["value"] = entry["value"]
-        else:
-            raise Error(
-                "invalid_configuration", f"{label}.{key}: unexpected parameter shape"
-            )
-    return result
+    def merge(declared, overrides, *, open_section=False):
+        result = deepcopy(declared)
+        for key, entry in overrides.items():
+            if key == "__extra":
+                continue
+            original = result.get(key)
+            if original is None:
+                if open_section:
+                    result[key] = clean_parameters(entry)
+                    continue
+                raise Error("invalid_configuration", f"{label}: unknown parameter {key}",
+                            qualified_id=label)
+            original_leaf = isinstance(original.get("value"), str)
+            incoming_leaf = isinstance(entry.get("value"), str)
+            if original_leaf != incoming_leaf:
+                raise Error("invalid_configuration", f"{label}.{key}: unexpected parameter shape",
+                            qualified_id=label)
+            if original_leaf:
+                original["value"] = entry["value"]
+            else:
+                result[key] = merge(original, entry, open_section=open_section or key == "parameters")
+        return result
+
+    return merge(template, supplied)
 
 
 def resources(target, tree, label):
@@ -1052,55 +1087,155 @@ def dependencies(workflow):
     for key, edge in workflow["edges"].items():
         parent, child = str(edge["source"]), str(edge["target"])
         if parent not in nodes or child not in nodes:
-            raise Error("invalid_edge", f"Edge {key}: endpoint does not exist")
+            known = nodes.get(parent) or nodes.get(child) or {}
+            raise Error("invalid_edge", f"Edge {key}: endpoint does not exist",
+                        qualified_id=known.get("qualified_id"))
         result[child].add(parent)
     try:
         TopologicalSorter(result).prepare()
     except CycleError as error:
-        raise Error("cyclic_network", "The graph contains a cycle") from error
+        key = error.args[1][0]
+        raise Error("cyclic_network", "The graph contains a cycle",
+                    qualified_id=nodes[key].get("qualified_id")) from error
     return result
 
 
-def validate_port_limits(workflow, registry):
-    """Check positional endpoints and enforce the published connection bounds."""
-    counts = Counter()
-    for edge_id, edge in workflow["edges"].items():
-        for endpoint, field, default in (("source", "outputs", None), ("target", "inputs", 1)):
-            node_id = str(edge[endpoint])
-            node = workflow["nodes"][node_id]
-            definition = registry.get(node["type"])
-            if definition is None:
-                continue  # Membership is checked by the graph planner.
-            if node.get("file_inputs") or node.get("file_outputs"):
-                definition = {**definition, **node}
-            index = edge["source_output" if endpoint == "source" else "target_input"]
-            ports = definition[field]
-            if index >= len(ports):
-                raise Error("invalid_edge", f"Edge {edge_id}: unknown {endpoint} port",
-                            qualified_id=node["qualified_id"])
-            argument = ports[index]
-            limit = definition["arguments"][argument].get("max_connections", default) if argument >= 0 else default
-            key = endpoint, node_id, index
-            counts[key] += 1
-            if limit is not None and counts[key] > limit:
-                raise Error("invalid_edge", f"Edge {edge_id}: {endpoint} port accepts at most {limit} connections",
-                            qualified_id=node["qualified_id"])
+def graph_ports(workflow, registry):
+    from workflow_groups import node_ports, port_identity
 
-    for node_id, node in workflow["nodes"].items():
-        definition = registry.get(node["type"])
-        if definition is None:
-            continue
-        if node.get("file_inputs") or node.get("file_outputs"):
-            definition = {**definition, **node}
-        for endpoint, field in (("source", "outputs"), ("target", "inputs")):
-            for index, argument in enumerate(definition[field]):
-                if argument < 0:
-                    continue
-                port = definition["arguments"][argument]
-                minimum = port.get("min_connections", 0)
-                if counts[endpoint, node_id, index] < minimum:
-                    raise Error("invalid_edge", f"{port['name']} requires at least {minimum} connections",
-                                qualified_id=node["qualified_id"])
+    ports = {}
+    for key, node in workflow["nodes"].items():
+        if node["type"] not in registry:
+            raise Error("unknown_node", f"{node['type']} is unavailable",
+                        qualified_id=node["qualified_id"])
+        for _, field, index, argument in node_ports(node, registry):
+            identity = port_identity(field, index)
+            ports[key, field, identity] = argument
+    return ports
+
+
+def counted_edges(workflow, ports):
+    """Check that the resolved underlying endpoints exist and respect their limits."""
+    from workflow_groups import port_identity
+
+    counts = Counter()
+    seen = set()
+    nodes = workflow["nodes"]
+    edges = {}
+    for edge_id, edge in workflow["edges"].items():
+        endpoints = []
+        for side, direction, field, default in (
+            ("source", "output", "source_output", None), ("target", "input", "target_input", 1),
+        ):
+            key = str(edge[side])
+            field = field if field in edge else side + "_handle"
+            index = edge[field]
+            address = key, field, port_identity(field, index)
+            port = ports.get(address)
+            qid = nodes.get(key, {}).get("qualified_id")
+            if port is None or port.get("connection_type", direction) not in {direction, "pass_through"}:
+                raise Error("invalid_edge", f"Edge {edge_id}: unknown {side} port {index}", qualified_id=qid)
+            counts[address] += 1
+            limit = port.get("max_connections", default)
+            if limit is not None and counts[address] > limit:
+                raise Error("invalid_edge", f"Edge {edge_id}: {side} port accepts at most {limit} connections",
+                            qualified_id=qid)
+            endpoints.append(address)
+        connection = tuple(endpoints)
+        if connection in seen:
+            raise Error("invalid_edge", f"Edge {edge_id}: duplicate connection",
+                        qualified_id=nodes[endpoints[1][0]]["qualified_id"])
+        seen.add(connection)
+        edges[edge_id] = connection
+    for address, port in ports.items():
+        minimum = port.get("min_connections", 0)
+        if counts[address] < minimum:
+            raise Error("invalid_edge", f"{port['name']} requires at least {minimum} connections",
+                        qualified_id=nodes[address[0]]["qualified_id"])
+    return edges
+
+
+def check_root_connections(workflow, registry):
+    """Validate all edges before evaluating conditions and removing unavailable branches."""
+    from json_values import selection_options
+    from parameter_files import check_selection_edge
+    from workflow_groups import base_types
+
+    nodes = workflow["nodes"]
+    ports = graph_ports(workflow, registry)
+    edges = counted_edges(workflow, ports)
+    static, runtime = {}, {}
+    incoming = {}
+    for edge_id, (source, target) in edges.items():
+        provided, expected = ports[source], ports[target]
+        candidates = {provided["type"], *base_types(provided)}
+        virtual = target[1] == "target_handle"
+        if virtual and provided["type"] == "selection":
+            candidates.add("std::string")
+        qid = nodes[target[0]]["qualified_id"]
+        if expected["type"] not in candidates:
+            raise Error("invalid_edge", f"Edge {edge_id}: {provided['type']} is incompatible with {expected['type']}",
+                        qualified_id=qid)
+        source_node = nodes[source[0]]
+        if expected["type"] == "selection" and not virtual and provided["type"] == "selection":
+            offered = provided.get("choices")
+            if JSON_READERS.get(source_node["type"]) == "selection":
+                template = registry[source_node["type"]]["configuration"]
+                effective = merge_choices(template, source_node.get("configuration", {}), source_node["qualified_id"])
+                offered = selection_options(effective["options"]["value"], source_node["qualified_id"])
+            check_selection_edge(offered, expected.get("choices"), qid)
+        if virtual or source[1] == "source_handle":
+            static[edge_id] = workflow["edges"][edge_id]
+            incoming.setdefault(target[0], []).append((edge_id, source, target))
+        else:
+            runtime[edge_id] = workflow["edges"][edge_id]
+
+    runtime_primitives = set()
+    for key in TopologicalSorter(dependencies({**workflow, "edges": static})).static_order():
+        for edge_id, source, target in incoming.get(key, ()):
+            if source[1] == "source_handle":
+                continue
+            if ports[source].get("runtime_value") or source[0] in runtime_primitives:
+                if nodes[target[0]]["type"] not in LITERAL_DEFAULTS or target[2] != ("value",):
+                    raise Error("invalid_edge", "A runtime value requires a typed primitive input",
+                                qualified_id=nodes[target[0]]["qualified_id"])
+                runtime_primitives.add(target[0])
+                runtime[edge_id] = static[edge_id]
+    dependencies({**workflow, "edges": runtime})
+
+
+def without_unavailable(workflow, registry, excluded):
+    nodes, edges = workflow["nodes"], workflow["edges"]
+    missing = {key for key, node in nodes.items() if registry[node["type"]].get("_unavailable")}
+    if not missing:
+        return workflow
+    following = {key: set() for key in nodes}
+    for edge in edges.values():
+        following[str(edge["source"])].add(str(edge["target"]))
+    pending = list(missing)
+    while pending:
+        for dependent in following[pending.pop()] - missing:
+            missing.add(dependent)
+            pending.append(dependent)
+    if len(missing) == len(nodes):
+        node = next(node for node in nodes.values() if registry[node["type"]].get("_unavailable"))
+        raise Error("target_unavailable", f"Target {node['type']} is unavailable; no feasible nodes remain",
+                    qualified_id=node["qualified_id"])
+    for key in missing:
+        node = nodes[key]
+        excluded.add(node["qualified_id"])
+        if node.get("node_type") == "network":
+            excluded.update(child["qualified_id"] for child in recursive_nodes(node["value"]))
+    return {**workflow, "nodes": {k: v for k, v in nodes.items() if k not in missing},
+            "edges": {k: e for k, e in edges.items()
+                      if str(e["source"]) not in missing and str(e["target"]) not in missing}}
+
+
+def recursive_nodes(network):
+    for node in network["workflow"]["nodes"].values():
+        yield node
+        if node.get("node_type") == "network":
+            yield from recursive_nodes(node["value"])
 
 
 def native_type_key(value):
@@ -1119,11 +1254,11 @@ def native_type_key(value):
     return value
 
 
-def native_graph(network, registry):
+def native_graph(network, registry, *, offline_children=None):
     """Check declared CORAL interfaces without evaluating solver nodes."""
-    from workflow_groups import GROUP_TYPES, base_types, boundary, node_ports
+    from workflow_groups import base_types, flatten_workflow, node_ports, port_identity
 
-    workflow = network["workflow"]
+    workflow = flatten_workflow(network["workflow"], registry, native=True)
     order = TopologicalSorter(dependencies(workflow)).static_order()
     nodes = workflow["nodes"]
     definitions = {}
@@ -1133,54 +1268,31 @@ def native_graph(network, registry):
         definition = registry.get(node["type"])
         if "run_when" in node:
             raise Error("unsupported_feature", "Native CORAL nodes do not support run_when", qualified_id=qid)
-        if node.get("node_type") == "network":
-            if node["type"] not in GROUP_TYPES and definition is None:
-                raise Error("unknown_node", f"{qid}: unknown CORAL subnetwork type {node['type']}",
-                            qualified_id=qid)
-            native_graph(node["value"], registry)
-            if "arguments" not in node or any(arg["type"] == "selection" for arg in node["arguments"]):
-                node = dict(node)
-                boundary(node, registry, populate=True)
-            definition = node
-        elif definition is None:
+        if definition is None:
             raise Error("unknown_node", f"{qid}: {node['type']} is absent from the CORAL registry",
                         qualified_id=qid)
+        if node.get("node_type") == "network":
+            child_registry = definition.get("value")
+            child_registry = child_registry.get("registry", registry) if isinstance(child_registry, dict) else registry
+            if offline_children:
+                child_registry = offline_children.get(qid, child_registry)
+            native_graph(node["value"], child_registry, offline_children=offline_children)
+            if "arguments" in node:
+                definition = node
         elif node.get("node_type", definition["node_type"]) != definition["node_type"]:
             raise Error("invalid_network", f"{qid}: node_type disagrees with the CORAL registry",
                         qualified_id=qid)
-        if "choices" in node:
+        if "choices" in node and not definition.get("_unavailable"):
             if not definition.get("selection_source") or node.get("value") not in node["choices"]:
                 raise Error("invalid_parameters", f"{qid}: invalid selection literal", qualified_id=qid)
         definitions[key] = definition
-        # The registry owns positional ports. Saved occurrences own virtual ports.
         instance = {**node, **{field: definition[field] for field in ("arguments", "inputs", "outputs")}}
-        for side, field, index, argument in node_ports(instance, registry):
-            identity = unquote(index) if isinstance(index, str) else index
+        for _, field, index, argument in node_ports(instance, registry):
+            identity = port_identity(field, index)
             ports[key, field, identity] = argument
 
-    def endpoint(edge_id, edge, side, field):
-        key = str(edge[side])
-        field = field if field in edge else side + "_handle"
-        index = edge[field]
-        identity = unquote(index) if isinstance(index, str) else index
-        port = key, field, identity
-        argument = ports.get(port)
-        directions = {"target": ("input", "pass_through"), "source": ("output", "pass_through")}
-        if argument is None or argument.get("connection_type", directions[side][0]) not in directions[side]:
-            raise Error("invalid_edge", f"CORAL edge {edge_id}: unknown {side} port {index}",
-                        qualified_id=nodes[key]["qualified_id"])
-        counts[port] += 1
-        limit = argument.get("max_connections", 1 if side == "target" else None)
-        if limit is not None and counts[port] > limit:
-            raise Error("invalid_edge", f"CORAL edge {edge_id}: {side} port accepts at most {limit} connections",
-                        qualified_id=nodes[key]["qualified_id"])
-        return port
-
-    counts = Counter()
     incoming = {key: [] for key in nodes}
-    for edge_id, edge in workflow["edges"].items():
-        source = endpoint(edge_id, edge, "source", "source_output")
-        target = endpoint(edge_id, edge, "target", "target_input")
+    for edge_id, (source, target) in counted_edges(workflow, ports).items():
         incoming[target[0]].append((edge_id, source, target))
 
     resolved = {}
@@ -1414,7 +1526,7 @@ def file_declaration(node, definition, supplied, readers, writers, default_locat
     return FileBinding(qid, path, location, optional, workdir_collection=collection, overwrite=overwrite and output_file and location != "rundir"), options.get("target", "auto")
 
 
-def bind_files(workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources):
+def bind_files(workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources, domains):
     from primitive_values import scalar_text
 
     def definition(node):
@@ -1450,14 +1562,16 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
             writers[target][source] = out_id
         elif source in files and consumer and ports[0] == 0 and in_port and in_port["type"] == FILE_PORT:
             declared = declared_files(consumer, "inputs").get(in_id, {})
-            readers[source][target] = (declared.get("path"), in_id)
+            readers[source][target, in_id] = declared.get("path")
         elif consumer and in_id in consumer.target.interface.get("inputs", {}) and in_port["type"] != FILE_PORT:
             type_name = nodes[source]["type"]
             source_type = out_port["type"] if out_port else type_name
             if source_type != in_port["type"]:
                 raise Error("invalid_edge", f"Edge {key}: scalar port types must match", qualified_id=consumer.qid)
-            if set((out_port or {}).get("choices", [])) - set(in_port.get("choices", [])):
-                raise Error("invalid_edge", f"Edge {key}: incompatible selection choices", qualified_id=consumer.qid)
+            if in_port["type"] == "selection":
+                from parameter_files import check_selection_edge
+                check_selection_edge(domains.get(source, (out_port or {}).get("choices")),
+                                     in_port["choices"], consumer.qid)
             source_qid = nodes[source]["qualified_id"]
             if source_qid in primitive_values and ports[0] == 0:
                 consumer.scalar_arguments[in_id] = scalar_text(primitive_values[source_qid]["output_value"])
@@ -1488,7 +1602,7 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
             node, registry[node["type"]], supplied, readers[key], writers[key],
             "rundir" if producer and producer.target.parameter_generator else "workdir",
         )
-        consumers = [stages[reader_key] for reader_key in sorted(readers[key])]
+        consumers = [stages[reader_key] for reader_key in sorted({reader for reader, _ in readers[key]})]
         target = file_target(
             config, node["type"], binding, requested, producer, consumers
         )
@@ -1533,17 +1647,17 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
                 if alias in producer.file_aliases["output"]:
                     raise Error("invalid_file", f"{qid}: output {alias} already has a File", qualified_id=qid)
                 producer.file_aliases["output"][alias] = path
-        for reader in consumers:
-            expected_path, port_id = readers[key][reader.key]
+        for (reader_key, port_id), expected_path in readers[key].items():
+            reader = stages[reader_key]
             if expected_path is not None and path != expected_path:
                 raise Error(
                     "invalid_file", f"{reader.qid}: expected {expected_path} on this input file port, got {path}",
                     qualified_id=reader.qid,
                 )
-            if path in reader.inputs:
+            if path in reader.inputs and reader.inputs[path].qid != binding.qid:
                 raise Error(
                     "invalid_file",
-                    f"{qid}: duplicate input path {path} for {reader.qid}",
+                    f"{qid}: different files use input path {path} for {reader.qid}",
                     qualified_id=qid,
                 )
             if (
@@ -1670,9 +1784,9 @@ def script_target(target, choices, hosts, qid):
     )
 
 
-def plan(network, config, registry, discover_child, skipped=None):
+def plan(network, config, registry, discover_child, skipped=None, excluded=None, *, canonical=False):
     from json_values import pointer_parts, selection_options
-    from parameter_files import bind_configuration, entry, validate_selections
+    from parameter_files import bind_configuration, entry, validate_parameter_values
     from file_ports import instance_file_outputs
     from workflow_groups import flatten_workflow
 
@@ -1692,7 +1806,17 @@ def plan(network, config, registry, discover_child, skipped=None):
     occupied = set()
     identify(network, "", occupied)
     workflow = flatten_workflow(network["workflow"], registry)
-    configuration_bindings, execution_edges, workflow_inputs, primitive_values, runtime_inputs = bind_configuration(workflow, registry)
+    check_root_connections(workflow, registry)
+    for node in workflow["nodes"].values():
+        target = config.targets.get(node["type"])
+        definition = registry[node["type"]]
+        if target and target.plugin and not definition.get("_unavailable") and node.get("node_type") == "network":
+            child = node["value"]
+            if canonical or not child.get("plugin"):
+                native_graph(child, definition["value"]["registry"])
+    if excluded is not None:
+        workflow = without_unavailable(workflow, registry, excluded)
+    configuration_bindings, execution_edges, workflow_inputs, primitive_values, runtime_inputs, domains = bind_configuration(workflow, registry, canonical=canonical)
     execution_workflow = {**workflow, "edges": execution_edges}
     scalar_edges = {
         f"scalar-{key}": {"source": source, "target": key} for key, (source, _) in runtime_inputs.items()
@@ -1701,11 +1825,14 @@ def plan(network, config, registry, discover_child, skipped=None):
     inactive = set()
     for key in TopologicalSorter(all_parents).static_order():
         node = workflow["nodes"][key]
+        definition = registry[node["type"]]
+        effective = configuration_bindings[key]
+        if node["type"] in config.targets:
+            validate_parameter_values(definition["configuration"], effective, node["qualified_id"])
         condition = node.get("run_when")
         if condition is not None:
             if not registry.get(node["type"], {}).get("supports_run_when"):
                 raise Error("unsupported_feature", "This node does not support run_when", qualified_id=node["qualified_id"])
-            effective = configuration_bindings.get(key, node.get("configuration", {}))
             selected = entry(effective, condition["path"], node["qualified_id"])["value"]
             if selected != condition["equals"]:
                 inactive.add(key)
@@ -1782,7 +1909,6 @@ def plan(network, config, registry, discover_child, skipped=None):
             configuration_bindings.get(key, node.get("configuration", {})),
             qid,
         )
-        validate_selections(registry[node["type"]]["configuration"], choices, qid)
         if target.script_directory:
             target = script_target(target, choices, config.hosts, qid)
         expected_definition = registry[node["type"]]
@@ -1844,7 +1970,6 @@ def plan(network, config, registry, discover_child, skipped=None):
             key, qid, target, node, choices, settings,
             workflow_inputs=workflow_inputs.get(key, {}),
         )
-    validate_port_limits(execution_workflow, registry)
     from parameter_files import parameter_handle_path
 
     path_sources = {
@@ -1852,7 +1977,7 @@ def plan(network, config, registry, discover_child, skipped=None):
         if parameter_handle_path(edge.get("source_handle", ""), "output") == ("path",)
     }
     parents = bind_files(
-        execution_workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources
+        execution_workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources, domains
     )
     for key, (source, _) in runtime_inputs.items():
         if key in stages:

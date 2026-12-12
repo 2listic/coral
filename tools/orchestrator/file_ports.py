@@ -75,6 +75,7 @@ def instance_file_ports(definition, side, paths):
             "type": family["type"],
             "port_id": key,
             "connection_type": direction,
+            **({"min_connections": 1} if side == "inputs" or family["binding"] == "alias" else {}),
             **({"max_connections": 1} if side == "inputs" else {}),
         })
     return {**definition, "arguments": arguments, side: indices}

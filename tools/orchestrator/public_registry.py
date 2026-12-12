@@ -74,6 +74,8 @@ def named_ports(definition, side):
 
 
 def public_registry(registry):
+    from protocol import JSON_SELECTION_READER
+
     result = {}
     for key, node in registry.items():
         if key.startswith("__"):
@@ -95,6 +97,9 @@ def public_registry(registry):
             if "__backend" in child:
                 child["__backend"] = {**child["__backend"], "type_matching": "coral-cpp"}
             entry["value"] = {"registry": child}
+        if key == JSON_SELECTION_READER:
+            # The wire port carries the fixed domain. Only the native adapter accepts instance overrides.
+            entry["configuration"].pop("options", None)
         if node.get("selection_source"):
             entry.pop("configuration", None)
             entry.pop("configuration_exposable", None)

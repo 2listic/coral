@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 
 from public_registry import editor_tree, native_settings
 from execution import Machine
-from parameter_files import parse_prm
+from parameter_files import parse_prm, validate_parameter_values
 from protocol import Error, check, encode, parameter_text
 
 # This program runs next to the file, including when its target is behind SSH.
@@ -181,6 +181,7 @@ def access_parameter_file(config, request, *, template_owner=None):
     if stored["revision"] != request["expected_revision"]:
         raise Error("parameter_conflict", "Parameters changed. Reopen them before saving.")
     edited = native_settings(tree, request["parameters"])
+    validate_parameter_values(tree, edited, target.name)
     if tree != edited:
         content = parameter_text(edited, "parameters.prm") if stored["format"] == "prm" else encode(edited)
     payload.update(operation="write_parameter_file", expected_revision=stored["revision"],

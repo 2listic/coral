@@ -118,6 +118,7 @@ def arguments_for(ports, side):
             "name": f"{name} · {port['path']}" if "path" in port else name,
             "port_id": name, "type": port["type"],
             "connection_type": direction,
+            **({"min_connections": 1} if side == "inputs" else {}),
             **({"choices": port["choices"]} if "choices" in port else {}),
             **({"runtime_value": True} if "from" in port else {}),
             **({"runtime_input": True} if side == "inputs" and port["type"] != TYPES["file"] else {}),

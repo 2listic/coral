@@ -1,6 +1,7 @@
 """Materialize parameter file nodes inside saved CORAL graphs."""
 
 import json
+from decimal import Decimal, InvalidOperation
 import re
 from graphlib import TopologicalSorter
 from pathlib import PurePosixPath
@@ -104,6 +105,7 @@ def exposure(node, edge, direction, metadata="parameter_bindings"):
         raise Error(
             "invalid_edge",
             f"{node['qualified_id']}: undeclared {direction} parameter port",
+            qualified_id=node["qualified_id"],
         ) from error
 
 
@@ -112,13 +114,14 @@ def entry(tree, path, qid):
         tree = tree.get(key) if isinstance(tree, dict) else None
     if not isinstance(tree, dict) or not isinstance(tree.get("value"), str):
         raise Error(
-            "invalid_parameters", f"{qid}: missing parameter {' / '.join(path)}"
+            "invalid_parameters", f"{qid}: missing parameter {' / '.join(path)}",
+            qualified_id=qid,
         )
     return tree
 
 
 def convert(value, kind, qid):
-    if kind in {"string", "selection"}:
+    if kind in {"string", "std::string", "selection"} or kind not in LITERAL_TYPES:
         return value
     if kind == "bool" and value in {"true", "false"}:
         return value
@@ -133,25 +136,40 @@ def convert(value, kind, qid):
     ):
         return value
     raise Error(
-        "invalid_parameters", f"{qid}: {value!r} is invalid for a {kind} parameter"
+        "invalid_parameters", f"{qid}: {value!r} is invalid for a {kind} parameter",
+        qualified_id=qid,
     )
 
 
-def selection_choices(template, values, path):
-    """Use the declared pattern; only a declared sibling can supply a dynamic domain."""
-    parent = values
-    for part in path[:-1]:
-        template = template.get(part, {})
-        parent = parent.get(part, {})
-    declared = template.get(path[-1], {})
-    sibling = declared.get("selection_options")
-    pattern = re.fullmatch(r"\[Selection\s+(.*?)\]", declared.get("pattern_description", "")) or re.fullmatch(
-        r"\[Selection\s+(.*?)\]", declared.get("pattern", "")
-    )
-    if not sibling and not pattern:
-        return None
-    text = parent.get(sibling, {}).get("value", "") if sibling else pattern[1]
-    return [option.strip() for option in text.split("|") if option.strip()]
+def section_at(tree, path):
+    for part in path:
+        tree = tree.get(part, {}) if isinstance(tree, dict) else {}
+    return tree if isinstance(tree, dict) else {}
+
+
+def parameter_editor(declaration):
+    from public_registry import editor_tree
+    return editor_tree({"field": declaration})["field"].get("editor", {})
+
+
+def parameter_type(declaration):
+    editor = parameter_editor(declaration)
+    if "editor" not in declaration and declaration.get("selection_options"):
+        return "selection"
+    return editor.get("port_type", {
+        "selection": "selection", "boolean": "bool", "integer": "int", "number": "double",
+    }.get(editor.get("kind"), "string"))
+
+
+def selection_choices(template, effective, path):
+    """Use the declared editor, or the native pattern and its declared sibling."""
+    declared = section_at(template, path)
+    if "editor" not in declared and (sibling := declared.get("selection_options")):
+        parent = section_at(effective, path[:-1])
+        text = parent.get(sibling, {}).get("value", "")
+        return [option.strip() for option in text.split("|") if option.strip()]
+    editor = parameter_editor(declared)
+    return editor.get("choices") if editor.get("kind") == "selection" else None
 
 
 def check_selection_edge(offered, accepted, qid):
@@ -159,26 +177,44 @@ def check_selection_edge(offered, accepted, qid):
         raise Error("invalid_edge", f"{qid}: selection {offered} is incompatible with {accepted}", qualified_id=qid)
 
 
-def validate_selections(template, choices, qid):
+def validate_parameter_values(template, effective, qid, path=()):
     for key, declared in template.items():
-        actual = choices.get(key)
+        actual = effective.get(key)
         if not isinstance(declared, dict) or not isinstance(actual, dict):
             continue
+        address = (*path, key)
         if "value" not in declared:
-            if "value" not in actual:
-                validate_selections(declared, actual, f"{qid}.{key}")
+            validate_parameter_values(declared, actual, qid, address)
             continue
-        sibling = declared.get("selection_options")
-        pattern = re.fullmatch(r"\[Selection\s+(.*?)\]", declared["pattern_description"])
-        if sibling is None and pattern is None:
-            continue
-        text = entry(choices, [sibling], qid)["value"] if sibling else pattern[1]
-        options = [option.strip() for option in text.split("|") if option.strip()]
-        if actual.get("value") not in options:
-            raise Error("invalid_parameters", f"{qid}.{key}: choose one of {options}")
+        value = actual["value"]
+        options = selection_choices(template, effective, (key,))
+        editor = parameter_editor(declared)
+        kind = editor.get("kind")
+        message = None
+        if options is not None and value not in options:
+            message = f"choose one of {options}"
+        elif kind == "boolean" and value not in {"true", "false"}:
+            message = "expected true or false"
+        elif kind in {"integer", "number"}:
+            try:
+                number = Decimal(value)
+                if (not number.is_finite() or not re.fullmatch(
+                    r"[+-]?[0-9]+" if kind == "integer" else
+                    r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value
+                )):
+                    raise InvalidOperation
+            except InvalidOperation:
+                message = f"expected a finite {kind}"
+            else:
+                if ("minimum" in editor and number < Decimal(str(editor["minimum"]))
+                        or "maximum" in editor and number > Decimal(str(editor["maximum"]))):
+                    message = "value is outside the declared bounds"
+        if message:
+            raise Error("invalid_parameters", f"{qid}: {' / '.join(address)}: {message}",
+                        qualified_id=qid)
 
 
-def bind_configuration(workflow, registry):
+def bind_configuration(workflow, registry, *, canonical=False):
     """Resolve exposed values before scheduling, leaving the saved graph intact."""
     metadata = "configuration_exposures"
     nodes, edges = workflow["nodes"], workflow["edges"]
@@ -233,25 +269,33 @@ def bind_configuration(workflow, registry):
                     raise Error("invalid_parameters", f"{qid}: selection value is outside its choices", qualified_id=qid)
                 choices[key]["choice"]["value"] = value
             else:
-                validate_selections(template, choices[key], qid)
+                validate_parameter_values(template, choices[key], qid)
                 domain = selection_choices(template, choices[key], ["choice"])
             domains[key] = domain
+        qid = node["qualified_id"]
+        template = definition.get("configuration", {})
+        if key not in choices:
+            choices[key] = merge_choices(template, node.get("configuration", {}), qid)
         if metadata not in node:
             continue
-        qid = node["qualified_id"]
         if not definition.get("configuration_exposable"):
-            raise Error("invalid_parameters", f"{qid}: this node cannot expose configuration")
-        values = choices[key] if type_name in LITERAL_DEFAULTS else merge_choices(
-            definition["configuration"], node["configuration"], qid
-        )
+            raise Error("invalid_parameters", f"{qid}: this node cannot expose configuration",
+                        qualified_id=qid)
         seen = set()
         for port in node[metadata]["exposures"]:
             path = tuple(port["path"])
             if path in seen or not (port["input"] or port["output"]):
                 raise Error("invalid_parameters", f"{qid}: invalid repeated or unused exposure {path}")
             seen.add(path)
-            entry(values, path, qid)
-        choices[key] = values
+            entry(choices[key], path, qid)
+            declared = section_at(template, path)
+            if "value" in declared and type_name not in LITERAL_DEFAULTS:
+                expected = parameter_type(declared)
+                if LITERAL_TYPES.get(expected, expected) != LITERAL_TYPES.get(port["type"], port["type"]) or (
+                    canonical and expected == "selection" and port["type"] != "selection"
+                ):
+                    raise Error("invalid_parameters", f"{qid}: exposure {' / '.join(path)} requires {expected}",
+                                qualified_id=qid)
 
     incoming = {}
     configuration_edges = {}
@@ -297,7 +341,7 @@ def bind_configuration(workflow, registry):
             elif "source_handle" in edge:
                 output = exposure(nodes[source], edge, "output", metadata)
                 output_path = output["path"]
-                output_type = LITERAL_TYPES[output["type"]]
+                output_type = LITERAL_TYPES.get(output["type"], output["type"])
             else:
                 definition = registry.get(nodes[source]["type"], {})
                 try:
@@ -314,14 +358,15 @@ def bind_configuration(workflow, registry):
                 )
                 if declared is not None:
                     accepted = declared
-            offered = domains.get(source)
+            offered = domains.get(source, (output or {}).get("choices"))
             if "source_handle" in edge:
-                offered = selection_choices(registry[nodes[source]["type"]].get("configuration", {}), choices.get(source, {}), output_path)
+                live = selection_choices(registry[source_type].get("configuration", {}), choices[source], output_path)
+                offered = live if live is not None else output.get("choices")
             check_selection_edge(offered, accepted, qid)
             if output_type == "selection":
                 output_type = "std::string"
             if path in seen or output_type != LITERAL_TYPES.get(port["type"], port["type"]):
-                raise Error("invalid_edge", f"{qid}: incompatible or repeated input for {path}")
+                raise Error("invalid_edge", f"{qid}: incompatible or repeated input for {path}", qualified_id=qid)
             seen.add(path)
             if runtime and "source_handle" not in edge:
                 if nodes[target]["type"] not in LITERAL_DEFAULTS or path != ("value",) or child is not None:
@@ -354,7 +399,7 @@ def bind_configuration(workflow, registry):
             result = evaluate_expression(expression, value, kind, upstream, qid)
             literals[target] = current["value"]["value"] if kind == "double" and expression == "{value}" else scalar_text(result)
             primitive_values[qid] = {"input_value": value, "output_value": result}
-    return choices, execution_edges, workflow_bindings, primitive_values, runtime_inputs
+    return choices, execution_edges, workflow_bindings, primitive_values, runtime_inputs, domains
 
 
 def lower_coral_values(workflow, registry, workflow_inputs):

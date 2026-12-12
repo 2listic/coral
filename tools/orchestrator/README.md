@@ -161,7 +161,10 @@ older instance `value` still uses it as the local input.
 **Read JSON field** takes one File input and has variants for double, int,
 bool, string and selection. Its gear exposes a JSON Pointer, such as
 `/result` or `/results/0/value`. An empty pointer reads the whole document.
-For selection, provide the allowed strings in `options` as a JSON array.
+For a selection result, set the backend profile's optional `json_selection_choices`
+text parameter to a JSON array of allowed strings. The backend publishes the
+fixed domain on the Result port. Legacy native graphs can still provide their
+own `options` parameter.
 Connect **Result** to the exposed input of a compatible primitive. The
 reader waits for the file and reports its typed result during the run.
 For example, the receiving double can use `output_value = {value}`.

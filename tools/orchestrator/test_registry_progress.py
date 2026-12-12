@@ -165,6 +165,49 @@ class RegistryProgressTest(unittest.TestCase):
             json.loads(validation.stdout)["result"], {"valid": True, "nodes": {}}
         )
 
+    def test_discovery_uses_one_deadline_for_all_targets(self):
+        import runpy
+        from threading import Lock
+        from unittest.mock import patch
+        from protocol import Error
+
+        self.configure({f"Slow{i}": {"binary": leaf("/usr/bin/true", "[Anything]", "")}
+                        for i in range(10)})
+        api = runpy.run_path(str(CLI), run_name="discovery_deadline_test")
+        deadlines = []
+        lock = Lock()
+
+        def wait_until_deadline(target, *, deadline):
+            with lock:
+                deadlines.append(deadline)
+            time.sleep(max(0, deadline - time.monotonic()))
+            raise Error("discovery_timeout", f"{target.name}: deadline exceeded")
+
+        with patch.dict(api["registry_for"].__globals__, discover=wait_until_deadline,
+                        DISCOVERY_TIMEOUT=.02):
+            registry = api["registry_for"](configuration(read(self.config)))
+        self.assertEqual(len(deadlines), 10)
+        self.assertEqual(len(set(deadlines)), 1)
+        self.assertEqual(len(registry["__backend"]["unavailable_targets"]), 10)
+        self.assertIn("int", registry)
+
+    def test_a_bad_native_interface_does_not_hide_other_targets(self):
+        bad = self.root / "bad"
+        bad.write_text("#!/bin/sh\n"
+                       """echo '{"invalid":{"type":"invalid","node_type":"void_function","arguments":[],"inputs":[0],"outputs":[]}}' > node_types.json\n""")
+        bad.chmod(0o700)
+        plugin = self.root / "plugin"
+        plugin.touch()
+        self.configure({
+            "Bad": {"binary": leaf(str(bad), "[Anything]", ""), "plugin": leaf(str(plugin), "[Anything]", "")},
+            "Good": {"binary": leaf("/usr/bin/true", "[Anything]", "")},
+        })
+        result = json.loads(self.exchange().stdout)["result"]
+        self.assertNotIn("orchestrator::Bad", result)
+        self.assertIn("orchestrator::Bad", result["__backend"]["unavailable_targets"])
+        self.assertIn("orchestrator::Good", result)
+
+
     def test_failed_discovery_does_not_publish_an_unverified_target(self):
         self.configure(
             {"Missing": {
@@ -173,10 +216,14 @@ class RegistryProgressTest(unittest.TestCase):
         )
         response = self.exchange(progress=True)
         result = json.loads(response.stdout)
-        self.assertEqual(result["error"]["code"], "target_unavailable")
+        registry = result["result"]
+        self.assertIn("int", registry)
+        self.assertNotIn("orchestrator::Missing", registry)
+        self.assertIn("orchestrator::Missing", registry["__backend"]["unavailable_targets"])
         lines = response.stderr.splitlines()
         self.assertTrue(any("Discovery skipped orchestrator::Missing" in line for line in lines))
         events = [json.loads(line.removeprefix(PREFIX)) for line in lines if line.startswith(PREFIX)]
-        self.assertEqual(len(events), 1)
+        self.assertEqual(len(events), 2)
         self.assertEqual((events[0]["completed"], events[0]["total"]), (0, 1))
+        self.assertEqual((events[1]["completed"], events[1]["total"]), (1, 1))
         self.assertNotIn("orchestrator::Missing", events[0]["nodes"])
