@@ -1627,8 +1627,7 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
                 producer.target = replace(target, scheduler="none")
             binding.producer_qid = producer.qid
             binding.producer_workdir = producer.target.directory
-            if binding.location == "rundir" or binding.overwrite or producer.target.parameter_generator:
-                binding.producer_run_root = producer.target.run_root
+            binding.producer_run_root = producer.target.run_root
             destination = (
                 tuple(sorted(producer.target.ssh.items())),
                 posixpath.normpath(

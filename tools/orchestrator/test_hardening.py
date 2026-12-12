@@ -360,6 +360,82 @@ class HardeningTest(unittest.TestCase):
             hold.unlink()
         self.assertEqual(self.finished(run)["state"], "succeeded")
 
+    def test_historical_outputs_keep_original_bytes_and_detect_snapshot_mutation(self):
+        self.executable("Stage", 'printf original > history.txt',
+                        outputs={"history": {"type": "file", "path": "history.txt"}})
+        registry = self.send("describe")["result"]
+        doc = self.document(registry, [stage("Stage", id="producer"),
+            stage("LocalFile", configuration={"path": "history.txt", "input_file": False, "output_file": True,
+                                              "location": "workdir"})],
+            [edge("producer", "history", 1, "Produced by")])
+        run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+        first = self.send("outputs", run_id=run)["result"]["outputs"]["0"][0]
+        (self.work / "history.txt").write_text("replacement")
+        listing = self.send("outputs", run_id=run)["result"]["outputs"]["0"]
+        self.assertEqual(listing, [first])
+        args = dict(run_id=run, node_path=["producer"], name=first["name"], offset=0)
+        content = self.send("artifact", **args, artifact_revision=first["artifact_revision"])["result"]
+        self.assertEqual(base64.b64decode(content["data"]), b"original")
+        (self.jobs / run / "0/history.txt").write_text("mutated snapshot")
+        self.assertEqual(self.send("artifact", **args)["error"]["code"], "artifact_changed")
+
+    def test_replay_reads_fresh_scalar_results_and_checks_programs_before_admission(self):
+        flag = self.root / "already-ran"
+        producer = self.executable(
+            "Producer",
+            f"""if test -f "{flag}"; then echo '{{"number":2}}'; else echo '{{"number":1}}'; fi; touch "{flag}" """,
+            outputs={"number": {"type": "int", "from": {"stdout_json": "/number"}}},
+        )
+        self.executable("Consumer", 'printf %s "$1" > observed', inputs={"number": "int"},
+                        argv=["{inputs.number}"])
+        registry = self.send("describe")["result"]
+        doc = self.document(registry, [stage("Producer"), stage("Consumer")],
+                            [edge(0, "number", 1, "number")])
+        original = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(original)["state"], "succeeded")
+        self.assertEqual((self.jobs / original / "1/observed").read_text(), "1")
+        replay = self.send("replay", run_id=original)["result"]["run_id"]
+        self.assertEqual(self.finished(replay)["state"], "succeeded")
+        self.assertEqual((self.jobs / replay / "1/observed").read_text(), "2")
+        manifest = self.records / original / "plan.json"
+        plan = read(manifest)
+        manifest.write_text("{ malformed")
+        self.assertEqual(self.send("replay", run_id=original)["error"]["code"], "replay_unavailable")
+        changed = read(self.records / replay / "plan.json")
+        changed["stages"]["1"]["target"]["argv"] = ["other-input"]
+        write(manifest, changed)
+        error = self.send("replay", run_id=original)["error"]
+        self.assertEqual((error["code"], error["node_path"]), ("replay_unavailable", ["1"]))
+        write(manifest, plan)
+        producer.write_text("#!/bin/sh\nexit 1\n")
+        before = set(self.records.glob("run-*"))
+        error = self.send("replay", run_id=original)["error"]
+        self.assertEqual(error["code"], "replay_unavailable")
+        self.assertEqual(error["node_path"], ["0"])
+        self.assertEqual(set(self.records.glob("run-*")), before)
+
+
+    def test_log_pages_respect_utf8_byte_budget_and_cursor(self):
+        self.executable("Stage", 'printf "\\377\\377\\377"; printf "é🙂end"')
+        registry = self.send("describe")["result"]
+        run = self.send("submit", network=self.document(registry, [stage("Stage")]),
+                        **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+        lines, previous = [], None
+        for _ in range(12):
+            args = {"cursor": previous} if previous is not None else {}
+            page = self.send("logs", run_id=run, limit=4, **args)["result"]
+            self.assertLessEqual(sum(len(text.encode()) for text in page["logs"].values()), 4)
+            lines.extend(page["logs"].values())
+            cursor = page["next_cursor"]
+            if cursor is None:
+                break
+            self.assertNotEqual(cursor, previous)
+            previous = cursor
+        else:
+            self.fail("Logs never reached the end")
+        self.assertEqual("".join(lines), "���é🙂end")
 
 
 if __name__ == "__main__":

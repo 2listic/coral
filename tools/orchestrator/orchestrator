@@ -18,7 +18,7 @@ import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from graphlib import TopologicalSorter
 from pathlib import Path
 
@@ -36,6 +36,7 @@ try:
         resolve_references,
         stage_directory,
         stage_fingerprints,
+        static_replay_context,
     )
     from scheduling import admission_lock, change_scheduling, initialize_scheduling, scheduling_status
     from protocol import (
@@ -85,44 +86,63 @@ ARTIFACT_METADATA = """
 import hashlib
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 
-def allowed(path, root):
-    return path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(root.resolve())
+def open_artifact(path, root):
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise FileNotFoundError(path)
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    stream = os.fdopen(fd, 'rb')
+    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+        stream.close()
+        raise FileNotFoundError(path)
+    return stream
 
-def revision(stat):
-    fields = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+def revision(info):
+    fields = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
     return hashlib.sha256(repr(fields).encode()).hexdigest()
+
+def checksum(stream):
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+        digest.update(chunk)
+    return digest.hexdigest()
 """
 
 LIST_ARTIFACTS = ARTIFACT_METADATA + """
 result = {}
-for name, filename, directory in json.load(sys.stdin):
-    path = Path(filename)
+for name, filename, directory, recorded in json.load(sys.stdin):
     try:
-        if allowed(path, Path(directory)):
-            result[name] = revision(path.stat())
-    except FileNotFoundError:
+        with open_artifact(Path(filename), Path(directory)) as stream:
+            before = revision(os.fstat(stream.fileno()))
+            current = not recorded or checksum(stream) == recorded
+            if current and before == revision(os.fstat(stream.fileno())):
+                result[name] = before
+    except OSError:
         pass
 print(json.dumps(result))
 """
 
 READ_ARTIFACT = ARTIFACT_METADATA + """
 path, root = map(Path, sys.argv[1:3])
-if not allowed(path, root):
-    if sys.argv[5]:
-        sys.stdout.buffer.write(b"changed")
-        sys.exit(0)
-    sys.exit('Artifact is not a regular file within the execution directory')
-with path.open('rb') as stream:
-    before = revision(os.fstat(stream.fileno()))
-    stream.seek(int(sys.argv[3]))
-    data = stream.read(int(sys.argv[4]))
-    if before != revision(os.fstat(stream.fileno())) or (sys.argv[5] and before != sys.argv[5]):
-        sys.stdout.buffer.write(b"changed")
-    else:
-        sys.stdout.buffer.write(before.encode() + b"\\n" + data)
+offset, size = map(int, sys.argv[3:5])
+expected, recorded = sys.argv[5:7]
+try:
+    with open_artifact(path, root) as stream:
+        before = revision(os.fstat(stream.fileno()))
+        if (expected and before != expected) or (offset == 0 and recorded and checksum(stream) != recorded):
+            sys.stdout.buffer.write(b"changed")
+            sys.exit(0)
+        stream.seek(offset)
+        data = stream.read(size)
+        if before != revision(os.fstat(stream.fileno())):
+            sys.stdout.buffer.write(b"changed")
+        else:
+            sys.stdout.buffer.write(before.encode() + b"\\n" + data)
+except OSError:
+    sys.stdout.buffer.write(b"changed")
 """
 
 
@@ -251,6 +271,7 @@ def validation_result(config, network, stages, parents, artifacts, verified_inpu
              for qid in available | evaluated}
     reusable = set()
     collections = {}
+    reusable_paths = {}
     preview = config.runs_directory / "run-preview"
     for key in TopologicalSorter(parents).static_order():
         stage = stages[key]
@@ -259,6 +280,10 @@ def validation_result(config, network, stages, parents, artifacts, verified_inpu
         machine = Machine(stage.target)
         try:
             bind_collection_inputs(stage, collections.get)
+            for name, binding in stage.inputs.items():
+                cached_path = reusable_paths.get(binding.qid)
+                if cached_path is not None and not binding.workdir_collection:
+                    stage.inputs[name] = replace(binding, resolved_output=cached_path)
             hashes = input_digests(stage, machine, preview.name, available)
             fingerprint, _ = stage_fingerprints(
                 stage, machine, hashes, artifacts[key], stage_argv(stage, "{run_directory}"), run_id=preview.name
@@ -278,8 +303,9 @@ def validation_result(config, network, stages, parents, artifacts, verified_inpu
             continue
         reusable.add(key)
         nodes[stage.qid] = {"qualified_id": stage.qid, "state": "succeeded", "reused": True}
-        for name in cached[0]:
+        for name, path in cached[0].items():
             qid = stage.outputs[name].qid
+            reusable_paths[qid] = path
             available.add(qid)
             nodes[qid] = {"qualified_id": qid, "state": "succeeded"}
     nodes.update(skipped_nodes(skipped))
@@ -361,17 +387,39 @@ def new_replay(source):
     for filename in ("plan.json", "network.json", "backend.config.json", "effective"):
         if not (source / filename).exists():
             raise Error("replay_unavailable", f"Missing recorded replay context: {filename}")
-    plan = read(source / "plan.json")
+    try:
+        plan = read(source / "plan.json")
+        stages = plan["stages"]
+        if not isinstance(stages, dict) or any(
+            not isinstance(stage, dict) or not isinstance(stage.get("qid"), str) for stage in stages.values()
+        ):
+            raise ValueError("Invalid recorded stages")
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise Error("replay_unavailable", "Cannot read the recorded execution plan") from error
     expected = {}
-    for key, stage in plan["stages"].items():
+    for key, stage in stages.items():
         qid = stage["qid"]
         state_file = source / qid / "state.json"
         if not state_file.is_file() or not (source / "effective" / key).is_dir():
             raise Error("replay_unavailable", f"{qid}: missing recorded stage context", qualified_id=qid)
-        fingerprint = read(state_file).get("replay_fingerprint")
-        if fingerprint is None:
-            raise Error("replay_unavailable", f"{qid}: the source run has no recorded fingerprint")
-        expected[qid] = fingerprint
+        try:
+            recorded = read(state_file)
+            if "replay_context" in recorded:
+                replay_stage = recorded_stage(stage)
+                current = static_replay_context(
+                    replay_stage, Machine(replay_stage.target), effective_files(source, key),
+                    argv=stage_argv(replay_stage, "{run_directory}"),
+                )
+                if current != recorded["replay_context"]:
+                    raise Error("replay_unavailable", "A recorded program, input, or effective setting changed")
+                expected[qid] = current
+            elif fingerprint := recorded.get("replay_fingerprint"):
+                expected[qid] = fingerprint
+            else:
+                raise Error("replay_unavailable", "The source run has no recorded fingerprint")
+        except (Error, OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+            raise Error("replay_unavailable", f"{qid}: {error}",
+                        qualified_id=getattr(error, "qualified_id", None) or qid) from error
     run = allocate_run(source.parent)
     try:
         for filename in ("network.json", "backend.config.json"):
@@ -679,10 +727,20 @@ def log_page(run, stages, nodes, cursor, budget):
         data = log_chunk(run, key, stages[key], nodes[key], offset, budget + 1)
         if data is not None:
             more = len(data) > budget
-            decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-            response[key] = decoder.decode(data[:budget], final=not more)
-            consumed = min(len(data), budget) - len(decoder.getstate()[0])
-            budget -= consumed
+            decoder = codecs.getincrementaldecoder("utf-8")(errors="surrogateescape")
+            decoded = decoder.decode(data[:budget], final=not more)
+            output, consumed = [], 0
+            for character in decoded:
+                raw_width = len(character.encode("utf-8", errors="surrogateescape"))
+                display = "\ufffd" if 0xDC80 <= ord(character) <= 0xDCFF else character
+                encoded_width = len(display.encode("utf-8"))
+                if encoded_width > budget:
+                    more = True
+                    break
+                budget -= encoded_width
+                consumed += raw_width
+                output.append(display)
+            response[key] = "".join(output)
             if more:
                 offset += consumed
                 break
@@ -728,6 +786,8 @@ def inspect_run(run, operation, qid=None, cursor=None, limit=LOG_PAGE_BYTES):
                 "job.sh",
                 ".exit-code",
                 ".exit-code.tmp",
+                ".stdout.json",
+                ".input-failure",
                 "network.json",
                 target.parameter_file,
             }
@@ -736,7 +796,8 @@ def inspect_run(run, operation, qid=None, cursor=None, limit=LOG_PAGE_BYTES):
             )
             files = (name.removeprefix("./") for name in machine.files(directory))
             snapshots = {name for name, binding in stage["outputs"].items()
-                         if binding.get("producer_run_root") and name in node.get("declared_outputs", {})}
+                         if (binding["location"] == "rundir" or binding.get("overwrite")
+                             or binding.get("workdir_collection")) and name in node.get("declared_outputs", {})}
             if target.parameter_generator and node["state"] == "succeeded":
                 snapshots.add(target.parameter_file)
             permanent = {
@@ -773,13 +834,19 @@ def output_media_type(name):
     return mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
-def artifact_location(directory, name, target):
-    path = directory / name
-    if path.is_relative_to(directory):
-        return path, str(directory)
-    if target.workflow_directory and path.is_relative_to(target.workflow_directory):
-        return path, target.workflow_directory
-    return path, target.directory
+def artifact_location(record, name, target):
+    directory = Path(record["directory"])
+    logical = next((key for key, path in record.get("declared_outputs", {}).items()
+                    if name in {path, key}), None)
+    if logical is not None and logical in record.get("output_snapshots", ()):
+        path = directory / logical
+    else:
+        path = directory / name
+    root = str(directory) if path.is_relative_to(directory) else (
+        target.workflow_directory if target.workflow_directory and path.is_relative_to(target.workflow_directory)
+        else target.directory
+    )
+    return path, root, record.get("output_hashes", {}).get(logical)
 
 
 def describe_outputs(run):
@@ -791,48 +858,53 @@ def describe_outputs(run):
     for qid, filenames in listings["outputs"].items():
         target = Target(**stages[qid]["target"])
         root = target.visualizer_root
-        directory = Path(read(run / qid / "state.json")["directory"])
-        locations = [(name, *artifact_location(directory, name, target)) for name in filenames]
+        record = read(run / qid / "state.json")
+        locations = [(name, *artifact_location(record, name, target)) for name in filenames]
         entries = []
         if locations:
             machine = Machine(target)
             python = "python3" if machine.ssh else sys.executable
-            request = json.dumps([(name, str(path), folder) for name, path, folder in locations])
+            request = json.dumps([(name, str(path), folder, checksum) for name, path, folder, checksum in locations])
             revisions = json.loads(machine.call([python, "-c", LIST_ARTIFACTS], data=request.encode()).stdout)
-            for name, path, _ in locations:
-                if name not in revisions:
+            for name, path, _, checksum in locations:
+                revision = revisions.get(name)
+                if revision is None and checksum is None:
                     continue
-                entry = {"name": name, "media_type": output_media_type(name), "artifact_revision": revisions[name]}
-                if root and path.is_relative_to(root):
-                    entry["view_path"] = path.relative_to(root).as_posix()
-                    if target.visualizer_url and entry["media_type"] in {"application/vnd.vtk", "application/vnd.paraview.state+xml"}:
-                        entry["viewer_url"] = target.visualizer_url.rstrip("/") + "/api/open?" + urlencode({"file": entry["view_path"]})
+                entry = {"name": name, "media_type": output_media_type(name)}
+                if revision is not None:
+                    entry["artifact_revision"] = revision
+                    if root and path.is_relative_to(root):
+                        entry["view_path"] = path.relative_to(root).as_posix()
+                        if target.visualizer_url and entry["media_type"] in {"application/vnd.vtk", "application/vnd.paraview.state+xml"}:
+                            entry["viewer_url"] = target.visualizer_url.rstrip("/") + "/api/open?" + urlencode({"file": entry["view_path"]})
                 entries.append(entry)
         listings["outputs"][qid] = entries
     return listings
 
 
 def artifact(run, qid, name, offset, expected=None):
+    if qid is None:
+        raise Error("unknown_node", "An artifact request requires its producing node")
     outputs = inspect_run(run, "outputs", qid)["outputs"].get(qid, [])
     if name not in outputs:
         if expected:
             raise Error("artifact_changed", "Listed artifact is no longer available", qualified_id=qid)
-        raise Error("unknown_output", "Select an output listed for this stage")
+        raise Error("unknown_output", "Select an output listed for this stage", qualified_id=qid)
     stage = next(item for item in read(run / "plan.json")["stages"].values() if item["qid"] == qid)
     target = Target(**stage["target"])
-    directory = Path(read(run / qid / "state.json")["directory"])
-    path, root = artifact_location(directory, name, target)
+    record = read(run / qid / "state.json")
+    path, root, checksum = artifact_location(record, name, target)
     machine = Machine(target)
     python = "python3" if machine.ssh else sys.executable
     packet = machine.call([python, "-c", READ_ARTIFACT, str(path), root, str(offset),
-                           str(ARTIFACT_CHUNK + 1), expected or ""]).stdout
+                           str(ARTIFACT_CHUNK + 1), expected or "", checksum or ""]).stdout
     if packet == b"changed":
-        raise Error("artifact_changed", "Artifact changed during the read", qualified_id=qid)
+        raise Error("artifact_changed", "Artifact is missing or differs from the recorded result", qualified_id=qid)
     revision, data = packet.split(b"\n", 1)
     return {
         "artifact_revision": revision.decode(),
-        "name": path.name,
-        "media_type": output_media_type(path.name),
+        "name": name,
+        "media_type": output_media_type(name),
         "data": base64.b64encode(data[:ARTIFACT_CHUNK]).decode("ascii"),
         "next_offset": offset + ARTIFACT_CHUNK if len(data) > ARTIFACT_CHUNK else None,
     }
@@ -993,11 +1065,20 @@ def dispatch(request, path, registry_progress=None):
             key = next((k for k, v in stored_paths(run).items() if v == request["node_path"]), None)
             if key is None:
                 raise Error("unknown_node", "Unknown artifact producer")
-        return artifact(run, key, request["name"], request["offset"], request.get("artifact_revision"))
+        try:
+            return artifact(run, key, request["name"], request["offset"], request.get("artifact_revision"))
+        except Error as error:
+            error.node_path = stored_paths(run).get(error.qualified_id)
+            raise
     if operation == "outputs":
         return describe_outputs(find_run(config, request["run_id"]))
     if operation == "replay":
-        run = new_replay(find_run(config, request["run_id"]))
+        source = find_run(config, request["run_id"])
+        try:
+            run = new_replay(source)
+        except Error as error:
+            error.node_path = stored_paths(source).get(error.qualified_id)
+            raise
         return locate(public_status(enqueue(run)), stored_paths(run))
     if operation in {"status", "logs", "cancel", "pause", "resume"}:
         run = find_run(config, request["run_id"])

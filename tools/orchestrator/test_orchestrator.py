@@ -636,10 +636,11 @@ printf 'message to stderr' >&2
         self.assertEqual(result["state"], "succeeded")
         self.assertEqual((self.jobs / result["run_id"] / "0/copied.txt").read_text(), "original")
         data.write_text("edited")
-        self.assertEqual(replay()["nodes"]["0"]["error"]["code"], "replay_input_changed")
+        edited = self.exchange("replay", run_id=source)["error"]
+        self.assertEqual((edited["code"], edited["qualified_id"]), ("replay_unavailable", "0"))
         data.unlink()
-        failure = replay()["nodes"]["0"]["error"]
-        self.assertEqual((failure["code"], failure["qualified_id"]), ("missing_input", "1"))
+        missing = self.exchange("replay", run_id=source)["error"]
+        self.assertEqual((missing["code"], missing["qualified_id"]), ("replay_unavailable", "1"))
 
     def test_replay_forwards_fresh_output_and_requires_recorded_context(self):
         flag = self.root / "already-ran"

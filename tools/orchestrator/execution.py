@@ -33,6 +33,7 @@ from file_artifacts import (
     resolve_references,
     stage_directory,
     stage_fingerprints,
+    static_replay_context,
 )
 from json_values import read_json_value, selection_options
 from parameter_files import LITERAL_KINDS, stage_parameter_files
@@ -774,6 +775,11 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
         for qid in available:
             mark(touch, qid, "succeeded")
         input_hashes = input_digests(stage, machine, run.name, available)
+        fingerprint_argv = stage_argv(stage, "{run_directory}")
+        replay_context = static_replay_context(stage, machine, artifacts, argv=fingerprint_argv,
+                                               input_hashes=input_hashes)
+        if isinstance(expected, dict) and replay_context != expected:
+            raise Error("replay_input_changed", f"{stage.qid}: the recorded context changed after admission")
         previous_scalar = read(run / stage.scalar_source / "state.json") if stage.scalar_source else None
         scalar_arguments = dict(stage.scalar_arguments)
         for port, (source, source_port) in stage.scalar_dependencies.items():
@@ -786,11 +792,12 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             artifacts = {target.parameter_file: render_parameters(stage, machine, path)}
         check_output_names(stage, artifacts)
         fingerprint, replay_fingerprint = stage_fingerprints(
-            stage, machine, input_hashes, artifacts, stage_argv(stage, "{run_directory}"),
-            previous_scalar, scalar_arguments, run_id=run.name,
+            stage, machine, input_hashes, artifacts, fingerprint_argv,
+            previous_scalar, scalar_arguments, run_id=run.name, programs=replay_context["programs"],
         )
-        record.update(fingerprint=fingerprint, replay_fingerprint=replay_fingerprint, input_hashes=input_hashes)
-        if expected is not None and replay_fingerprint != expected:
+        record.update(fingerprint=fingerprint, replay_fingerprint=replay_fingerprint,
+                      replay_context=replay_context, input_hashes=input_hashes)
+        if isinstance(expected, str) and replay_fingerprint != expected:
             raise Error("replay_input_changed", f"{stage.qid}: fingerprint differs from the recorded run")
         artifacts, argv = resolve_references(
             stage, artifacts, stage_argv(stage, directory), run.name, scalar_arguments
@@ -818,8 +825,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             # A downstream reader must see this run's bytes even if a later
             # publisher atomically replaces the permanent file.
             for name, path in outputs.items():
-                binding = stage.outputs[name]
-                snapshot = binding.input_path(run.name, target.directory)
+                snapshot = str(PurePosixPath(directory) / name)
                 if snapshot != path:
                     machine.call(["mkdir", "-p", "--", str(PurePosixPath(snapshot).parent)])
                     machine.call(["cp", "--", path, snapshot])
@@ -827,7 +833,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                         cached = None
                         break
         if cached is not None:
-            record.update(declared_outputs=outputs, output_hashes=hashes, reused=True)
+            record.update(declared_outputs=outputs, output_hashes=hashes, output_snapshots=sorted(outputs), reused=True)
             code = 0
             return "succeeded"
         for name in stage.outputs:
@@ -930,7 +936,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                 if input_digests(stage, machine, run.name, current) != input_hashes:
                     raise Error("input_changed", f"{stage.qid}: an input changed during execution")
             outputs, hashes = publish_outputs(stage, machine, run.name)
-            record.update(declared_outputs=outputs, output_hashes=hashes)
+            record.update(declared_outputs=outputs, output_hashes=hashes, output_snapshots=sorted(outputs))
             if is_collection(stage):
                 record["collection_digest"] = collection_digest(machine, directory)
                 if not record["collection_digest"]:

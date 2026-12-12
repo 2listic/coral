@@ -436,11 +436,31 @@ Older input variants remain reusable. A blank collection uses the ordinary
 single-file publication and overwrite settings.
 
 `replay` uses the saved execution plan and effective parameter documents from
-a successful run. The original target and files must still be accessible.
-Changed declared inputs or executable bytes fail the affected stage before it
-starts. The original permanent-output policy applies. An `exclusive` stage
-waits for other active stages in the workflow to finish and runs alone. The
-status names that wait separately from graph dependencies.
+a successful run. New runs record hashes of the executable, plugin, static inputs
+and effective parameter files. Replay checks these before accepting a new run
+and checks them again before each stage starts. Producers supply fresh values
+and files to downstream stages. The original permanent-output policy applies.
+
+Set the optional root `max_parallel_stages` parameter to an integer from 1 to 128
+to set the number of admitted stages per run. It defaults to 8. An `exclusive`
+stage waits for other active stages in the workflow to finish and runs alone.
+Status distinguishes the parallel limit, an exclusive stage and dependency waits.
+
+A submitted run retains its request key and worker ownership in the run store.
+After an interrupted exchange, a retry can launch a worker if execution was
+never claimed. If a claimed worker dies, status records a terminal outcome on
+the same run ID. It preserves completed stages and reports `worker_lost` for
+unfinished stages. Locally supervised commands and SSH sessions receive
+cancellation when their owner disappears. Slurm admissions record a unique job
+name before submission so recovery can request cancellation even if the
+submission reply was lost. Status includes a diagnostic if the scheduler
+cannot confirm the cleanup request.
+
+The output listing and artifact download use the per-run copy of each
+declared result and verify its recorded checksum. Permanent copies in
+`workdir` and `workflowdir` can change independently. A missing or altered
+recorded result reports `artifact_changed`. Download continuations still
+require the revision from the previous page.
 
 ## Transfer files
 

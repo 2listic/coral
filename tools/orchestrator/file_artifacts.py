@@ -17,6 +17,7 @@ RESERVED = {
     "status",
     ".exit-code",
     ".exit-code.tmp",
+    ".stdout.json",
     SLURM_INPUT_FAILURE,
 }
 CHECK_FILE = """
@@ -141,7 +142,33 @@ def input_digests(stage, machine, run_id, available):
     return inputs
 
 
-def stage_fingerprints(stage, machine, inputs, files, argv, previous_scalar=None, scalar_arguments=None, run_id=None):
+def program_digests(stage, machine):
+    return {path: file_digest(machine, path)
+            for path in (stage.target.binary, stage.target.plugin, stage.target.script_path) if path}
+
+
+def static_replay_context(stage, machine, artifacts, *, argv, input_hashes=None):
+    if input_hashes is None:
+        available = set(check_inputs(stage, machine))
+        input_hashes = {
+            name: file_digest(machine.for_file(binding), binding.final_path(None, stage.target.directory))
+            if binding.qid in available else None
+            for name, binding in stage.inputs.items() if binding.producer_qid is None
+        }
+    return {
+        "programs": program_digests(stage, machine),
+        "execution": {
+            "argv": argv, "parameters": values(stage.choices),
+            "resources": list(stage.resources), "scheduler": stage.target.scheduler,
+        },
+        "inputs": {name: value for name, value in input_hashes.items()
+                   if stage.inputs[name].producer_qid is None},
+        "effective": {name: hashlib.sha256(text.encode("utf-8")).hexdigest()
+                      for name, text in artifacts.items()},
+    }
+
+
+def stage_fingerprints(stage, machine, inputs, files, argv, previous_scalar=None, scalar_arguments=None, run_id=None, *, programs=None):
     choices = values(stage.choices)
     choices.pop("run_policy", None)
     choices.pop("exclusive", None)
@@ -150,11 +177,7 @@ def stage_fingerprints(stage, machine, inputs, files, argv, previous_scalar=None
         "files": files,
         "choices": choices,
         "argv": argv,
-        "programs": {
-            path: file_digest(machine, path)
-            for path in (stage.target.binary, stage.target.plugin, stage.target.script_path)
-            if path
-        },
+        "programs": program_digests(stage, machine) if programs is None else programs,
         "target": [stage.target.directory, stage.target.ssh, stage.target.scheduler],
         "interface": stage.target.interface,
         "scalar_arguments": stage.scalar_arguments if scalar_arguments is None else scalar_arguments,
