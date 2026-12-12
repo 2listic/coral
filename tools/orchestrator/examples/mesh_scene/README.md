@@ -8,8 +8,9 @@
 
 The CORAL submodule's `test_files/graph-no-name.json` uses
 `GridOut::write_vtk<2>` and supplies its filename through a string literal
-connected to `std::ofstream`. The workflow changes that literal to
-`mesh.vtk`. Each downstream stage consumes the file bound by the same run.
+connected to `std::ofstream`. The workflow binds that literal to the delegated stage's named File output
+`mesh`. The two executable profiles declare their own named File inputs and
+outputs. Each downstream stage consumes the file from the same run.
 
 ## Generate and run
 
@@ -30,6 +31,7 @@ tools/orchestrator/orchestrator --configuration "$workspace/backend.config.json"
   run "$workspace/network.json" > "$workspace/run.json"
 ```
 
+The preparation script writes a canonical v1 document in `network.json`.
 The run result reports the paths of `mesh.vtk`, `field.vtk` and `scene.pvsm`.
 Copy the three files to a new directory and move the original run directory
 out of the way. Run `pvpython "$example/verify_scene.py" /path/to/new-directory`
