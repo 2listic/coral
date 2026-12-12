@@ -404,12 +404,13 @@ launch, the Python backend substitutes the absolute path in that stage’s run
 directory. Outputs declared by the executable or delegated workflow are
 available as references even when they have no downstream File connection.
 
-A producer writes to its stage directory. Consumers receive the published path
-for a permanent output. A generated file can be shared directly among stages
+A producer writes to its stage directory. Consumers read the run copy.
+A permanent publication also remains at its configured destination. A generated
+file can be shared directly among stages
 on the same execution host. Use **Transfer** to copy it to a different path or
 host. Use `{outputs.name}` in an executable’s declared `argv` to refer to an
 output by port ID. The editor stores these references in the corresponding
-[configuration value](../../README.md#elementary-values-and-connections).
+[configuration value](../../schemas/workflow-contract-v1.md#elementary-values).
 
 Validation checks required external inputs and verifies that the producer and
 consumer relationships are acyclic. Inputs with a producer are checked before

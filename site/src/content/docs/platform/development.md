@@ -15,6 +15,8 @@ See the [repository README](https://github.com/2listic/dealiiX-platform/blob/mai
 
 - [Workflow contract v1](../reference/workflow-contract/) and [schemas, examples, and field-by-field reference](../reference/schemas/)
 - [JavaScript protocol mock](../reference/protocol-mock/) for local contract checks and the example workflow
+- [Backend integration](../reference/backend-integration/) for the subprocess protocol and advertised capabilities
+- [Python orchestrator](../reference/python-orchestrator/) for installation profiles, run controls, scheduling, and file handling
 - [Unit and end-to-end tests](https://github.com/2listic/dealiiX-platform#testing) for the editor and its integration with Coral Remote Server
 
 ## Contributing and releasing
