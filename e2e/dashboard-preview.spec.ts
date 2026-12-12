@@ -60,9 +60,14 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
         .click()
     }
 
-    for (const ports of [[], ['preview'], ['pressure']]) {
+    for (const ports of [[], ['preview'], ['pressure'], ['mesh']]) {
       const fixture = JSON.parse(original)
       const group = fixture.workflow.nodes['0']
+      group.outputs.mesh = { node: 'solver', port: 'mesh' }
+      group.workflow.nodes['0'].file_outputs.push({
+        path: 'mesh.pvd',
+        port_id: 'mesh',
+      })
       group.outputs = Object.fromEntries(
         ports.map((port) => [port, group.outputs[port]])
       )
@@ -90,6 +95,47 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
           exact: true,
         })
       ).toHaveCount(ports.includes('pressure') ? 1 : 0)
+      const mesh = tiles.getByRole('button', {
+        name: 'Local preview writer · mesh.pvd',
+        exact: true,
+      })
+      await expect(mesh).toHaveCount(ports.includes('mesh') ? 1 : 0)
+      if (ports.includes('mesh')) {
+        const pin = editor.getByRole('button', {
+          name: 'Switch between fixed and collapsible menu',
+        })
+        await pin.click()
+        await expect(pin).toHaveAttribute('aria-pressed', 'true')
+        await mesh.dragTo(
+          editor.getByRole('region', { name: 'Dashboard grid' }),
+          {
+            targetPosition: { x: 24, y: 24 },
+          }
+        )
+        await expect(
+          editor.getByRole('button', {
+            name: 'Configure Local preview writer',
+            exact: true,
+          })
+        ).toBeVisible()
+        await editor
+          .getByRole('button', { name: 'Open dashboard', exact: true })
+          .click()
+        await expect(
+          editor.getByRole('button', {
+            name: 'Local preview writer',
+            exact: true,
+          })
+        ).toBeVisible()
+        await editor
+          .getByRole('button', {
+            name: 'Back to dashboard editor',
+            exact: true,
+          })
+          .click()
+        await pin.click()
+        await expect(pin).toHaveAttribute('aria-pressed', 'false')
+      }
       await editor
         .getByRole('button', { name: 'Back to editor', exact: true })
         .click()
@@ -286,35 +332,39 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await removeMovedItem.click()
     await expect(removeMovedItem).toHaveCount(0)
 
+    await drop('Run stages', runPanel)
+    const display = dashboard.getByRole('combobox', {
+      name: 'Display',
+      exact: true,
+    })
+    const saveConfiguration = dashboard.getByRole('button', {
+      name: 'Save configuration',
+      exact: true,
+    })
+    const configureFile = previewPanel.getByRole('button', {
+      name: 'Configure Local preview writer',
+      exact: true,
+    })
     await drop('Local preview writer · preview.png', previewPanel)
+    await configureFile.click()
+    await display.selectOption({ label: 'Image preview' })
+    await saveConfiguration.click()
     await expect(
       previewPanel.getByText('preview.png', { exact: true })
     ).toBeVisible()
+
     await drop('Local preview writer · pressure.csv', previewPanel)
-    const configureCsv = previewPanel.getByRole('button', {
-      name: 'Configure pressure.csv',
-      exact: true,
-    })
-    await configureCsv.click()
-    await expect(
-      dashboard.getByRole('heading', { name: 'Configure pressure.csv' })
-    ).toBeVisible()
+    await configureFile.click()
+    await display.selectOption({ label: 'CSV plot' })
     await dashboard.getByRole('textbox', { name: 'X column' }).fill('time')
     await dashboard
       .getByRole('textbox', { name: 'Y columns' })
       .fill('inlet_pressure, outlet_pressure')
-    await dashboard
-      .getByRole('button', { name: 'Save configuration', exact: true })
-      .click()
+    await saveConfiguration.click()
     await expect(
-      dashboard.getByRole('heading', { name: 'Configure pressure.csv' })
-    ).toBeHidden()
-    const output = dashboard.getByLabel('Artifact output', { exact: true })
-    await drop('Open result', previewPanel)
-    await output.selectOption({
-      label: 'Circulation / Local preview writer / pressure.csv',
-    })
-    await add.click()
+      previewPanel.getByText('pressure.csv', { exact: true })
+    ).toBeVisible()
+    await drop('Local preview writer · pressure.csv', previewPanel)
 
     await palette
       .getByRole('button', { name: 'Text', exact: true })
@@ -426,8 +476,23 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect(
       dashboard.getByRole('button', { name: 'Rename dashboard', exact: true })
     ).toBeVisible()
+    await runPanel
+      .getByRole('button', { name: 'Execution on the left', exact: true })
+      .click()
     await dashboard.getByRole('button', { name: 'Save dashboard' }).click()
-    await expect(dashboard).toBeHidden()
+    await expect
+      .poll(
+        async () =>
+          JSON.parse(await readFile(file, 'utf8')).extensions[
+            'dealiix.dashboard.v1'
+          ].views.main.name
+      )
+      .toBe('Live preview')
+    await expect(currentView).toHaveText('Execution on the left')
+    await expect(rail).toBeVisible()
+    await dashboard
+      .getByRole('button', { name: 'Back to editor', exact: true })
+      .click()
 
     const saved = JSON.parse(await readFile(file, 'utf8')).extensions[
       'dealiix.dashboard.v1'
@@ -453,6 +518,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
           items: [
             { kind: 'run_controls' },
             { kind: 'run_status' },
+            { kind: 'stages' },
             { kind: 'dashboard_link', view_id: child },
           ],
         },
@@ -526,6 +592,13 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await dashboard.getByRole('button', { name: 'Start run' }).click()
     const status = dashboard.getByRole('status')
     await expect(status).toContainText('running')
+    const stageGroup = runPanel
+      .locator('details')
+      .filter({ hasText: 'Circulation' })
+    await stageGroup.locator('summary').click()
+    await expect(
+      stageGroup.getByText('Local preview writer', { exact: true })
+    ).toBeVisible()
     const image = dashboard.getByRole('img', { name: 'preview.png' })
     const plot = dashboard.getByRole('img', { name: 'pressure.csv' })
     await expect(image).toBeVisible()
@@ -565,7 +638,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })
     }, download)
     const result = dashboard.getByRole('button', {
-      name: 'Save result',
+      name: 'Local preview writer',
       exact: true,
     })
     await result.click()
