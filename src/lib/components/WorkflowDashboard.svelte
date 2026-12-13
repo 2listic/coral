@@ -57,6 +57,9 @@
   let dialog: HTMLDialogElement
   let gridElement: HTMLDivElement
   let canvas = $state<HTMLDivElement>()
+  let canvasHeight = $state(0)
+  let errorHeight = $state(0)
+  const minimumCellHeight = 52
   let grid = $state.raw<GridStack | null>(null)
   let editing = $state(false)
   let shown = $state(false)
@@ -274,6 +277,15 @@
     })
   }
 
+  function fitGridHeight(availableHeight = canvas?.clientHeight) {
+    if (!grid || !availableHeight) return
+    const rows = grid.getRow()
+    if (!rows) return
+    grid.cellHeight(
+      Math.max(minimumCellHeight, (availableHeight - errorHeight) / rows)
+    )
+  }
+
   function initializeGrid() {
     if (!shown || !view || !gridElement) return
     const elements = new Map(view.panels.map((panel) => [panel.id, panel]))
@@ -295,7 +307,7 @@
     grid = GridStack.init(
       {
         column: 12,
-        cellHeight: 52,
+        cellHeight: minimumCellHeight,
         margin: 8,
         mode: 'float',
         staticGrid: !editing,
@@ -306,7 +318,13 @@
       },
       gridElement
     )
-    grid?.on('change', () => queueMicrotask(restoreReadingOrder))
+    grid?.on('change', () =>
+      queueMicrotask(() => {
+        fitGridHeight()
+        restoreReadingOrder()
+      })
+    )
+    fitGridHeight()
     restoreReadingOrder()
   }
 
@@ -327,6 +345,10 @@
 
   $effect(() => {
     grid?.setStatic(!editing || narrow)
+  })
+
+  $effect(() => {
+    fitGridHeight(canvasHeight)
   })
 
   function capturePositions() {
@@ -1080,10 +1102,22 @@
 {/snippet}
 
 {#snippet canvasContent()}
-  <div class="dashboard-canvas" bind:this={canvas}>
-    {#if error}<p class="board" role="alert">{error}</p>{/if}
-    {@render board()}
+  <div class="dashboard-workspace">
+    <div
+      class="dashboard-canvas"
+      bind:this={canvas}
+      bind:clientHeight={canvasHeight}
+    >
+      <div bind:clientHeight={errorHeight}>
+        {#if error}<p class="board" role="alert">{error}</p>{/if}
+      </div>
+      {@render board()}
+    </div>
+    {@render breadcrumbs()}
   </div>
+{/snippet}
+
+{#snippet breadcrumbs()}
   {#if viewTrail.length}
     <footer class="dashboard-breadcrumbs">
       <EditorNavigation label="Dashboard breadcrumb">
@@ -1418,11 +1452,23 @@
     position: relative;
     height: 100%;
   }
-  .dashboard-canvas {
-    box-sizing: border-box;
+  .dashboard-workspace,
+  .dashboard-canvas,
+  form.board {
+    display: flex;
+    flex-direction: column;
+  }
+  .dashboard-workspace {
     height: 100%;
+  }
+  .dashboard-canvas {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
-    padding-bottom: 4.5rem;
+  }
+  form.board {
+    flex: 1 0 auto;
+    width: 100%;
   }
   .dashboard-player .board {
     max-width: 76rem;
@@ -1477,10 +1523,9 @@
   }
 
   .dashboard-breadcrumbs {
-    position: absolute;
-    left: 0.75rem;
-    bottom: 0.75rem;
-    z-index: 20;
+    align-self: flex-start;
+    flex: 0 0 auto;
+    margin: 0 0.75rem 0.75rem;
     max-width: calc(100% - 1.5rem);
   }
   .dashboard-breadcrumbs button {
@@ -1501,10 +1546,21 @@
     gap: 0.4rem;
   }
   .grid-stack {
+    flex: 1 0 auto;
     border-radius: 0.7rem;
   }
+  /* Leave room for GridStack's edge scrolling during a move or resize. */
+  .grid-stack.editing:has(
+      :global(.ui-draggable-dragging, .ui-resizable-resizing)
+    )::after {
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: var(--gs-cell-height);
+    content: '';
+    pointer-events: none;
+  }
   .grid-stack.editing {
-    min-height: min(65vh, 32rem);
     background-color: var(--background-color);
     background-image: radial-gradient(var(--border-color) 1px, transparent 1px);
     background-size: 15px 15px;
