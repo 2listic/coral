@@ -135,6 +135,45 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         arguments: {},
       })
       expect(current.structuredContent?.revision).toBeTruthy()
+      const position = { x: 0, y: 0 }
+      const first = await platform.callTool({
+        name: 'add_workflow_node',
+        arguments: {
+          document: current.structuredContent?.document,
+          type: 'mock::Stage',
+          id: 'existing',
+          settings: { name: 'Existing stage', position },
+        },
+      })
+      expect(first.isError).toBeFalsy()
+      const second = await platform.callTool({
+        name: 'add_workflow_node',
+        arguments: {
+          document: first.structuredContent?.document,
+          type: 'mock::Stage',
+          id: 'new',
+          settings: { name: 'New stage', position },
+        },
+      })
+      expect(second.isError).toBeFalsy()
+      const group = await platform.callTool({
+        name: 'add_workflow_group',
+        arguments: {
+          document: second.structuredContent?.document,
+          id: 'new_group',
+          position,
+        },
+      })
+      expect(group.isError).toBeFalsy()
+      const document = group.structuredContent?.document as {
+        workflow: { nodes: Record<string, { position: typeof position }> }
+      }
+      expect(document.workflow.nodes['0'].position).toEqual(position)
+      expect(document.workflow.nodes['1'].position).not.toEqual(position)
+      expect(document.workflow.nodes['2'].position).not.toEqual(position)
+      expect(document.workflow.nodes['1'].position).not.toEqual(
+        document.workflow.nodes['2'].position
+      )
     } finally {
       await Promise.all([platform.close(), admin.close()])
     }
