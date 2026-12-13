@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { fade, slide } from 'svelte/transition'
   import { Tween } from 'svelte/motion'
   import { cubicOut } from 'svelte/easing'
@@ -13,6 +14,8 @@
     obsolete,
     workflowService,
   } from '../../stores/workflowService.svelte'
+
+  let { belowTable }: { belowTable?: Snippet } = $props()
 
   const rotation = new Tween(0, {
     duration: 400,
@@ -96,96 +99,99 @@
   }
 </script>
 
-<div class="jobs-table-wrapper">
-  <div class="wrap-joblist-buttons">
-    {#if workflowService.runs.length > 1}
-      <div transition:slide>
-        <button
-          class="button-jobslist"
-          onclick={toggleExpand}
-          aria-label="Show or hide submitted jobs"
-          title="Show or hide submitted jobs"
-        >
-          {#if isJobListExpanded}
-            <span style="font-size: 1.2rem; font-weight: bold;">-</span>
-          {:else}
-            <span style="font-size: 1.2rem; font-weight: bold;">+</span>
-          {/if}
-        </button>
-      </div>
-    {/if}
-    <button
-      class="button-jobslist"
-      onclick={updateJobs}
-      disabled={false}
-      aria-label="Refresh state of submitted jobs"
-      title="Refresh state of submitted jobs"
-    >
-      <RefreshIcon width="20px" height="20px" {rotation} />
-    </button>
-  </div>
-  <div class="container-table-jobs {isJobListExpanded ? 'expanded' : ''}">
-    {#if workflowService.runs.length > 0}
-      <div transition:slide>
-        <table transition:fade>
-          <thead>
-            <tr>
-              <th>Run</th>
-              <th>State</th>
-              <th>Logs</th>
-              <th>Nodes Status</th>
-            </tr>
-          </thead>
-          <tbody>
+<div class="jobs-tools">
+  <div class="jobs-table-wrapper">
+    <div class="wrap-joblist-buttons">
+      {#if workflowService.runs.length > 1}
+        <div transition:slide>
+          <button
+            class="button-jobslist"
+            onclick={toggleExpand}
+            aria-label="Show or hide submitted jobs"
+            title="Show or hide submitted jobs"
+          >
             {#if isJobListExpanded}
-              {#each workflowService.runs as run (run.run_id)}
-                {@render jobRow(run)}
-              {/each}
+              <span style="font-size: 1.2rem; font-weight: bold;">-</span>
             {:else}
-              {@render jobRow(workflowService.runs[0])}
+              <span style="font-size: 1.2rem; font-weight: bold;">+</span>
             {/if}
-          </tbody>
-        </table>
-      </div>
+          </button>
+        </div>
+      {/if}
+      <button
+        class="button-jobslist"
+        onclick={updateJobs}
+        disabled={false}
+        aria-label="Refresh state of submitted jobs"
+        title="Refresh state of submitted jobs"
+      >
+        <RefreshIcon width="20px" height="20px" {rotation} />
+      </button>
+    </div>
+    <div class="container-table-jobs {isJobListExpanded ? 'expanded' : ''}">
+      {#if workflowService.runs.length > 0}
+        <div transition:slide>
+          <table transition:fade>
+            <thead>
+              <tr>
+                <th>Run</th>
+                <th>State</th>
+                <th>Logs</th>
+                <th>Nodes Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#if isJobListExpanded}
+                {#each workflowService.runs as run (run.run_id)}
+                  {@render jobRow(run)}
+                {/each}
+              {:else}
+                {@render jobRow(workflowService.runs[0])}
+              {/if}
+            </tbody>
+          </table>
+        </div>
 
-      {#snippet jobRow(run: RunStatus)}
-        <tr>
-          <td>{run.run_id}</td>
-          <td>
-            {run.scheduling && run.scheduling.state !== 'active'
-              ? schedulingLabels[run.scheduling.state]
-              : run.state}
-          </td>
-          <td>
-            <Button
-              size="xsmall"
-              title="View logs from the current job"
-              onclick={() => handleLogClick(run.run_id)}
-              >{run.run_id}.out</Button
-            >
-          </td>
-          <td>
-            <Button
-              size="xsmall"
-              title="View the execution status of nodes for the current job"
-              onclick={() => handleNodesExecutionStatus(run.run_id)}
-              >Status</Button
-            >
-          </td>
-        </tr>
-      {/snippet}
-    {:else}
-      <div transition:slide>
-        <table transition:fade>
-          <tbody>
-            <tr>
-              <td>No jobs submitted</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    {/if}
+        {#snippet jobRow(run: RunStatus)}
+          <tr>
+            <td>{run.run_id}</td>
+            <td>
+              {run.scheduling && run.scheduling.state !== 'active'
+                ? schedulingLabels[run.scheduling.state]
+                : run.state}
+            </td>
+            <td>
+              <Button
+                size="xsmall"
+                title="View logs from the current job"
+                onclick={() => handleLogClick(run.run_id)}
+                >{run.run_id}.out</Button
+              >
+            </td>
+            <td>
+              <Button
+                size="xsmall"
+                title="View the execution status of nodes for the current job"
+                onclick={() => handleNodesExecutionStatus(run.run_id)}
+                >Status</Button
+              >
+            </td>
+          </tr>
+        {/snippet}
+      {:else}
+        <div transition:slide>
+          <table transition:fade>
+            <tbody>
+              <tr>
+                <td>No jobs submitted</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      {/if}
+    </div>
   </div>
+  {@render belowTable?.()}
 </div>
 
 <TextModal
@@ -221,11 +227,17 @@
 />
 
 <style>
-  .jobs-table-wrapper {
+  .jobs-tools {
     position: absolute;
     top: 1rem;
     left: 1rem;
     z-index: 10;
+    display: grid;
+    justify-items: start;
+    gap: 0.3rem;
+  }
+
+  .jobs-table-wrapper {
     display: flex;
     gap: 0.5rem;
     background-color: var(--surface-color);
