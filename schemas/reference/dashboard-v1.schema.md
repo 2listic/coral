@@ -304,6 +304,7 @@ Specific value: `1`
 | [open_artifact](#views_additionalProperties_panels_items_items_items_oneOf_i6)  |
 | [csv_plot](#views_additionalProperties_panels_items_items_items_oneOf_i7)       |
 | [dashboard_link](#views_additionalProperties_panels_items_items_items_oneOf_i8) |
+| [ai_assistant](#views_additionalProperties_panels_items_items_items_oneOf_i9)   |
 
 <blockquote>
 
@@ -1263,6 +1264,67 @@ Specific value: `"dashboard_link"`
 | **Same definition as** | [default_view](#default_view) |
 
 **Description:** Stable ID of a view in the same dashboard document.
+
+</blockquote>
+</details>
+
+</blockquote>
+<blockquote>
+
+###### <a id="views_additionalProperties_panels_items_items_items_oneOf_i9"></a>3.1.2.1.4.1.10. Property `Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > ai_assistant`
+
+|                           |                      |
+| ------------------------- | -------------------- |
+| **Type**                  | `object`             |
+| **Required**              | No                   |
+| **Additional properties** | Not allowed          |
+| **Defined in**            | #/$defs/ai_assistant |
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i9_id"></a>3.1.2.1.4.1.10.1. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 9 > id</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | Yes                           |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i9_label"></a>3.1.2.1.4.1.10.2. [Optional] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 9 > label</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | No                            |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i9_kind"></a>3.1.2.1.4.1.10.3. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 9 > kind</strong>  
+
+</summary>
+<blockquote>
+
+|              |         |
+| ------------ | ------- |
+| **Type**     | `const` |
+| **Required** | Yes     |
+
+Specific value: `"ai_assistant"`
 
 </blockquote>
 </details>

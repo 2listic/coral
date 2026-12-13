@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import coralLogo from '../electron/assets/coral-orange.png'
   import { SvelteFlowProvider } from '@xyflow/svelte'
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
@@ -20,8 +20,10 @@
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
   import { serveDesktopSession } from './lib/stores/workflowDesktopSession'
   import { workflowService } from './lib/stores/workflowService.svelte'
+  import { workflowAssistant } from './lib/stores/workflowAssistant.svelte'
 
   let isParameterEditorOpen = $derived(parameterNodeEditorState.isOpen)
+  let dashboardOpen = $state(false)
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
     canvasActivityState.label ??
@@ -31,7 +33,9 @@
   )
 
   onMount(() => {
-    const stopDesktop = window.electron?.workflow?.serveDesktopSession?.(serveDesktopSession)
+    const stopAssistant = workflowAssistant.initialize()
+    const stopDesktop =
+      window.electron?.workflow?.serveDesktopSession?.(serveDesktopSession)
     let closed = false
     let unsubscribe: (() => void) | undefined
     void workflowService.initialize().then((dispose) => {
@@ -42,7 +46,12 @@
       closed = true
       unsubscribe?.()
       stopDesktop?.()
+      stopAssistant?.()
     }
+  })
+
+  $effect(() => {
+    if (graphStackState.generation) untrack(() => workflowAssistant.reset())
   })
 
   // Undo: Ctrl/Cmd+Z — Redo: Ctrl/Cmd+Shift+Z or Ctrl+Y
@@ -73,10 +82,10 @@
   <SvelteFlowProvider>
     <EditorLayout>
       {#snippet palette(expanded)}
-        <Sidebar showNodeNames={expanded} />
+        <Sidebar showNodeNames={expanded} showAssistant={!dashboardOpen} />
       {/snippet}
       {#snippet actions()}
-        <SidebarButtons />
+        <SidebarButtons bind:dashboardOpen />
       {/snippet}
       <div class="main-content">
         <!-- The jobs table floats over the top of the view, where the configuration editor starts -->

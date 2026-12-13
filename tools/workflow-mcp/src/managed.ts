@@ -17,11 +17,7 @@ type Dispatch = (request: JsonObject) => Promise<unknown>
 type Handler = ReturnType<typeof createMcpHandler>
 const maxRequestBodySize = 32 * 1024 * 1024
 
-export async function startManagedMcp(
-  port: number,
-  token: string,
-  dispatch: Dispatch
-) {
+export function desktopWorkflowMcp(dispatch: Dispatch) {
   const desktop = async (request: JsonObject) => {
     const reply = (await dispatch(request)) as {
       result?: unknown
@@ -33,10 +29,19 @@ export async function startManagedMcp(
   const backend = new Backend('', [], undefined, (request) =>
     desktop({ action: 'exchange', request })
   )
-  const platform = createMcpHandler(
-    () => createWorkflowServer(backend, desktop),
-    { maxRequestBodySize }
-  )
+  return { backend, createServer: () => createWorkflowServer(backend, desktop) }
+}
+
+export async function startManagedMcp(
+  port: number,
+  token: string,
+  dispatch: Dispatch
+) {
+  const { backend, createServer: createPlatformServer } =
+    desktopWorkflowMcp(dispatch)
+  const platform = createMcpHandler(createPlatformServer, {
+    maxRequestBodySize,
+  })
   const platformHandler = toNodeHandler(platform, { maxRequestBodySize })
   const root = `http://127.0.0.1:${port}`
   const backendUrl = root + '/backend/mcp'

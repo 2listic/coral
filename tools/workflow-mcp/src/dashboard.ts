@@ -48,6 +48,7 @@ const schemaWidgets = [
   'run_controls',
   'run_status',
   'stages',
+  'ai_assistant',
   'text',
   'image',
   'csv_plot',
@@ -373,7 +374,7 @@ export function registerDashboardTools(
     'set_workflow_dashboard',
     {
       description:
-        'Set a complete v1 dashboard on a workflow. Read the dashboard-schema resource for the full widget format. Pages are keyed by ID. Panels can contain inputs, run controls, status, stages, text, image, csv_plot, open_artifact or dashboard_link items.',
+        'Set a complete v1 dashboard on a workflow. Read the dashboard-schema resource for the full widget format. Pages are keyed by ID. Panels contain dashboard widgets.',
       inputSchema: z.object({ document: object, dashboard: object }),
       annotations: pure,
     },
