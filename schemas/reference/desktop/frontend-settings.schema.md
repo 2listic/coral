@@ -738,7 +738,26 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties"></a>13. Property Frontend settings > additionalProperties</strong>  
+<strong> <a id="Pi_profile_directory"></a>13. [Optional] Property Frontend settings > Pi profile directory</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                             |
+| ------------------------- | ----------------------------------------------------------- |
+| **Type**                  | `object`                                                    |
+| **Required**              | No                                                          |
+| **Additional properties** | Any type allowed                                            |
+| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+
+**Description:** Optional absolute path to the Pi agent profile used by AI Assistant. Blank uses Pi's default profile.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="additionalProperties"></a>14. Property Frontend settings > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -758,7 +777,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i0"></a>13.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
+### <a id="additionalProperties_anyOf_i0"></a>14.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -770,7 +789,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i1"></a>13.2. Property `Frontend settings > additionalProperties > anyOf > tree`
+### <a id="additionalProperties_anyOf_i1"></a>14.2. Property `Frontend settings > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -781,7 +800,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1___extra"></a>13.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
+<strong> <a id="additionalProperties_anyOf_i1___extra"></a>14.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
 
 </summary>
 <blockquote>
@@ -799,7 +818,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>13.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
+<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>14.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -819,7 +838,7 @@ Must be one of:
 
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>13.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>14.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -831,7 +850,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>13.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>14.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
