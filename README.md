@@ -41,6 +41,22 @@ Or if you already cloned the repo, use
 
 A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
 
+### Try the desktop AI Assistant
+
+Run `npm run build && npm run package` to build the app with Pi included.
+Open **AI Assistant** at the bottom of the node palette and enter an OpenAI API
+key for the current app session. You can also launch the app with
+`OPENAI_API_KEY` set. The default model is `gpt-5.4-mini`. Set
+`DEALIIX_ASSISTANT_MODEL` to select another model in Pi’s OpenAI catalog.
+
+Select an execution backend to ask about the current graph or propose adding
+and connecting registered nodes. The assistant shows validated proposals for
+review and the editor can undo applied changes. The workflow context used by
+the assistant is sent to the configured model provider.
+
+On a dashboard, drag **AI Assistant** from the dashboard palette into the
+desired page and save. The widget uses the same desktop chat session.
+
 ## Backend JSON protocol
 
 The [protocol v1 reference](schemas/README.md) documents the registry, canonical saved
