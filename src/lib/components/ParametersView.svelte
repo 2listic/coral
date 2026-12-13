@@ -1,5 +1,6 @@
 <script lang="ts">
   import SelectionFields from './SelectionFields.svelte'
+  import TrashIcon from './icons/TrashIcon.svelte'
   import {
     validateSelection,
     type SelectionValue,
@@ -71,6 +72,13 @@
   }: Props = $props()
 
   const setParameters = (next: ParameterTree) => onChange(next)
+
+  const hasLeaf = (tree: ParameterTree): boolean =>
+    Object.entries(tree).some(
+      ([key, node]) =>
+        key !== '__extra' &&
+        (isParameterLeaf(node) || (isParameterTree(node) && hasLeaf(node)))
+    )
 
   const markEdited = () => onEdit()
 
@@ -343,16 +351,13 @@
 
 <div class="parameters-view">
   <div class="tree">
-    {#snippet exposureHeader(secondColumn: boolean, placeholder: boolean)}
-      <div
-        class="exposure-header"
-        class:second-column={secondColumn}
-        class:placeholder
-      >
-        <div class="exposure-switches" aria-hidden="true">
+    {#snippet exposureHeader()}
+      <div class="exposure-header" aria-hidden="true">
+        <span class="row-columns with-exposure">
           <span>Input</span>
           <span>{primitiveValue ? '' : 'Output'}</span>
-        </div>
+          <span></span>
+        </span>
       </div>
     {/snippet}
 
@@ -362,9 +367,14 @@
       {@const entries = Object.entries(tree).filter(
         ([key]) => key !== '__extra'
       )}
-      {@const leafKeys = entries
-        .filter(([, node]) => isParameterLeaf(node))
-        .map(([key]) => key)}
+      {@const firstLeaf = entries.find(([, node]) =>
+        isParameterLeaf(node)
+      )?.[0]}
+      <!-- One header per top-level section, covering its nested sections too:
+           the columns sit at the same right edge at every depth. -->
+      {#if onExposureChange && depth === 1 && hasLeaf(tree)}
+        {@render exposureHeader()}
+      {/if}
       {#each entries as [key, val] (key)}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
@@ -381,14 +391,8 @@
               : isBooleanParameter(val) || exposure?.type === 'bool'
                 ? 'bool'
                 : parsePatternType(val)}
-          <!-- Column headers before a level's first leaf. Inside a section the
-               leaves form two grid columns (≥900px): the second header always
-               fills its cell, so a lone leaf starts on the row below. -->
-          {#if onExposureChange && key === leafKeys[0]}
-            {@render exposureHeader(false, false)}
-            {#if depth > 0}
-              {@render exposureHeader(true, leafKeys.length === 1)}
-            {/if}
+          {#if onExposureChange && depth === 0 && key === firstLeaf}
+            {@render exposureHeader()}
           {/if}
           <div class="param-leaf">
             {#if val.documentation}
@@ -487,8 +491,6 @@
                 {/if}
               </label>
             {/if}
-            <!-- Row actions sit before the switches, which stay last so they
-                 line up under the Input/Output headings. -->
             {#if canAdd && onExposureChange && !isSelectionParameter(val)}
               <button
                 type="button"
@@ -498,24 +500,22 @@
                 >Selection input…</button
               >
             {/if}
-            {#if canAdd}
-              <button
-                type="button"
-                class="delete-btn"
-                aria-label={`Delete parameter ${key}`}
-                onclick={() => deleteExtraNode(path, key)}>× Delete</button
-              >
-            {/if}
-            {#if onExposureChange && (!primitiveValue || primitiveInput)}
-              <div class="exposure-switches">
-                <ToggleSwitch
-                  size="small"
-                  ariaLabel={`Expose ${key} as input`}
-                  title={`Expose ${key} as a graph input`}
-                  checked={exposure?.input ?? false}
-                  onchange={(event) =>
-                    toggleExposure(event, [...path, key], val, 'input')}
-                />
+            <!-- Every row has the same cells, empty when not offered, so the
+                 switches and the delete button line up with the header. -->
+            <span class="row-columns" class:with-exposure={!!onExposureChange}>
+              {#if onExposureChange}
+                {#if !primitiveValue || primitiveInput}
+                  <ToggleSwitch
+                    size="small"
+                    ariaLabel={`Expose ${key} as input`}
+                    title={`Expose ${key} as a graph input`}
+                    checked={exposure?.input ?? false}
+                    onchange={(event) =>
+                      toggleExposure(event, [...path, key], val, 'input')}
+                  />
+                {:else}
+                  <span></span>
+                {/if}
                 {#if !primitiveValue}
                   <ToggleSwitch
                     size="small"
@@ -525,9 +525,23 @@
                     onchange={(event) =>
                       toggleExposure(event, [...path, key], val, 'output')}
                   />
+                {:else}
+                  <span></span>
                 {/if}
-              </div>
-            {/if}
+              {/if}
+              {#if canAdd}
+                <button
+                  type="button"
+                  class="delete-btn"
+                  aria-label={`Delete parameter ${key}`}
+                  title="Delete parameter"
+                  onclick={() => deleteExtraNode(path, key)}
+                  ><TrashIcon width="16px" height="16px" /></button
+                >
+              {:else}
+                <span></span>
+              {/if}
+            </span>
           </div>
         {:else}
           <details use:setInitialOpen={depth < 1}>
@@ -555,18 +569,27 @@
                   }}>Rename</button
                 >
               {/if}
-              {#if isExtraNode(val) || canAdd}
-                <button
-                  type="button"
-                  class="delete-btn"
-                  disabled={readOnly}
-                  title="Delete section"
-                  onclick={(e) => {
-                    e.stopPropagation()
-                    deleteExtraNode(path, key)
-                  }}>× Delete</button
-                >
-              {/if}
+              <span
+                class="row-columns"
+                class:with-exposure={!!onExposureChange}
+              >
+                {#if onExposureChange}<span></span><span></span>{/if}
+                {#if isExtraNode(val) || canAdd}
+                  <button
+                    type="button"
+                    class="delete-btn"
+                    disabled={readOnly}
+                    aria-label={`Delete section ${key}`}
+                    title="Delete section"
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      deleteExtraNode(path, key)
+                    }}><TrashIcon width="16px" height="16px" /></button
+                  >
+                {:else}
+                  <span></span>
+                {/if}
+              </span>
             </summary>
             <div class="section-content">
               {@render renderTree(val as ParameterTree, depth + 1, [
@@ -711,6 +734,8 @@
   summary:focus-within .duplicate-btn,
   summary:hover .delete-btn,
   summary:focus-within .delete-btn,
+  .param-leaf:hover .duplicate-btn,
+  .param-leaf:focus-within .duplicate-btn,
   .param-leaf:hover .delete-btn,
   .param-leaf:focus-within .delete-btn {
     opacity: 1;
@@ -723,6 +748,8 @@
   }
 
   .delete-btn {
+    display: inline-flex;
+    padding: 0.2rem;
     opacity: 0;
   }
 
@@ -737,20 +764,6 @@
   .param-name.extra,
   .param-doc.extra {
     color: var(--link-color);
-  }
-
-  @media (min-width: 900px) {
-    /* only apply when viewport is ≥ 900px */
-    .section-content {
-      display: grid;
-      grid-template-columns: 1fr 1fr; /* two equal-width columns */
-      column-gap: 2.5rem;
-    }
-
-    /* :global() needed because <details> rendered inside a snippet */
-    .section-content :global(details) {
-      grid-column: 1 / -1; /* span both columns so a section never splits across them */
-    }
   }
 
   .param-leaf {
@@ -781,31 +794,26 @@
     overflow-wrap: anywhere;
   }
 
-  /* Two fixed-width columns at the right edge of the row; the header uses the
-     same box, so its labels sit over the switches. */
-  .exposure-switches {
+  /* Fixed-width cells at the right edge of every row and of the header:
+     Input, Output and delete, or only delete when nothing can be exposed. */
+  .row-columns {
     display: grid;
-    grid-template-columns: repeat(2, 3rem);
+    grid-template-columns: 2rem;
     justify-items: center;
     align-items: center;
     flex: 0 0 auto;
-    font-size: 0.7rem;
+  }
+
+  .row-columns.with-exposure {
+    grid-template-columns: 3.5rem 3.5rem 2rem;
   }
 
   .exposure-header {
     display: flex;
     justify-content: flex-end;
     padding: 0.25rem 0.25rem 0;
-    opacity: 0.7;
-  }
-
-  /* One column below 900px, so only the first header is needed there. */
-  .exposure-header.second-column {
-    display: none;
-  }
-
-  .exposure-header.placeholder {
-    visibility: hidden;
+    font-size: 0.8rem;
+    opacity: 0.85;
   }
 
   .exposed-note {
@@ -814,12 +822,6 @@
     font-style: italic;
     opacity: 0.7;
     white-space: nowrap;
-  }
-
-  @media (min-width: 900px) {
-    .exposure-header.second-column {
-      display: flex;
-    }
   }
 
   .param-leaf input:disabled,
@@ -874,7 +876,6 @@
   }
 
   .section-add-actions {
-    grid-column: 1 / -1;
     display: flex;
     gap: 0.4rem;
   }
