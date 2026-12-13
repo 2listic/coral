@@ -233,13 +233,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         'ready for user approval'
       )
 
-      const open = async (label: 'Open' | 'Configure') => {
-        await page.getByTitle('Dashboard', { exact: true }).click()
-        await page
-          .getByRole('menu')
-          .getByRole('button', { name: label, exact: true })
+      const open = (action: 'Open' | 'Configure') =>
+        page
+          .getByRole('complementary', { name: 'Workflow actions' })
+          .getByRole('button', { name: `${action} dashboard`, exact: true })
           .click()
-      }
       const dashboard = page.getByRole('dialog', {
         name: 'dashboard-mock.json',
       })
