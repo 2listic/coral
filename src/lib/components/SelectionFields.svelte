@@ -69,10 +69,17 @@
     align-items: center;
     gap: 0.5rem;
   }
+  /* The global rule sets only the text colour, so the background must follow
+     the theme too, or dark mode shows light text on the browser's white. */
   input,
   select {
     flex: 1;
     min-width: 0;
     font: inherit;
+    padding: 0.25rem 0.4rem;
+    background: var(--primary-color);
+    color: var(--ternary-color);
+    border: 1px solid var(--xy-edge-stroke, #555);
+    border-radius: 3px;
   }
 </style>
