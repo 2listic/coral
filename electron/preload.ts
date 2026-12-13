@@ -6,10 +6,28 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
  */
 contextBridge.exposeInMainWorld('electron', {
   importSettingsFile: () => ipcRenderer.invoke('settings:import-file'),
+  assistant: {
+    status: () => ipcRenderer.invoke('workflow-assistant:status'),
+    connect: (key: string) =>
+      ipcRenderer.invoke('workflow-assistant:connect', key),
+    prompt: (text: string) =>
+      ipcRenderer.invoke('workflow-assistant:prompt', text),
+    abort: () => ipcRenderer.invoke('workflow-assistant:abort'),
+    apply: () => ipcRenderer.invoke('workflow-assistant:apply'),
+    discard: () => ipcRenderer.invoke('workflow-assistant:discard'),
+    reset: () => ipcRenderer.invoke('workflow-assistant:reset'),
+    subscribe: (listener: (event: unknown) => void) => {
+      const channel = 'workflow-assistant:event'
+      const handler = (_event: unknown, update: unknown) => listener(update)
+      ipcRenderer.on(channel, handler)
+      return () => ipcRenderer.removeListener(channel, handler)
+    },
+  },
   frontendSettings: {
     get: () => ipcRenderer.invoke('frontend-settings:get'),
     mcpStatus: () => ipcRenderer.invoke('frontend-settings:mcp-status'),
-    copyMcpConfiguration: () => ipcRenderer.invoke('frontend-settings:mcp-copy'),
+    copyMcpConfiguration: () =>
+      ipcRenderer.invoke('frontend-settings:mcp-copy'),
     importConfiguration: () => ipcRenderer.invoke('frontend-settings:import'),
     save: (configuration: unknown) =>
       ipcRenderer.invoke('frontend-settings:save', configuration),
@@ -19,7 +37,11 @@ contextBridge.exposeInMainWorld('electron', {
   workflow: {
     serveDesktopSession: (handler: (command: unknown) => Promise<unknown>) => {
       const channel = 'workflow:desktop-session'
-      const listener = async (_event: unknown, id: string, command: unknown) => {
+      const listener = async (
+        _event: unknown,
+        id: string,
+        command: unknown
+      ) => {
         const reply = await handler(command)
         ipcRenderer.send(channel + ':reply', id, reply)
       }

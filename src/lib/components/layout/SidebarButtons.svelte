@@ -59,6 +59,8 @@
   import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
   import { registerDashboardSession } from '../../dashboard/desktopSession'
 
+  let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
+    $props()
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
 
   const { fitView, getInternalNode } = useSvelteFlow()
@@ -1054,6 +1056,7 @@
   <WorkflowDashboard
     bind:this={dashboard}
     {graphActions}
+    onvisibilitychange={(visible) => (dashboardOpen = visible)}
     onsave={async (layout) => {
       const generation = graphStackState.generation
       if (activeOrigin && !(await handleGraphSave(false, layout))) return false
