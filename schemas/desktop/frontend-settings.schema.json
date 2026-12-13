@@ -15,13 +15,17 @@
     },
     "Enable MCP servers": {
       "allOf": [
-        { "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf" },
+        {
+          "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+        },
         { "properties": { "value": { "enum": ["true", "false"] } } }
       ]
     },
     "Start backend MCP automatically": {
       "allOf": [
-        { "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf" },
+        {
+          "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+        },
         { "properties": { "value": { "enum": ["true", "false"] } } }
       ]
     },
@@ -61,6 +65,10 @@
     },
     "Project server URL": {
       "$ref": "../parameters.schema.json#/$defs/leaf"
+    },
+    "Pi profile directory": {
+      "description": "Optional absolute path to the Pi agent profile used by AI Assistant. Blank uses Pi's default profile.",
+      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
     }
   },
   "required": [

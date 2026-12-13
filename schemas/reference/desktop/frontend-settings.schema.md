@@ -736,5 +736,24 @@ Must be one of:
 </blockquote>
 </details>
 
+<details>
+<summary>
+<strong> <a id="Pi_profile_directory"></a>13. [Optional] Property Frontend settings > Pi profile directory</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                             |
+| ------------------------- | ----------------------------------------------------------- |
+| **Type**                  | `object`                                                    |
+| **Required**              | No                                                          |
+| **Additional properties** | Any type allowed                                            |
+| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+
+**Description:** Optional absolute path to the Pi agent profile used by AI Assistant. Blank uses Pi's default profile.
+
+</blockquote>
+</details>
+
 ----------------------------------------------------------------------------------------------------------------------------
 Generated using [json-schema-for-humans](https://github.com/coveooss/json-schema-for-humans)

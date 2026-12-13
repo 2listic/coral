@@ -8,8 +8,7 @@ contextBridge.exposeInMainWorld('electron', {
   importSettingsFile: () => ipcRenderer.invoke('settings:import-file'),
   assistant: {
     status: () => ipcRenderer.invoke('workflow-assistant:status'),
-    connect: (key: string) =>
-      ipcRenderer.invoke('workflow-assistant:connect', key),
+    reload: () => ipcRenderer.invoke('workflow-assistant:reload'),
     prompt: (text: string) =>
       ipcRenderer.invoke('workflow-assistant:prompt', text),
     abort: () => ipcRenderer.invoke('workflow-assistant:abort'),
