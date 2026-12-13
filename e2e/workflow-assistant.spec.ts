@@ -1,6 +1,6 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { createServer } from 'node:http'
-import { copyFile, mkdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { dirname, resolve } from 'node:path'
 
@@ -28,13 +28,18 @@ async function fixtureProvider() {
     { name: 'propose_workflow', arguments: '{}' },
   ]
   const requests: {
+    model: string
+    authorization?: string
     tools: { name: string }[]
     input: { type: string; output?: string }[]
   }[] = []
   const server = createServer(async (request, response) => {
     let body = ''
     for await (const chunk of request) body += chunk
-    requests.push(JSON.parse(body))
+    requests.push({
+      ...JSON.parse(body),
+      authorization: request.headers.authorization,
+    })
     const index = requests.length - 1
     const call = calls[index]
     const text = 'Added a stage to the proposed workflow.'
@@ -89,6 +94,33 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
   await copyFile(resolve('examples/workflows/dashboard-mock.json'), file)
   const provider = await fixtureProvider()
   try {
+    const profile = info.outputPath('pi-profile')
+    await mkdir(profile)
+    await writeFile(
+      resolve(profile, 'settings.json'),
+      JSON.stringify({
+        defaultProvider: 'dealiix-fixture',
+        defaultModel: 'workflow-test',
+      })
+    )
+    await writeFile(
+      resolve(profile, 'models.json'),
+      JSON.stringify({
+        providers: {
+          'dealiix-fixture': {
+            baseUrl: provider.endpoint,
+            api: 'openai-responses',
+            models: [{ id: 'workflow-test' }],
+          },
+        },
+      })
+    )
+    await writeFile(
+      resolve(profile, 'auth.json'),
+      JSON.stringify({
+        'dealiix-fixture': { type: 'api_key', key: 'pi-profile-fixture' },
+      })
+    )
     const app = await electron.launch({
       args: [process.cwd(), '--no-sandbox'],
       env: {
@@ -100,8 +132,7 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
           resolve('test_files/protocol-mock/backend.cjs'),
         ]),
         OPENAI_API_KEY: '',
-        OPENAI_BASE_URL: provider.endpoint,
-        DEALIIX_ASSISTANT_MODEL: 'gpt-5.4-mini',
+        PI_CODING_AGENT_DIR: info.outputPath('default-pi-profile'),
       },
     })
     try {
@@ -127,8 +158,30 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await expect(
         page.getByRole('button', { name: 'Configure Prepared stage' })
       ).toBeVisible()
-      await assistant.getByLabel('OpenAI API key').fill('packaging-fixture')
-      await assistant.getByRole('button', { name: 'Connect' }).click()
+      await page.getByTitle('Settings', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: 'Frontend Settings' })
+        .click()
+      const settings = page.locator('#frontend-settings-modal')
+      await settings
+        .getByRole('textbox', { name: 'Pi profile directory' })
+        .fill(profile)
+      await settings.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(
+        settings.getByRole('region', { name: 'Pi profile' })
+      ).toContainText('dealiix-fixture/workflow-test')
+      const persisted = await readFile(
+        info.outputPath('userdata', 'frontend.config.json'),
+        'utf8'
+      )
+      expect(JSON.parse(persisted)['Pi profile directory'].value).toBe(profile)
+      expect(persisted).not.toContain('pi-profile-fixture')
+      await settings.getByRole('button', { name: 'Reload Pi profile' }).click()
+      await expect(
+        settings.getByRole('region', { name: 'Pi profile' })
+      ).toContainText('dealiix-fixture/workflow-test')
+      await settings.getByRole('button', { name: 'Close', exact: true }).click()
       await assistant
         .getByRole('textbox', { name: 'Message' })
         .fill('Add a stage')
@@ -157,6 +210,10 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await expect(node).toHaveCount(0)
       await expect(page.locator('.svelte-flow__edge')).toHaveCount(0)
       expect(provider.requests).toHaveLength(5)
+      expect(provider.requests[0]).toMatchObject({
+        model: 'workflow-test',
+        authorization: 'Bearer pi-profile-fixture',
+      })
       expect(provider.requests[0].tools.map(({ name }) => name).sort()).toEqual(
         [
           'add_workflow_node',
