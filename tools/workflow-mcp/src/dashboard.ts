@@ -45,6 +45,8 @@ const index = z.number().int().min(0).optional()
 const template = z.enum(['blank', 'execution_left', 'execution_top'])
 const schemaWidgets = [
   'inputs',
+  'slider',
+  'toggle',
   'run_controls',
   'run_status',
   'stages',
