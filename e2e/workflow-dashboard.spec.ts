@@ -111,6 +111,58 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await open('Configure')
     const inputs = panel.locator('[data-panel="inputs"]')
     const stages = panel.locator('[data-panel="stages"]')
+    const grid = panel.getByRole('region', { name: 'Dashboard grid' })
+    const geometry = () =>
+      grid.evaluate((element) => {
+        const viewport = element.closest('.dashboard-canvas')!
+        return {
+          canvasHeight: viewport.clientHeight,
+          gridHeight: element.clientHeight,
+          scrollHeight: viewport.scrollHeight,
+          panelExtent:
+            Math.max(
+              ...Array.from(
+                element.querySelectorAll('[data-panel]'),
+                (panel) => panel.getBoundingClientRect().bottom
+              )
+            ) - element.getBoundingClientRect().top,
+          rowHeight: Number.parseFloat(
+            getComputedStyle(element).getPropertyValue('--gs-cell-height')
+          ),
+        }
+      })
+    const expectFilledCanvas = async () => {
+      await expect
+        .poll(async () => {
+          const { gridHeight, canvasHeight, panelExtent, rowHeight } =
+            await geometry()
+          return (
+            rowHeight > 52 &&
+            Math.abs(gridHeight - canvasHeight) <= 1 &&
+            Math.abs(panelExtent - canvasHeight) <= 1
+          )
+        })
+        .toBe(true)
+    }
+    await expectFilledCanvas()
+    const originalWindow = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getSize()
+    )
+    const sizeWindow = (height: number) =>
+      app.evaluate(
+        ({ BrowserWindow }, [width, height]) =>
+          BrowserWindow.getAllWindows()[0].setSize(width, height),
+        [originalWindow[0], height] as const
+      )
+    await sizeWindow(400)
+    await expect
+      .poll(async () => {
+        const { canvasHeight, scrollHeight, rowHeight } = await geometry()
+        return rowHeight === 52 && scrollHeight > canvasHeight
+      })
+      .toBe(true)
+    await sizeWindow(originalWindow[1])
+    await expectFilledCanvas()
     await expect(inputs).toHaveAttribute('gs-h', '8')
     const corner = await inputs.locator('.ui-resizable-se').boundingBox()
     expect(corner).not.toBeNull()
@@ -126,15 +178,19 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     )
     await page.mouse.up()
     await expect(inputs).toHaveAttribute('gs-h', '9')
+    await expectFilledCanvas()
+    const { rowHeight } = await geometry()
     const stageHeading = await stages
       .getByRole('heading', { name: 'Run stages' })
       .boundingBox()
     expect(stageHeading).not.toBeNull()
     await page.mouse.move(stageHeading!.x + 25, stageHeading!.y + 10)
     await page.mouse.down()
-    await page.mouse.move(stageHeading!.x + 25, stageHeading!.y + 65, {
-      steps: 10,
-    })
+    await page.mouse.move(
+      stageHeading!.x + 25,
+      stageHeading!.y + 10 + rowHeight,
+      { steps: 10 }
+    )
     await page.mouse.up()
     await expect(stages).toHaveAttribute('gs-y', '5')
     await panel
@@ -142,6 +198,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       .click()
     await expect(inputs).toHaveAttribute('gs-h', '9')
     await expect(stages).toHaveAttribute('gs-y', '5')
+    await expectFilledCanvas()
     await backToDashboardEditor()
     await expect(inputs).toHaveAttribute('gs-h', '9')
     await expect(stages).toHaveAttribute('gs-y', '5')
