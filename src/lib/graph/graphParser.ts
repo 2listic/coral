@@ -46,6 +46,7 @@ import {
 } from '../types/nodeTypes'
 import { type Node, type Edge, Position } from '@xyflow/svelte'
 import { buildExportMeta } from './exportMeta'
+import { defaultNodePosition, topLeftNodePosition } from './nodePlacement'
 import {
   handleIdToIndex,
   parameterHandlePath,
@@ -299,6 +300,7 @@ export const nodesFromProtocolToFlow = (
   const arrNodeIds = Object.keys(nodes)
   const xyFlowNodes = arrNodeIds.map((id, index) => {
     const node = nodes[id]
+    const fallback = defaultNodePosition(index)
 
     // Get snapshot from store and merge with instance-specific data
     const nodeData = mergeNodeData(node, definitionOf)
@@ -308,8 +310,8 @@ export const nodesFromProtocolToFlow = (
       id: id,
       type: nodeData.node_type,
       position: {
-        x: node.position?.x ?? index * 100,
-        y: node.position?.y ?? index * 100,
+        x: node.position?.x ?? fallback.x,
+        y: node.position?.y ?? fallback.y,
       },
       data: nodeData,
     }
@@ -639,13 +641,13 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         value: networkNodeData.value,
         ...(data.configuration && { configuration: data.configuration }),
         ...(data.run_when && { run_when: data.run_when }),
-        position: obj.position,
+        position: topLeftNodePosition(obj),
       }
     } else {
       // Regular nodes: only keep relevant fields not already present in the registry
       const node: LeanStandardNode = {
         type: data.type,
-        position: obj.position,
+        position: topLeftNodePosition(obj),
       }
       if ('file_inputs' in data && data.file_inputs)
         node.file_inputs = [...data.file_inputs]

@@ -3,6 +3,7 @@ import { initialNodes, initialEdges } from '../data/flowData'
 import { setLastNodeId, getNextNodeId } from './nodeIdCounter.svelte'
 export { getNextNodeId }
 import type { Node, Edge } from '@xyflow/svelte'
+import { nearestFreePosition } from '../graph/nodePlacement'
 
 // ============= Nodes and edges states (on the canvas) ================
 /**
@@ -10,6 +11,21 @@ import type { Node, Edge } from '@xyflow/svelte'
  */
 let nodes = $state.raw(initialNodes)
 let edges = $state.raw(initialEdges)
+// One-shot bookkeeping for nodes whose dimensions XYFlow has not measured yet.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
+const pendingPlacements = new Map<
+  string,
+  { anchor: Node['position']; node: Node }
+>()
+
+const isMeasured = (node: Node) =>
+  (node.width ?? node.measured?.width ?? 0) > 0 &&
+  (node.height ?? node.measured?.height ?? 0) > 0
+
+const peersOf = (node: Node, candidates: Node[]) =>
+  candidates.filter(
+    (other) => other.id !== node.id && other.parentId === node.parentId
+  )
 
 /**
  * Get the current nodes in the flow editor
@@ -48,6 +64,36 @@ export const getEdgesSnapshot = (): Edge[] => {
  * @param {Node[]} newNodes - Array of nodes to set
  */
 export const setNodes = (newNodes: Node[]): void => {
+  if (pendingPlacements.size) {
+    const updated = [...newNodes]
+    for (const [id, pending] of pendingPlacements) {
+      const index = updated.findIndex((node) => node.id === id)
+      const current = updated[index]
+      if (
+        !current ||
+        current.dragging ||
+        current.position.x !== pending.node.position.x ||
+        current.position.y !== pending.node.position.y ||
+        (current.position !== pending.node.position &&
+          current.data !== pending.node.data)
+      ) {
+        pendingPlacements.delete(id)
+      } else if (isMeasured(current)) {
+        pendingPlacements.delete(id)
+        const position = nearestFreePosition(
+          { ...current, position: pending.anchor },
+          peersOf(current, updated)
+        )
+        if (
+          position.x !== current.position.x ||
+          position.y !== current.position.y
+        )
+          updated[index] = { ...current, position }
+      }
+    }
+    nodes = updated
+    return
+  }
   nodes = newNodes
 }
 
@@ -56,6 +102,7 @@ export const setNodes = (newNodes: Node[]): void => {
  * @param {string} nodeId - ID of the node to remove
  */
 export const removeNode = (nodeId: string): void => {
+  pendingPlacements.delete(nodeId)
   nodes = nodes.filter((node) => node.id !== nodeId)
   edges = edges.filter(
     (edge) => edge.source !== nodeId && edge.target !== nodeId
@@ -68,6 +115,7 @@ export const removeNode = (nodeId: string): void => {
  */
 export const removeNodes = (nodeIds: string[]): void => {
   const idSet = new SvelteSet(nodeIds)
+  for (const id of idSet) pendingPlacements.delete(id)
   nodes = nodes.filter((node) => !idSet.has(node.id))
   edges = edges.filter(
     (edge) => !idSet.has(edge.source) && !idSet.has(edge.target)
@@ -87,7 +135,13 @@ export const setEdges = (newEdges: Edge[]): void => {
  * @param {Node} node - The node to add
  */
 export const addNode = (node: Node): void => {
-  nodes = [...nodes, node]
+  const placed = {
+    ...node,
+    position: nearestFreePosition(node, peersOf(node, nodes)),
+  }
+  if (!isMeasured(placed))
+    pendingPlacements.set(node.id, { anchor: node.position, node: placed })
+  nodes = [...nodes, placed]
 }
 
 /**
