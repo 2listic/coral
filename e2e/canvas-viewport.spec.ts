@@ -79,12 +79,15 @@ test('restores pan and zoom independently for each visited graph', async ({
     await expect(node(expectedNode)).toBeVisible()
   }
   const load = async (prefix: string) => {
+    const previousView = await view()
     await page.getByTestId('import-graph-input').setInputFiles({
       name: 'viewport-workflow.json',
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(workflow(prefix))),
     })
     await expect(node(prefix + 'Root action')).toBeVisible()
+    // The imported nodes can appear before the canvas fits their bounds.
+    await expect.poll(view).not.toEqual(previousView)
   }
   const moveView = async (x: number, y: number, scroll: number) => {
     const [panX, panY, zoom] = await view()
