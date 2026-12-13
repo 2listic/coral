@@ -139,6 +139,27 @@ describe('validateGraphData', () => {
       })
     })
 
+    it('saves an anchored node at its displayed top-left position', () => {
+      const [node] = nodesFromProtocolToFlow({ '0': { type: 'double' } })
+      const network = parseGraphToProtocol(
+        [
+          {
+            ...node,
+            position: { x: 350, y: 20 },
+            origin: [0.5, 0],
+            measured: { width: 400, height: 180 },
+          },
+        ],
+        []
+      )
+      expect(
+        nodesFromProtocolToFlow(network.workflow.nodes)[0].position
+      ).toEqual({
+        x: 150,
+        y: 20,
+      })
+    })
+
     it('throws error when node type is not found', () => {
       // Modify type of second node to trigger node not in the registry
       const invalidType = 'type_not_registered'

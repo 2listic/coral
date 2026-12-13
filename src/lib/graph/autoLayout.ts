@@ -6,9 +6,7 @@
 
 import dagre from '@dagrejs/dagre'
 import type { Edge, Node } from '@xyflow/svelte'
-
-const DEFAULT_NODE_WIDTH = 240
-const DEFAULT_NODE_HEIGHT = 120
+import { DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT } from './nodePlacement'
 
 /**
  * Positions nodes using the dagre rank-based layout algorithm.
