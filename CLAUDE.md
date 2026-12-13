@@ -50,6 +50,10 @@ Open PRs with `gh pr create`. Use the template at `.github/PULL_REQUEST_TEMPLATE
 
 Temporary files produced during a session — plans, drafts, issue breakdowns, scratch notes — go in `.ai/`. The directory is gitignored, so nothing there is ever committed.
 
+## Documents for external readers
+
+In documents read outside the team (deliverables, EU reviewers, work-package partners), cite repository files by full GitHub URL, e.g. `https://github.com/2listic/dealiiX-platform/blob/main/docs/remote-setup.md`. In LaTeX wrap it in `\url{...}`.
+
 ## Changelog
 
 Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touches user-visible behaviour or project structure. Add entries under the appropriate section heading (e.g. `### SSH communication`, `### UI/UX`, `### Electron-Backend`). Write in plain prose — concise, general, no specific file names unless essential for clarity. Do not reference internal implementation details or refactors that have no user-visible effect. Prefix each entry with a link to the PR that makes the change (`[#N](https://github.com/2listic/dealiiX-platform/pull/N)`), not the issue it closes; the PR links back to the issue.
