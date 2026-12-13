@@ -14,7 +14,6 @@
   } = $props()
 
   let message = $state('')
-  let key = $state('')
   let log = $state<HTMLDivElement>()
   const working = $derived(Boolean(assistant.activity || assistant.streaming))
 
@@ -35,11 +34,6 @@
     if (!message.trim() || assistant.busy) return
     void assistant.send(message)
     message = ''
-  }
-
-  async function connect(event: SubmitEvent) {
-    event.preventDefault()
-    if (await assistant.connect(key)) key = ''
   }
 </script>
 
@@ -76,7 +70,7 @@
     {#if assistant.error}<p class="error" role="alert">
         {assistant.error}
       </p>{/if}
-    {#if assistant.status?.configured}
+    {#if assistant.status?.model}
       <div class="log" role="log" aria-label="Conversation" bind:this={log}>
         {#if !assistant.messages.length}
           <p class="hint">Ask about this workflow or describe a change.</p>
@@ -131,26 +125,16 @@
             size="small"
             variant="action"
             type="submit"
-            disabled={assistant.busy || !message.trim()}>Send</Button
+            disabled={assistant.busy ||
+              assistant.loadingProfile ||
+              !message.trim()}>Send</Button
           >
         {/if}
       </form>
     {:else if assistant.status}
-      <form class="connection" onsubmit={connect}>
-        <label
-          >OpenAI API key<input
-            bind:value={key}
-            type="password"
-            maxlength="1024"
-            autocomplete="off"
-          /></label
-        >
-        <Button
-          size="small"
-          type="submit"
-          disabled={assistant.busy || !key.trim()}>Connect</Button
-        >
-      </form>
+      <p class="hint">
+        Configure a model in Pi, then reload the profile in Frontend Settings.
+      </p>
     {:else if !assistant.error}
       <p class="hint" role="status">Loading Pi…</p>
     {/if}
@@ -263,18 +247,10 @@
     margin: 0.4rem 0;
     padding-inline-start: 1rem;
   }
-  .composer,
-  .connection {
+  .composer {
     display: flex;
     gap: 0.35rem;
     align-items: end;
-  }
-  .connection label {
-    display: grid;
-    flex: 1;
-    min-width: 0;
-    font-size: 0.8rem;
-    gap: 0.2rem;
   }
   input {
     flex: 1;

@@ -44,10 +44,14 @@ A workflow can use files in the host's permanent workspace across runs. Each run
 ### Try the desktop AI Assistant
 
 Run `npm run build && npm run package` to build the app with Pi included.
-Open **AI Assistant** at the bottom of the node palette and enter an OpenAI API
-key for the current app session. You can also launch the app with
-`OPENAI_API_KEY` set. The default model is `gpt-5.4-mini`. Set
-`DEALIIX_ASSISTANT_MODEL` to select another model in Pi’s OpenAI catalog.
+**AI Assistant** uses your Pi profile for providers, credentials and model
+selection. Run `/login` and `/model` in Pi to set up the profile. For an
+eligible ChatGPT plan, choose **Sign in with ChatGPT** under `/login openai`.
+
+**Frontend Settings → Pi profile directory** can point to a different
+directory. A blank entry follows Pi’s default, including `PI_CODING_AGENT_DIR`.
+Use **Reload Pi profile** after changing the setup in Pi. The settings panel
+shows the active model.
 
 Select an execution backend to ask about the current graph or propose adding
 and connecting registered nodes. The assistant shows validated proposals for

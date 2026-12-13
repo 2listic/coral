@@ -1,4 +1,4 @@
-export type AssistantStatus = { model: string; configured: boolean }
+export type AssistantStatus = { profile: string; model?: string }
 
 export type AssistantProposal = { changes: string[] }
 
@@ -8,7 +8,7 @@ export type AssistantEvent =
 
 export interface WorkflowAssistantAPI {
   status(): Promise<AssistantStatus>
-  connect(key: string): Promise<AssistantStatus>
+  reload(): Promise<AssistantStatus>
   prompt(text: string): Promise<{ proposal?: AssistantProposal }>
   abort(): Promise<void>
   apply(): Promise<void>
