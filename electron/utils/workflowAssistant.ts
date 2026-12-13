@@ -14,7 +14,12 @@ import type {
 type JsonObject = Record<string, unknown>
 type Dispatch = (request: JsonObject) => Promise<unknown>
 type Draft = AssistantProposal & { document: JsonObject; revision: string }
-type Turn = { draft?: Draft; proposal?: Draft; cancelled: boolean }
+type Turn = {
+  draft?: Draft
+  proposal?: Draft
+  cancelled: boolean
+  agent?: AgentSession
+}
 
 const discover = ['search_nodes', 'describe_node', 'get_active_workflow']
 const edit = ['add_workflow_node', 'connect_workflow_ports']
@@ -28,33 +33,15 @@ const instructions = [
 
 export function registerWorkflowAssistant(
   window: () => BrowserWindow | null,
-  dispatch: Dispatch
+  dispatch: Dispatch,
+  profileOverride: () => string | undefined
 ) {
-  const modelId = process.env.DEALIIX_ASSISTANT_MODEL || 'gpt-5.4-mini'
-  let apiKey = process.env.OPENAI_API_KEY?.trim() || ''
-  let runtime: ReturnType<typeof loadRuntime> | undefined
   let client: Client | undefined
-  let session: AgentSession | undefined
+  let session: ReturnType<typeof createSession> | undefined
   let turn: Turn | undefined
   let proposal: Draft | undefined
   let applying = false
   let senderId: number | undefined
-
-  async function loadRuntime() {
-    const pi = await import('@earendil-works/pi-coding-agent')
-    const models = await pi.ModelRuntime.create({
-      authPath: join(app.getPath('userData'), 'assistant-auth.json'),
-      modelsPath: null,
-      refreshOnCreate: false,
-    })
-    if (process.env.OPENAI_BASE_URL)
-      models.registerProvider('openai', {
-        baseUrl: process.env.OPENAI_BASE_URL,
-      })
-    const model = models.getModel('openai', modelId)
-    if (!model) throw new Error(`Pi does not list OpenAI model ${modelId}.`)
-    return { pi, models, model }
-  }
 
   async function connectMcp() {
     if (client) return client
@@ -117,8 +104,8 @@ export function registerWorkflowAssistant(
   }
 
   async function createSession() {
-    const { pi, models, model } = await (runtime ??= loadRuntime())
-    await models.setRuntimeApiKey('openai', apiKey)
+    const pi = await import('@earendil-works/pi-coding-agent')
+    const agentDir = profileOverride() || pi.getAgentDir()
     const connection = await connectMcp()
     const { tools } = await connection.listTools()
     const customTools = tools
@@ -205,13 +192,12 @@ export function registerWorkflowAssistant(
         }
       },
     })
-    const settings = pi.SettingsManager.inMemory()
     const cwd = app.getAppPath()
-    const agentDir = app.getPath('userData')
+    const settings = pi.SettingsManager.create(cwd, agentDir)
     const resources = new pi.DefaultResourceLoader({
       cwd,
       agentDir,
-      settingsManager: settings,
+      settingsManager: pi.SettingsManager.inMemory(),
       systemPrompt: instructions,
       noExtensions: true,
       noSkills: true,
@@ -220,20 +206,16 @@ export function registerWorkflowAssistant(
       noContextFiles: true,
     })
     await resources.reload()
-    return (
-      await pi.createAgentSession({
-        modelRuntime: models,
-        model,
-        cwd,
-        agentDir,
-        settingsManager: settings,
-        resourceLoader: resources,
-        sessionManager: pi.SessionManager.inMemory(),
-        tools: [...customTools, propose].map(({ name }) => name),
-        customTools: [...customTools, propose],
-        thinkingLevel: 'minimal',
-      })
-    ).session
+    const { session: agent } = await pi.createAgentSession({
+      cwd,
+      agentDir,
+      settingsManager: settings,
+      resourceLoader: resources,
+      sessionManager: pi.SessionManager.inMemory(),
+      tools: [...customTools, propose].map(({ name }) => name),
+      customTools: [...customTools, propose],
+    })
+    return { agent, profile: agentDir }
   }
 
   function portLabel(value: unknown) {
@@ -241,13 +223,28 @@ export function registerWorkflowAssistant(
     return `${node}.${port}`
   }
 
-  function status() {
-    return { model: modelId, configured: Boolean(apiKey) }
+  function getSession() {
+    if (session) return session
+    const loading = createSession()
+    session = loading
+    void loading.catch(() => {
+      if (session === loading) session = undefined
+    })
+    return loading
+  }
+
+  async function status() {
+    const { agent, profile } = await getSession()
+    const model = agent.model
+    return { profile, model: model && `${model.provider}/${model.id}` }
   }
 
   function reset() {
     if (turn) turn.cancelled = true
-    session?.dispose()
+    void session?.then(
+      ({ agent }) => agent.dispose(),
+      () => {}
+    )
     session = undefined
     proposal = undefined
   }
@@ -263,33 +260,16 @@ export function registerWorkflowAssistant(
         senderId = event.sender.id
         event.sender.once('destroyed', reset)
       }
-      try {
-        return await handler(event, input)
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        throw new Error(
-          apiKey ? message.replaceAll(apiKey, '[redacted]') : message
-        )
-      }
+      return await handler(event, input)
     })
   }
 
-  handle('status', async () => {
-    await (runtime ??= loadRuntime())
-    return status()
-  })
-  handle('connect', async (_event, input) => {
-    if (turn || applying)
-      throw new Error('Wait for the current action to finish.')
-    if (typeof input !== 'string' || !input.trim() || input.length > 1024)
-      throw new Error('Enter an OpenAI API key.')
-    await (runtime ??= loadRuntime())
+  handle('status', status)
+  handle('reload', () => {
     reset()
-    apiKey = input.trim()
     return status()
   })
   handle('prompt', async (event, text) => {
-    if (!apiKey) throw new Error('Connect an OpenAI API key first.')
     if (typeof text !== 'string' || !text.trim() || text.length > 8000)
       throw new Error('Enter a message of up to 8,000 characters.')
     if (turn || applying)
@@ -303,12 +283,11 @@ export function registerWorkflowAssistant(
         event.sender.send('workflow-assistant:event', update)
     }
     try {
-      const agent = session ?? (await createSession())
-      if (current.cancelled) {
-        agent.dispose()
-        return {}
-      }
-      session = agent
+      const { agent } = await getSession()
+      if (current.cancelled) return {}
+      if (!agent.model)
+        throw new Error('Configure a model in Pi and reload the Pi profile.')
+      current.agent = agent
       unsubscribe = agent.subscribe((update) => {
         if (
           update.type === 'message_update' &&
@@ -333,7 +312,7 @@ export function registerWorkflowAssistant(
   handle('abort', async () => {
     if (!turn) return
     turn.cancelled = true
-    await session?.abort()
+    await turn.agent?.abort()
   })
   handle('apply', async () => {
     if (!proposal || applying || turn)

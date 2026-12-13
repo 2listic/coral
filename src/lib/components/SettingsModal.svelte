@@ -15,6 +15,7 @@
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
   import McpConnectionStatus from './McpConnectionStatus.svelte'
   import ParametersView from './ParametersView.svelte'
+  import PiProfileStatus from './PiProfileStatus.svelte'
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
@@ -31,13 +32,18 @@
   let busy = $state(false)
   let error = $state('')
   let savedMcpSettings = ''
-  const mcpSettings = (draft: ParameterTree) => JSON.stringify(
-    ['Enable MCP servers', 'Start backend MCP automatically', 'MCP port', 'Backend MCP command']
-      .map((key) => {
+  const mcpSettings = (draft: ParameterTree) =>
+    JSON.stringify(
+      [
+        'Enable MCP servers',
+        'Start backend MCP automatically',
+        'MCP port',
+        'Backend MCP command',
+      ].map((key) => {
         const entry = draft[key]
         return typeof entry === 'object' ? entry?.value : undefined
       })
-  )
+    )
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -85,7 +91,10 @@
     error = ''
     try {
       const draft = $state.snapshot(parameters)
-      const mcpChanged = scope === 'frontend' && mcpSettings(draft) !== savedMcpSettings
+      const mcpChanged =
+        scope === 'frontend' && mcpSettings(draft) !== savedMcpSettings
+      const profileChanged =
+        scope === 'frontend' && frontendSettingsState.changesPiProfile(draft)
       if (scope === 'frontend') {
         if (
           frontendSettingsState.changesBackend(draft) &&
@@ -112,7 +121,7 @@
         )
       }
       if (mcpChanged) savedMcpSettings = mcpSettings(draft)
-      else getModal(modalId)?.close()
+      if (!mcpChanged && !profileChanged) getModal(modalId)?.close()
       toastState.add({
         message:
           scope === 'backend'
@@ -174,6 +183,7 @@
         </fieldset>
         {#if scope === 'frontend'}
           <McpConnectionStatus />
+          <PiProfileStatus />
         {/if}
       </div>
     {/if}

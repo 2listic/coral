@@ -13,10 +13,37 @@ let error = $state('')
 let busy = $state(false)
 let proposal = $state<AssistantProposal>()
 let generation = 0
+let profileRequest = 0
+let loadingProfile = $state(false)
 
 function showError(reason: unknown) {
   const message = reason instanceof Error ? reason.message : String(reason)
   error = message.replace(/^Error invoking remote method '[^']+': Error: /, '')
+}
+
+async function loadProfile(request: () => Promise<AssistantStatus>) {
+  const current = ++profileRequest
+  loadingProfile = true
+  try {
+    const result = await request()
+    if (current === profileRequest) status = result
+  } catch (reason) {
+    if (current === profileRequest) {
+      status = undefined
+      showError(reason)
+    }
+  } finally {
+    if (current === profileRequest) loadingProfile = false
+  }
+}
+
+function clearConversation() {
+  generation++
+  messages = []
+  streaming = ''
+  proposal = undefined
+  activity = ''
+  busy = false
 }
 
 export const workflowAssistant = {
@@ -41,15 +68,16 @@ export const workflowAssistant = {
   get proposal() {
     return proposal
   },
+  get loadingProfile() {
+    return loadingProfile
+  },
   initialize() {
     const api = window.electron?.assistant
     if (!api) {
       error = 'The assistant requires the desktop app.'
       return
     }
-    void api.status().then((value) => {
-      status = value
-    }, showError)
+    void loadProfile(() => api.status())
     return api.subscribe((event) => {
       if (!busy) return
       if (event.kind === 'text') {
@@ -60,23 +88,15 @@ export const workflowAssistant = {
       }
     })
   },
-  async connect(key: string) {
-    if (busy) return false
-    busy = true
+  async reload() {
+    const api = window.electron?.assistant
+    if (!api) return
+    clearConversation()
     error = ''
-    try {
-      status = await window.electron.assistant!.connect(key)
-      messages = []
-      return true
-    } catch (reason) {
-      showError(reason)
-      return false
-    } finally {
-      busy = false
-    }
+    await loadProfile(() => api.reload())
   },
   async send(text: string) {
-    if (busy || !status?.configured || !text.trim()) return
+    if (busy || loadingProfile || !status?.model || !text.trim()) return
     const current = generation
     messages.push({ role: 'You', text: text.trim() })
     proposal = undefined
@@ -121,13 +141,8 @@ export const workflowAssistant = {
     }
   },
   reset() {
-    generation++
-    messages = []
-    streaming = ''
-    proposal = undefined
-    activity = ''
+    clearConversation()
     if (status) error = ''
-    busy = false
     void window.electron?.assistant?.reset().catch(showError)
   },
 }
