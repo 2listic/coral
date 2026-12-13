@@ -37,7 +37,7 @@ type InputControl =
       end: number
     }
   | { kind: 'toggle'; destination: DashboardInputDestination }
-type SimpleKind = 'run_status' | 'run_controls' | 'stages'
+type SimpleKind = 'run_status' | 'run_controls' | 'stages' | 'ai_assistant'
 export type DashboardItem = { id: string; label?: string } & (
   | { kind: SimpleKind }
   | { kind: 'inputs'; fields?: DashboardInputSource[] }
