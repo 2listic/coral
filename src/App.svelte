@@ -23,10 +23,7 @@
   import { workflowService } from './lib/stores/workflowService.svelte'
 
   const canvasSearchScope = $derived(
-    JSON.stringify([
-      graphStackState.generation,
-      graphStackState.nodePath('', ''),
-    ])
+    JSON.stringify([graphStackState.generation, graphStackState.path])
   )
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
