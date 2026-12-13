@@ -156,14 +156,16 @@ export function checkSelectionConnections(
   const peer = output ? 'target' : 'source'
   for (const edge of getEdges()) {
     if (edge[side] !== node.id || edgeHandle(edge, side) !== handle) continue
-    const target = getNodes().find((item) => item.id === edge[peer])
+    const other = getNodes().find((item) => item.id === edge[peer])
     if (
-      !target ||
+      !other ||
       !compatible(
-        selectionDomain(target.data as NodeDefinitions, edgeHandle(edge, peer))
+        selectionDomain(other.data as NodeDefinitions, edgeHandle(edge, peer))
       )
     )
-      throw new Error('These choices are incompatible with a connected port.')
+      throw new Error(
+        `These choices are incompatible with the connected "${other ? nodeName(other) : edge[peer]}". Disconnect it first.`
+      )
   }
   if (
     graphStackState.getTopContext()?.lockedGroupPorts?.[
@@ -359,3 +361,6 @@ const isStale = (
   }
   return false
 }
+
+const nodeName = (node: Node): string =>
+  String((node.data as { name?: string }).name ?? node.data.type)
