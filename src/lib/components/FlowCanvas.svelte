@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from 'svelte'
   import {
     SvelteFlow,
     Background,
@@ -76,13 +77,35 @@
   import CreateConnectedNodeModal from './nodes/CreateConnectedNodeModal.svelte'
   import { graphViewportState } from '../stores/graphViewport'
 
-  const { screenToFlowPosition, getNode, getIntersectingNodes, getViewport } =
-    useSvelteFlow()
-  const initialViewport = graphViewportState.value
+  const {
+    screenToFlowPosition,
+    getNode,
+    getIntersectingNodes,
+    getViewport,
+    setViewport,
+  } = useSvelteFlow()
+  const viewportScope = $derived(JSON.stringify(graphStackState.path))
+  let activeScope = untrack(() => viewportScope)
+  let activeGeneration = untrack(() => graphStackState.generation)
+  const initialViewport = graphViewportState.get(activeScope)
 
   const saveViewport = () => {
-    graphViewportState.save(getViewport())
+    if (activeGeneration !== graphStackState.generation) return
+    graphViewportState.save(activeScope, getViewport())
   }
+
+  $effect.pre(() => {
+    const scope = viewportScope
+    const generation = graphStackState.generation
+    if (scope === activeScope && generation === activeGeneration) return
+    activeScope = scope
+    activeGeneration = generation
+    const saved = graphViewportState.get(scope)
+    untrack(() => {
+      if (saved) void setViewport(saved)
+      else saveViewport()
+    })
+  })
 
   let isEditingBreadcrumb = $state(false)
   let breadcrumbNameDraft = $state('')
