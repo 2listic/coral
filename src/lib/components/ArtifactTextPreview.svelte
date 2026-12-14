@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import {
+    copyRunArtifactSource,
     executionVersion,
     type RunArtifact,
     type RunArtifactSource,
@@ -74,7 +75,7 @@
         run_id: current.runId,
         offset: 0,
         artifact_revision: current.artifact.artifact_revision,
-        ...current.source,
+        ...copyRunArtifactSource(current.source),
       })
     } catch (reason) {
       if (current === file)
