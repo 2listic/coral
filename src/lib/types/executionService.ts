@@ -160,13 +160,9 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
   | ({
       operation: 'artifact'
       run_id: string
-      name: string
       offset: number
       artifact_revision?: string
-    } & (
-      | { node_path: string[]; qualified_id?: never }
-      | { qualified_id: string; node_path?: never }
-    ))
+    } & RunArtifactSource)
   | {
       operation: 'configure'
       configuration: ParameterTree
@@ -186,6 +182,11 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       operation: 'outputs' | 'cancel' | 'pause' | 'resume' | 'replay'
       run_id: string
     }
+)
+
+export type RunArtifactSource = { name: string } & (
+  | { node_path: string[]; qualified_id?: never }
+  | { qualified_id: string; node_path?: never }
 )
 
 export type RunArtifact = {
