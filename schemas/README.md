@@ -58,6 +58,10 @@ A [portable one-node workflow](examples/portable-workflow.json) is a complete in
 
 A saved scope is a logical identifier. Adapters resolve the types and connected ports in each scope against the selected installation. A refresh can add types, add optional ports or reorder a registry without invalidating those connections.
 
+## Dashboard presentation
+
+The [dashboard schema](dashboard-v1.schema.json) validates the optional `dealiix.dashboard.v1` workflow extension. Its [example](examples/dashboard-v1.json) saves two named views, the default view, and ordered panels with optional grid positions. An image or CSV plot refers to a run artifact by producer path and artifact name. A CSV plot also names its X and Y columns.
+
 ## Reference pages
 
 [reference/](reference) holds one page per schema, generated from the schemas by [generate-reference.sh](generate-reference.sh): edit the schemas, never the pages. A shared definition is shown in full on every page that uses it, so the page of [common.schema.json](common.schema.json) lists only the schema's title and description.

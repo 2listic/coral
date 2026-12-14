@@ -19,13 +19,13 @@
     type NodePaletteTile,
   } from '../../registry/overloadResolution'
   import { fade } from 'svelte/transition'
-  import { sideBarState } from '../../stores/sidebar.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
   import { workflowService } from '../../stores/workflowService.svelte'
   import DualisticActivity from './DualisticActivity.svelte'
+  import EditorPalette from './EditorPalette.svelte'
+  import PaletteTile from './PaletteTile.svelte'
 
-  let isMouseOver = $state(false)
-  const showNodeNames = $derived(isMouseOver || sideBarState.isExpanded)
+  let { showNodeNames }: { showNodeNames: boolean } = $props()
 
   const availableNodes = $derived(getAvailableNodes())
   const storedNetworkNodes = $derived(getStoredNetworkNodes())
@@ -84,151 +84,113 @@
   }
 </script>
 
-<aside
-  data-testid="sidebar"
-  onmouseenter={() => (isMouseOver = true)}
-  onmouseleave={() => (isMouseOver = false)}
->
-  <div
-    class="nodes-container"
-    style:overflow-y={showNodeNames ? 'auto' : 'hidden'}
-  >
-    {#if storedNetworkNodes && storedNetworkNodes.length > 0}
-      {#each storedNetworkNodes as Array<SubGraphNodeDefinition> as node (node)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          style="--borderColor: {returnNodeColor(node.node_type)}"
-          class="node"
-          data-testid="sidebar-node"
-          data-node-type={node.node_type}
-          ondragstart={(event) => onDragStart(event, node)}
-          draggable={true}
-        >
-          {#if showNodeNames}
-            <span transition:fade|global={{ duration: 250 }}>
-              {returnNodeName(node)}
-            </span>
-            <!-- svelte-ignore a11y_click_events_have_key_events -->
-            <svg
-              class="close"
-              onclick={() => handleDelete(node.name)}
-              viewBox="0 0 12 12"
-            >
+<EditorPalette testid="sidebar" showLabels={showNodeNames}>
+  {#if storedNetworkNodes && storedNetworkNodes.length > 0}
+    {#each storedNetworkNodes as Array<SubGraphNodeDefinition> as node (node)}
+      <PaletteTile
+        borderColor={returnNodeColor(node.node_type)}
+        testid="sidebar-node"
+        nodeType={node.node_type}
+        ondragstart={(event) => onDragStart(event, node)}
+      >
+        {#if showNodeNames}
+          <span transition:fade|global={{ duration: 250 }}>
+            {returnNodeName(node)}
+          </span>
+          <button
+            type="button"
+            class="close"
+            aria-label={'Remove ' + returnNodeName(node)}
+            draggable="false"
+            onclick={() => handleDelete(node.name)}
+          >
+            <svg aria-hidden="true" viewBox="0 0 12 12">
               <circle cx="6" cy="6" r="6" />
               <line x1="3" y1="3" x2="9" y2="9" />
               <line x1="9" y1="3" x2="3" y2="9" />
             </svg>
-          {/if}
-        </div>
-      {/each}
-    {/if}
-    {#if availableNodes}
-      {#if showNodeNames}
-        <input
-          class="search-input"
-          data-testid="sidebar-search"
-          type="text"
-          placeholder="Filter by type..."
-          bind:value={searchQuery}
-          transition:fade|global={{ duration: 250 }}
-        />
-      {/if}
-      {#snippet paletteTile(tile: NodePaletteTile)}
-        <div class="node-group">
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
-          <div
-            style="--borderColor: {returnNodeColor(tile.node.node_type)}"
-            class="node"
-            data-testid="sidebar-node"
-            data-node-type={tile.node.node_type}
-            ondragstart={(event) => onDragStart(event, tile.node)}
-            draggable={true}
-          >
-            {#if showNodeNames}
-              <span transition:fade|global={{ duration: 250 }}>
-                {tile.label}
-              </span>
-            {/if}
-          </div>
-        </div>
-      {/snippet}
-      {#each paletteItems as item (item.key)}
-        {#if item.kind === 'class'}
-          <section
-            class="class-group"
-            class:collapsed={!showNodeNames}
-            data-testid="sidebar-node-class"
-            data-class-name={item.label}
-          >
-            {#if showNodeNames}
-              <div
-                class="class-label"
-                transition:fade|global={{ duration: 250 }}
-              >
-                {item.label}
-              </div>
-            {/if}
-            {#each item.tiles as tile (tile.node.type)}
-              {@render paletteTile(tile)}
-            {/each}
-            {#each item.subsections ?? [] as subsection (subsection.label)}
-              <section
-                class="class-group palette-subsection"
-                class:collapsed={!showNodeNames}
-                data-subsection-name={subsection.label}
-              >
-                {#if showNodeNames}
-                  <div class="class-label subsection-label">
-                    {subsection.label}
-                  </div>
-                {/if}
-                {#each subsection.tiles as tile (tile.node.type)}
-                  {@render paletteTile(tile)}
-                {/each}
-              </section>
-            {/each}
-          </section>
-        {:else if item.kind === 'tile'}
-          {@render paletteTile(item.tile)}
+          </button>
         {/if}
-      {/each}
+      </PaletteTile>
+    {/each}
+  {/if}
+  {#if availableNodes}
+    {#if showNodeNames}
+      <input
+        class="search-input"
+        data-testid="sidebar-search"
+        type="text"
+        placeholder="Filter by type..."
+        bind:value={searchQuery}
+        transition:fade|global={{ duration: 250 }}
+      />
     {/if}
-    {#if workflowService.paletteLoading}
-      <div
-        class="palette-activity"
-        role="status"
-        aria-label="Checking backend nodes"
-      >
-        <DualisticActivity size="1.25rem" />
+    {#snippet paletteTile(tile: NodePaletteTile)}
+      <div class="node-group">
+        <PaletteTile
+          borderColor={returnNodeColor(tile.node.node_type)}
+          testid="sidebar-node"
+          nodeType={tile.node.node_type}
+          ondragstart={(event) => onDragStart(event, tile.node)}
+        >
+          {#if showNodeNames}
+            <span transition:fade|global={{ duration: 250 }}>
+              {tile.label}
+            </span>
+          {/if}
+        </PaletteTile>
       </div>
-    {/if}
-  </div>
-</aside>
+    {/snippet}
+    {#each paletteItems as item (item.key)}
+      {#if item.kind === 'class'}
+        <section
+          class="class-group"
+          class:collapsed={!showNodeNames}
+          data-testid="sidebar-node-class"
+          data-class-name={item.label}
+        >
+          {#if showNodeNames}
+            <div class="class-label" transition:fade|global={{ duration: 250 }}>
+              {item.label}
+            </div>
+          {/if}
+          {#each item.tiles as tile (tile.node.type)}
+            {@render paletteTile(tile)}
+          {/each}
+          {#each item.subsections ?? [] as subsection (subsection.label)}
+            <section
+              class="class-group palette-subsection"
+              class:collapsed={!showNodeNames}
+              data-subsection-name={subsection.label}
+            >
+              {#if showNodeNames}
+                <div class="class-label subsection-label">
+                  {subsection.label}
+                </div>
+              {/if}
+              {#each subsection.tiles as tile (tile.node.type)}
+                {@render paletteTile(tile)}
+              {/each}
+            </section>
+          {/each}
+        </section>
+      {:else if item.kind === 'tile'}
+        {@render paletteTile(item.tile)}
+      {/if}
+    {/each}
+  {/if}
+  {#if workflowService.paletteLoading}
+    <div
+      class="palette-activity"
+      role="status"
+      aria-label="Checking backend nodes"
+    >
+      <DualisticActivity size="1.25rem" />
+    </div>
+  {/if}
+</EditorPalette>
 
 <style>
-  aside {
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    background: var(--background-color-secondary);
-    font-size: 1rem;
-  }
-
-  .nodes-container {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    align-content: flex-start;
-    padding-top: 10em;
-    overflow-x: hidden;
-    gap: 1rem;
-    padding: 3.5rem 1rem 2rem 1rem;
-    scrollbar-width: thin;
-  }
-
   .palette-activity {
     display: flex;
     justify-content: center;
@@ -288,22 +250,6 @@
     border-color: var(--border-color-hover);
   }
 
-  .node {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    margin: 0;
-    border-radius: 5px;
-    cursor: grab;
-    border: 2px solid var(--borderColor, gray);
-  }
-
-  .node:hover {
-    border-color: var(--border-color-hover);
-  }
-
   .close {
     position: absolute;
     top: -10px;
@@ -311,8 +257,15 @@
     width: 20px;
     height: 20px;
     cursor: pointer;
+    background: transparent;
+    border: 0;
+    padding: 0;
     fill: var(--button-delete-bg);
     transition: transform 0.3s ease;
+  }
+
+  .close svg {
+    display: block;
   }
 
   .close:hover {

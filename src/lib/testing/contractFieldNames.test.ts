@@ -50,7 +50,7 @@ function contractNames(): Set<string> {
   )
 }
 
-/** Property, `$defs`, `enum` and `const` names across every schema file. */
+/** Property, `$defs`, `enum` and `const` names in the workflow protocol schemas. */
 function schemaNames(): Set<string> {
   const names = new Set<string>()
   const visit = (node: unknown): void => {
@@ -73,9 +73,11 @@ function schemaNames(): Set<string> {
       Object.values(record).forEach(visit)
     }
   }
-  schemaFiles('schemas').forEach((path) =>
-    visit(JSON.parse(readFileSync(join(ROOT, path), 'utf8')))
-  )
+  schemaFiles('schemas')
+    .filter((path) => path !== 'schemas/dashboard-v1.schema.json')
+    .forEach((path) =>
+      visit(JSON.parse(readFileSync(join(ROOT, path), 'utf8')))
+    )
   return names
 }
 
