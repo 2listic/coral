@@ -8,12 +8,14 @@
     label,
     title,
     disabled = false,
+    fullWidth = false,
     onclick,
     actions,
   }: {
     label?: string
     title: string
     disabled?: boolean
+    fullWidth?: boolean
     onclick: () => void
     actions?: Snippet
   } = $props()
@@ -48,6 +50,7 @@
     class="nodrag"
     class:editor-node-card={label}
     class:group-card={label}
+    class:full-width={fullWidth && label}
     class:open-control={!label}
     style:--border-color={label ? nodeColors[NodeType.NETWORK] : undefined}
   >
@@ -81,6 +84,20 @@
     font: inherit;
     font-weight: bold;
     text-align: left;
+  }
+  .group-card.full-width {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr) 1.5rem;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: center;
+  }
+  .full-width > span:first-child {
+    grid-column: 2;
+  }
+  .full-width > .open-control {
+    justify-self: end;
   }
   div.group-card {
     align-items: flex-start;

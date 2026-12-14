@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { dashboardInputControlsError } from './layout'
 import { NodeType, TypeField, type LeanNodes } from '../types/nodeTypes'
 import {
   canLinkDashboard,
@@ -96,4 +97,50 @@ it('allows reused child views and prevents cycles', () => {
   expect(canLinkDashboard(views, 'child', 'main')).toBe(false)
   expect(canLinkDashboard(views, 'main', 'main')).toBe(false)
   expect(canLinkDashboard(views, 'main', 'missing')).toBe(false)
+})
+
+it('rejects duplicate control destinations across views', () => {
+  const destination = {
+    node_path: ['stage'],
+    configuration_path: ['iterations'],
+  }
+  const document: DashboardDocument = {
+    version: 1,
+    default_view: 'main',
+    views: {
+      main: {
+        name: 'Main',
+        panels: [
+          {
+            id: 'inputs',
+            items: [
+              { id: 'slider', kind: 'slider', destination, start: 0, end: 5 },
+            ],
+          },
+        ],
+      },
+      child: {
+        name: 'Child',
+        panels: [
+          {
+            id: 'inputs',
+            items: [
+              {
+                id: 'duplicate',
+                kind: 'slider',
+                destination: structuredClone(destination),
+                start: 1,
+                end: 10,
+              },
+            ],
+          },
+        ],
+      },
+    },
+  }
+  expect(dashboardInputControlsError(document)).toBe(
+    'An input can be assigned to only one slider or switch'
+  )
+  document.views.child.panels = []
+  expect(dashboardInputControlsError(document)).toBeUndefined()
 })

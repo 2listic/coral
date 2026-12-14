@@ -1,3 +1,4 @@
+import type { DashboardInputSource } from '../dashboard/model'
 import type { ParameterLeaf } from '../types/parameterTypes'
 import type { WorkflowDocument } from '../types/executionService'
 import {
@@ -20,16 +21,24 @@ type InputGroup = {
   name: string
   fields: ReturnType<typeof editableFields>
 }
+export type DashboardField = InputGroup['fields'][number]
 
-/** Collect unwired configuration inputs visible at the workflow boundary. */
-export function dashboardFields(network: WorkflowDocument): InputGroup[] {
-  return collectFields(network.workflow, [])
+/** Collect unwired configuration inputs for the dashboard's private graph copy. */
+export function dashboardFields(
+  network: WorkflowDocument,
+  selected?: DashboardInputSource[]
+): InputGroup[] {
+  return collectFields(network.workflow, [], selected)
 }
 
 function collectFields(
   graph: Graph,
   parents: { key: string; name: string }[],
-  exposed?: GroupBindings['inputs']
+  selected?: DashboardInputSource[],
+  boundary?: {
+    exposed?: GroupBindings['inputs']
+    blocked?: GroupBindings['inputs']
+  }
 ): InputGroup[] {
   const incoming = new Map<string, Set<string>>()
   for (const edge of Object.values(graph.edges)) {
@@ -41,34 +50,63 @@ function collectFields(
 
   return Object.entries(graph.nodes).flatMap(([key, node]) => {
     const id = node.stable_id ?? key
-    const permitted = exposed?.filter((binding) => binding.node === id)
+    const permitted = boundary?.exposed?.filter(
+      (binding) => binding.node === id
+    )
     if (permitted?.length === 0) return []
 
+    const requested = selected?.filter(
+      (field) => field.node_path[parents.length] === id
+    )
+    if (requested?.length === 0) return []
+
     const connected = incoming.get(key)
+    const blocked = boundary?.blocked?.filter((binding) => binding.node === id)
+    const connectedTo = (port: string | undefined, handle?: string) =>
+      (handle !== undefined && connected?.has(handle)) ||
+      blocked?.some((binding) => binding.port === port)
     const visible = (port: string | undefined) =>
       !permitted || permitted.some((binding) => binding.port === port)
     const path = [
       ...parents,
-      { key, name: node.name || node.stable_id || node.type },
+      { key: id, name: node.name || node.stable_id || node.type },
     ]
 
     if (isSubGraphNodeDefinition(node)) {
-      const open = node.group_bindings?.inputs.filter(
+      const inputs = node.group_bindings?.inputs ?? []
+      const portAt = (index: number) => node.group_ports?.inputs[index]
+      if (requested) {
+        const descendants = requested.filter(
+          (field) => field.node_path.length > path.length
+        )
+        if (!descendants.length) return []
+        return collectFields(node.value.workflow, path, descendants, {
+          blocked: inputs.filter((_binding, index) =>
+            connectedTo(portAt(index), `input-${index}`)
+          ),
+        })
+      }
+      const open = inputs.filter(
         (_binding, index) =>
-          !connected?.has(`input-${index}`) &&
-          visible(node.group_ports?.inputs[index])
+          visible(portAt(index)) &&
+          !connectedTo(portAt(index), `input-${index}`)
       )
-      return open?.length ? collectFields(node.value.workflow, path, open) : []
+      return open.length
+        ? collectFields(node.value.workflow, path, undefined, { exposed: open })
+        : []
     }
 
+    const nodePath = path.map((part) => part.key)
     const fields = editableFields(
       node,
-      (handle) => visible(handle) && !connected?.has(handle)
+      nodePath,
+      (handle) => visible(handle) && !connectedTo(handle, handle),
+      requested?.filter((field) => field.node_path.length === path.length)
     )
     return fields.length
       ? [
           {
-            key: JSON.stringify(path.map((part) => part.key)),
+            key: JSON.stringify(nodePath),
             name: path.map((part) => part.name).join(' / '),
             fields,
           },
@@ -79,7 +117,9 @@ function collectFields(
 
 function editableFields(
   node: LeanStandardNode,
-  isAvailable: (handle: string) => boolean
+  nodePath: string[],
+  isAvailable: (handle: string) => boolean,
+  selected?: DashboardInputSource[]
 ) {
   const tree = node.configuration
   if (!tree) return []
@@ -87,6 +127,10 @@ function editableFields(
     if (!exposure.input) return []
     const handle = parameterHandle('input', exposure.path)
     if (!isAvailable(handle)) return []
+    const match = selected?.find(
+      (field) => parameterHandle('input', field.configuration_path) === handle
+    )
+    if (selected && !match) return []
 
     const leaf = parameterAtPath(tree, exposure.path)
     if (!leaf) return []
@@ -102,8 +146,12 @@ function editableFields(
     return [
       {
         key: handle,
-        label: parameterPathLabel(exposure.path),
+        source: { node_path: nodePath, configuration_path: exposure.path },
+        label: match?.label ?? parameterPathLabel(exposure.path),
         leaf,
+        minimum:
+          leaf.editor?.minimum ??
+          (exposure.type === 'unsigned int' ? 0 : undefined),
         kind,
         choices,
       },
@@ -116,7 +164,35 @@ function fieldKind(leaf: ParameterLeaf, exposedType: string) {
     return 'selection'
   if (exposedType === 'bool' || isBooleanParameter(leaf)) return 'boolean'
   if (leaf.editor) return leaf.editor.kind
-  if (leaf.pattern_description?.startsWith('[Integer')) return 'integer'
-  if (leaf.pattern_description?.startsWith('[Double')) return 'number'
+  if (
+    exposedType === 'unsigned int' ||
+    exposedType === 'int' ||
+    leaf.pattern_description?.startsWith('[Integer')
+  )
+    return 'integer'
+  if (
+    ['double', 'float', 'number'].includes(exposedType) ||
+    leaf.pattern_description?.startsWith('[Double')
+  )
+    return 'number'
   return 'text'
+}
+
+export function validSliderRange(
+  field: DashboardField,
+  start: number,
+  end: number
+) {
+  return (
+    Number.isFinite(start) &&
+    Number.isFinite(end) &&
+    start < end &&
+    (field.kind === 'number' ||
+      (field.kind === 'integer' &&
+        Number.isInteger(start) &&
+        Number.isInteger(end))) &&
+    (field.minimum === undefined || start >= field.minimum) &&
+    (field.leaf.editor?.maximum === undefined ||
+      end <= field.leaf.editor.maximum)
+  )
 }

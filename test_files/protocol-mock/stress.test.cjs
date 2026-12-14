@@ -9,6 +9,7 @@ const { leaf } = require('./definitions.cjs')
 test('each schema rejects a broken instance and every shipped example is classified', () => {
   const folder = join(__dirname, '../../schemas/examples')
   const examples = {
+    'dashboard-v1': 'dashboard-v1',
     'describe-reply': 'execution-service',
     'network-executables': 'network',
     'network-execution': 'network-execution',
@@ -46,6 +47,7 @@ test('each schema rejects a broken instance and every shipped example is classif
       { ...read(join(folder, 'portable-workflow.json')), version: '1' },
     ],
     'backend-settings': [{ configuration: {} }],
+    'dashboard-v1': [{ ...read(join(folder, 'dashboard-v1.json')), views: {} }],
     'frontend-settings': [{ Theme: leaf('auto') }],
     'execution-service': [
       {

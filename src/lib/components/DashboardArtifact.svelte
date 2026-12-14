@@ -12,6 +12,7 @@
     source,
     runId,
     active,
+    fullWidth = false,
     label,
     mode,
     onopen,
@@ -20,6 +21,7 @@
     source: ArtifactSource
     runId: string
     active: boolean
+    fullWidth?: boolean
     label?: string
     mode: 'image' | 'open' | 'csv'
     plot?: { xColumn: string; yColumns: string[] }
@@ -209,6 +211,7 @@
     {/if}
   {:else}
     <Button
+      {fullWidth}
       disabled={!artifact || (!canOpen && !canRead) || downloading}
       onclick={access}
     >

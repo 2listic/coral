@@ -1,6 +1,26 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type Locator,
+} from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+
+async function expectFullWidthPanelAction(button: Locator) {
+  await expect(button).toBeVisible()
+  await expect(button).toHaveCSS('text-align', 'center')
+  await expect
+    .poll(() =>
+      button.evaluate((element) =>
+        Math.abs(
+          element.getBoundingClientRect().width -
+            element.closest('.dashboard-item')!.getBoundingClientRect().width
+        )
+      )
+    )
+    .toBeLessThan(1)
+}
 
 test('builds dashboards from exposed nodes, navigates subdashboards and follows live results', async ({}, info) => {
   const file = info.outputPath('dashboard-preview.json')
@@ -52,13 +72,11 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
         .click()
       await expect(page.getByText('Circulation', { exact: true })).toBeVisible()
     }
-    const open = async (label: 'Open' | 'Configure') => {
-      await page.getByTitle('Dashboard', { exact: true }).click()
-      await page
-        .getByRole('menu')
-        .getByRole('button', { name: label, exact: true })
+    const open = (action: 'Open' | 'Configure') =>
+      page
+        .getByRole('complementary', { name: 'Workflow actions' })
+        .getByRole('button', { name: `${action} dashboard`, exact: true })
         .click()
-    }
 
     for (const ports of [[], ['preview'], ['pressure'], ['mesh']]) {
       const fixture = JSON.parse(original)
@@ -121,12 +139,12 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
         await editor
           .getByRole('button', { name: 'Open dashboard', exact: true })
           .click()
-        await expect(
+        await expectFullWidthPanelAction(
           editor.getByRole('button', {
             name: 'Local preview writer',
             exact: true,
           })
-        ).toBeVisible()
+        )
         await editor
           .getByRole('button', {
             name: 'Back to dashboard editor',
@@ -461,9 +479,15 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect(
       dashboard.getByRole('heading', { name: 'Simulation preview' })
     ).toBeVisible()
-    await expect(
+    await expectFullWidthPanelAction(
       dashboard.getByRole('button', { name: 'Start run' })
-    ).toBeVisible()
+    )
+    await expectFullWidthPanelAction(
+      dashboard.getByRole('button', {
+        name: 'Execution on the left',
+        exact: true,
+      })
+    )
     await expect(
       dashboard.getByRole('button', { name: 'Save dashboard' })
     ).toHaveCount(0)
