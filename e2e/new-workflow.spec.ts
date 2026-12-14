@@ -60,10 +60,17 @@ test('a new workflow detaches from its source and offers to save before running'
 
     const canvas = page.getByTestId('flow-canvas')
     const nodes = canvas.locator('.svelte-flow__node')
-    const newWorkflow = async () => {
+    const selectWorkflowAction = async (name: string) => {
       await page
-        .getByRole('button', { name: 'New workflow', exact: true })
+        .getByRole('button', { name: 'Import / Export', exact: true })
         .click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name, exact: true })
+        .click()
+    }
+    const newWorkflow = async () => {
+      await selectWorkflowAction('New')
       await expect(
         page.getByRole('heading', { name: 'Create a new workflow?' })
       ).toBeVisible()
@@ -97,10 +104,7 @@ test('a new workflow detaches from its source and offers to save before running'
         return []
       })
 
-    await page.getByTitle('Import / Export', { exact: true }).click()
-    await page
-      .getByRole('button', { name: 'Import Graph', exact: true })
-      .click()
+    await selectWorkflowAction('Import Graph')
     await expect(nodes.first()).toBeVisible()
     await newWorkflow()
     await addSelection()
