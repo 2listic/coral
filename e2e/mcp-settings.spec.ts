@@ -83,7 +83,9 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
     await expect(
       settings.getByRole('checkbox', { name: 'Enable MCP servers' })
     ).not.toBeChecked()
-    await settings.getByRole('checkbox', { name: 'Enable MCP servers' }).check()
+    await settings
+      .getByRole('checkbox', { name: 'Enable MCP servers' })
+      .press('Space')
     await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
@@ -195,9 +197,13 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       settings.getByText(url + '/mcp', { exact: true })
     ).toBeVisible()
 
-    await settings
-      .getByRole('checkbox', { name: 'Start backend MCP automatically' })
-      .uncheck()
+    const automatic = settings.getByRole('checkbox', {
+      name: 'Start backend MCP automatically',
+    })
+    await expect(automatic).toBeEnabled()
+    await expect(automatic).toBeChecked()
+    await automatic.press('Space')
+    await expect(automatic).not.toBeChecked()
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
       settings.getByText(url + '/backend/mcp', { exact: true })
@@ -210,15 +216,24 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       ).status
     ).toBe(404)
 
-    await settings
-      .getByRole('checkbox', { name: 'Enable MCP servers' })
-      .uncheck()
+    const enabled = settings.getByRole('checkbox', {
+      name: 'Enable MCP servers',
+    })
+    await expect(enabled).toBeEnabled()
+    await expect(enabled).toBeChecked()
+    await enabled.press('Space')
+    await expect(enabled).not.toBeChecked()
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
       settings.getByRole('button', { name: 'Copy Codex configuration' })
     ).toBeHidden()
-    const closed = await fetch(url + '/mcp').catch(() => null)
-    expect(closed).toBeNull()
+    await expect
+      .poll(async () => {
+        const response = await fetch(url + '/mcp').catch(() => null)
+        await response?.body?.cancel()
+        return response === null
+      })
+      .toBe(true)
   } finally {
     await app.close()
   }
