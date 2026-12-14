@@ -1,3 +1,5 @@
+export type ConfigurationSchema = boolean | Record<string, unknown>
+
 export type ParameterLeaf = {
   value: string
   default_value: string
