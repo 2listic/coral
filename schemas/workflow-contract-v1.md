@@ -27,6 +27,16 @@ the effective tree after applying the overrides to the template. With no
 frontend schema constraint. The backend remains responsible for validating
 configuration it receives.
 
+When a discovery reply is structurally valid but its root configuration
+fails its published schema, the client must reject the reply and report a
+diagnostic identifying the invalid configuration. When a node template
+fails its published schema, the client must omit that node from the available
+definitions, report a diagnostic for its type in that scope, and keep the
+other valid definitions available. A delegated registry with an invalid
+root configuration makes its enclosing node unavailable. A backend that
+detects an invalid node template during discovery may omit it and report
+the reason in `unavailable_targets`.
+
 A client calls only operations it implements and the service advertises. Discovery itself is always available. Unknown optional operations are safe to ignore.
 
 When streaming discovery, the backend reports cumulative `completed` and `total` in the same units. A single discovery step may publish several nodes. The count cannot decrease or exceed `total`. The final reply is authoritative.

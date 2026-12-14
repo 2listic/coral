@@ -73,6 +73,30 @@ const archiveOperations = ['list_workflows', 'read_workflow', 'write_workflow']
 
 const { publicRegistry } = require('../../protocol/registry.mjs')
 
+const configurationSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  type: 'object',
+  required: ['Greeting'],
+  properties: {
+    Greeting: {
+      type: 'object',
+      required: ['value'],
+      properties: { value: { type: 'string' } },
+    },
+    Archive: {
+      type: 'object',
+      required: ['value'],
+      properties: { value: { enum: ['true', 'false'] } },
+    },
+  },
+}
+const validateConfiguration = ajv.compile(configurationSchema)
+
+function checkConfiguration(configuration) {
+  if (!validateConfiguration(configuration))
+    fail('invalid_configuration', ajv.errorsText(validateConfiguration.errors))
+}
+
 function describe(configuration) {
   const nodes = definitions(configuration)
   const locations =
@@ -98,6 +122,7 @@ function describe(configuration) {
         ],
       }),
       configuration,
+      configuration_schema: configurationSchema,
       configuration_file: true,
     },
     ...nodes,
@@ -601,8 +626,7 @@ function dispatch(profilePath, request, useDefaults, now) {
   if (!validator('backend-settings')(profile))
     fail('invalid_configuration', 'Expected tagged backend settings')
   checkIdentity(profile.backend, identity)
-  if (typeof profile.configuration.Greeting?.value !== 'string')
-    fail('invalid_configuration', 'Greeting is required')
+  checkConfiguration(profile.configuration)
   const registry = describe(profile.configuration)
   const header = registry.__backend
   if (!header.operations.includes(request.operation))
@@ -666,8 +690,7 @@ function dispatch(profilePath, request, useDefaults, now) {
     case 'configure': {
       if (request.configuration_digest !== header.configuration_digest)
         fail('stale_configuration', 'Reload settings before editing')
-      if (typeof request.configuration.Greeting?.value !== 'string')
-        fail('invalid_configuration', 'Greeting is required')
+      checkConfiguration(request.configuration)
       const configuration = preserveDefaults(
         profile.configuration,
         request.configuration

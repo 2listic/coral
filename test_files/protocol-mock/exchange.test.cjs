@@ -3,7 +3,7 @@ const { spawnSync } = require('node:child_process')
 const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
-const { validator, schemaNames } = require('./schemas.cjs')
+const { ajv, validator, schemaNames } = require('./schemas.cjs')
 
 const {
   fixture,
@@ -445,6 +445,25 @@ test('evaluates typed primitive literals before submitting any stages', (t) => {
 test('validates a portable profile and exercises optional configure and stale revisions', (t) => {
   const client = fixture(t)
   const first = client.result('describe')
+  const validate = ajv.compile(first.__backend.configuration_schema)
+  assert.ok(validate(first.__backend.configuration))
+  const invalid = {
+    ...first.__backend.configuration,
+    Archive: leaf('sometimes'),
+  }
+  assert.equal(validate(invalid), false)
+  client.rejection(
+    'configure',
+    {
+      configuration: invalid,
+      configuration_digest: first.__backend.configuration_digest,
+    },
+    'invalid_configuration'
+  )
+  assert.equal(
+    client.result('describe').__backend.configuration_digest,
+    first.__backend.configuration_digest
+  )
   const configuration = {
     ...first.__backend.configuration,
     Greeting: leaf('salve'),
