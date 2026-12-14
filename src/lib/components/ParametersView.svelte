@@ -457,6 +457,7 @@
     tree: ParameterTree,
     path: string[]
   ): SettingChoice[] {
+    if (declaredSettingsOnly && path.length) return []
     const root = configurationSchema
     if (root === undefined) return genericChoices
     const snapshot = $state.snapshot(parameters) as ParameterTree
