@@ -9,6 +9,10 @@ import {
 } from 'electron/main'
 import Ajv2020 from 'ajv/dist/2020.js'
 import {
+  checkRegistryConfiguration,
+  registryConfigurationValidator,
+} from '../../protocol/registryConfiguration.js'
+import {
   executionVersion,
   type ExecutionReply,
   type ExecutionRequest,
@@ -123,6 +127,7 @@ export function registerWorkflowService(
   ipcMain.handle('workflow:enabled', () => Boolean(active))
 
   const ajv = new Ajv2020({ strictTypes: false })
+  const configurationAjv = registryConfigurationValidator()
   const schemaDirectory = join(appPath, 'schemas')
   let serviceId: string | undefined
   let backendSettingsId: string | undefined
@@ -130,6 +135,7 @@ export function registerWorkflowService(
     if (!file.endsWith('.schema.json')) continue
     const schema = JSON.parse(readFileSync(join(schemaDirectory, file), 'utf8'))
     ajv.addSchema(schema)
+    configurationAjv.addSchema(schema)
     if (file === 'execution-service.schema.json') serviceId = schema.$id
     if (file === 'backend-settings.schema.json') backendSettingsId = schema.$id
   }
@@ -263,7 +269,14 @@ export function registerWorkflowService(
               const batch: unknown = JSON.parse(line.slice(prefix.length))
               if (!progressSchema(batch)) continue
               const verified = batch as RegistryProgress
-              if (verified.completed <= verified.total) onProgress(verified)
+              if (verified.completed <= verified.total)
+                onProgress({
+                  ...verified,
+                  nodes: checkRegistryConfiguration(
+                    verified.nodes,
+                    configurationAjv
+                  ),
+                })
             } catch {
               // The final stdout response still controls the accepted registry.
             }
@@ -280,6 +293,26 @@ export function registerWorkflowService(
     const response = document as ExecutionReply
     if ('result' in response && response.operation !== request.operation) {
       throw new Error('The backend replied to a different operation')
+    }
+    if (
+      'result' in response &&
+      (response.operation === 'describe' || response.operation === 'configure')
+    ) {
+      try {
+        return {
+          ...response,
+          result: checkRegistryConfiguration(response.result, configurationAjv),
+        }
+      } catch (error) {
+        return {
+          version: executionVersion,
+          operation: response.operation,
+          error: {
+            code: 'invalid_configuration',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        }
+      }
     }
     return response
   }

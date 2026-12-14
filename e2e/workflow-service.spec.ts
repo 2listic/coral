@@ -429,6 +429,12 @@ test('Backend Settings validates imports and renames declared sections with thei
           type: 'independent::Check', node_type: 'void_function',
           inputs: {}, outputs: {}, class_name: value,
         },
+        'independent::BrokenTemplate': {
+          type: 'independent::BrokenTemplate', node_type: 'void_function',
+          inputs: {}, outputs: {}, class_name: 'Broken template',
+          configuration: { Label: configuration.Label },
+          configuration_schema: { required: ['Unknown'] },
+        },
       } }))
     }
   `
@@ -448,6 +454,14 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(page.getByTestId('flow-canvas')).toBeVisible()
     const sidebar = page.getByTestId('sidebar')
     await expect(sidebar.locator('[data-class-name="Before"]')).toBeAttached()
+    await expect(
+      sidebar.locator('[data-class-name="Broken template"]')
+    ).toHaveCount(0)
+    await expect(
+      page.getByText('Discovery skipped independent::BrokenTemplate', {
+        exact: false,
+      })
+    ).toBeVisible()
     await page.getByTitle('Settings', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Backend Settings', exact: true })
@@ -627,6 +641,17 @@ test('Backend Settings validates imports and renames declared sections with thei
         workflow_locations: { results: { host: leaf('hpc') } },
       },
     })
+    await writeFile(profile, settingsFile('Rejected by schema'))
+    const invalidDiscovery = await page.evaluate(() =>
+      window.electron?.workflow.exchange({ version: 1, operation: 'describe' })
+    )
+    expect(invalidDiscovery).toMatchObject({
+      error: {
+        code: 'invalid_configuration',
+        message: expect.stringContaining('configuration/Label/value'),
+      },
+    })
+    await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
   } finally {
     await app.close()
   }
