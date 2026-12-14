@@ -79,6 +79,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
+- [#293](https://github.com/2listic/dealiiX-platform/pull/293) Save multiple named workflow dashboards with resizable panels. Follow an evolving PNG or CSV plot during a run with the local Electron mock.
+
 - [#290](https://github.com/2listic/dealiiX-platform/pull/290) Open a prepared workflow in the dashboard, change its exposed configuration inputs for one run and follow its status.
 
 - [#281](https://github.com/2listic/dealiiX-platform/pull/281) The jobs table is hidden while a node's configuration is open, so it no longer covers the top of the editor.
