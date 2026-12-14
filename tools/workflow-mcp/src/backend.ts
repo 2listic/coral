@@ -16,6 +16,7 @@ type BackendHeader = JsonObject & {
   operations?: string[]
   configuration_file?: boolean
   configuration?: JsonObject
+  configuration_schema?: JsonObject | boolean
   configuration_digest?: string
   registry_digest?: string
 }
