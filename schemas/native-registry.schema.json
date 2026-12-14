@@ -109,6 +109,9 @@
           "description": "Template of the node's parameter document. A node instance starts from it and carries its own copy.",
           "$ref": "parameters.schema.json"
         },
+        "configuration_schema": {
+          "$ref": "common.schema.json#/$defs/configurationSchema"
+        },
         "parameter_resource": {
           "$ref": "common.schema.json#/$defs/parameterResource",
           "description": "Backend-owned resource that may be edited independently of the workflow instance."
@@ -144,6 +147,9 @@
         }
       },
       "required": ["type", "node_type", "arguments", "inputs", "outputs"],
+      "dependentRequired": {
+        "configuration_schema": ["configuration"]
+      },
       "allOf": [
         {
           "if": {

@@ -15,6 +15,28 @@ Saved workflows, execution requests, replies and registry progress messages carr
 
 `describe` returns the registry, whose `__backend` header identifies the service, its operations, registry scopes and current digests. A successful `configure` checks the supplied `configuration_digest`, saves the new tree and returns updated discovery data. The backend owns persistence. Without `configure`, the root settings control is unavailable. Node configuration is declared separately and saved with each workflow instance.
 
+A registry header or node definition with `configuration` may also publish
+`configuration_schema`, a JSON Schema Draft 2020-12 document. It applies to
+that complete [parameter tree](parameters.schema.json), including nested
+sections and leaf objects. Leaf values remain strings on the wire. The
+published configuration must satisfy both schemas. The frontend must validate
+the complete configuration against both schemas before accepting an imported
+or edited configuration. For workflow instances that store overrides, validate
+the effective tree after applying the overrides to the template. With no
+`configuration_schema`, the general parameter-tree schema is the only
+frontend schema constraint. The backend remains responsible for validating
+configuration it receives.
+
+When a discovery reply is structurally valid but its root configuration
+fails its published schema, the client must reject the reply and report a
+diagnostic identifying the invalid configuration. When a node template
+fails its published schema, the client must omit that node from the available
+definitions, report a diagnostic for its type in that scope, and keep the
+other valid definitions available. A delegated registry with an invalid
+root configuration makes its enclosing node unavailable. A backend that
+detects an invalid node template during discovery may omit it and report
+the reason in `unavailable_targets`.
+
 A client calls only operations it implements and the service advertises. Discovery itself is always available. Unknown optional operations are safe to ignore.
 
 When streaming discovery, the backend reports cumulative `completed` and `total` in the same units. A single discovery step may publish several nodes. The count cannot decrease or exceed `total`. The final reply is authoritative.

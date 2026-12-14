@@ -19,6 +19,13 @@ and advances the run deterministically when queried. It exercises typed
 literal bindings during preparation, checked and produced files, nested CORAL registries, pause and resume,
 cancellation, replay and chunked artifact responses without external solvers.
 
+Discovery publishes a schema for the backend profile and a separate schema
+for the `mock::Stage` template. A nonempty `Greeting` supplies the stage's
+default `message`. An empty `Greeting` is valid for the backend profile, so
+discovery keeps the other types available and reports the omitted stage in
+`unavailable_targets`. The mock checks a placed stage's effective
+configuration during validation and submission, including statically bound values.
+
 The original `backend.cjs -p REGISTRY register` mode copies the registry to
 `node_types.json` for the legacy CORAL probe exercised by the editor tests.
 

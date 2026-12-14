@@ -20,7 +20,7 @@ const {
   operations,
   version,
 } = require('./definitions.cjs')
-const { ajv, validator } = require('./schemas.cjs')
+const { ajv, configurationDiagnostic, validator } = require('./schemas.cjs')
 const { checkIdentity, fail, prepare } = require('./workflow.cjs')
 
 const { openWorkflow } = require('../../protocol/workflow.mjs')
@@ -73,8 +73,79 @@ const archiveOperations = ['list_workflows', 'read_workflow', 'write_workflow']
 
 const { publicRegistry } = require('../../protocol/registry.mjs')
 
+const configurationSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  type: 'object',
+  required: ['Greeting'],
+  properties: {
+    Greeting: {
+      type: 'object',
+      required: ['value'],
+      properties: { value: { type: 'string' } },
+    },
+    Archive: {
+      type: 'object',
+      required: ['value'],
+      properties: { value: { enum: ['true', 'false'] } },
+    },
+  },
+}
+function discoverDefinitions(registry) {
+  const { __backend, ...definitions } = registry
+  const invalidRoot = configurationDiagnostic(__backend)
+  if (invalidRoot)
+    fail('invalid_configuration', `${__backend.id}: ${invalidRoot}`)
+
+  const unavailable = new Map(
+    Object.entries(__backend?.unavailable_targets ?? {})
+  )
+  const nodes = []
+  for (const [type, definition] of Object.entries(definitions)) {
+    const invalidTemplate = configurationDiagnostic(definition)
+    if (invalidTemplate) {
+      unavailable.set(type, invalidTemplate)
+      continue
+    }
+    if (definition.value?.registry) {
+      try {
+        const child = discoverDefinitions(definition.value.registry)
+        nodes.push([type, { ...definition, value: { registry: child } }])
+      } catch (error) {
+        if (error.code !== 'invalid_configuration') throw error
+        unavailable.set(type, error.message)
+      }
+    } else nodes.push([type, definition])
+  }
+  if (!__backend && unavailable.size)
+    fail(
+      'invalid_configuration',
+      [...unavailable].map(([type, reason]) => `${type}: ${reason}`).join(', ')
+    )
+  if (__backend) {
+    nodes.push([
+      '__backend',
+      {
+        ...__backend,
+        ...(unavailable.size && {
+          unavailable_targets: Object.fromEntries(unavailable),
+        }),
+      },
+    ])
+  }
+  return Object.fromEntries(nodes)
+}
+
 function describe(configuration) {
-  const nodes = definitions(configuration)
+  const invalid = configurationDiagnostic({
+    configuration,
+    configuration_schema: configurationSchema,
+  })
+  if (invalid) fail('invalid_configuration', invalid)
+
+  const { __backend, ...nodes } = discoverDefinitions({
+    __backend: identity,
+    ...definitions(configuration),
+  })
   const locations =
     configuration.Archive?.value === 'true'
       ? [
@@ -84,7 +155,7 @@ function describe(configuration) {
       : []
   return {
     __backend: {
-      ...identity,
+      ...__backend,
       configuration_digest: digest(configuration),
       registry_digest: digest(publicRegistry(nodes)),
       operations: operations.filter(
@@ -98,6 +169,7 @@ function describe(configuration) {
         ],
       }),
       configuration,
+      configuration_schema: configurationSchema,
       configuration_file: true,
     },
     ...nodes,
@@ -601,8 +673,6 @@ function dispatch(profilePath, request, useDefaults, now) {
   if (!validator('backend-settings')(profile))
     fail('invalid_configuration', 'Expected tagged backend settings')
   checkIdentity(profile.backend, identity)
-  if (typeof profile.configuration.Greeting?.value !== 'string')
-    fail('invalid_configuration', 'Greeting is required')
   const registry = describe(profile.configuration)
   const header = registry.__backend
   if (!header.operations.includes(request.operation))
@@ -666,14 +736,13 @@ function dispatch(profilePath, request, useDefaults, now) {
     case 'configure': {
       if (request.configuration_digest !== header.configuration_digest)
         fail('stale_configuration', 'Reload settings before editing')
-      if (typeof request.configuration.Greeting?.value !== 'string')
-        fail('invalid_configuration', 'Greeting is required')
       const configuration = preserveDefaults(
         profile.configuration,
         request.configuration
       )
+      const described = publicRegistry(describe(configuration))
       write(profilePath, { ...profile, configuration })
-      return publicRegistry(describe(configuration))
+      return described
     }
     case 'migrate': {
       const network = structuredClone(request.document)

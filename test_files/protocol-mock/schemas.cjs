@@ -23,4 +23,23 @@ function validator(name, fragment = '') {
   return validate
 }
 
-module.exports = { ajv, validator, schemaNames: [...ids.keys()] }
+function configurationDiagnostic(entry) {
+  if (entry?.configuration_schema === undefined) return
+  const tree = validator('parameters')
+  if (!tree(entry.configuration))
+    return ajv.errorsText(tree.errors, { dataVar: 'configuration' })
+  try {
+    const schema = ajv.compile(entry.configuration_schema)
+    if (!schema(entry.configuration))
+      return ajv.errorsText(schema.errors, { dataVar: 'configuration' })
+  } catch (error) {
+    return error.message
+  }
+}
+
+module.exports = {
+  ajv,
+  configurationDiagnostic,
+  validator,
+  schemaNames: [...ids.keys()],
+}
