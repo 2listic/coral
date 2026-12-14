@@ -519,6 +519,12 @@ test('Backend Settings validates imports and renames declared sections with thei
     ).toHaveCount(0)
     const label = backendSettings.getByRole('textbox', { name: 'Label' })
     await expect(label).toHaveValue('Before')
+    await expect(
+      backendSettings.getByRole('button', { name: 'Delete parameter Label' })
+    ).toHaveCount(0)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Delete section Hosts' })
+    ).toHaveCount(0)
     const hosts = backendSettings.getByRole('combobox', {
       name: 'Add setting to Hosts',
       exact: true,
@@ -594,6 +600,9 @@ test('Backend Settings validates imports and renames declared sections with thei
     await rename.click()
 
     await backendSettings.locator('summary').filter({ hasText: 'hpc' }).click()
+    await expect(
+      backendSettings.getByRole('button', { name: 'Delete parameter address' })
+    ).toBeVisible()
     await backendSettings
       .getByRole('combobox', {
         name: 'Add setting to Hosts / hpc',
@@ -669,6 +678,12 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(binary).toHaveValue('')
     await expect(nodeId).toHaveValue('')
     await expect(target).toHaveValue('local')
+    await expect(
+      executable.getByRole('button', { name: 'Delete parameter binary' })
+    ).toHaveCount(0)
+    await expect(
+      executable.getByRole('button', { name: 'Delete section local_solver' })
+    ).toBeVisible()
     const additions = executable.getByRole('combobox', {
       name: 'Add setting to Executables / local_solver',
     })
@@ -686,6 +701,19 @@ test('Backend Settings validates imports and renames declared sections with thei
     await additions.selectOption({ label: 'timeout (Double)' })
     await add.click()
     await expect(additions).toBeDisabled()
+    await executable
+      .getByRole('button', { name: 'Delete parameter timeout' })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await expect(
+      executable.getByRole('spinbutton', { name: 'timeout' })
+    ).toHaveCount(0)
+    await expect(additions).toBeEnabled()
+    await additions.selectOption({ label: 'timeout (Double)' })
+    await add.click()
     await save.click()
     await expect(backendSettings.getByRole('alert')).toContainText(
       'Executables / local_solver / binary / value'

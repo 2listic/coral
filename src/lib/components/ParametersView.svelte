@@ -672,13 +672,37 @@
     })
   }
 
-  /**
-   * Deletes a copied entry or one added under an open section after confirmation.
-   * @param path - Path to the parent tree.
-   * @param key  - Key of the node to delete within its parent.
-   */
-  async function deleteExtraNode(path: string[], key: string) {
-    if (!parameters) return
+  function removalCandidate(path: string[], key: string) {
+    const next = $state.snapshot(parameters) as ParameterTree
+    const parent = parameterTreeAtPath(next, path)
+    if (!parent || !Object.hasOwn(parent, key)) return
+    delete parent[key]
+    return next
+  }
+
+  function canDeleteEntry(
+    path: string[],
+    key: string,
+    entry: ParameterNode | boolean | undefined,
+    openSection: boolean
+  ): boolean {
+    if (readOnly || typeof entry !== 'object') return false
+    const section = isParameterTree(entry)
+    if (
+      section &&
+      sectionRenameRuleAt(sectionRenames, path)?.fixed_keys?.includes(key)
+    )
+      return false
+    if (configurationSchema === undefined)
+      return typedAdditions || openSection || (section && isExtraNode(entry))
+    const next = removalCandidate(path, key)
+    return (
+      next !== undefined &&
+      preservesConfiguration(configurationSchema, parameters, next)
+    )
+  }
+
+  async function deleteEntry(path: string[], key: string) {
     if (
       !(await confirmAction({
         message: `Delete "${key}"?`,
@@ -688,26 +712,10 @@
     ) {
       return
     }
-    // Deep-clone so intermediate mutations don't touch the live reactive store.
-    const next = $state.snapshot(parameters) as ParameterTree
-    // parent is a reference into next — mutations propagate back via JS reference semantics.
-    const parent = parameterTreeAtPath(next, path)
-    if (!parent) return
-    delete parent[key]
-    if (
-      configurationSchema !== undefined &&
-      !preservesConfiguration(
-        configurationSchema,
-        $state.snapshot(parameters),
-        next
-      )
-    ) {
-      toastState.add({
-        message: `The configuration schema requires “${key}”.`,
-        type: 'error',
-      })
-      return
-    }
+    const entry = parameterTreeAtPath(parameters, path)?.[key]
+    if (!entry || !canDeleteEntry(path, key, entry, isOpenSection(path))) return
+    const next = removalCandidate(path, key)
+    if (!next) return
     const entryPath = [...path, key]
     const remaining = exposures.filter(
       (exposure) => !isWithin(exposure.path, entryPath)
@@ -810,6 +818,7 @@
         {@render exposureHeader()}
       {/if}
       {#each entries as [key, val] (key)}
+        {@const canDelete = canDeleteEntry(path, key, val, canAdd)}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
           {@const primitiveInput =
@@ -981,14 +990,13 @@
                   <span></span>
                 {/if}
               {/if}
-              <!-- With a schema, removal is offered everywhere and the schema check refuses required entries. -->
-              {#if canAdd || (!readOnly && ((typedAdditions && isExtraNode(val)) || configurationSchema !== undefined))}
+              {#if canDelete}
                 <button
                   type="button"
                   class="delete-btn"
                   aria-label={`Delete parameter ${key}`}
                   title="Delete parameter"
-                  onclick={() => deleteExtraNode(path, key)}
+                  onclick={() => deleteEntry(path, key)}
                   ><TrashIcon width="16px" height="16px" /></button
                 >
               {:else}
@@ -1028,18 +1036,15 @@
                 class:with-exposure={!!onExposureChange}
               >
                 {#if onExposureChange}<span></span><span></span>{/if}
-                {#if isExtraNode(val) || canAdd || typedAdditions || configurationSchema !== undefined}
+                {#if canDelete}
                   <button
                     type="button"
                     class="delete-btn"
-                    class:section-trash={typedAdditions ||
-                      configurationSchema !== undefined}
-                    disabled={readOnly || renameRule?.fixed_keys?.includes(key)}
                     aria-label={`Delete section ${key}`}
                     title="Delete section"
                     onclick={(e) => {
                       e.stopPropagation()
-                      deleteExtraNode(path, key)
+                      deleteEntry(path, key)
                     }}><TrashIcon width="16px" height="16px" /></button
                   >
                 {:else}
@@ -1263,10 +1268,6 @@
     border-color: var(--border-color);
     font-size: 0.8rem;
     white-space: nowrap;
-  }
-
-  .section-trash {
-    opacity: 1;
   }
 
   .delete-btn {
