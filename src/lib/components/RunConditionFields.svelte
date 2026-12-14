@@ -121,8 +121,7 @@
   }
   section {
     flex-wrap: wrap;
-    padding: 0.6rem 1rem;
-    border-bottom: 1px solid var(--border-color);
+    padding: 0.25rem;
   }
   input,
   select {

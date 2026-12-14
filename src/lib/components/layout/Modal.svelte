@@ -97,6 +97,13 @@
      * @optional
      */
     onClose?: () => void
+
+    /**
+     * Asked before the backdrop, the X button or ESC closes the modal; false keeps it open.
+     * Programmatic `close()` does not ask.
+     * @optional
+     */
+    beforeClose?: () => boolean | Promise<boolean>
   }
 
   /** Destructure props with default values. */
@@ -107,13 +114,19 @@
     size,
     withinParent = false,
     onClose: onCloseProp,
+    beforeClose,
   }: Props = $props()
 
   function keyPress(ev: KeyboardEvent) {
     // only respond if the current modal is the top one (and pressing ESC)
     if (ev.key === 'Escape' && onTop === topDiv) {
-      close()
+      requestClose()
     }
+  }
+
+  async function requestClose() {
+    if (beforeClose && !(await beforeClose())) return
+    close()
   }
 
   function open() {
@@ -150,7 +163,7 @@
    */
   function handleBackdropClick() {
     if (closeOnBackdrop) {
-      close()
+      requestClose()
     }
   }
 
@@ -192,7 +205,7 @@
       onclick={(e) => e.stopPropagation()}
       onwheel={(e) => e.stopPropagation()}
     >
-      <svg class="close" onclick={() => close()} viewBox="0 0 12 12">
+      <svg class="close" onclick={() => requestClose()} viewBox="0 0 12 12">
         <circle cx="6" cy="6" r="6" />
         <line x1="3" y1="3" x2="9" y2="9" />
         <line x1="9" y1="3" x2="3" y2="9" />

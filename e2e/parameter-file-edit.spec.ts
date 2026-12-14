@@ -125,12 +125,12 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       await expect(
         page.getByRole('button', { name: 'Save', exact: true })
       ).toBeEnabled()
-      await page.getByRole('button', { name: 'Back to graph' }).click()
+      await page.getByRole('button', { name: 'Close', exact: true }).click()
       await configure.click()
       await expect(step).toHaveValue(value)
     }
     await page.getByTitle('Expose Time step as a graph input').click()
-    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await back()
     await expect(parent.getByText('Time step', { exact: true })).toBeVisible()
     await expect(parentInput).toBeVisible()
@@ -178,7 +178,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(
       page.getByRole('textbox', { name: 'Time step', exact: true })
     ).toHaveValue('0.003')
-    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
   } finally {
     await app.close()
   }
