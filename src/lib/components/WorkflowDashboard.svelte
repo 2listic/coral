@@ -40,6 +40,7 @@
   import Modal, { getModal } from './layout/Modal.svelte'
   import PaletteTile from './layout/PaletteTile.svelte'
   import DashboardArtifact from './DashboardArtifact.svelte'
+  import DashboardRunStages from './DashboardRunStages.svelte'
 
   let {
     onsave,
@@ -52,6 +53,9 @@
   let dialog: HTMLDialogElement
   let gridElement: HTMLDivElement
   let canvas = $state<HTMLDivElement>()
+  let canvasHeight = $state(0)
+  let errorHeight = $state(0)
+  const minimumCellHeight = 52
   let grid = $state.raw<GridStack | null>(null)
   let editing = $state(false)
   let shown = $state(false)
@@ -61,12 +65,13 @@
   let config = $state(readDashboards(undefined))
   let viewId = $state('')
   type ItemKind = DashboardItem['kind']
+  type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
   type GenericItem = Exclude<ItemKind, 'image' | 'csv_plot' | 'dashboard_link'>
   type PaletteTool =
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
     | { kind: 'dashboard_link'; viewId: string }
-    | { kind: 'image' | 'csv_plot'; source: ArtifactSource }
+    | { kind: 'file'; source: ArtifactSource }
     | { kind: GenericItem }
   type Placement = {
     tool: Exclude<PaletteTool, { kind: 'panel' }>
@@ -74,6 +79,7 @@
     grid?: GridPosition
     choosePanel?: boolean
     itemId?: string
+    itemName?: string
   }
   let placement = $state<Placement>()
   let draggedTool = $state.raw<PaletteTool>()
@@ -94,6 +100,7 @@
   let editDraft = $state<EditDraft>()
   const dragType = 'application/x-dealiix-dashboard'
   let artifactIndex = $state(-1)
+  let fileDisplay = $state<FileDisplay>('open_artifact')
   let text = $state('')
   let textStyle = $state<DashboardTextStyle>({})
   let csvX = $state('')
@@ -108,16 +115,13 @@
   const declared = $derived(
     workflow ? declaredArtifacts(workflow.workflow) : []
   )
-  const artifactTiles = $derived(
-    declared.flatMap((entry) => {
-      const file = entry.source.name
-      const kind = /\.(png|jpe?g|gif|webp)$/i.test(file)
-        ? 'image'
-        : /\.csv$/i.test(file)
-          ? 'csv_plot'
-          : undefined
-      return kind ? [{ ...entry, kind } as const] : []
-    })
+  const artifactNames = $derived(
+    new Map(
+      declared.map(({ source, nodeName }) => [artifactKey(source), nodeName])
+    )
+  )
+  const previewDisplay = $derived(
+    displayForFile(declared[artifactIndex]?.source.name)
   )
   const unlinkedViews = $derived.by(() => {
     const linked = new Set(
@@ -158,6 +162,15 @@
   }
   const genericKinds = Object.keys(genericLabels) as GenericItem[]
 
+  function artifactKey({ node_path, name }: ArtifactSource) {
+    return JSON.stringify([node_path, name])
+  }
+
+  function displayForFile(name = '') {
+    if (/\.(png|jpe?g|gif|webp)$/i.test(name)) return 'image'
+    if (/\.csv$/i.test(name)) return 'csv_plot'
+  }
+
   function toolLabel(tool: PaletteTool) {
     switch (tool.kind) {
       case 'panel':
@@ -166,9 +179,8 @@
         return dashboardTemplates[tool.template]
       case 'dashboard_link':
         return config.views[tool.viewId]?.name ?? 'Dashboard'
-      case 'image':
-      case 'csv_plot':
-        return tool.source.name
+      case 'file':
+        return artifactNames.get(artifactKey(tool.source)) ?? tool.source.name
       default:
         return genericLabels[tool.kind]
     }
@@ -178,6 +190,8 @@
     if (item.label) return item.label
     if (item.kind === 'dashboard_link')
       return config.views[item.view_id]?.name ?? 'Unavailable dashboard'
+    if (item.kind === 'open_artifact')
+      return artifactNames.get(artifactKey(item.source)) ?? item.source.name
     if (item.kind === 'image' || item.kind === 'csv_plot')
       return item.source.name
     return genericLabels[item.kind]
@@ -227,6 +241,15 @@
     })
   }
 
+  function fitGridHeight(availableHeight = canvas?.clientHeight) {
+    if (!grid || !availableHeight) return
+    const rows = grid.getRow()
+    if (!rows) return
+    grid.cellHeight(
+      Math.max(minimumCellHeight, (availableHeight - errorHeight) / rows)
+    )
+  }
+
   function initializeGrid() {
     if (!shown || !view || !gridElement) return
     const elements = new Map(view.panels.map((panel) => [panel.id, panel]))
@@ -248,7 +271,7 @@
     grid = GridStack.init(
       {
         column: 12,
-        cellHeight: 52,
+        cellHeight: minimumCellHeight,
         margin: 8,
         mode: 'float',
         staticGrid: !editing,
@@ -259,7 +282,13 @@
       },
       gridElement
     )
-    grid?.on('change', () => queueMicrotask(restoreReadingOrder))
+    grid?.on('change', () =>
+      queueMicrotask(() => {
+        fitGridHeight()
+        restoreReadingOrder()
+      })
+    )
+    fitGridHeight()
     restoreReadingOrder()
   }
 
@@ -277,6 +306,10 @@
 
   $effect(() => {
     grid?.setStatic(!editing || narrow)
+  })
+
+  $effect(() => {
+    fitGridHeight(canvasHeight)
   })
 
   function capturePositions() {
@@ -481,18 +514,9 @@
               destination
             )
           return
-        case 'image':
-          insertItem({ id, kind: 'image', source: tool.source }, destination)
-          return
-        case 'csv_plot':
+        case 'file':
           insertItem(
-            {
-              id,
-              kind: 'csv_plot',
-              source: tool.source,
-              x_column: '',
-              y_columns: [],
-            },
+            { id, kind: 'open_artifact', source: tool.source },
             destination
           )
           return
@@ -507,6 +531,7 @@
 
     placement = destination
     artifactIndex = -1
+    fileDisplay = 'open_artifact'
     text = ''
     textStyle = {}
     csvX = ''
@@ -523,23 +548,29 @@
   }
 
   function configureItem(panel: DashboardPanel, item: DashboardItem) {
-    let tool: Placement['tool']
-    if (item.kind === 'csv_plot')
-      tool = { kind: 'csv_plot', source: item.source }
-    else if (item.kind === 'text' || item.kind === 'open_artifact')
-      tool = { kind: item.kind }
-    else return
+    const tool =
+      item.kind === 'text'
+        ? { kind: 'text' as const }
+        : { kind: 'open_artifact' as const }
 
-    placement = { tool, panelId: panel.id, itemId: item.id }
+    placement = {
+      tool,
+      panelId: panel.id,
+      itemId: item.id,
+      itemName: itemLabel(item),
+    }
     text = item.kind === 'text' ? item.text : ''
     textStyle = item.kind === 'text' ? { ...item.style } : {}
     csvX = item.kind === 'csv_plot' ? item.x_column : ''
     csvY = item.kind === 'csv_plot' ? item.y_columns.join(', ') : ''
+    fileDisplay =
+      item.kind === 'image' || item.kind === 'csv_plot'
+        ? item.kind
+        : 'open_artifact'
     artifactIndex =
-      item.kind === 'open_artifact'
+      'source' in item
         ? declared.findIndex(
-            ({ source }) =>
-              JSON.stringify(source) === JSON.stringify(item.source)
+            ({ source }) => artifactKey(source) === artifactKey(item.source)
           )
         : -1
     getModal(settingsModalId)?.open()
@@ -580,28 +611,26 @@
         },
         destination
       )
-    } else if (tool.kind === 'csv_plot' && csvX.trim() && yColumns.length)
-      insertItem(
-        {
-          id,
-          label,
-          kind: 'csv_plot',
-          source: tool.source,
-          x_column: csvX.trim(),
-          y_columns: yColumns,
-        },
-        destination
-      )
-    else if (tool.kind === 'open_artifact' && declared[artifactIndex])
-      insertItem(
-        {
-          id,
-          label,
-          kind: 'open_artifact',
-          source: declared[artifactIndex].source,
-        },
-        destination
-      )
+    } else if (tool.kind === 'open_artifact') {
+      const source = declared[artifactIndex]?.source
+      if (!source) return
+      if (fileDisplay === 'csv_plot') {
+        if (!csvX.trim() || !yColumns.length) return
+        insertItem(
+          {
+            id,
+            label,
+            kind: 'csv_plot',
+            source,
+            x_column: csvX.trim(),
+            y_columns: yColumns,
+          },
+          destination
+        )
+      } else {
+        insertItem({ id, label, kind: fileDisplay, source }, destination)
+      }
+    }
   }
 
   function editPanel(panel: DashboardPanel, index: number) {
@@ -690,7 +719,7 @@
     error = ''
     saving = true
     try {
-      if (await onsave($state.snapshot(config))) dialog.close()
+      await onsave($state.snapshot(config))
     } finally {
       saving = false
     }
@@ -780,12 +809,13 @@
               expanded
             )}
           {/each}
-          {#if expanded && artifactTiles.length}<strong>Exposed files</strong
-            >{/if}
-          {#each artifactTiles as entry (JSON.stringify(entry.source))}
+          {#if expanded && declared.length}<strong>Exposed files</strong>{/if}
+          {#each declared as entry (artifactKey(entry.source))}
             {@render paletteTile(
-              { kind: entry.kind, source: entry.source },
-              entry.nodeName + ' · ' + entry.source.name,
+              { kind: 'file', source: entry.source },
+              entry.nodeName === entry.source.name
+                ? entry.nodeName
+                : entry.nodeName + ' · ' + entry.source.name,
               nodeColors[NodeType.FUNCTION],
               expanded
             )}
@@ -856,7 +886,9 @@
   <Modal id={settingsModalId} size="sm" onClose={() => (placement = undefined)}>
     {#if placement}
       <h2>
-        {placement.itemId ? 'Configure ' : 'Add '}{toolLabel(placement.tool)}
+        {placement.itemId
+          ? 'Configure ' + placement.itemName
+          : 'Add ' + toolLabel(placement.tool)}
       </h2>
       <form
         class="item-configuration"
@@ -880,13 +912,42 @@
           {#if declared.length}
             <label
               >Output
-              <select aria-label="Artifact output" bind:value={artifactIndex}>
+              <select
+                aria-label="Artifact output"
+                bind:value={artifactIndex}
+                onchange={() => (fileDisplay = 'open_artifact')}
+              >
                 <option value={-1} disabled>Choose an output</option>
                 {#each declared as entry, index (index)}
                   <option value={index}>{entry.label}</option>
                 {/each}
               </select>
             </label>
+            {#if previewDisplay || fileDisplay !== 'open_artifact'}
+              <label
+                >Display
+                <select bind:value={fileDisplay}>
+                  <option value="open_artifact">Result button</option>
+                  {#if previewDisplay === 'image' || fileDisplay === 'image'}
+                    <option value="image">Image preview</option>
+                  {/if}
+                  {#if previewDisplay === 'csv_plot' || fileDisplay === 'csv_plot'}
+                    <option value="csv_plot">CSV plot</option>
+                  {/if}
+                </select>
+              </label>
+            {/if}
+            {#if fileDisplay === 'csv_plot'}
+              <label>X column <input bind:value={csvX} required /></label>
+              <label>
+                Y columns
+                <input
+                  bind:value={csvY}
+                  placeholder="Column names separated by commas"
+                  required
+                />
+              </label>
+            {/if}
           {:else}<p>This workflow has no exposed file outputs.</p>{/if}
         {:else if placement.tool.kind === 'text'}
           <label>Text <textarea bind:value={text} rows="3"></textarea></label>
@@ -927,24 +988,14 @@
           <label
             >Bold <input type="checkbox" bind:checked={textStyle.bold} /></label
           >
-        {:else if placement.tool.kind === 'csv_plot' && placement.itemId}
-          <label>X column <input bind:value={csvX} required /></label>
-          <label
-            >Y columns <input
-              bind:value={csvY}
-              placeholder="Column names separated by commas"
-              required
-            /></label
-          >
         {/if}
         <Button
           type="submit"
           variant="action"
-          disabled={(placement.tool.kind === 'open_artifact' &&
-            artifactIndex < 0) ||
-            (placement.tool.kind === 'csv_plot' &&
-              Boolean(placement.itemId) &&
-              (!csvX.trim() || !yColumns.length))}
+          disabled={placement.tool.kind === 'open_artifact' &&
+            (artifactIndex < 0 ||
+              (fileDisplay === 'csv_plot' &&
+                (!csvX.trim() || !yColumns.length)))}
           >{placement.itemId ? 'Save configuration' : 'Add item'}</Button
         >
         <Button onclick={() => getModal(settingsModalId)?.close()}
@@ -1007,10 +1058,22 @@
 {/snippet}
 
 {#snippet canvasContent()}
-  <div class="dashboard-canvas" bind:this={canvas}>
-    {#if error}<p class="board" role="alert">{error}</p>{/if}
-    {@render board()}
+  <div class="dashboard-workspace">
+    <div
+      class="dashboard-canvas"
+      bind:this={canvas}
+      bind:clientHeight={canvasHeight}
+    >
+      <div bind:clientHeight={errorHeight}>
+        {#if error}<p class="board" role="alert">{error}</p>{/if}
+      </div>
+      {@render board()}
+    </div>
+    {@render breadcrumbs()}
   </div>
+{/snippet}
+
+{#snippet breadcrumbs()}
   {#if viewTrail.length}
     <footer class="dashboard-breadcrumbs">
       <EditorNavigation label="Dashboard breadcrumb">
@@ -1080,7 +1143,7 @@
     role="group"
     aria-label={'Actions for ' + itemLabel(item)}
   >
-    {#if item.kind === 'csv_plot' || item.kind === 'text' || item.kind === 'open_artifact'}
+    {#if 'source' in item || item.kind === 'text'}
       <NodeActionButton
         action="configure"
         title={'Configure ' + itemLabel(item)}
@@ -1155,7 +1218,9 @@
               <div class="dashboard-item" data-dashboard-item={item.id}>
                 {#if editing && item.kind !== 'dashboard_link'}
                   <div class="item-tools">
-                    <span>{itemLabel(item)}</span>
+                    {#if item.kind !== 'stages' || panel.label !== itemLabel(item)}
+                      <span>{itemLabel(item)}</span>
+                    {/if}
                     {@render itemActions(panel, item)}
                   </div>
                 {/if}
@@ -1200,20 +1265,10 @@
                       {:else}<p>No run submitted from this dashboard.</p>{/if}
                     </div>
                   {:else if item.kind === 'stages'}
-                    {#if states.length}
-                      <ul>
-                        {#each states as node (node.qualified_id)}
-                          <li>
-                            <span
-                              >{node.node_path?.join(' / ') ??
-                                node.qualified_id}</span
-                            ><strong>{node.state}</strong>
-                          </li>
-                        {/each}
-                      </ul>
-                    {:else}<p>
-                        Stage statuses appear once the service reports them.
-                      </p>{/if}
+                    <DashboardRunStages
+                      nodes={workflow?.workflow.nodes ?? {}}
+                      {states}
+                    />
                   {:else if item.kind === 'dashboard_link'}
                     {#snippet groupActions()}
                       {@render itemActions(panel, item)}
@@ -1244,7 +1299,7 @@
                         source={item.source}
                         {runId}
                         {active}
-                        label={item.label}
+                        label={itemLabel(item)}
                         mode={item.kind === 'image' ? 'image' : 'open'}
                         {onopen}
                       />
@@ -1350,11 +1405,23 @@
     position: relative;
     height: 100%;
   }
-  .dashboard-canvas {
-    box-sizing: border-box;
+  .dashboard-workspace,
+  .dashboard-canvas,
+  form.board {
+    display: flex;
+    flex-direction: column;
+  }
+  .dashboard-workspace {
     height: 100%;
+  }
+  .dashboard-canvas {
+    flex: 1;
+    min-height: 0;
     overflow: auto;
-    padding-bottom: 4.5rem;
+  }
+  form.board {
+    flex: 1 0 auto;
+    width: 100%;
   }
   .dashboard-player .board {
     max-width: 76rem;
@@ -1371,8 +1438,7 @@
     margin: 0 0 0.8rem;
   }
   h2,
-  p,
-  li {
+  p {
     overflow-wrap: anywhere;
   }
   .dashboard-text {
@@ -1410,10 +1476,9 @@
   }
 
   .dashboard-breadcrumbs {
-    position: absolute;
-    left: 0.75rem;
-    bottom: 0.75rem;
-    z-index: 20;
+    align-self: flex-start;
+    flex: 0 0 auto;
+    margin: 0 0.75rem 0.75rem;
     max-width: calc(100% - 1.5rem);
   }
   .dashboard-breadcrumbs button {
@@ -1434,10 +1499,21 @@
     gap: 0.4rem;
   }
   .grid-stack {
+    flex: 1 0 auto;
     border-radius: 0.7rem;
   }
+  /* Leave room for GridStack's edge scrolling during a move or resize. */
+  .grid-stack.editing:has(
+      :global(.ui-draggable-dragging, .ui-resizable-resizing)
+    )::after {
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    height: var(--gs-cell-height);
+    content: '';
+    pointer-events: none;
+  }
   .grid-stack.editing {
-    min-height: min(65vh, 32rem);
     background-color: var(--background-color);
     background-image: radial-gradient(var(--border-color) 1px, transparent 1px);
     background-size: 15px 15px;
@@ -1502,14 +1578,5 @@
   }
   progress {
     width: 100%;
-  }
-  ul {
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    display: flex;
-    gap: 0.65rem;
-    justify-content: space-between;
   }
 </style>

@@ -172,7 +172,7 @@ function collectArtifacts(
     const id = node.stable_id ?? key
     if (endpoint && endpoint.node !== id) return []
     const node_path = [...parents, id]
-    const nodeName = node.name || id
+    const nodeName = node.name || node.type
     const pathLabels = [...labels, nodeName]
     const entries = (node.file_outputs ?? []).flatMap((port, index) => {
       if (endpoint && endpoint.port !== instancePortId(port, 'outputs', index))
@@ -226,8 +226,8 @@ function collectArtifacts(
             : node_path
         entries.push({
           source: { node_path: path, name },
-          label: [...pathLabels, name].join(' / '),
-          nodeName,
+          label: [...labels, node.name || name, name].join(' / '),
+          nodeName: node.name || name,
         })
       }
     }
