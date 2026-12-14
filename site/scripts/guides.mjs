@@ -16,6 +16,7 @@ const guides = new Map([
   ['docs/run-pipelines.md', 'platform/guides/pipelines'],
   ['docs/parameter-files-in-runs.md', 'platform/guides/parameter-files'],
   ['docs/workflow-service.md', 'platform/guides/workflow-service'],
+  ['docs/workflow-dashboard.md', 'platform/guides/workflow-dashboard'],
   ['tools/orchestrator/examples/mesh_scene/README.md', 'platform/guides/python-mesh-scene'],
   ['tools/orchestrator/examples/circulation/README.md', 'platform/guides/circulation-example'],
   ['docs/backend-integration.md', 'platform/reference/backend-integration'],

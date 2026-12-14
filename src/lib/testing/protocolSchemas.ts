@@ -5,6 +5,7 @@ import Ajv2020 from 'ajv/dist/2020'
 /** A schema in `schemas/`, named by its file name without `.schema.json`. */
 export type ProtocolSchema =
   | 'workflow-v1'
+  | 'dashboard-v1'
   | 'execution-service'
   | 'common'
   | 'parameters'

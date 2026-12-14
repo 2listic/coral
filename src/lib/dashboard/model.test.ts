@@ -1,0 +1,99 @@
+import { expect, it } from 'vitest'
+import { NodeType, TypeField, type LeanNodes } from '../types/nodeTypes'
+import {
+  canLinkDashboard,
+  declaredArtifacts,
+  type DashboardDocument,
+} from './model'
+
+it('includes a subnetwork file only when every enclosing group exposes it', () => {
+  const group = (
+    id: string,
+    nodes: LeanNodes,
+    target: string,
+    port: string
+  ) => ({
+    name: id,
+    stable_id: id,
+    type: TypeField.CORAL_NETWORK,
+    node_type: NodeType.NETWORK as const,
+    arguments: [],
+    inputs: [],
+    outputs: [],
+    value: {
+      author: '',
+      date_time_utc: '',
+      version: 1,
+      workflow: { nodes, edges: {} },
+    },
+    group_ports: { inputs: [], outputs: ['public'] },
+    group_bindings: { inputs: [], outputs: [{ node: target, port }] },
+  })
+  const inner = group(
+    'inner',
+    {
+      0: {
+        type: 'solver',
+        stable_id: 'solver',
+        file_outputs: [{ path: 'image.png', port_id: 'image' }, 'private.csv'],
+      },
+    },
+    'solver',
+    'image'
+  )
+  const outer = group('outer', { 0: inner }, 'inner', 'public')
+  expect(declaredArtifacts({ nodes: { 0: outer }, edges: {} })).toEqual([
+    {
+      source: { node_path: ['outer', 'inner', 'solver'], name: 'image.png' },
+      label: 'outer / inner / solver / image.png',
+      nodeName: 'solver',
+    },
+  ])
+})
+
+it('offers explicit File outputs and excludes files used only as inputs', () => {
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern_description: '[Anything]',
+  })
+  const file = (name: string, output: boolean) => ({
+    type: TypeField.ORCHESTRATOR_LOCAL_FILE,
+    name,
+    configuration: { path: leaf(name), output_file: leaf(String(output)) },
+  })
+  const sources = declaredArtifacts({
+    nodes: {
+      0: { type: 'solver', stable_id: 'solver' },
+      1: file('input.csv', false),
+      2: file('connected.png', false),
+      3: file('output.csv', true),
+    },
+    edges: { 0: { source: 0, target: 2, target_input: 0 } },
+  })
+  expect(sources.map(({ source }) => source)).toEqual([
+    { node_path: ['solver'], name: 'connected.png' },
+    { node_path: ['3'], name: 'output.csv' },
+  ])
+})
+
+it('allows reused child views and prevents cycles', () => {
+  const views: DashboardDocument['views'] = {
+    main: {
+      name: 'Main',
+      panels: [
+        {
+          id: 'links',
+          items: [{ id: 'to-child', kind: 'dashboard_link', view_id: 'child' }],
+        },
+      ],
+    },
+    child: { name: 'Child', panels: [] },
+    other: { name: 'Other', panels: [] },
+  }
+  expect(canLinkDashboard(views, 'other', 'child')).toBe(true)
+  expect(canLinkDashboard(views, 'child', 'main')).toBe(false)
+  expect(canLinkDashboard(views, 'main', 'main')).toBe(false)
+  expect(canLinkDashboard(views, 'main', 'missing')).toBe(false)
+})
