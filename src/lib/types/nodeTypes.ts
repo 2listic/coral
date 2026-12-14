@@ -37,6 +37,7 @@ export type Argument = {
   min_connections?: number
   max_connections?: number | null
   configuration_path?: string[]
+  file_path?: string
 } & InheritanceMetadata
 
 /** Parameter types include native elementary types advertised by a registry. */
