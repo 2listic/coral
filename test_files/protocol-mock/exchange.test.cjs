@@ -4,6 +4,7 @@ const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
 const { ajv, validator, schemaNames } = require('./schemas.cjs')
+const { prepare } = require('./workflow.cjs')
 
 const {
   fixture,
@@ -1005,6 +1006,7 @@ test('describe can stream verified node batches and advertises editable section 
   const { profile } = fixture(t)
   const settings = read(profile)
   settings.configuration.Hosts = { local: { address: leaf('') } }
+  settings.configuration.Greeting = leaf('')
   write(profile, settings)
   const measure = spawnSync(
     process.execPath,
@@ -1020,6 +1022,12 @@ test('describe can stream verified node batches and advertises editable section 
   const final = JSON.parse(measure.stdout)
   validates('execution-service', final, '#/$defs/response')
   const { __backend, ...nodes } = final.result
+  assert.ok(nodes['mock::Executable'])
+  assert.equal(nodes['mock::Stage'], undefined)
+  assert.match(
+    __backend.unavailable_targets['mock::Stage'],
+    /configuration\/message\/value/
+  )
   assert.deepEqual(__backend.configuration_section_renames[0].references, [
     ['Executables', '*', 'target'],
   ])
@@ -1038,6 +1046,129 @@ test('describe can stream verified node batches and advertises editable section 
     Object.assign(merged, batch.nodes)
   }
   assert.deepEqual(merged, nodes)
+})
+
+test('configure omits a node with an invalid template and restores it when corrected', (t) => {
+  const client = fixture(t)
+  const initial = client.result('describe')
+  const stage = initial['mock::Stage']
+  assert.ok(ajv.compile(stage.configuration_schema)(stage.configuration))
+
+  const configureGreeting = (registry, greeting) =>
+    client.result('configure', {
+      configuration_digest: registry.__backend.configuration_digest,
+      configuration: { Greeting: leaf(greeting) },
+    })
+  const broken = configureGreeting(initial, '')
+  assert.equal(broken['mock::Stage'], undefined)
+  assert.ok(broken['mock::Executable'])
+  assert.match(
+    broken.__backend.unavailable_targets['mock::Stage'],
+    /configuration\/message\/value/
+  )
+  assert.notEqual(
+    broken.__backend.registry_digest,
+    initial.__backend.registry_digest
+  )
+  assert.deepEqual(client.result('describe'), broken)
+
+  const recovered = configureGreeting(broken, 'ready')
+  assert.equal(recovered['mock::Stage'].configuration.message.value, 'ready')
+  assert.equal(recovered.__backend.unavailable_targets, undefined)
+})
+
+test('validate and submit check effective stage settings and static bindings against the node schema', (t) => {
+  const client = fixture(t)
+  const registry = client.result('describe')
+  const type = 'mock::Stage'
+  const { inputs, outputs } = registry[type]
+  const string = registry['std::string']
+  const stage = {
+    kind: 'registered',
+    id: 'report',
+    type,
+    configuration: { mode: 'solve' },
+  }
+  const network = {
+    version: 1,
+    registry: 'mock',
+    registries: {
+      mock: {
+        [type]: { inputs, outputs },
+        'std::string': { inputs: string.inputs, outputs: string.outputs },
+      },
+    },
+    workflow: { nodes: { 0: stage }, edges: {} },
+  }
+  const request = { network, ...revision(registry) }
+  assert.equal(client.result('validate', request).valid, true)
+
+  const reject = (path) => {
+    for (const operation of ['validate', 'submit']) {
+      const error = client.rejection(operation, request, 'invalid_parameters')
+      assert.deepEqual(error.node_path, ['report'])
+      assert.ok(error.message.includes(path), error.message)
+    }
+  }
+  stage.configuration.mode = 'invalid'
+  reject('configuration/mode/value')
+  stage.configuration.mode = 'solve'
+  stage.configuration.message = ''
+  reject('configuration/message/value')
+
+  delete stage.configuration.message
+  stage.configuration_exposures = exposure('message', 'input')
+  const text = { kind: 'registered', type: 'std::string', value: '' }
+  network.workflow.nodes[1] = text
+  network.workflow.edges[0] = {
+    source: { node: '1', port: 'self' },
+    target: { node: 'report', port: handle('input', 'message') },
+  }
+  reject('configuration/message/value')
+  text.value = 'Bound message'
+  assert.equal(
+    complete(client, client.result('submit', request).run_id).state,
+    'succeeded'
+  )
+})
+
+test('a nested override inherits sibling defaults before schema validation', () => {
+  const type = 'mock::NestedSettings'
+  const configuration = { time: { value: leaf('2'), unit: leaf('s') } }
+  const registry = {
+    __backend: { id: 'mock' },
+    [type]: {
+      type,
+      arguments: [],
+      inputs: [],
+      outputs: [],
+      configuration,
+      configuration_schema: {
+        required: ['time'],
+        properties: {
+          time: {
+            required: ['value', 'unit'],
+            properties: { unit: { properties: { value: { const: 's' } } } },
+          },
+        },
+      },
+    },
+  }
+  const override = { time: { value: leaf('3') } }
+  const network = {
+    backend: { id: 'mock' },
+    workflow: { nodes: { 0: { type, configuration: override } }, edges: {} },
+  }
+  assert.deepEqual(prepare(network, registry, {}).effective[0], {
+    time: { value: leaf('3'), unit: leaf('s') },
+  })
+  assert.deepEqual(configuration.time, { value: leaf('2'), unit: leaf('s') })
+  override.time.unit = leaf('ms')
+  assert.throws(() => prepare(network, registry, {}), {
+    code: 'invalid_parameters',
+    qualified_id: '0',
+    message: /configuration\/time\/unit\/value/,
+  })
 })
 
 test('edits a JSON parameter resource with revision protection', (t) => {

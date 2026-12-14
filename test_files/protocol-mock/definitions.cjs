@@ -51,6 +51,14 @@ const literal = (type, value, fields = {}) =>
 const stringLiteral = literal('std::string', '')
 const dependency = 'mock::dependency'
 const artifact = 'mock::file'
+const stageConfigurationSchema = {
+  type: 'object',
+  required: ['message', 'mode'],
+  properties: {
+    message: { properties: { value: { minLength: 1 } } },
+    mode: { properties: { value: { enum: ['solve', 'replay'] } } },
+  },
+}
 const file = (type) =>
   node(type, {
     display_name: type.split('::').at(-1),
@@ -117,6 +125,7 @@ function executable(type, greeting, measurement = false) {
       // Preserve the field exposed by saved mock::Stage workflows.
       measurement ? 'message' : 'log_message'
     ),
+    ...(measurement && { configuration_schema: stageConfigurationSchema }),
   })
 }
 

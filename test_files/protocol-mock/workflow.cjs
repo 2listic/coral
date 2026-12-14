@@ -1,5 +1,5 @@
 const executable = require('./executable.cjs')
-const { validator } = require('./schemas.cjs')
+const { configurationDiagnostic, validator } = require('./schemas.cjs')
 
 const isFile = (type) =>
   ['mock::LocalFile', 'mock::RemoteFile', 'mock::GenericFile'].includes(type)
@@ -41,6 +41,20 @@ function parameter(tree, path) {
       section && Object.hasOwn(section, key) ? section[key] : undefined,
     tree
   )
+}
+
+function mergeConfiguration(defaults, overrides) {
+  const section = (entry) =>
+    entry && typeof entry === 'object' && typeof entry.value !== 'string'
+  const result = { ...defaults, ...overrides }
+  for (const [key, value] of Object.entries(overrides))
+    if (
+      Object.hasOwn(defaults, key) &&
+      section(value) &&
+      section(defaults[key])
+    )
+      result[key] = mergeConfiguration(defaults[key], value)
+  return result
 }
 
 function selectionChoices(template, values, path) {
@@ -245,6 +259,13 @@ function prepare(network, registry, resource) {
           withInstanceFilePorts(definitions[item.type], item),
       ])
     )
+    const checkConfiguration = (key) => {
+      const reason = configurationDiagnostic({
+        configuration: parameters[key],
+        configuration_schema: interfaces[key].configuration_schema,
+      })
+      if (reason) fail('invalid_parameters', reason, prefix + key)
+    }
     for (const [key, item] of Object.entries(graphNodes)) {
       const qualified_id = prefix + key
       const definition = interfaces[key]
@@ -282,10 +303,12 @@ function prepare(network, registry, resource) {
         )
       if (!prefix && definition.node_type === 'elementary_constructor')
         literals[key] = literalValue(item, definition, qualified_id)
-      parameters[key] = {
-        ...structuredClone(definition.configuration ?? {}),
-        ...structuredClone(item.configuration ?? {}),
-      }
+      parameters[key] = structuredClone(
+        mergeConfiguration(
+          definition.configuration ?? {},
+          item.configuration ?? {}
+        )
+      )
       for (const { path } of item.configuration_exposures?.exposures ?? []) {
         if (
           typeof parameter(definition.configuration, path)?.value !== 'string'
@@ -331,6 +354,7 @@ function prepare(network, registry, resource) {
         for (const { path, value } of fileInputs.get(qualified_id) ?? [])
           setFileParameter(parameters[key], path, value)
       }
+      checkConfiguration(key)
     }
     for (const edge of edges) {
       const source = graphNodes[edge.source]
@@ -403,6 +427,7 @@ function prepare(network, registry, resource) {
     for (const key of order(keys, bindings)) {
       const item = graphNodes[key]
       const config = parameters[key]
+      let changed = false
       for (const edge of bindings.filter(
         ({ target }) => String(target) === key
       )) {
@@ -465,14 +490,17 @@ function prepare(network, registry, resource) {
             'invalid_edge',
             'Parameter binding types or paths are incompatible'
           )
-        if (address === undefined) destination.value = value
-        else {
+        if (address === undefined) {
+          destination.value = value
+          changed = true
+        } else {
           const qualified_id = prefix + key + '_' + address
           const values = fileInputs.get(qualified_id) ?? []
           values.push({ path: input.path, value })
           fileInputs.set(qualified_id, values)
         }
       }
+      if (changed) checkConfiguration(key)
     }
 
     for (const { source, target } of runtime)
