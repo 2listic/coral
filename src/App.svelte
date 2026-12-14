@@ -21,7 +21,6 @@
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
   import { workflowService } from './lib/stores/workflowService.svelte'
 
-  let isParameterEditorOpen = $derived(parameterNodeEditorState.isOpen)
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
     canvasActivityState.label ??
@@ -47,7 +46,8 @@
   // Skip when focus is inside a text field so normal editing shortcuts are unaffected.
   const handleKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey
-    if (!mod) return
+    // The node configuration modal covers the canvas; its history must not change underneath.
+    if (!mod || parameterNodeEditorState.isOpen) return
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement
@@ -101,19 +101,12 @@
         <SidebarButtons />
       </div>
       <div class="main-content">
-        <!-- The jobs table floats over the top of the view, where the configuration editor starts -->
-        {#if !isParameterEditorOpen}
-          <JobsTable />
-        {/if}
+        <JobsTable />
         <div class="top-right-overlay">
           <ButtonToggleDarkMode />
         </div>
         <div class="flow-wrapper">
-          {#if isParameterEditorOpen}
-            <NodeParametersView />
-          {:else}
-            <FlowCanvas />
-          {/if}
+          <FlowCanvas />
           {#if activity}
             <div class="canvas-activity" role="status" aria-label={activity}>
               <img src={coralLogo} alt="" />
@@ -123,6 +116,7 @@
       </div>
     </div>
   </SvelteFlowProvider>
+  <NodeParametersView />
   <!-- Last, so the dialog stacks above any modal that asks for confirmation -->
   <ConfirmationModal />
 </main>
