@@ -21,12 +21,19 @@ type Turn = {
   agent?: AgentSession
 }
 
-const discover = ['search_nodes', 'describe_node', 'get_active_workflow']
+const discover = [
+  'search_nodes',
+  'describe_node',
+  'get_active_workflow',
+  'describe_backend_configuration',
+]
 const edit = ['add_workflow_node', 'connect_workflow_ports']
+const register = 'register_executable'
 const instructions = [
   'You are the dealiiX-platform workflow assistant. Answer in the user’s language.',
   'Use the active workflow and the selected backend registry as the source of truth.',
   'Use stable workflow instance IDs and public port IDs. Inspect registered node types and ports before editing.',
+  'When the user requests a new backend node type, inspect its editable configuration and register the entry before staging workflow edits. Registration persists immediately and refreshes discovery. Search for the returned type before adding it. Existing workflow nodes and their connections stay in place.',
   'You can stage additions and connections. Call propose_workflow once the requested draft is complete.',
   'The editor applies a proposal only after the user clicks Apply to workflow. Report any validation error.',
 ].join(' ')
@@ -53,12 +60,12 @@ export function registerWorkflowAssistant(
       pathToFileURL(bundle).href
     )) as {
       desktopWorkflowMcp: (dispatch: Dispatch) => {
-        createServer: () => McpServer
+        createAssistantServer: () => McpServer
       }
     }
     const [local, remote] = InMemoryTransport.createLinkedPair()
     const connection = new Client({ name: 'dealiix-assistant', version: '1' })
-    const server = desktopWorkflowMcp(dispatch).createServer()
+    const server = desktopWorkflowMcp(dispatch).createAssistantServer()
     try {
       await server.connect(remote)
       await connection.connect(local)
@@ -109,7 +116,10 @@ export function registerWorkflowAssistant(
     const connection = await connectMcp()
     const { tools } = await connection.listTools()
     const customTools = tools
-      .filter(({ name }) => discover.includes(name) || edit.includes(name))
+      .filter(
+        ({ name }) =>
+          discover.includes(name) || edit.includes(name) || name === register
+      )
       .map(({ name, description, inputSchema }) => {
         const stagesChange = edit.includes(name)
         const { document: _document, ...properties } =
@@ -135,6 +145,10 @@ export function registerWorkflowAssistant(
           execute: async (_id, params, signal) => {
             if (!turn || turn.cancelled)
               throw new Error('The turn was stopped.')
+            if (name === register && turn.draft)
+              throw new Error(
+                'Register backend types before staging workflow changes so the draft uses the refreshed registry.'
+              )
             let data: JsonObject
             if (stagesChange) {
               if (!turn.draft) {
