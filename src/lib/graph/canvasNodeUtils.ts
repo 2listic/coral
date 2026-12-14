@@ -459,16 +459,23 @@ export const getInputTypeAndName = (
 
 /**
  * Returns the display name for a node definition: its stored instance name,
- * else its family or owner label (the label of its sidebar tile), else
- * "Subnetwork" for a subnetwork without a name.
+ * file path when requested, family or owner label, or "Subnetwork".
  *
  * @param node - Registry node or stored subgraph node.
  * @returns Display name.
  */
-export const returnNodeName = (node: NodeDefinitions): string => {
+export const returnNodeName = (
+  node: NodeDefinitions,
+  { showFilePath = true } = {}
+): string => {
   if (node.name) return formatSuggestedNodeName(node.name)
 
-  if ('path_source' in node && node.path_source && node.configuration) {
+  if (
+    showFilePath &&
+    'path_source' in node &&
+    node.path_source &&
+    node.configuration
+  ) {
     const path = parameterAtPath(
       node.configuration,
       node.path_source.path
@@ -488,10 +495,8 @@ export const returnNodeName = (node: NodeDefinitions): string => {
 }
 
 /**
- * Label of one entry in the "Create Connected Node" list: the node's
- * {@link returnNodeName}, the label it gets on the canvas, followed by the
- * port it would connect through in brackets, unless the port is missing or
- * equal to the name.
+ * Label for a node type in the "Create Connected Node" list, with its
+ * connection port when it adds information.
  *
  * @param option - A compatible node and the port that would be wired.
  * @returns The label, e.g. `"Scalar field (space)"`.
@@ -499,9 +504,17 @@ export const returnNodeName = (node: NodeDefinitions): string => {
 export const compatibleNodeOptionLabel = (
   option: CompatibleNodeOption
 ): string => {
-  const name = returnNodeName(option.nodeDefinition)
+  const { nodeDefinition, handleId } = option
+  const name = returnNodeName(nodeDefinition, { showFilePath: false })
+  const direction = handleId.startsWith('output-') ? 'outputs' : 'inputs'
+  const index = nodeDefinition[direction]?.[handleIdToIndex(handleId)]
+  const path =
+    index === undefined ? undefined : nodeDefinition.arguments[index]?.file_path
   const port = option.argumentName?.trim()
-  return port && port !== name.trim() ? `${name} (${port})` : name
+  const suffix = path && ` · ${path}`
+  const label =
+    suffix && port?.endsWith(suffix) ? port.slice(0, -suffix.length) : port
+  return label && label !== name.trim() ? `${name} (${label})` : name
 }
 
 /**
@@ -779,13 +792,19 @@ export const resolveConnectionAndCompatibleNodes = (
     path &&
     (parameterAtPath(data.configuration ?? {}, path) ??
       parameterAtPath(template?.configuration ?? {}, path))
-  const parameterValue = sourceEntry?.value
   const filePath = connectionFilePath(
     data,
     connectStartParams.handleId,
     template
   )
   const domain = selectionDomain(data, connectStartParams.handleId)
+  const parameterValue =
+    sourceEntry?.value ??
+    (data.selection_source &&
+    typeof data.value === 'string' &&
+    domain?.includes(data.value)
+      ? data.value
+      : undefined)
   if (domain && connectStartParams.handleType === 'target') {
     const compatibleOptions = availableNodes.flatMap((definition) => {
       if (
