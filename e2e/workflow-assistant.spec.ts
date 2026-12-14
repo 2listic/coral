@@ -25,6 +25,15 @@ async function fixtureProvider() {
         target: { node: 'assistant_stage', port: 'After' },
       }),
     },
+    {
+      name: 'update_executable',
+      arguments: JSON.stringify({
+        section_path: ['Executables'],
+        entry: 'Stage',
+        definition: {},
+        configuration_digest: 'unused-after-staging',
+      }),
+    },
     { name: 'propose_workflow', arguments: '{}' },
   ]
   const requests: {
@@ -211,7 +220,7 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       )
       await expect(node).toHaveCount(0)
       await expect(page.locator('.svelte-flow__edge')).toHaveCount(0)
-      expect(provider.requests).toHaveLength(5)
+      expect(provider.requests).toHaveLength(6)
       expect(provider.requests[0]).toMatchObject({
         model: 'workflow-test',
         authorization: 'Bearer pi-profile-fixture',
@@ -226,12 +235,16 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
           'propose_workflow',
           'register_executable',
           'search_nodes',
+          'update_executable',
         ]
       )
       expect(JSON.stringify(provider.requests[1].input)).toContain(
         'mock::Stage'
       )
       expect(JSON.stringify(provider.requests[4].input)).toContain(
+        'Configure backend types before staging workflow changes'
+      )
+      expect(JSON.stringify(provider.requests[5].input)).toContain(
         'ready for user approval'
       )
 
