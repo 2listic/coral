@@ -326,7 +326,12 @@ function groupBoundary(
           'runtime_value',
           'runtime_input',
         ]),
-        ...(editor && pick(r.argument, ['min_connections', 'max_connections'])),
+        ...(editor &&
+          pick(r.argument, [
+            'min_connections',
+            'max_connections',
+            'file_path',
+          ])),
         ...(r.outputs &&
           r.argument.max_connections != null && {
             max_connections: r.argument.max_connections,
