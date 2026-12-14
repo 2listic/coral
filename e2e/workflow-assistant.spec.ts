@@ -181,7 +181,9 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await expect(
         settings.getByRole('region', { name: 'Pi profile' })
       ).toContainText('dealiix-fixture/workflow-test')
-      await settings.getByRole('button', { name: 'Close', exact: true }).click()
+      await settings
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
       await assistant
         .getByRole('textbox', { name: 'Message' })
         .fill('Add a stage')
