@@ -189,6 +189,16 @@ export type RunArtifactSource = { name: string } & (
   | { qualified_id: string; node_path?: never }
 )
 
+/** Copy the selector into plain data for Electron's structured clone. */
+export function copyRunArtifactSource(
+  source: RunArtifactSource
+): RunArtifactSource {
+  const { name, node_path, qualified_id } = source
+  return node_path
+    ? { name, node_path: [...node_path] }
+    : { name, qualified_id }
+}
+
 export type RunArtifact = {
   artifact_revision?: string
   name: string

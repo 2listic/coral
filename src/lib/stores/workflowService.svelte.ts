@@ -1,7 +1,6 @@
 import { pendingSubmit } from './pendingSubmit'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
-import type { RunArtifactSource } from '../types/executionService'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   editorDefinitions,
@@ -35,6 +34,7 @@ import {
 } from '../types/nodeTypes'
 import type { SettingsTarget } from '../types/settingsFile'
 import {
+  copyRunArtifactSource,
   executionVersion,
   WorkflowRequestError,
   type FileConnections,
@@ -45,6 +45,7 @@ import {
   type ExecutionRequest,
   type LocalWorkflowSource,
   type RegistryDocument,
+  type RunArtifactSource,
   type RunStatus,
   type ValidationResult,
   type WorkflowDocument,
@@ -481,6 +482,7 @@ export const workflowService = {
     signal: AbortSignal,
     prefixBytes?: number
   ) {
+    const selector = copyRunArtifactSource(source)
     const chunks: ArrayBuffer[] = []
     let offset: number | null = 0
     let revision = initialRevision
@@ -489,7 +491,7 @@ export const workflowService = {
       const reply = await exchange({
         operation: 'artifact',
         run_id,
-        ...source,
+        ...selector,
         offset,
         artifact_revision: revision,
       })
