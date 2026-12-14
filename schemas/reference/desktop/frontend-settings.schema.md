@@ -2,11 +2,11 @@
 
 **Title:** Frontend settings
 
-|                           |             |
-| ------------------------- | ----------- |
-| **Type**                  | `object`    |
-| **Required**              | No          |
-| **Additional properties** | Not allowed |
+|                           |                                                                              |
+| ------------------------- | ---------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                     |
+| **Required**              | No                                                                           |
+| **Additional properties** | [Each additional property must conform to the schema](#additionalProperties) |
 
 **Description:** Local desktop preferences, stored as a deal.II JSON parameter tree.
 
@@ -543,6 +543,124 @@ Must be one of:
 | **Required**              | Yes                                 |
 | **Additional properties** | Not allowed                         |
 | **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="additionalProperties"></a>8. Property Frontend settings > additionalProperties</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<blockquote>
+
+| Any of(Option)                         |
+| -------------------------------------- |
+| [leaf](#additionalProperties_anyOf_i0) |
+| [tree](#additionalProperties_anyOf_i1) |
+
+<blockquote>
+
+### <a id="additionalProperties_anyOf_i0"></a>8.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+### <a id="additionalProperties_anyOf_i1"></a>8.2. Property `Frontend settings > additionalProperties > anyOf > tree`
+
+|                           |                                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                                                   |
+| **Required**              | No                                                                                                         |
+| **Additional properties** | [Each additional property must conform to the schema](#additionalProperties_anyOf_i1_additionalProperties) |
+| **Defined in**            | ../parameters.schema.json#/$defs/tree                                                                      |
+
+<details>
+<summary>
+<strong> <a id="additionalProperties_anyOf_i1___extra"></a>8.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                                     |
+| ---------------------- | ----------------------------------- |
+| **Type**               | `boolean`                           |
+| **Required**           | No                                  |
+| **Same definition as** | [__extra](#Backend_command___extra) |
+
+**Description:** Editor flag for a user-added entry or section; used when editing the tree.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>8.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<blockquote>
+
+| Any of(Option)                                                       |
+| -------------------------------------------------------------------- |
+| [leaf](#additionalProperties_anyOf_i1_additionalProperties_anyOf_i0) |
+| [tree](#additionalProperties_anyOf_i1_additionalProperties_anyOf_i1) |
+
+<blockquote>
+
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>8.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>8.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
+
+|                           |                                                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                                                   |
+| **Required**              | No                                                                                                         |
+| **Additional properties** | [Each additional property must conform to the schema](#additionalProperties_anyOf_i1_additionalProperties) |
+| **Same definition as**    | [additionalProperties_anyOf_i1](#additionalProperties_anyOf_i1)                                            |
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
 
 </blockquote>
 </details>

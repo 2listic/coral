@@ -1,9 +1,9 @@
 import type { RegistryDocument } from './executionService'
-import type { ParameterLeaf } from './parameterTypes'
+import type { ParameterLeaf, ParameterTree } from './parameterTypes'
 
 export type FrontendTheme = 'auto' | 'light' | 'dark'
 
-export type FrontendPreferences = {
+export type FrontendPreferences = ParameterTree & {
   'Backend command': ParameterLeaf
   'Backend configuration file': ParameterLeaf
   'Workflow directory'?: ParameterLeaf
