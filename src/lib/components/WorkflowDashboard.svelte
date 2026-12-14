@@ -50,6 +50,7 @@
   import OpenGroupButton from './layout/OpenGroupButton.svelte'
   import EditIcon from './icons/EditIcon.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
+  import ConfirmationModal from './layout/ConfirmationModal.svelte'
   import PaletteTile from './layout/PaletteTile.svelte'
   import DashboardArtifact from './DashboardArtifact.svelte'
   import DashboardRunStages from './DashboardRunStages.svelte'
@@ -59,10 +60,12 @@
     onsave,
     onopen,
     onvisibilitychange,
+    beforerun,
   }: {
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
     onopen: (_artifact: RunArtifact) => void
     onvisibilitychange: (_visible: boolean) => void
+    beforerun: () => Promise<boolean>
   } = $props()
 
   let dialog: HTMLDialogElement
@@ -78,6 +81,7 @@
   let workflow = $state.raw<WorkflowDocument>()
   let title = $state('')
   let config = $state(readDashboards(undefined))
+  const confirmationModalId = 'dashboard-confirm-action'
   let viewId = $state('')
   type ItemKind = DashboardItem['kind']
   type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
@@ -427,6 +431,7 @@
   }
 
   function close() {
+    getModal(confirmationModalId)?.close()
     destroyGrid()
     shown = false
     onvisibilitychange(false)
@@ -1001,6 +1006,7 @@
     pending = true
     error = ''
     try {
+      if (!(await beforerun()) || !shown) return
       const result = await workflowService.submit(workflow)
       selectRun(result.run_id)
     } catch (reason) {
@@ -1040,7 +1046,7 @@
   bind:this={dialog}
   onclose={close}
   oncancel={(event) => {
-    const modal = [settingsModalId, editModalId]
+    const modal = [confirmationModalId, settingsModalId, editModalId]
       .map(getModal)
       .find((entry) => entry?.isVisible())
     if (modal) {
@@ -1361,6 +1367,9 @@
       </form>
     {/if}
   </Modal>
+  {#if shown}
+    <ConfirmationModal modalId={confirmationModalId} />
+  {/if}
 </dialog>
 
 {#snippet paletteTile(

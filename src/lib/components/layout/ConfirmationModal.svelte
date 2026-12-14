@@ -1,8 +1,6 @@
 <!--
-  Shows the app-wide confirmation dialog for `confirmAction` and
-  `chooseAction`. Mounted once, last in App, so it stacks above a modal that
-  asks for confirmation. Any close other than the two action buttons answers
-  "cancel".
+  Shows confirmation requests in the active editor or dashboard. Mount it
+  after other modals so it can stack above them. Dismissing it answers "cancel".
 -->
 <script lang="ts">
   import Modal, { getModal } from './Modal.svelte'
@@ -13,7 +11,7 @@
     type ConfirmationAnswer,
   } from '../../stores/confirmation.svelte'
 
-  const modalId = 'confirm-action'
+  let { modalId = 'confirm-action' }: { modalId?: string } = $props()
   const request = $derived(confirmationState.request)
 
   // A waiting request opens the dialog.
