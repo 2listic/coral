@@ -276,6 +276,7 @@ export const workflowService = {
       try {
         await workflowService.refreshRegistry()
       } catch (error) {
+        if (!registry) setServiceRegistry({})
         showError(error)
       } finally {
         paletteLoading = false
@@ -454,25 +455,6 @@ export function obsolete(message: string): void {
 // ── Private helpers ──
 
 function acceptRegistry(document: RegistryDocument) {
-  for (const [type, entry] of Object.entries(document)) {
-    if (
-      !entry ||
-      typeof entry !== 'object' ||
-      !('configuration_schema' in entry)
-    )
-      continue
-    const { configuration, configuration_schema } = entry as {
-      configuration: ParameterTree
-      configuration_schema: RegistryDocument['__backend']['configuration_schema']
-    }
-    try {
-      assertConfiguration(configuration, configuration_schema)
-    } catch (error) {
-      throw new Error(
-        `${type}: ${error instanceof Error ? error.message : String(error)}`
-      )
-    }
-  }
   if (
     registry &&
     (registry.__backend.id !== document.__backend.id ||
@@ -488,18 +470,30 @@ function acceptRegistry(document: RegistryDocument) {
   const skipped = setServiceRegistry(
     openSource ? editorDefinitions(openSource, document) : document
   )
-  for (const [target, reason] of Object.entries(
-    document.__backend.unavailable_targets ?? {}
-  ))
-    toastState.add({
-      message: `Discovery skipped ${target}: ${reason}`,
-      type: 'warning',
-    })
+  showUnavailableTargets(document)
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,
       type: 'warning',
     })
+}
+
+function showUnavailableTargets(
+  document: RegistryDocument,
+  path: string[] = []
+) {
+  for (const [target, reason] of Object.entries(
+    document.__backend?.unavailable_targets ?? {}
+  ))
+    toastState.add({
+      message: `Discovery skipped ${[...path, target].join(' / ')}: ${reason}`,
+      type: 'warning',
+    })
+  for (const [type, definition] of Object.entries(document)) {
+    const child = (definition as { value?: { registry?: RegistryDocument } })
+      .value?.registry
+    if (child) showUnavailableTargets(child, [...path, type])
+  }
 }
 
 function assertWorkflowConfigurations(
