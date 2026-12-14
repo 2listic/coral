@@ -223,7 +223,9 @@
         <Button onclick={closeEditor}>{readOnly ? 'Close' : 'Cancel'}</Button>
         <Button
           variant="action"
-          disabled={document.saving || readOnly}
+          disabled={document.saving ||
+            readOnly ||
+            (document.kind === 'configuration' && document.preview?.loading)}
           onclick={save}
         >
           {document.saving ? 'Saving…' : 'Save'}

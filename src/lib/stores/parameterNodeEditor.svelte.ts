@@ -101,6 +101,21 @@ function configurationDefaults(view: ConfigurationDocument) {
     : view.template
 }
 
+function resolveConfigurationPreview(nodeId: string, node: NodeDefinitions) {
+  const ids = (side: 'inputs' | 'outputs') =>
+    node[side].flatMap((_, i) => {
+      const id = portId(node, side, side.slice(0, -1) + '-' + i)
+      return id === undefined ? [] : [id]
+    })
+  return workflowService.resolveFiles(
+    node.type,
+    fileConnections(nodeId, node, {
+      inputs: ids('inputs'),
+      outputs: ids('outputs'),
+    })
+  )
+}
+
 function openSections(tree: ParameterTree, path: string[] = []): string[][] {
   const entries = Object.entries(tree).filter(([key]) => key !== '__extra')
   if (entries.length === 0) return [path]
@@ -228,31 +243,21 @@ export const parameterNodeEditorState = {
       registered.configuration_preview &&
       workflowService.operations.includes('resolve_files')
     ) {
-      const ids = (side: 'inputs' | 'outputs') =>
-        node[side].flatMap((_, i) => {
-          const id = portId(node, side, side.slice(0, -1) + '-' + i)
-          return id === undefined ? [] : [id]
-        })
-      const connections = fileConnections(nodeId, node, {
-        inputs: ids('inputs'),
-        outputs: ids('outputs'),
-      })
       const view = document
       view.preview = {
         inherited: {},
-        original: $state.snapshot(view.parameters),
+        original: structuredClone(parameters),
         message: '',
         loading: true,
       }
-      void workflowService
-        .resolveFiles(node.type, connections)
+      void resolveConfigurationPreview(nodeId, node)
         .then((result) => {
           if (document !== view || !view.preview || !result) return
           view.preview.message = result.message ?? ''
           view.preview.inherited = result.inherited_configuration ?? {}
           view.parameters = inheritedParameters(
-            $state.snapshot(view.preview.inherited),
-            $state.snapshot(view.preview.original)
+            $state.snapshot(configurationDefaults(view)) ?? {},
+            $state.snapshot(view.parameters)
           )
         })
         .catch((error) => {
@@ -419,7 +424,10 @@ export const parameterNodeEditorState = {
         validateSelection(selection)
         if (node) saveSelectionValue(node, selection)
       } else {
-        const current = getNodes().find((node) => node.id === document?.nodeId)
+        const view = document
+        if (view.preview?.loading)
+          throw new Error('Wait for the configuration preview to load')
+        const current = getNodes().find((node) => node.id === view.nodeId)
         const ports = document.editedFilePorts
           ? $state.snapshot(document.filePorts)
           : undefined
@@ -434,7 +442,6 @@ export const parameterNodeEditorState = {
             conditionFields(document.parameters, document.exposures)
           )
         const edited = $state.snapshot(document.parameters)
-        assertConfiguration(edited, document.configurationSchema)
         const defaults = $state.snapshot(configurationDefaults(document))
         const resets = $state.snapshot(document.resetPaths ?? [])
         const original = document.preview
@@ -449,6 +456,29 @@ export const parameterNodeEditorState = {
                 document.exposures.map((e) => e.path)
               )
             : edited
+        let effective = inheritedParameters(
+          $state.snapshot(view.template) ?? {},
+          configuration
+        )
+        if (view.preview && current) {
+          // A connected template can change while the editor is open.
+          const node = definition
+            ? { ...current.data, ...definition, ...ports }
+            : current.data
+          const preview = await resolveConfigurationPreview(
+            view.nodeId,
+            node as NodeDefinitions
+          )
+          if (document !== view) return
+          if (!preview) throw new Error('Configuration preview is unavailable')
+          effective = inheritedParameters(
+            preview.inherited_configuration ?? {},
+            effective
+          )
+          if (preview.configuration_schema !== undefined)
+            assertConfiguration(effective, preview.configuration_schema)
+        }
+        assertConfiguration(effective, view.configurationSchema)
         saveNodeConfiguration(
           document.nodeId,
           configuration,
