@@ -114,6 +114,24 @@ class HardeningTest(unittest.TestCase):
                     self.assertEqual(reply["error"]["node_path"], path, reply)
         self.assertFalse(list(self.records.glob("run-*")))
 
+    def test_examples_use_live_file_port_declarations(self):
+        from examples.mesh_scene.prepare import executable, parameters
+        from protocol import describe, profile_configuration
+
+        examples = CLI.parent / "examples"
+        config = profile_configuration(read(examples / "backend.config.json"))
+        child = {"int": {"type": "int", "node_type": "elementary_constructor",
+                         "inputs": [], "outputs": [-1], "arguments": [], "value": "0"}}
+        registry = describe(config, {key: child if target.plugin else {}
+                                     for key, target in config.targets.items()})
+        prepared = BACKEND["preparation"](read(examples / "network.json"), config, registry)
+        self.assertIn("parameters.prm", prepared.artifacts["1"])
+        self.assertEqual(prepared.stages["3"].file_arguments, {"document": "parameters.prm"})
+
+        field = executable(sys.executable, "Field", "populate_field.py", "mesh", "field", "field.vtk")
+        self.config["Executables"]["Field"] = parameters(field)
+        self.assertIn("orchestrator::Field", configuration(self.config).targets)
+
     def test_validate_full_graph_before_evaluating_conditions(self):
         self.executable("Stage")
         registry = self.send("describe")["result"]

@@ -1,0 +1,136 @@
+{
+  "backend": {
+    "id": "orchestrator"
+  },
+  "configuration": {
+    "runs_directory": {
+      "value": "/tmp/dealiix-immersx/runs",
+      "default_value": "/tmp/dealiix-immersx/runs",
+      "pattern": "[Anything]",
+      "pattern_description": "[Anything]",
+      "documentation": ""
+    },
+    "Hosts": {
+      "local": {
+        "address": {
+          "value": "",
+          "default_value": "",
+          "documentation": "SSH address. Empty runs on this machine.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "workdir": {
+          "value": "/tmp/dealiix-immersx/local",
+          "default_value": "/tmp/dealiix-immersx/local",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "rundir": {
+          "value": "/tmp/dealiix-immersx/local/runs",
+          "default_value": "/tmp/dealiix-immersx/local/runs",
+          "documentation": "Directory for stage run files.",
+          "pattern": "[DirectoryName]",
+          "pattern_description": "[DirectoryName]"
+        },
+        "scheduler": {
+          "value": "none",
+          "default_value": "none",
+          "documentation": "Execution scheduler.",
+          "pattern": "[Selection none|slurm ]",
+          "pattern_description": "[Selection none|slurm ]"
+        },
+        "mpi": {
+          "launcher": {
+            "value": "mpirun",
+            "default_value": "mpirun",
+            "documentation": "Host MPI launcher.",
+            "pattern": "[Anything]",
+            "pattern_description": "[Anything]"
+          }
+        }
+      }
+    },
+    "Executables": {
+      "ImmersXLocal": {
+        "node_id": {
+          "value": "immersx::coral",
+          "default_value": "immersx::coral",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "binary": {
+          "value": "/opt/coral/bin/Release/coral",
+          "default_value": "/opt/coral/bin/Release/coral",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "plugin": {
+          "value": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so",
+          "default_value": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "plugin_id": {
+          "value": "immersx",
+          "default_value": "immersx",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "display_name": {
+          "value": "ImmersX CORAL",
+          "default_value": "ImmersX CORAL",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "class_name": {
+          "value": "ImmersX",
+          "default_value": "ImmersX",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "overload_group": {
+          "value": "ImmersX CORAL",
+          "default_value": "ImmersX CORAL",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "variant_name": {
+          "value": "Local",
+          "default_value": "Local",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "target": {
+          "value": "local",
+          "default_value": "local",
+          "documentation": "Host section that runs this program.",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "mpi_enabled": {
+          "value": "false",
+          "default_value": "false",
+          "documentation": "Enable MPI by default.",
+          "pattern": "[Bool]",
+          "pattern_description": "[Bool]"
+        },
+        "mpi_processes": {
+          "value": "1",
+          "default_value": "1",
+          "documentation": "Default number of MPI ranks.",
+          "pattern": "[Integer range 1...2147483647 (inclusive)]",
+          "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+        }
+      }
+    }
+  }
+}
