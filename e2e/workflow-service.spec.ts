@@ -338,7 +338,11 @@ test('Backend Settings validates imports and renames declared sections with thei
           local: { address: leaf('127.0.0.1') },
         },
         Executables: {
-          solver: { target: leaf('cluster'), node_id: leaf('StableSolver') },
+          solver: {
+            target: leaf('cluster'),
+            binary: leaf('/bin/true'),
+            node_id: leaf('StableSolver'),
+          },
         },
         workflow_locations: { results: { host: leaf('cluster') } },
       },
@@ -383,7 +387,38 @@ test('Backend Settings validates imports and renames declared sections with thei
           },
         },
       },
-      Executables: true,
+      Executables: {
+        type: 'object',
+        additionalProperties: false,
+        patternProperties: {
+          '^[A-Za-z][A-Za-z0-9_-]*$': {
+            title: 'Executable',
+            type: 'object',
+            additionalProperties: false,
+            required: ['target', 'binary', 'node_id'],
+            properties: {
+              target: {
+                properties: {
+                  value: {
+                    enum: ['cluster', 'local', 'hpc'],
+                    default: 'local',
+                  },
+                },
+              },
+              binary: { properties: { value: { pattern: '^/' } } },
+              node_id: { properties: { value: { minLength: 1 } } },
+              timeout: typedLeaf('number'),
+              batch_queue: { properties: { value: { type: 'string' } } },
+            },
+            if: {
+              properties: {
+                target: { properties: { value: { const: 'local' } } },
+              },
+            },
+            then: { properties: { batch_queue: false } },
+          },
+        },
+      },
       workflow_locations: true,
     },
   }
@@ -604,10 +639,76 @@ test('Backend Settings validates imports and renames declared sections with thei
     await retries.fill('3')
     await retries.press('Tab')
 
+    const executables = backendSettings.getByRole('combobox', {
+      name: 'Add setting to Executables',
+      exact: true,
+    })
+    await expect(executables.locator('option')).toHaveText(['+', 'Executable'])
+    await executables.selectOption({ label: 'Executable' })
+    await backendSettings
+      .getByRole('textbox', { name: 'Section name', exact: true })
+      .fill('local_solver')
+    await add.click()
+    const summary = backendSettings
+      .locator('summary')
+      .filter({ hasText: 'local_solver' })
+    await summary.locator('span').first().click()
+    const executable = summary.locator('..')
+    const binary = executable.getByRole('textbox', {
+      name: 'binary',
+      exact: true,
+    })
+    const nodeId = executable.getByRole('textbox', {
+      name: 'node_id',
+      exact: true,
+    })
+    const target = executable.getByRole('combobox', {
+      name: 'target',
+      exact: true,
+    })
+    await expect(binary).toHaveValue('')
+    await expect(nodeId).toHaveValue('')
+    await expect(target).toHaveValue('local')
+    const additions = executable.getByRole('combobox', {
+      name: 'Add setting to Executables / local_solver',
+    })
+    await expect(additions.locator('option')).toHaveText([
+      '+',
+      'timeout (Double)',
+    ])
+    await target.selectOption('hpc')
+    await expect(additions.locator('option')).toHaveText([
+      '+',
+      'timeout (Double)',
+      'batch_queue (Text)',
+    ])
+    await target.selectOption('local')
+    await additions.selectOption({ label: 'timeout (Double)' })
+    await add.click()
+    await expect(additions).toBeDisabled()
+    await save.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Executables / local_solver / binary / value'
+    )
+    await binary.fill('/bin/echo')
+    await binary.press('Tab')
+    await nodeId.fill('LocalSolver')
+    await nodeId.press('Tab')
+
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
-    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual({
+    const { configuration: saved, backend } = JSON.parse(
+      await readFile(profile, 'utf8')
+    )
+    expect(saved.Executables.local_solver).toMatchObject({
+      target: { value: 'local' },
+      binary: { value: '/bin/echo' },
+      node_id: { value: 'LocalSolver' },
+      timeout: { value: '0' },
+    })
+    delete saved.Executables.local_solver
+    expect({ configuration: saved, backend }).toEqual({
       backend: { id: 'independent' },
       configuration: {
         Label: { ...leaf('After'), default_value: 'Before' },
@@ -636,7 +737,11 @@ test('Backend Settings validates imports and renames declared sections with thei
           local: { address: leaf('127.0.0.1') },
         },
         Executables: {
-          'solver-v2': { target: leaf('hpc'), node_id: leaf('StableSolver') },
+          'solver-v2': {
+            target: leaf('hpc'),
+            binary: leaf('/bin/true'),
+            node_id: leaf('StableSolver'),
+          },
         },
         workflow_locations: { results: { host: leaf('hpc') } },
       },

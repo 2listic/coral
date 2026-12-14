@@ -19,9 +19,13 @@
   } from '../types/parameterTypes'
   import {
     allowsConfigurationEntry,
+    configurationEntryAlternatives,
     configurationEntryHints,
     configurationEntryRules,
+    configurationLeafDefaults,
+    configurationSettingType,
     preservesConfiguration,
+    seedConfigurationSection,
   } from '../parameters/configurationSchema'
   import type { ParameterExposure, ParameterPortType } from '../types/nodeTypes'
   import {
@@ -322,59 +326,175 @@
     getModal(sectionModalId)?.open()
   }
 
+  function initialSetting(
+    schema: ConfigurationSchema | undefined,
+    type: SettingType
+  ) {
+    const hints =
+      configurationSchema !== undefined && schema !== undefined
+        ? configurationEntryHints(configurationSchema, schema)
+        : undefined
+    const options = hints?.value.enum
+    const defaultLeaf = isParameterLeaf(hints?.hint.default)
+      ? hints.hint.default
+      : undefined
+    const choices =
+      Array.isArray(options) &&
+      options.every((option) => typeof option === 'string')
+        ? options
+        : (defaultLeaf?.editor?.choices ?? [])
+    const preset =
+      hints?.value.const ??
+      hints?.value.default ??
+      defaultLeaf?.value ??
+      choices[0]
+    const value =
+      typeof preset === 'string'
+        ? preset
+        : type === 'selection'
+          ? ''
+          : settingTypes[type].value
+    return { value, choices }
+  }
+
+  function createLeaf(
+    type: SettingType,
+    value: string,
+    choices: string[],
+    schema?: ConfigurationSchema
+  ): ParameterLeaf {
+    const setting: ParameterLeaf =
+      type === 'selection'
+        ? {
+            value,
+            default_value: value,
+            documentation: '',
+            editor: { kind: 'selection', choices: [...choices] },
+            __extra: true,
+          }
+        : {
+            value,
+            default_value: value,
+            documentation: '',
+            editor: { kind: settingTypes[type].kind },
+            pattern: settingTypes[type].pattern,
+            pattern_description: settingTypes[type].pattern,
+            __extra: true,
+          }
+    if (configurationSchema === undefined || schema === undefined)
+      return setting
+    return {
+      ...configurationLeafDefaults(configurationSchema, schema, setting),
+      value,
+    }
+  }
+
+  function draftEntry(choice: SettingChoice): ParameterNode {
+    const root = configurationSchema
+    if (choice.type === 'section') {
+      const section =
+        root !== undefined && choice.schema !== undefined
+          ? seedConfigurationSection(root, choice.schema, (schema) => {
+              const type = configurationSettingType(root, schema) ?? 'text'
+              const { value, choices } = initialSetting(schema, type)
+              const leaf =
+                type === 'selection' && !choices.length
+                  ? createLeaf(type, 'option', ['option'], schema)
+                  : createLeaf(type, value, choices, schema)
+              delete leaf.__extra
+              return leaf
+            })
+          : {}
+      return typedAdditions ? { ...section, __extra: true } : section
+    }
+    const { type, schema } = choice
+    const { value, choices } = initialSetting(schema, type)
+    return type === 'selection' && !choices.length
+      ? createLeaf(type, 'option', ['option'], schema)
+      : createLeaf(type, value, choices, schema)
+  }
+
+  function probeName(tree: ParameterTree, choice: SettingChoice) {
+    if (choice.name) return choice.name
+    const pattern = choice.pattern && new RegExp(choice.pattern, 'u')
+    const literal = choice.pattern?.match(/^\^([A-Za-z0-9_-]+)\$$/)?.[1]
+    if (literal) return literal
+    const stem = choice.label.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    const candidates = Array.from(
+      { length: Object.keys(tree).length + 1 },
+      (_, index) => [String(index), `${stem}_${index}`, `entry_${index}`]
+    ).flat()
+    return [stem, 'entry', 'x', 'X', ...candidates].find(
+      (name) => name && !(name in tree) && (!pattern || pattern.test(name))
+    )
+  }
+
   function settingChoices(
     tree: ParameterTree,
     path: string[]
   ): SettingChoice[] {
     const root = configurationSchema
     if (root === undefined) return genericChoices
-    return configurationEntryRules(root, path).flatMap(
-      ({ name, pattern, schema }) => {
-        if (name && Object.hasOwn(tree, name)) return []
-        const { leaf, hint, kind, value, fields } = configurationEntryHints(
-          root,
-          schema
-        )
+    const snapshot = $state.snapshot(parameters) as ParameterTree
+    const choices: Record<string, SettingChoice> = {}
+    for (const rule of configurationEntryRules(root, path)) {
+      const { name, pattern } = rule
+      if (name && name in tree) continue
+      for (const schema of configurationEntryAlternatives(root, rule.schema)) {
+        const { leaf, hint } = configurationEntryHints(root, schema)
         const title = typeof hint.title === 'string' ? hint.title : undefined
-        const patternHint =
-          typeof fields.pattern_description === 'object'
-            ? fields.pattern_description.const
-            : undefined
-        const compatible = genericChoices.filter(({ type }) => {
-          if (typeof schema === 'object' && leaf) {
-            if (type === 'section') return false
-            if (patternHint === '[Bool]') return type === 'bool'
-            if (
-              typeof patternHint === 'string' &&
-              patternHint.startsWith('[Integer')
-            )
-              return type === 'integer'
-            if (
-              typeof patternHint === 'string' &&
-              patternHint.startsWith('[Double')
-            )
-              return type === 'double'
-            if (patternHint === '[FileName]') return type === 'file'
-            if (patternHint === '[DirectoryName]') return type === 'directory'
-            if (typeof kind === 'string')
-              return type === 'selection'
-                ? kind === 'selection'
-                : kind === 'text'
-                  ? type === 'text'
-                  : settingTypes[type].kind === kind
-            if (Array.isArray(value.enum)) return type === 'selection'
+        const preferred =
+          configurationSettingType(root, schema) ?? (name ? 'text' : undefined)
+        for (const { type, label } of genericChoices) {
+          if (
+            schema !== true &&
+            (leaf
+              ? type === 'section' || (preferred && preferred !== type)
+              : type !== 'section' ||
+                (hint.type !== undefined && hint.type !== 'object'))
+          )
+            continue
+          const choice = {
+            type,
+            label: title ?? (name ? `${name} (${label})` : label),
+            name,
+            pattern,
+            schema,
           }
-          return type === 'section' || leaf || schema === true
-        })
-        return compatible.map(({ type, label }) => ({
-          type,
-          label: title ?? (name ? `${name} (${label})` : label),
-          name,
-          pattern,
-          schema,
-        }))
+          const key = probeName(tree, choice)
+          if (key !== undefined) {
+            if (key in tree) continue
+            const candidate = draftEntry(choice)
+            const { __extra: _extra, ...unmarked } = candidate
+            if (
+              !allowsConfigurationEntry(
+                root,
+                snapshot,
+                path,
+                key,
+                candidate,
+                true
+              ) &&
+              !(
+                _extra &&
+                allowsConfigurationEntry(
+                  root,
+                  snapshot,
+                  path,
+                  key,
+                  unmarked,
+                  true
+                )
+              )
+            )
+              continue
+          }
+          const optionId = JSON.stringify([name, pattern, type])
+          if (!Object.hasOwn(choices, optionId)) choices[optionId] = choice
+        }
       }
-    )
+    }
+    return Object.values(choices)
   }
 
   function chooseSettingType(
@@ -390,30 +510,9 @@
       editSectionName(path, '', 'add-section')
     } else {
       settingType = choice.type
-      const hints =
-        configurationSchema !== undefined && choice.schema !== undefined
-          ? configurationEntryHints(configurationSchema, choice.schema)
-          : undefined
-      const choices = hints?.value.enum
-      if (
-        Array.isArray(choices) &&
-        choices.length &&
-        choices.every((choice) => typeof choice === 'string')
-      )
-        settingSelection = { choices, value: choices[0] }
-      else settingSelection = { choices: [''], value: '' }
-      const preset =
-        hints?.value.const ??
-        hints?.value.default ??
-        (isParameterLeaf(hints?.hint.default)
-          ? hints.hint.default.value
-          : undefined)
-      settingValue =
-        typeof preset === 'string'
-          ? preset
-          : choice.type === 'selection'
-            ? ''
-            : settingTypes[choice.type].value
+      const { value, choices } = initialSetting(choice.schema, choice.type)
+      settingValue = value
+      settingSelection = { choices: choices.length ? choices : [''], value }
       editSectionName(path, '', 'add-parameter')
     }
     if (choice.name) sectionName = choice.name
@@ -473,7 +572,7 @@
         throw new Error(`The name “${name}” is unavailable.`)
       if (rule?.key_pattern && !new RegExp(rule.key_pattern).test(name))
         throw new Error(`The section name must match ${rule.key_pattern}.`)
-      entry = typedAdditions ? { __extra: true } : {}
+      entry = draftEntry(settingChoice ?? { type: 'section', label: 'Section' })
     } else if (typedAdditions || configurationSchema !== undefined) {
       entry = createSetting()
     } else {
@@ -498,7 +597,8 @@
           next,
           sectionPath,
           name,
-          entry
+          entry,
+          section
         )
       ) {
         delete entry.__extra
@@ -508,7 +608,8 @@
             next,
             sectionPath,
             name,
-            entry
+            entry,
+            section
           )
         )
           throw new Error(
@@ -521,57 +622,23 @@
   }
 
   function createSetting(): ParameterLeaf {
-    let setting: ParameterLeaf
     if (settingType === 'selection') {
       validateSelection(settingSelection)
-      const { choices, value } = settingSelection
-      setting = {
-        value,
-        default_value: value,
-        documentation: '',
-        editor: { kind: 'selection', choices: [...choices] },
-        __extra: true,
-      }
-    } else {
-      const { kind, pattern, value } = settingTypes[settingType]
-      setting = {
-        value,
-        default_value: value,
-        documentation: '',
-        editor: { kind },
-        pattern,
-        pattern_description: pattern,
-        __extra: true,
-      }
-    }
-    if (
-      configurationSchema !== undefined &&
-      settingChoice?.schema !== undefined
-    ) {
-      const { fields, hint } = configurationEntryHints(
-        configurationSchema,
-        settingChoice.schema
+      return createLeaf(
+        settingType,
+        settingSelection.value,
+        settingSelection.choices,
+        settingChoice?.schema
       )
-      if (isParameterLeaf(hint.default)) setting = { ...hint.default }
-      else if (hint.additionalProperties === false) {
-        setting = Object.fromEntries(
-          Object.entries(setting).filter(([field]) =>
-            Object.hasOwn(fields, field)
-          )
-        ) as ParameterLeaf
-      }
-      for (const [field, constraints] of Object.entries(fields))
-        if (
-          typeof constraints === 'object' &&
-          (Object.hasOwn(constraints, 'const') ||
-            Object.hasOwn(constraints, 'default'))
-        )
-          Object.assign(setting, {
-            [field]: constraints.const ?? constraints.default,
-          })
-      if (settingType !== 'selection') setting.value = settingValue
     }
-    return setting
+    return createLeaf(
+      settingType,
+      configurationSchema === undefined
+        ? settingTypes[settingType].value
+        : settingValue,
+      [],
+      settingChoice?.schema
+    )
   }
 
   function duplicateSection(nextParameters: ParameterTree, newName: string) {
@@ -688,27 +755,28 @@
     {#snippet addSetting(tree: ParameterTree, path: string[])}
       {#if (typedAdditions || configurationSchema !== undefined) && !readOnly}
         {@const choices = settingChoices(tree, path)}
-        {#if choices.length}
-          <select
-            class="add-setting"
-            aria-label={path.length
-              ? `Add setting to ${path.join(' / ')}`
-              : 'Add setting at top level'}
-            title="Add setting"
-            onclick={(event) => event.stopPropagation()}
-            onchange={(event) =>
-              chooseSettingType(path, choices, event.currentTarget)}
-          >
-            <option value="" disabled selected>+</option>
-            {#each choices as choice (choice)}
-              <option
-                value={choice.name
-                  ? `${choice.name}:${choice.type}`
-                  : choice.type}>{choice.label}</option
-              >
-            {/each}
-          </select>
-        {/if}
+        <select
+          class="add-setting"
+          disabled={!choices.length}
+          aria-label={path.length
+            ? `Add setting to ${path.join(' / ')}`
+            : 'Add setting at top level'}
+          title={choices.length
+            ? 'Add setting'
+            : 'No compatible settings to add'}
+          onclick={(event) => event.stopPropagation()}
+          onchange={(event) =>
+            chooseSettingType(path, choices, event.currentTarget)}
+        >
+          <option value="" disabled selected>+</option>
+          {#each choices as choice (choice)}
+            <option
+              value={choice.name
+                ? `${choice.name}:${choice.type}`
+                : choice.type}>{choice.label}</option
+            >
+          {/each}
+        </select>
       {/if}
     {/snippet}
 
@@ -1349,6 +1417,11 @@
     color: var(--ternary-color);
     cursor: pointer;
     font: inherit;
+  }
+
+  .add-setting:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 
   .section-modal h2 {

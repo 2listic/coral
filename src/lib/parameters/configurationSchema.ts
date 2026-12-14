@@ -2,10 +2,15 @@ import Ajv2020, { type ErrorObject } from 'ajv/dist/2020'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
 import type {
   ConfigurationSchema,
+  ParameterLeaf,
   ParameterNode,
   ParameterTree,
 } from '../types/parameterTypes'
-import { isParameterTree, parameterTreeAtPath } from './parameterFileFormat'
+import {
+  isParameterLeaf,
+  isParameterTree,
+  parameterTreeAtPath,
+} from './parameterFileFormat'
 
 function validator() {
   return new Ajv2020({ strict: false, allErrors: true }).addSchema(
@@ -81,22 +86,27 @@ export function allowsConfigurationEntry(
   tree: ParameterTree,
   parentPath: string[],
   key: string,
-  entry: ParameterNode
+  entry: ParameterNode,
+  draft = false
 ): boolean {
   const candidate = structuredClone(tree)
   const parent = parameterTreeAtPath(candidate, parentPath)
   if (!parent || key in parent) return false
   parent[key] = entry
   const path = [...parentPath, key]
-  return preservesConfiguration(
-    schema,
-    tree,
-    candidate,
-    (error, field) =>
-      isParameterTree(entry) &&
-      error.keyword === 'required' &&
-      path.every((part, index) => field[index] === part)
-  )
+  return preservesConfiguration(schema, tree, candidate, (error, field) => {
+    if (!path.every((part, index) => field[index] === part)) return false
+    if (isParameterTree(entry) && error.keyword === 'required') return true
+    if (!draft || field.length <= path.length || field.at(-1) !== 'value')
+      return false
+    const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
+    return (
+      isParameterLeaf(owner?.[field[field.length - 2]]) &&
+      ['pattern', 'format', 'minLength', 'maxLength', 'enum', 'const'].includes(
+        error.keyword
+      )
+    )
+  })
 }
 
 export function preservesConfiguration(
@@ -154,7 +164,8 @@ function localReference(
 function rules(
   root: ConfigurationSchema,
   schema: ConfigurationSchema,
-  seen = new Set<ConfigurationSchema>()
+  seen = new Set<ConfigurationSchema>(),
+  branches = false
 ): SchemaObject[] {
   if (typeof schema === 'boolean' || seen.has(schema)) return []
   seen.add(schema)
@@ -164,11 +175,15 @@ function rules(
       : undefined
   const nested = [
     ref,
-    ...['allOf', 'anyOf', 'oneOf'].flatMap((key) =>
+    ...['allOf', ...(branches ? ['anyOf', 'oneOf'] : [])].flatMap((key) =>
       Array.isArray(schema[key]) ? schema[key] : []
     ),
+    ...(branches ? [schema.then, schema.else] : []),
   ].filter(isSchema)
-  return [schema, ...nested.flatMap((rule) => rules(root, rule, seen))]
+  return [
+    schema,
+    ...nested.flatMap((rule) => rules(root, rule, seen, branches)),
+  ]
 }
 
 export type ConfigurationEntryRule = {
@@ -182,9 +197,9 @@ function children(
   schema: ConfigurationSchema
 ): ConfigurationEntryRule[] {
   if (schema === false) return []
-  const objects = rules(root, schema)
+  const objects = rules(root, schema, new Set(), true)
   const entries: ConfigurationEntryRule[] = objects
-    .flatMap((rule) => [
+    .flatMap<ConfigurationEntryRule>((rule) => [
       ...Object.entries(schemaMap(rule.properties)).map(([name, schema]) => ({
         name,
         schema,
@@ -193,7 +208,7 @@ function children(
         ([pattern, schema]) => ({ pattern, schema })
       ),
     ])
-    .filter(({ schema }) => schema !== false)
+    .filter(({ name, schema }) => name !== '__extra' && schema !== false)
   const extra = objects.find((rule) =>
     Object.hasOwn(rule, 'additionalProperties')
   )?.additionalProperties
@@ -245,5 +260,105 @@ export function configurationEntryHints(
   const editor =
     typeof fields.editor === 'object' ? schemaMap(fields.editor.properties) : {}
   const kind = typeof editor.kind === 'object' ? editor.kind.const : undefined
-  return { leaf, section: !leaf, fields, hint, value, kind }
+  return { leaf, fields, hint, value, kind, required }
+}
+
+export function configurationSettingType(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema
+) {
+  const { fields, kind, value } = configurationEntryHints(root, schema)
+  const pattern =
+    typeof fields.pattern_description === 'object'
+      ? fields.pattern_description.const
+      : undefined
+  if (pattern === '[Bool]' || kind === 'boolean') return 'bool'
+  if (pattern === '[FileName]') return 'file'
+  if (pattern === '[DirectoryName]') return 'directory'
+  if (typeof pattern === 'string' && pattern.startsWith('[Integer'))
+    return 'integer'
+  if (typeof pattern === 'string' && pattern.startsWith('[Double'))
+    return 'double'
+  if (kind === 'integer') return 'integer'
+  if (kind === 'number') return 'double'
+  if (kind === 'multiline') return 'multiline'
+  if (kind === 'text') return 'text'
+  if (kind === 'selection' || Array.isArray(value.enum))
+    return Array.isArray(value.enum) &&
+      value.enum.length === 2 &&
+      value.enum.includes('true') &&
+      value.enum.includes('false') &&
+      kind !== 'selection'
+      ? 'bool'
+      : 'selection'
+}
+
+export function configurationEntryAlternatives(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema
+): ConfigurationSchema[] {
+  if (configurationEntryHints(root, schema).leaf) return [schema]
+  for (const rule of rules(root, schema)) {
+    const alternatives = rule.anyOf ?? rule.oneOf
+    if (Array.isArray(alternatives))
+      return alternatives
+        .filter((alternative) => isSchema(alternative) && alternative !== false)
+        .map((alternative) => ({ allOf: [schema, alternative] }))
+  }
+  return [schema]
+}
+
+export function seedConfigurationSection(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  leaf: (schema: ConfigurationSchema) => ParameterLeaf,
+  seen = new Set<ConfigurationSchema>()
+): ParameterTree {
+  if (seen.has(schema)) return {}
+  const { fields, hint, required } = configurationEntryHints(root, schema)
+  const section = isParameterTree(hint.default)
+    ? structuredClone(hint.default)
+    : {}
+  const ancestors = new Set(seen).add(schema)
+  for (const key of required) {
+    if (typeof key !== 'string' || Object.hasOwn(section, key)) continue
+    const child = fields[key]
+    if (key === '__extra' || child === false) continue
+    const entry =
+      child !== undefined && !configurationEntryHints(root, child).leaf
+        ? seedConfigurationSection(root, child, leaf, ancestors)
+        : leaf(child ?? true)
+    Object.defineProperty(section, key, {
+      value: entry,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    })
+  }
+  return section
+}
+
+export function configurationLeafDefaults(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  leaf: ParameterLeaf
+): ParameterLeaf {
+  const { fields, hint } = configurationEntryHints(root, schema)
+  const result = isParameterLeaf(hint.default)
+    ? structuredClone(hint.default)
+    : hint.additionalProperties === false
+      ? (Object.fromEntries(
+          Object.entries(leaf).filter(([field]) => Object.hasOwn(fields, field))
+        ) as ParameterLeaf)
+      : { ...leaf }
+  for (const [field, constraints] of Object.entries(fields))
+    if (
+      typeof constraints === 'object' &&
+      (Object.hasOwn(constraints, 'const') ||
+        Object.hasOwn(constraints, 'default'))
+    )
+      Object.assign(result, {
+        [field]: constraints.const ?? constraints.default,
+      })
+  return result
 }

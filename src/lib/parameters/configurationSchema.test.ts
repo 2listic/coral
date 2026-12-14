@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   allowsConfigurationEntry,
   assertConfiguration,
+  configurationEntryAlternatives,
+  configurationEntryHints,
   configurationEntryRules,
+  configurationLeafDefaults,
+  seedConfigurationSection,
 } from './configurationSchema'
 
 const setting = {
@@ -80,5 +84,77 @@ describe('registry configuration schema', () => {
         setting
       )
     ).toBe(true)
+  })
+
+  it('creates required fields in nested sections without inventing their values', () => {
+    const leaf = {
+      value: '',
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    }
+    const profile = {
+      type: 'object',
+      properties: {
+        Executables: { additionalProperties: { $ref: '#/$defs/executable' } },
+      },
+      $defs: {
+        executable: {
+          type: 'object',
+          required: ['binary', 'limits'],
+          additionalProperties: false,
+          properties: {
+            binary: { properties: { value: { pattern: '^/' } } },
+            limits: {
+              type: 'object',
+              required: ['workers'],
+              properties: {
+                workers: { properties: { value: { const: '2' } } },
+                memory: { properties: { value: { type: 'string' } } },
+              },
+            },
+          },
+        },
+      },
+    }
+    const [rule] = configurationEntryRules(profile, ['Executables'])
+    const initial = seedConfigurationSection(profile, rule.schema, (schema) =>
+      configurationLeafDefaults(profile, schema, leaf)
+    )
+    expect(initial).toEqual({
+      binary: leaf,
+      limits: { workers: { ...leaf, value: '2' } },
+    })
+    expect(
+      allowsConfigurationEntry(
+        profile,
+        { Executables: {} },
+        ['Executables'],
+        'solver',
+        initial,
+        true
+      )
+    ).toBe(true)
+    expect(() =>
+      assertConfiguration({ Executables: { solver: initial } }, profile)
+    ).toThrow('Executables / solver / binary / value')
+  })
+
+  it('keeps both leaf and section options in a collection that allows either', () => {
+    const schema = {
+      type: 'object',
+      additionalProperties: {
+        anyOf: [
+          { properties: { value: { type: 'string' } } },
+          { type: 'object', properties: { nested: true } },
+        ],
+      },
+    }
+    const [rule] = configurationEntryRules(schema, [])
+    expect(
+      configurationEntryAlternatives(schema, rule.schema).map(
+        (option) => configurationEntryHints(schema, option).leaf
+      )
+    ).toEqual([true, false])
   })
 })
