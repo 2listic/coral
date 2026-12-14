@@ -853,6 +853,17 @@
                     markEdited()
                   }}
                 />
+              {:else if val.editor?.kind === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
+                <textarea
+                  id={fieldId}
+                  rows="5"
+                  value={val.value}
+                  disabled={inputLocked}
+                  oninput={(event) => {
+                    val.value = event.currentTarget.value
+                    markEdited()
+                  }}
+                ></textarea>
               {:else}
                 <input
                   id={fieldId}
@@ -1260,7 +1271,8 @@
   }
 
   .param-leaf input:disabled,
-  .param-leaf select:disabled {
+  .param-leaf select:disabled,
+  .param-leaf textarea:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
@@ -1275,7 +1287,8 @@
   /* Same look as the other dialog fields, such as the File port name. */
   .param-leaf input[type='text'],
   .param-leaf input[type='number'],
-  .param-leaf select {
+  .param-leaf select,
+  .param-leaf textarea {
     box-sizing: border-box;
     width: 100%;
     padding: 0.35rem 0.5rem;
