@@ -42,6 +42,8 @@ export default defineConfig({
                 { label: 'ImmersX tutorial stack', slug: 'platform/guides/tutorial-stack' },
                 { label: 'Pipelines', slug: 'platform/guides/pipelines' },
                 { label: 'Parameter files', slug: 'platform/guides/parameter-files' },
+                { label: 'Mesh and ParaView scene', slug: 'platform/guides/python-mesh-scene' },
+                { label: 'Reduced circulation example', slug: 'platform/guides/circulation-example' },
               ],
             },
             {
@@ -52,6 +54,8 @@ export default defineConfig({
                 { label: 'Workflow contract v1', slug: 'platform/reference/workflow-contract' },
                 { label: 'Schemas and examples', slug: 'platform/reference/schemas' },
                 { label: 'JavaScript protocol mock', slug: 'platform/reference/protocol-mock' },
+                { label: 'Backend integration', slug: 'platform/reference/backend-integration' },
+                { label: 'Python orchestrator', slug: 'platform/reference/python-orchestrator' },
                 { label: 'Overloaded nodes', slug: 'platform/reference/unified-node' },
               ],
             },

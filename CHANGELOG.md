@@ -4,6 +4,18 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ## [Unreleased]
 
+### Backend
+
+- [#280](https://github.com/2listic/dealiiX-platform/pull/280) When publishing encounters an existing permanent output, the error names the File and destination and explains the available run and overwrite policies.
+
+- Discovery publishes named ports and both reference services enforce selection domain compatibility. The Python workflow service publishes port connection limits and exposes exclusive execution on stages that enable it in the backend profile.
+
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Add a Python backend for schema-driven workflows with scoped CORAL registries and status, logs and artifact access.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Accept connections from an orchestrator graph to exposed parameters in an embedded CORAL workflow.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Report execution progress for grouped workflows so the canvas can show their current state.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Report the files, values and reusable stages that pass validation without running.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Configure the MPI launcher, Slurm defaults and workflow collections on each execution host.
+
 ### Canvas-graph
 
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Graphs can be selected and imported directly from JSON files in the configured remote working directory.
