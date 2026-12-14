@@ -114,10 +114,9 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     await expect(checked).not.toBeChecked()
 
     await option.getByTitle('Edit name').click()
-    await page
-      .getByRole('textbox', { name: 'Network node name' })
-      .fill('Enable check')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    const name = page.getByRole('textbox', { name: 'Network node name' })
+    await name.fill('Enable check')
+    await name.press('Enter')
     await expect(
       page.getByRole('checkbox', { name: 'Toggle Enable check' })
     ).not.toBeChecked()
