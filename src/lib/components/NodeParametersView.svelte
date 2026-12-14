@@ -4,6 +4,7 @@
     instancePortId,
   } from '../../../protocol/dynamicPorts.mjs'
   import Button from './layout/Button.svelte'
+  import PlusIcon from './icons/PlusIcon.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
   import RunConditionFields from './RunConditionFields.svelte'
   import SelectionFields from './SelectionFields.svelte'
@@ -105,6 +106,8 @@
     try {
       await parameterNodeEditorState.save()
       toastState.add({ message: 'Parameters saved', type: 'success' })
+      // Saving ends the edit; on failure the modal stays open with the draft.
+      getModal(modalId)?.close()
     } catch (error) {
       toastState.add({
         message:
@@ -217,7 +220,7 @@
             >
           {/if}
         </div>
-        <Button onclick={closeEditor}>Close</Button>
+        <Button onclick={closeEditor}>{readOnly ? 'Close' : 'Cancel'}</Button>
         <Button
           variant="action"
           disabled={document.saving || readOnly}
@@ -267,8 +270,14 @@
                       : family?.label}
                     bind:value={portNames[direction.field]}
                   />
-                  <Button type="submit" size="small"
-                    >Add {noun} {direction.label.toLowerCase()}</Button
+                  <Button
+                    type="submit"
+                    size="small"
+                    ariaLabel={`Add ${noun} ${direction.label.toLowerCase()}`}
+                    ><span class="icon-label"
+                      ><PlusIcon width="14px" height="14px" />{direction.label}
+                      {noun}</span
+                    ></Button
                   >
                 </form>
               {/if}
@@ -485,6 +494,12 @@
     border: 1px solid var(--border-color);
     border-radius: 4px;
     background-color: var(--background-color);
+  }
+
+  .icon-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
   }
 
   .editor-info {

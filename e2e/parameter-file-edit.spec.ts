@@ -122,15 +122,15 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     for (const value of ['0.002', '0.003']) {
       await step.fill(value)
       await page.getByRole('button', { name: 'Save', exact: true }).click()
+      // Save closes the modal once the backend has recorded the values.
       await expect(
         page.getByRole('button', { name: 'Save', exact: true })
-      ).toBeEnabled()
-      await page.getByRole('button', { name: 'Close', exact: true }).click()
+      ).toBeHidden()
       await configure.click()
       await expect(step).toHaveValue(value)
     }
     await page.getByTitle('Expose Time step as a graph input').click()
-    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await back()
     await expect(parent.getByText('Time step', { exact: true })).toBeVisible()
     await expect(parentInput).toBeVisible()
@@ -178,7 +178,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(
       page.getByRole('textbox', { name: 'Time step', exact: true })
     ).toHaveValue('0.003')
-    await page.getByRole('button', { name: 'Close', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   } finally {
     await app.close()
   }

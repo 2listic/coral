@@ -97,7 +97,7 @@ test('frontend settings validate, persist and switch the root backend', async ({
         filePaths: [path],
       })
     }, imported)
-    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await settings.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(settings).toBeHidden()
     await page.getByTitle('Settings', { exact: true }).click()
     await page
