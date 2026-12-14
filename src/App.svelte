@@ -132,8 +132,9 @@
     </EditorLayout>
   </SvelteFlowProvider>
   <NodeParametersView />
-  <!-- Last, so the dialog stacks above any modal that asks for confirmation -->
-  <ConfirmationModal />
+  {#if !dashboardOpen}
+    <ConfirmationModal />
+  {/if}
 </main>
 
 <style>

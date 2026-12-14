@@ -53,6 +53,7 @@
   import OpenGroupButton from './layout/OpenGroupButton.svelte'
   import EditIcon from './icons/EditIcon.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
+  import ConfirmationModal from './layout/ConfirmationModal.svelte'
   import PaletteTile from './layout/PaletteTile.svelte'
   import DashboardArtifact from './DashboardArtifact.svelte'
   import DashboardRunStages from './DashboardRunStages.svelte'
@@ -63,11 +64,13 @@
     onopen,
     graphActions,
     onvisibilitychange,
+    beforerun,
   }: {
     graphActions: Snippet<[boolean]>
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
     onopen: (_artifact: RunArtifact) => void
     onvisibilitychange: (_visible: boolean) => void
+    beforerun: () => Promise<boolean>
   } = $props()
 
   let dialog: HTMLDialogElement
@@ -86,6 +89,7 @@
   let title = $state('')
   let config = $state(readDashboards(undefined))
   let savedLayout = ''
+  const confirmationModalId = 'dashboard-confirm-action'
   let viewId = $state('')
   type LayoutEntry = { layout: DashboardDocument; trail: string[] }
   let history = $state.raw<History<LayoutEntry>>({ past: [], future: [] })
@@ -446,6 +450,7 @@
   }
 
   function close() {
+    getModal(confirmationModalId)?.close()
     destroyGrid()
     shown = false
     onvisibilitychange(false)
@@ -1107,6 +1112,7 @@
     pending = true
     error = ''
     try {
+      if (!(await beforerun()) || !shown) return
       const result = await workflowService.submit(workflow)
       selectRun(result.run_id)
     } catch (reason) {
@@ -1150,7 +1156,7 @@
   onclose={close}
   oncancel={(event) => {
     event.preventDefault()
-    const modal = [settingsModalId, editModalId]
+    const modal = [confirmationModalId, settingsModalId, editModalId]
       .map(getModal)
       .find((entry) => entry?.isVisible())
     if (modal) modal.close()
@@ -1440,6 +1446,9 @@
       </form>
     {/if}
   </Modal>
+  {#if shown}
+    <ConfirmationModal modalId={confirmationModalId} />
+  {/if}
 </dialog>
 
 {#snippet paletteTile(

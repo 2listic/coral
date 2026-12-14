@@ -40,7 +40,7 @@
   import { currentProjectState } from '../../stores/currentProjectStore.svelte'
   import { updateProject } from '../../requests/projects'
   import { WorkflowRequestError } from '../../types/executionService'
-  import { confirmAction } from '../../stores/confirmation.svelte'
+  import { chooseAction, confirmAction } from '../../stores/confirmation.svelte'
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
   import EditorActions from './EditorActions.svelte'
@@ -63,7 +63,7 @@
     $props()
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
 
-  const { fitView, getInternalNode } = useSvelteFlow()
+  const { fitView, getInternalNode, setViewport } = useSvelteFlow()
 
   const loginModalId = 'login-modal'
   let backendSettings = $state<ReturnType<typeof Settings>>()
@@ -90,6 +90,7 @@
       : undefined
   )
   let savingGraph = $state(false)
+  let firstRunGeneration: number | undefined
   const canOpenArchive = $derived(
     workflowService.operations.includes('list_workflows') &&
       workflowService.operations.includes('read_workflow') &&
@@ -168,8 +169,10 @@
         })
         return
       }
-      const network = snapshotWorkflow()
       const graph = graphStackState.generation
+      if (operation === 'submit' && !(await prepareWorkflowRun())) return
+      if (graph !== graphStackState.generation) return
+      const network = snapshotWorkflow()
       const workflow = workflowExecutionKey(network)
       let action = operation
       let consent: string | undefined
@@ -203,6 +206,7 @@
             cancelText: 'Abort',
           })
           if (!proceed || graph !== graphStackState.generation) return
+          if (action === 'validate' && !(await prepareWorkflowRun())) return
           action = 'submit'
           consent = token
         }
@@ -360,6 +364,37 @@
     toastState.add({ message: 'New graph was loaded' })
     fitView({ maxZoom: 1, minZoom: 1 })
   }
+
+  const newWorkflow = () =>
+    runAction(async () => {
+      const generation = graphStackState.generation
+      if (
+        (activeOrigin ||
+          currentProjectState.current ||
+          getNodes().length ||
+          graphStackState.canGoBack) &&
+        !(await confirmAction({
+          title: 'Create a new workflow?',
+          message: 'Unsaved edits to the current workflow will be discarded.',
+          confirmText: 'New workflow',
+        }))
+      )
+        return
+      if (generation !== graphStackState.generation || savingGraph) return
+
+      const blank = {
+        version: 1 as const,
+        author: '',
+        date_time_utc: new Date().toISOString(),
+        workflow: { nodes: {}, edges: {} },
+      }
+      workflowService.openDocument(blank)
+      await importGraphFromProtocol(blank)
+      currentProjectState.clear()
+      graphOrigin = undefined
+      firstRunGeneration = graphStackState.generation
+      await setViewport({ x: 0, y: 0, zoom: 1 })
+    })
 
   /** Loads a graph from a local file, removing edges with type mismatches. */
   const loadGraphFromFile = async () => {
@@ -707,6 +742,25 @@
       savingGraph = false
     }
   }
+
+  async function prepareWorkflowRun() {
+    const generation = graphStackState.generation
+    if (firstRunGeneration !== generation || activeOrigin) return true
+
+    const choice = await chooseAction({
+      title: 'Save workflow before running?',
+      message:
+        'Choose where to save this workflow, starting in your workflow directory.',
+      confirmText: 'Save and run',
+      alternativeText: 'Run without saving',
+    })
+    if (choice === 'cancel' || generation !== graphStackState.generation)
+      return false
+    if (choice === 'confirm' && !(await handleGraphSave())) return false
+    if (generation !== graphStackState.generation) return false
+    firstRunGeneration = undefined
+    return true
+  }
 </script>
 
 {#snippet graphActions(disabled: boolean)}
@@ -890,6 +944,11 @@
         <UploadIcon width="30px" height="30px" />
       {/snippet}
       {#snippet items()}
+        <SidebarGroupButtonItem
+          label="New"
+          onclick={newWorkflow}
+          disabled={runActionPending || savingGraph}
+        />
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
         <SidebarGroupButtonItem
           label="Import Remote Graph"
@@ -1057,6 +1116,7 @@
     bind:this={dashboard}
     {graphActions}
     onvisibilitychange={(visible) => (dashboardOpen = visible)}
+    beforerun={prepareWorkflowRun}
     onsave={async (layout) => {
       const generation = graphStackState.generation
       if (activeOrigin && !(await handleGraphSave(false, layout))) return false
@@ -1099,7 +1159,6 @@
     border-radius: 10px;
     cursor: pointer;
     margin: 0.5rem 0.2rem;
-    /* stroke="currentColor" icons (PlusIcon/UploadIcon) inherit this */
     color: var(--ternary-color);
   }
 
