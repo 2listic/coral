@@ -247,6 +247,7 @@ try {
       configuration_path: ['Executables'],
     })
     assert.ok(section.configuration.Mesh)
+    assert.equal(section.configuration_schema.title, 'Python orchestrator configuration')
     assert.equal(section.configuration.Field, undefined)
     // The executable help describes the interpreter CLI. The mesh_scene example
     // provides the script's arguments and the backend guide defines its ports.
@@ -265,7 +266,7 @@ try {
           1: '{inputs.mesh}',
           2: '{outputs.field}',
         },
-        inputs: { mesh: 'file' },
+        inputs: { mesh: { type: 'file' } },
         outputs: { field: { type: 'file', path: solution } },
       }),
     }
@@ -337,7 +338,7 @@ try {
               3: '{outputs.preview}',
             },
             environment: { MPLCONFIGDIR: join(directory, 'matplotlib') },
-            inputs: { grid: 'file' },
+            inputs: { grid: { type: 'file' } },
             outputs: { preview: { type: 'file', path } },
           }),
         })
