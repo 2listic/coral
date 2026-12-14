@@ -36,7 +36,16 @@ function createWindow() {
     },
   })
 
-  mainWindow.loadFile(path.join(appPath, 'dist/index.html'))
+  const developmentUrl = process.env.DEALIIX_DEV_SERVER_URL
+  if (
+    !app.isPackaged &&
+    developmentUrl &&
+    /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(developmentUrl)
+  ) {
+    mainWindow.loadURL(developmentUrl)
+  } else {
+    mainWindow.loadFile(path.join(appPath, 'dist/index.html'))
+  }
   // mainWindow.webContents.openDevTools() // open devTools by default
 }
 
