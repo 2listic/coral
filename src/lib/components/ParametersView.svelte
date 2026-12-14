@@ -913,7 +913,8 @@
                   <span></span>
                 {/if}
               {/if}
-              {#if canAdd || (typedAdditions && !readOnly && isExtraNode(val))}
+              <!-- With a schema, removal is offered everywhere and the schema check refuses required entries. -->
+              {#if canAdd || (!readOnly && ((typedAdditions && isExtraNode(val)) || configurationSchema !== undefined))}
                 <button
                   type="button"
                   class="delete-btn"
