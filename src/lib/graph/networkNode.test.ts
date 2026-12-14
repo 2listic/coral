@@ -172,6 +172,35 @@ describe('networkNode utilities', () => {
     })
   })
 
+  it('preserves a File path on an exposed group port', () => {
+    const definition: StandardNodeDefinition = {
+      type: 'demo::Writer',
+      node_type: NodeType.VOID_FUNCTION,
+      arguments: [
+        {
+          connection_type: ConnectionType.OUTPUT,
+          name: 'Result',
+          type: 'orchestrator::file' as Type,
+          file_path: 'output.txt',
+        },
+      ],
+      inputs: [],
+      outputs: [0],
+    }
+    const writer = setGroupExposure(
+      makeCanvasNode('1', definition),
+      'output-0',
+      'result'
+    )
+    const group = createNetworkNodeDefinition(
+      'Writer group',
+      [writer],
+      [],
+      explicitGroupExposure([writer], [])
+    )
+    expect(group.arguments[group.outputs[0]]?.file_path).toBe('output.txt')
+  })
+
   it('builds pass-through and input interfaces with handle bindings deterministically', () => {
     // Triangulation<2>::refine_global is the same node used as node '5' in the Step1
     // fixture. Wrapping it alone (no edges) leaves both its pass_through handles free,
