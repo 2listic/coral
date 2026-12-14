@@ -122,9 +122,9 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       expect(
         (await platform.listTools()).tools.map((tool) => tool.name)
       ).toContain('get_active_workflow')
-      expect(
-        (await admin.listTools()).tools.map((tool) => tool.name)
-      ).toContain('register_executable')
+      expect((await admin.listTools()).tools.map((tool) => tool.name)).toEqual(
+        expect.arrayContaining(['register_executable', 'update_executable'])
+      )
       const result = await platform.callTool({
         name: 'describe_service',
         arguments: {},
@@ -149,6 +149,58 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       })
       expect(refreshed.structuredContent?.configuration_digest).not.toBe(
         result.structuredContent?.configuration_digest
+      )
+      const update = {
+        section_path: [],
+        entry: 'Desktop registration',
+        definition: {
+          Marker: {
+            value: 'updated',
+            default_value: 'updated',
+            documentation: '',
+            editor: { kind: 'text' },
+          },
+        },
+        configuration_digest: refreshed.structuredContent?.configuration_digest,
+      }
+      const stale = await admin.callTool({
+        name: 'update_executable',
+        arguments: {
+          ...update,
+          configuration_digest: result.structuredContent?.configuration_digest,
+        },
+      })
+      expect(stale.structuredContent?.error).toMatchObject({
+        code: 'stale_configuration',
+      })
+      const missing = await admin.callTool({
+        name: 'update_executable',
+        arguments: { ...update, entry: 'Missing registration' },
+      })
+      expect(missing.structuredContent?.error).toMatchObject({
+        code: 'configuration_entry_not_found',
+      })
+      const saved = await admin.callTool({
+        name: 'update_executable',
+        arguments: update,
+      })
+      expect(saved.structuredContent?.result).toMatchObject({
+        entry_path: ['Desktop registration'],
+        registry_refreshed: true,
+        added_types: [],
+        updated_types: [],
+        removed_types: [],
+      })
+      const configuration = await admin.callTool({
+        name: 'describe_service',
+        arguments: { configuration_path: [] },
+      })
+      expect(configuration.structuredContent?.configuration).toMatchObject({
+        Greeting: { value: 'hello' },
+        'Desktop registration': { Marker: { value: 'updated' } },
+      })
+      expect(configuration.structuredContent?.configuration_digest).not.toBe(
+        refreshed.structuredContent?.configuration_digest
       )
       const current = await platform.callTool({
         name: 'get_active_workflow',
