@@ -922,6 +922,18 @@ test('previews delegated resource tokens with service-specific syntax', (t) => {
   )
 })
 
+test('the shipped dashboard is a valid workflow extension', () => {
+  const examples = join(__dirname, '../../schemas/examples')
+  const dashboard = read(join(examples, 'dashboard-v1.json'))
+  const network = read(join(examples, 'portable-workflow.json'))
+  validates('dashboard-v1', dashboard)
+  network.extensions = {
+    ...network.extensions,
+    'dealiix.dashboard.v1': dashboard,
+  }
+  validates('workflow-v1', network)
+})
+
 after(() => {
   assert.deepEqual([...coveredSchemas].sort(), [...schemaNames].sort())
   const service = read(

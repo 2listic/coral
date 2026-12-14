@@ -5,6 +5,7 @@
   import {
     canLinkDashboard,
     dashboardKey,
+    type DashboardInputSource,
     declaredArtifacts,
     readDashboards,
     validGridPosition,
@@ -16,13 +17,23 @@
     type GridPosition,
   } from '../dashboard/model'
   import {
+    dashboardInputControls,
+    dashboardInputKey,
+    isDashboardInputControl,
+  } from '../dashboard/layout'
+  import {
     dashboardTemplates,
     templateDashboard,
     type DashboardTemplate,
   } from '../dashboard/templates'
   import type { RunArtifact, WorkflowDocument } from '../types/executionService'
   import { workflowService } from '../stores/workflowService.svelte'
-  import { dashboardFields } from '../parameters/dashboardFields'
+  import {
+    dashboardFields,
+    validSliderRange,
+    type DashboardField,
+  } from '../parameters/dashboardFields'
+  import DashboardControl from './DashboardControl.svelte'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { NodeType, nodeColors } from '../types/nodeTypes'
   import Button from './layout/Button.svelte'
@@ -82,8 +93,14 @@
     itemName?: string
   }
   let placement = $state<Placement>()
-  let draggedTool = $state.raw<PaletteTool>()
+  type ItemLocation = { panelId: string; itemId: string }
+  type ItemDrop = ItemLocation & { side: 'before' | 'after' }
+  type Drag =
+    | { kind: 'palette'; tool: PaletteTool }
+    | ({ kind: 'item' } & ItemLocation)
+  let dragging = $state.raw<Drag>()
   let dropPanelId = $state<string>()
+  let itemDrop = $state.raw<ItemDrop>()
   let viewTrail = $state<string[]>([])
   let nameDraft = $state<string>()
   let nameInput = $state<HTMLInputElement>()
@@ -93,25 +110,95 @@
     panelId: string
     label: string
     title: string
+    order: number
   } & (
-    | { kind: 'panel'; order: number }
+    | { kind: 'panel' }
     | { kind: 'item'; itemId: string; destinationId: string }
   )
   let editDraft = $state<EditDraft>()
   const dragType = 'application/x-dealiix-dashboard'
   let artifactIndex = $state(-1)
+  let destinationKey = $state('')
+  let sliderStart = $state<number>()
+  let sliderEnd = $state<number>()
   let fileDisplay = $state<FileDisplay>('open_artifact')
   let text = $state('')
   let textStyle = $state<DashboardTextStyle>({})
   let csvX = $state('')
   let csvY = $state('')
+  let sourceGraph = ''
   let runId = $state('')
   let runIds = $state<string[]>([])
   let saving = $state(false)
   let pending = $state(false)
   let error = $state('')
   const view = $derived(config.views[viewId])
-  const groups = $derived(workflow ? dashboardFields(workflow) : [])
+  const controls = $derived(dashboardInputControls(config))
+  const reservedInputs = $derived(
+    new Set(controls.map(({ destination }) => dashboardInputKey(destination)))
+  )
+  const destinations = $derived.by(
+    (): Map<string, { field: DashboardField; label: string }> => {
+      if (!workflow) return new Map()
+      const explicit = Object.values(config.views).flatMap(({ panels }) =>
+        panels.flatMap(({ items }) =>
+          items.flatMap((item) =>
+            item.kind === 'inputs' ? (item.fields ?? []) : []
+          )
+        )
+      )
+      const groups = [
+        ...dashboardFields(workflow),
+        ...dashboardFields(workflow, [
+          ...explicit,
+          ...controls.map(({ destination }) => destination),
+        ]),
+      ]
+      return new Map(
+        groups.flatMap(({ name, fields }) =>
+          fields.map(
+            (field) =>
+              [
+                dashboardInputKey(field.source),
+                { field, label: name + ' / ' + field.label },
+              ] as const
+          )
+        )
+      )
+    }
+  )
+  const configuring = $derived(
+    placement?.tool.kind === 'slider' || placement?.tool.kind === 'toggle'
+  )
+  const currentControl = $derived(
+    view?.panels
+      .find(({ id }) => id === placement?.panelId)
+      ?.items.find((item) => item.id === placement?.itemId)
+  )
+  const currentDestination = $derived(
+    currentControl && isDashboardInputControl(currentControl)
+      ? dashboardInputKey(currentControl.destination)
+      : undefined
+  )
+  const destinationOptions = $derived(
+    [...destinations].filter(
+      ([key, { field }]) =>
+        (key === currentDestination || !reservedInputs.has(key)) &&
+        (placement?.tool.kind === 'slider'
+          ? field.kind === 'integer' || field.kind === 'number'
+          : field.kind === 'boolean')
+    )
+  )
+  const destinationField = $derived(
+    destinationOptions.find(([key]) => key === destinationKey)?.[1].field
+  )
+  const validControl = $derived(
+    destinationField !== undefined &&
+      (placement?.tool.kind === 'toggle' ||
+        (sliderStart !== undefined &&
+          sliderEnd !== undefined &&
+          validSliderRange(destinationField, sliderStart, sliderEnd)))
+  )
   const declared = $derived(
     workflow ? declaredArtifacts(workflow.workflow) : []
   )
@@ -154,6 +241,8 @@
   )
   const genericLabels: Record<GenericItem, string> = {
     inputs: 'Exposed inputs',
+    slider: 'Slider',
+    toggle: 'Switch',
     run_controls: 'Run controls',
     run_status: 'Run status',
     stages: 'Run stages',
@@ -201,22 +290,52 @@
   export async function open(
     source: WorkflowDocument,
     label: string,
-    configure = false
+    configure = false,
+    initialView?: string,
+    selectedRun?: string
   ) {
+    const next = readDashboards(source.extensions?.[dashboardKey])
+    if (initialView && !Object.hasOwn(next.views, initialView))
+      throw new Error(`Unknown dashboard page ${initialView}`)
+    destroyGrid()
     workflow = { ...source, workflow: structuredClone(source.workflow) }
+    sourceGraph = JSON.stringify(source.workflow)
+    if (selectedRun) selectRun(selectedRun)
     title = label
     editing = configure
-    config = readDashboards(source.extensions?.[dashboardKey])
-    viewId = config.default_view
-    viewTrail = [viewId]
+    config = next
+    viewId = initialView ?? config.default_view
+    viewTrail =
+      viewId === config.default_view ? [viewId] : [config.default_view, viewId]
     nameDraft = undefined
     placement = undefined
     endDrag()
     error = ''
     shown = true
     await tick()
-    dialog.showModal()
+    if (!dialog.open) dialog.showModal()
     initializeGrid()
+  }
+
+  export function draftOpen() {
+    return shown && editing
+  }
+
+  export async function refreshWorkflow(source: WorkflowDocument) {
+    if (!shown || editing) return
+    const graph = JSON.stringify(source.workflow)
+    if (graph !== sourceGraph) {
+      sourceGraph = graph
+      workflow = { ...source, workflow: structuredClone(source.workflow) }
+    }
+    const next = readDashboards(source.extensions?.[dashboardKey])
+    if (JSON.stringify(config) === JSON.stringify(next)) return
+    await editGrid(() => {
+      config = next
+      const path = viewTrail.filter((id) => Object.hasOwn(next.views, id))
+      viewTrail = path.length ? path : [next.default_view]
+      viewId = viewTrail[viewTrail.length - 1]
+    })
   }
 
   function panelElements() {
@@ -401,16 +520,24 @@
     })
   }
 
-  function startDrag(event: DragEvent, tool: PaletteTool) {
-    if (!event.dataTransfer || saving) return
-    event.dataTransfer.setData(dragType, tool.kind)
-    event.dataTransfer.effectAllowed = 'copy'
-    draggedTool = tool
+  function startDrag(event: DragEvent, source: Drag) {
+    if (!editing || !event.dataTransfer || saving) {
+      event.preventDefault()
+      return
+    }
+    event.dataTransfer.setData(dragType, source.kind)
+    event.dataTransfer.effectAllowed = source.kind === 'item' ? 'move' : 'copy'
+    dragging = source
+  }
+
+  function clearDropTarget() {
+    dropPanelId = undefined
+    itemDrop = undefined
   }
 
   function endDrag() {
-    draggedTool = undefined
-    dropPanelId = undefined
+    dragging = undefined
+    clearDropTarget()
   }
 
   function panelUnderPointer(event: DragEvent) {
@@ -419,17 +546,48 @@
       : undefined
   }
 
+  function itemUnderPointer(
+    event: DragEvent,
+    panelId: string
+  ): ItemDrop | undefined {
+    if (!(event.target instanceof Element)) return
+    const element = event.target.closest<HTMLElement>('[data-dashboard-item]')
+    const itemId = element?.dataset.dashboardItem
+    if (!element || !itemId) return
+    const { top, height } = element.getBoundingClientRect()
+    const side = event.clientY < top + height / 2 ? 'before' : 'after'
+    return { panelId, itemId, side }
+  }
+
   function dragOver(event: DragEvent) {
     if (
       !editing ||
-      !draggedTool ||
+      saving ||
+      !dragging ||
       !event.dataTransfer?.types.includes(dragType)
     )
       return
+    const panelId = panelUnderPointer(event)
+    if (dragging.kind === 'item' && !panelId) {
+      clearDropTarget()
+      return
+    }
     event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
+    event.dataTransfer.dropEffect = dragging.kind === 'item' ? 'move' : 'copy'
     dropPanelId =
-      draggedTool.kind === 'panel' ? undefined : panelUnderPointer(event)
+      dragging.kind === 'palette' && dragging.tool.kind === 'panel'
+        ? undefined
+        : panelId
+    const target =
+      dragging.kind === 'item' && panelId
+        ? itemUnderPointer(event, panelId)
+        : undefined
+    itemDrop =
+      dragging.kind === 'item' &&
+      target?.panelId === dragging.panelId &&
+      target.itemId === dragging.itemId
+        ? undefined
+        : target
   }
 
   function dropPosition(event: DragEvent): GridPosition | undefined {
@@ -451,20 +609,45 @@
     return grid.isAreaEmpty(x, y, w, h) ? { x, y, w, h } : undefined
   }
 
-  function dropTool(event: DragEvent) {
+  function dropOnBoard(event: DragEvent) {
     if (
       !editing ||
-      !draggedTool ||
-      event.dataTransfer?.getData(dragType) !== draggedTool.kind
+      saving ||
+      !dragging ||
+      event.dataTransfer?.getData(dragType) !== dragging.kind
     )
       return
     event.preventDefault()
-    const tool = draggedTool
+    const source = dragging
     endDrag()
-    const panelId = tool.kind === 'panel' ? undefined : panelUnderPointer(event)
-    const position = panelId ? undefined : dropPosition(event)
-    if (tool.kind === 'panel') addPanel(position)
-    else beginPlacement({ tool, panelId, grid: position })
+    const panelId = panelUnderPointer(event)
+    if (source.kind === 'item') {
+      const origin = view.panels.find(({ id }) => id === source.panelId)
+      const destination = view.panels.find(({ id }) => id === panelId)
+      if (!origin || !destination) return
+      const target = itemUnderPointer(event, destination.id)
+      const targetIndex = destination.items.findIndex(
+        ({ id }) => id === target?.itemId
+      )
+      const itemIndex = origin.items.findIndex(({ id }) => id === source.itemId)
+      const boundary =
+        targetIndex < 0
+          ? destination.items.length
+          : targetIndex + Number(target?.side === 'after')
+      const position =
+        origin.id === destination.id && itemIndex < boundary
+          ? boundary - 1
+          : boundary
+      moveItem(origin, source.itemId, destination, position)
+    } else if (source.tool.kind === 'panel') {
+      addPanel(dropPosition(event))
+    } else {
+      beginPlacement({
+        tool: source.tool,
+        panelId,
+        grid: panelId ? undefined : dropPosition(event),
+      })
+    }
   }
 
   const yColumns = $derived([
@@ -531,6 +714,9 @@
 
     placement = destination
     artifactIndex = -1
+    destinationKey = ''
+    sliderStart = undefined
+    sliderEnd = undefined
     fileDisplay = 'open_artifact'
     text = ''
     textStyle = {}
@@ -549,8 +735,8 @@
 
   function configureItem(panel: DashboardPanel, item: DashboardItem) {
     const tool =
-      item.kind === 'text'
-        ? { kind: 'text' as const }
+      item.kind === 'text' || isDashboardInputControl(item)
+        ? { kind: item.kind }
         : { kind: 'open_artifact' as const }
 
     placement = {
@@ -559,6 +745,11 @@
       itemId: item.id,
       itemName: itemLabel(item),
     }
+    destinationKey = isDashboardInputControl(item)
+      ? dashboardInputKey(item.destination)
+      : ''
+    sliderStart = item.kind === 'slider' ? item.start : undefined
+    sliderEnd = item.kind === 'slider' ? item.end : undefined
     text = item.kind === 'text' ? item.text : ''
     textStyle = item.kind === 'text' ? { ...item.style } : {}
     csvX = item.kind === 'csv_plot' ? item.x_column : ''
@@ -583,7 +774,9 @@
     if (
       destination.choosePanel &&
       tool.kind !== 'text' &&
-      tool.kind !== 'open_artifact'
+      tool.kind !== 'open_artifact' &&
+      tool.kind !== 'slider' &&
+      tool.kind !== 'toggle'
     ) {
       beginPlacement({ ...destination, choosePanel: false })
       return
@@ -611,6 +804,33 @@
         },
         destination
       )
+    } else if (
+      (tool.kind === 'slider' || tool.kind === 'toggle') &&
+      validControl &&
+      destinationField
+    ) {
+      const field = {
+        node_path: [...destinationField.source.node_path],
+        configuration_path: [...destinationField.source.configuration_path],
+      }
+      if (tool.kind === 'toggle') {
+        insertItem(
+          { id, label, kind: 'toggle', destination: field },
+          destination
+        )
+      } else if (sliderStart !== undefined && sliderEnd !== undefined) {
+        insertItem(
+          {
+            id,
+            label,
+            kind: 'slider',
+            destination: field,
+            start: sliderStart,
+            end: sliderEnd,
+          },
+          destination
+        )
+      }
     } else if (tool.kind === 'open_artifact') {
       const source = declared[artifactIndex]?.source
       if (!source) return
@@ -650,6 +870,7 @@
       panelId: panel.id,
       itemId: item.id,
       destinationId: panel.id,
+      order: panel.items.findIndex(({ id }) => id === item.id),
       label: item.label ?? '',
       title: 'Edit ' + itemLabel(item),
     }
@@ -658,6 +879,37 @@
 
   function removeItem(panel: DashboardPanel, item: DashboardItem) {
     panel.items = panel.items.filter(({ id }) => id !== item.id)
+  }
+
+  function moveItem(
+    source: DashboardPanel,
+    itemId: string,
+    destination: DashboardPanel,
+    position: number
+  ) {
+    const index = source.items.findIndex(({ id }) => id === itemId)
+    if (index < 0 || (source.id === destination.id && index === position))
+      return
+    const [item] = source.items.splice(index, 1)
+    destination.items.splice(
+      position,
+      0,
+      destination.items.some(({ id }) => id === itemId)
+        ? { ...item, id: crypto.randomUUID() }
+        : item
+    )
+  }
+
+  function selectItemPanel(panelId: string) {
+    if (editDraft?.kind !== 'item') return
+    const panel = view.panels.find(({ id }) => id === panelId)
+    if (!panel) return
+    const { itemId } = editDraft
+    editDraft.destinationId = panelId
+    editDraft.order =
+      panelId === editDraft.panelId
+        ? panel.items.findIndex(({ id }) => id === itemId)
+        : panel.items.length
   }
 
   function saveEdit(event: SubmitEvent) {
@@ -677,14 +929,7 @@
       item.label = label
       const destinationId = editDraft.destinationId
       const destination = view.panels.find(({ id }) => id === destinationId)
-      if (destination && destination.id !== panel.id) {
-        destination.items.push(
-          destination.items.some(({ id }) => id === itemId)
-            ? { ...item, id: crypto.randomUUID() }
-            : item
-        )
-        removeItem(panel, item)
-      }
+      if (destination) moveItem(panel, itemId, destination, editDraft.order)
     }
     getModal(editModalId)?.close()
   }
@@ -725,6 +970,11 @@
     }
   }
 
+  function selectRun(id: string) {
+    runId = id
+    if (!runIds.includes(id)) runIds = [id, ...runIds]
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (
@@ -738,8 +988,7 @@
     error = ''
     try {
       const result = await workflowService.submit(workflow)
-      runId = result.run_id
-      if (!runIds.includes(runId)) runIds = [runId, ...runIds]
+      selectRun(result.run_id)
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
     } finally {
@@ -797,7 +1046,8 @@
             label="Panel"
             disabled={saving}
             onclick={() => addPanel()}
-            ondragstart={(event) => startDrag(event, { kind: 'panel' })}
+            ondragstart={(event) =>
+              startDrag(event, { kind: 'palette', tool: { kind: 'panel' } })}
             ondragend={endDrag}
             >{#if expanded}Panel{/if}</PaletteTile
           >
@@ -859,7 +1109,6 @@
           </EditorActionButton>
           <EditorActionButton
             title="Open dashboard"
-            label="Open"
             onclick={toggleMode}
             disabled={saving}
           >
@@ -949,6 +1198,48 @@
               </label>
             {/if}
           {:else}<p>This workflow has no exposed file outputs.</p>{/if}
+        {:else if configuring}
+          <label>
+            Destination
+            <select bind:value={destinationKey} required>
+              <option value="" disabled>Choose an input</option>
+              {#each destinationOptions as [key, { label }] (key)}
+                <option value={key}>{label}</option>
+              {/each}
+            </select>
+          </label>
+          {#if !destinationOptions.length}<p>
+              No compatible unassigned inputs are available.
+            </p>{/if}
+          {#if placement.tool.kind === 'slider'}
+            <label>
+              Start
+              <input
+                type="number"
+                step={destinationField?.kind === 'integer' ? 1 : 'any'}
+                min={destinationField?.minimum}
+                max={destinationField?.leaf.editor?.maximum}
+                bind:value={sliderStart}
+                required
+              />
+            </label>
+            <label>
+              End
+              <input
+                type="number"
+                step={destinationField?.kind === 'integer' ? 1 : 'any'}
+                min={destinationField?.minimum}
+                max={destinationField?.leaf.editor?.maximum}
+                bind:value={sliderEnd}
+                required
+              />
+            </label>
+            {#if destinationField && sliderStart !== undefined && sliderEnd !== undefined && !validControl}
+              <p>
+                Enter a start below the end within the input's allowed range.
+              </p>
+            {/if}
+          {/if}
         {:else if placement.tool.kind === 'text'}
           <label>Text <textarea bind:value={text} rows="3"></textarea></label>
           <label
@@ -992,10 +1283,11 @@
         <Button
           type="submit"
           variant="action"
-          disabled={placement.tool.kind === 'open_artifact' &&
-            (artifactIndex < 0 ||
-              (fileDisplay === 'csv_plot' &&
-                (!csvX.trim() || !yColumns.length)))}
+          disabled={(configuring && !validControl) ||
+            (placement.tool.kind === 'open_artifact' &&
+              (artifactIndex < 0 ||
+                (fileDisplay === 'csv_plot' &&
+                  (!csvX.trim() || !yColumns.length))))}
           >{placement.itemId ? 'Save configuration' : 'Add item'}</Button
         >
         <Button onclick={() => getModal(settingsModalId)?.close()}
@@ -1021,13 +1313,30 @@
             </label>
           {/if}
         {:else}
+          {@const { destinationId, panelId } = editDraft}
+          {@const panel = view.panels.find(({ id }) => id === destinationId)}
+          {@const positions =
+            (panel?.items.length ?? 0) + Number(destinationId !== panelId)}
           <label>Item label <input bind:value={editDraft.label} /></label>
           {#if view.panels.length > 1}
             <label
               >Move item to
-              <select bind:value={editDraft.destinationId}>
+              <select
+                value={editDraft.destinationId}
+                onchange={(event) => selectItemPanel(event.currentTarget.value)}
+              >
                 {#each view.panels as panel (panel.id)}
                   <option value={panel.id}>{panel.label ?? panel.id}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
+          {#if positions > 1}
+            <label>
+              Position
+              <select aria-label="Position" bind:value={editDraft.order}>
+                {#each { length: positions } as _, index (index)}
+                  <option value={index}>{index + 1}</option>
                 {/each}
               </select>
             </label>
@@ -1051,7 +1360,7 @@
     {label}
     disabled={saving}
     onclick={() => chooseDestination(tool)}
-    ondragstart={(event) => startDrag(event, tool)}
+    ondragstart={(event) => startDrag(event, { kind: 'palette', tool })}
     ondragend={endDrag}
     >{#if expanded}{label}{/if}</PaletteTile
   >
@@ -1143,7 +1452,16 @@
     role="group"
     aria-label={'Actions for ' + itemLabel(item)}
   >
-    {#if 'source' in item || item.kind === 'text'}
+    <NodeActionButton
+      action="move"
+      title={'Move ' + itemLabel(item)}
+      disabled={saving}
+      onclick={() => editItem(panel, item)}
+      ondragstart={(event) =>
+        startDrag(event, { kind: 'item', panelId: panel.id, itemId: item.id })}
+      ondragend={endDrag}
+    />
+    {#if 'source' in item || item.kind === 'text' || isDashboardInputControl(item)}
       <NodeActionButton
         action="configure"
         title={'Configure ' + itemLabel(item)}
@@ -1171,17 +1489,17 @@
     <div
       class="grid-stack"
       class:editing
-      class:dragging={draggedTool}
+      class:dragging
       role="region"
       aria-label="Dashboard grid"
       ondragover={dragOver}
-      ondrop={dropTool}
+      ondrop={dropOnBoard}
       ondragleave={(event) => {
         if (
           !(event.relatedTarget instanceof Node) ||
           !event.currentTarget.contains(event.relatedTarget)
         )
-          dropPanelId = undefined
+          clearDropTarget()
       }}
       bind:this={gridElement}
       bind:clientWidth={null, (width) => (narrow = (width ?? 0) <= 660)}
@@ -1215,7 +1533,15 @@
               {/if}
             </div>
             {#each panel.items as item (item.id)}
-              <div class="dashboard-item" data-dashboard-item={item.id}>
+              {@const isDropTarget =
+                itemDrop?.panelId === panel.id && itemDrop?.itemId === item.id}
+              <div
+                class="dashboard-item"
+                class:insert-before={isDropTarget &&
+                  itemDrop?.side === 'before'}
+                class:insert-after={isDropTarget && itemDrop?.side === 'after'}
+                data-dashboard-item={item.id}
+              >
                 {#if editing && item.kind !== 'dashboard_link'}
                   <div class="item-tools">
                     {#if item.kind !== 'stages' || panel.label !== itemLabel(item)}
@@ -1226,28 +1552,46 @@
                 {/if}
                 <div inert={editing && item.kind !== 'dashboard_link'}>
                   {#if item.kind === 'inputs'}
-                    {@render inputFields()}
+                    {@render inputFields(item.fields)}
+                  {:else if isDashboardInputControl(item)}
+                    {#key workflow}
+                      <DashboardControl
+                        control={item}
+                        field={destinations.get(
+                          dashboardInputKey(item.destination)
+                        )?.field}
+                        disabled={pending}
+                      />
+                    {/key}
                   {:else if item.kind === 'run_controls'}
-                    {#if workflowService.operations.includes('submit')}
-                      <Button type="submit" variant="action" disabled={pending}
-                        >{pending ? 'Working…' : 'Start run'}</Button
-                      >
-                    {/if}
-                    {#if active && run?.scheduling && workflowService.operations.includes(schedulingOperation)}
-                      <Button
-                        disabled={pending || scheduling === 'resuming'}
-                        onclick={() => updateRun(schedulingOperation)}
-                        >{schedulingOperation === 'pause'
-                          ? 'Pause'
-                          : 'Resume'}</Button
-                      >
-                    {/if}
-                    {#if active && workflowService.operations.includes('cancel')}
-                      <Button
-                        disabled={pending || run?.cancellation_requested}
-                        onclick={() => updateRun('cancel')}>Cancel run</Button
-                      >
-                    {/if}
+                    <div class="run-controls">
+                      {#if workflowService.operations.includes('submit')}
+                        <Button
+                          type="submit"
+                          variant="action"
+                          fullWidth={!editing}
+                          disabled={pending}
+                          >{pending ? 'Working…' : 'Start run'}</Button
+                        >
+                      {/if}
+                      {#if active && run?.scheduling && workflowService.operations.includes(schedulingOperation)}
+                        <Button
+                          fullWidth={!editing}
+                          disabled={pending || scheduling === 'resuming'}
+                          onclick={() => updateRun(schedulingOperation)}
+                          >{schedulingOperation === 'pause'
+                            ? 'Pause'
+                            : 'Resume'}</Button
+                        >
+                      {/if}
+                      {#if active && workflowService.operations.includes('cancel')}
+                        <Button
+                          fullWidth={!editing}
+                          disabled={pending || run?.cancellation_requested}
+                          onclick={() => updateRun('cancel')}>Cancel run</Button
+                        >
+                      {/if}
+                    </div>
                   {:else if item.kind === 'run_status'}
                     <div role="status">
                       {#if run}
@@ -1275,6 +1619,7 @@
                     {/snippet}
                     <OpenGroupButton
                       title="Open dashboard"
+                      fullWidth={!editing}
                       label={itemLabel(item)}
                       actions={editing ? groupActions : undefined}
                       disabled={!Object.hasOwn(config.views, item.view_id) ||
@@ -1299,6 +1644,7 @@
                         source={item.source}
                         {runId}
                         {active}
+                        fullWidth={!editing}
                         label={itemLabel(item)}
                         mode={item.kind === 'image' ? 'image' : 'open'}
                         {onopen}
@@ -1324,6 +1670,8 @@
                   {/if}
                 </div>
               </div>
+            {:else}
+              {#if editing}<p class="empty-panel">Drop a widget here.</p>{/if}
             {/each}
           </div>
         </section>
@@ -1332,7 +1680,15 @@
   </form>
 {/snippet}
 
-{#snippet inputFields()}
+{#snippet inputFields(fields?: DashboardInputSource[])}
+  {@const groups = (workflow ? dashboardFields(workflow, fields) : []).flatMap(
+    (group) => {
+      const available = group.fields.filter(
+        ({ source }) => !reservedInputs.has(dashboardInputKey(source))
+      )
+      return available.length ? [{ ...group, fields: available }] : []
+    }
+  )}
   {#key workflow}
     {#each groups as group (group.key)}
       <fieldset disabled={pending}>
@@ -1368,7 +1724,7 @@
                 value={field.leaf.value}
                 required
                 step={field.kind === 'integer' ? 1 : 'any'}
-                min={field.leaf.editor?.minimum}
+                min={field.minimum}
                 max={field.leaf.editor?.maximum}
                 oninput={(e) => (field.leaf.value = e.currentTarget.value)}
               />
@@ -1540,6 +1896,20 @@
   }
   .dashboard-item {
     margin-block: 0.6rem;
+  }
+  .insert-before {
+    box-shadow: 0 -2px var(--border-color-hover);
+  }
+  .insert-after {
+    box-shadow: 0 2px var(--border-color-hover);
+  }
+  .empty-panel {
+    color: var(--ternary-color);
+    opacity: 0.72;
+  }
+  .dashboard-player .run-controls {
+    display: grid;
+    gap: 0.4rem;
   }
   fieldset {
     margin: 0 0 0.7rem;

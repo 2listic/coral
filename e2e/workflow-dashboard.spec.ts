@@ -52,13 +52,11 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(
       page.getByRole('button', { name: 'Configure Prepared stage' })
     ).toBeVisible()
-    const open = async (mode: 'Open' | 'Configure' = 'Open') => {
-      await page.getByTitle('Dashboard', { exact: true }).click()
-      await page
-        .getByRole('menu')
-        .getByRole('button', { name: mode, exact: true })
+    const open = (action: 'Open' | 'Configure' = 'Open') =>
+      page
+        .getByRole('complementary', { name: 'Workflow actions' })
+        .getByRole('button', { name: `${action} dashboard`, exact: true })
         .click()
-    }
     await open()
     const panel = page.getByRole('dialog', { name: 'dashboard-mock.json' })
     await expect(panel.getByRole('textbox', { name: 'message' })).toHaveValue(

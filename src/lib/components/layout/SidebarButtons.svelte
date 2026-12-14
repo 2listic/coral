@@ -30,6 +30,7 @@
   import UploadIcon from '../icons/UploadIcon.svelte'
   import SettingsIcon from '../icons/SettingsIcon.svelte'
   import DashboardIcon from '../icons/DashboardIcon.svelte'
+  import OpenIcon from '../icons/OpenIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
@@ -41,6 +42,7 @@
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
   import EditorActions from './EditorActions.svelte'
+  import EditorActionButton from './EditorActionButton.svelte'
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
@@ -578,7 +580,7 @@
       return value
     })
 
-  const openDashboard = (configure = false) =>
+  const openDashboard = (configure: boolean) =>
     runAction(async () => {
       const label =
         activeOrigin?.kind === 'local'
@@ -974,23 +976,22 @@
     {/snippet}
   </SidebarGroupButton>
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Dashboard">
-      {#snippet icon()}
-        <DashboardIcon width="30px" height="30px" />
-      {/snippet}
-      {#snippet items()}
-        <SidebarGroupButtonItem
-          label="Configure"
-          onclick={() => openDashboard(true)}
-          disabled={runActionPending || graphStackState.canGoBack}
-        />
-        <SidebarGroupButtonItem
-          label="Open"
-          onclick={() => openDashboard()}
-          disabled={runActionPending || graphStackState.canGoBack}
-        />
-      {/snippet}
-    </SidebarGroupButton>
+    <div>
+      <EditorActionButton
+        title="Configure dashboard"
+        onclick={() => openDashboard(true)}
+        disabled={runActionPending || graphStackState.canGoBack}
+      >
+        {#snippet icon()}<DashboardIcon width="30px" height="30px" />{/snippet}
+      </EditorActionButton>
+      <EditorActionButton
+        title="Open dashboard"
+        onclick={() => openDashboard(false)}
+        disabled={runActionPending || graphStackState.canGoBack}
+      >
+        {#snippet icon()}<OpenIcon width="30px" height="30px" />{/snippet}
+      </EditorActionButton>
+    </div>
   {/if}
   <Settings
     bind:this={backendSettings}
