@@ -231,13 +231,19 @@ function identities(nodes) {
   return result
 }
 
+function connectionLimit(argument, direction) {
+  return argument.max_connections === undefined && direction === 'inputs'
+    ? 1
+    : argument.max_connections
+}
+
 // The native canvas orders free arguments by child and merges pass-through
 // arguments. Bind the resulting group ports to their actual child endpoints.
 function groupBoundary(
   graph,
   definitions,
   editor = false,
-  sharedOutputs = false
+  sharedPorts = false
 ) {
   const args = []
   const result = {
@@ -293,15 +299,11 @@ function groupBoundary(
         const used = Object.values(graph.edges).filter(
           (e) => String(e[side]) === key && e[c.field] === c.index
         ).length
-        const limit = c.argument.max_connections
-        const output = direction === 'outputs'
-        if (
-          (used && !(sharedOutputs && output)) ||
-          (limit != null && used >= limit)
-        )
+        const limit = connectionLimit(c.argument, direction)
+        if ((!sharedPorts && used > 0) || (limit != null && used >= limit))
           continue
-        // An input on the same pass-through argument retains its own capacity.
-        const reduced = output && used > 0 && limit != null
+        // Keep the opposite side of a pass-through at its original capacity.
+        const reduced = used > 0 && limit != null
         const identity = reduced ? Symbol() : c.identity
         const argument = reduced
           ? { ...c.argument, max_connections: limit - used }
@@ -325,17 +327,9 @@ function groupBoundary(
           'choices',
           'runtime_value',
           'runtime_input',
+          'max_connections',
         ]),
-        ...(editor &&
-          pick(r.argument, [
-            'min_connections',
-            'max_connections',
-            'file_path',
-          ])),
-        ...(r.outputs &&
-          r.argument.max_connections != null && {
-            max_connections: r.argument.max_connections,
-          }),
+        ...(editor && pick(r.argument, ['min_connections', 'file_path'])),
         connection_type:
           r.inputs && r.outputs
             ? 'pass_through'
@@ -354,12 +348,12 @@ function groupBoundary(
   return result
 }
 
-function consumeGroupOutput(uses, key, position, limit) {
+function consumeGroupPort(uses, key, direction, position, limit) {
   if (limit == null) return
-  const address = JSON.stringify([key, position])
+  const address = JSON.stringify([key, direction, position])
   const count = (uses.get(address) ?? 0) + 1
   if (count > limit)
-    error('Group output exceeds its connection limit on ' + key, 'invalid_edge')
+    error('Group port exceeds its connection limit on ' + key, 'invalid_edge')
   uses.set(address, count)
 }
 
@@ -580,7 +574,14 @@ export function saveWorkflow(network, registry) {
       if (group)
         groupLimits.set(
           key,
-          boundary.outputs.map((i) => boundary.arguments[i].max_connections)
+          Object.fromEntries(
+            sides.map(([, direction]) => [
+              direction,
+              boundary[direction].map((i) =>
+                connectionLimit(boundary.arguments[i], direction)
+              ),
+            ])
+          )
         )
       if (!group) {
         const typeSignature = signature(
@@ -698,13 +699,13 @@ export function saveWorkflow(network, registry) {
           const port =
             edge[side + '_handle'] ?? interfaces[key][direction][edge[index]]
           if (!port) error('Unknown ' + side + ' endpoint at ' + key)
-          if (side === 'source')
-            consumeGroupOutput(
-              groupUses,
-              key,
-              edge[index],
-              groupLimits.get(key)?.[edge[index]]
-            )
+          consumeGroupPort(
+            groupUses,
+            key,
+            direction,
+            edge[index],
+            groupLimits.get(key)?.[direction][edge[index]]
+          )
           return [side, { node: nodes[key].id ?? key, port }]
         })
       )
@@ -873,12 +874,11 @@ export function openWorkflow(document, registry, editor = false) {
           ),
         }
         if (!nested) {
-          const sharedOutputs = true
           const candidate = groupBoundary(
             node.value.workflow,
             definitions,
             editor,
-            sharedOutputs
+            true
           )
           const bindings = editor
             ? Object.fromEntries(
@@ -964,13 +964,16 @@ export function openWorkflow(document, registry, editor = false) {
           if (!has(graph.nodes[key][direction], port))
             error('Unknown group port: ' + port)
           const position = definition.group_ports[direction].indexOf(port)
-          if (direction === 'outputs')
-            consumeGroupOutput(
-              groupUses,
-              key,
-              position,
-              definition.arguments[definition.outputs[position]].max_connections
+          consumeGroupPort(
+            groupUses,
+            key,
+            direction,
+            position,
+            connectionLimit(
+              definition.arguments[definition[direction][position]],
+              direction
             )
+          )
           decoded[index] = position
           continue
         }
