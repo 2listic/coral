@@ -9,7 +9,10 @@ import type {
 import { Backend, DiagnosticError } from './backend.ts'
 import type { Diagnostic, JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
-import { createAdministrationServer } from './administrationServer.ts'
+import {
+  createAdministrationServer,
+  registerConfigurationTools,
+} from './administrationServer.ts'
 import { companionClient, companionServer, findCompanion } from './companion.ts'
 
 type CompanionStatus = DesktopMcpStatus['backend']
@@ -29,7 +32,20 @@ export function desktopWorkflowMcp(dispatch: Dispatch) {
   const backend = new Backend('', [], undefined, (request) =>
     desktop({ action: 'exchange', request })
   )
-  return { backend, createServer: () => createWorkflowServer(backend, desktop) }
+  const createServer = () => createWorkflowServer(backend, desktop)
+  return {
+    backend,
+    createServer,
+    createAssistantServer: () => {
+      const server = createServer()
+      registerConfigurationTools(
+        server,
+        backend,
+        'describe_backend_configuration'
+      )
+      return server
+    },
+  }
 }
 
 export async function startManagedMcp(

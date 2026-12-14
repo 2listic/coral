@@ -220,9 +220,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         [
           'add_workflow_node',
           'connect_workflow_ports',
+          'describe_backend_configuration',
           'describe_node',
           'get_active_workflow',
           'propose_workflow',
+          'register_executable',
           'search_nodes',
         ]
       )
