@@ -60,6 +60,7 @@ describe('canvasNodeUtils', () => {
     const fileType = 'orchestrator::file' as Type
     const file: StandardNodeDefinition = {
       type: 'orchestrator::GenericFile',
+      display_name: 'Generic file',
       node_type: NodeType.VOID_FUNCTION,
       arguments: [
         {
@@ -79,13 +80,14 @@ describe('canvasNodeUtils', () => {
     }
     const producer: StandardNodeDefinition = {
       type: 'orchestrator::WriteInteger',
+      display_name: 'Write integer to file',
       node_type: NodeType.VOID_FUNCTION,
       inputs: [],
       outputs: [0],
       arguments: [
         {
           type: fileType,
-          name: 'File',
+          name: 'File · output.txt',
           port_id: 'file',
           connection_type: ConnectionType.OUTPUT,
           file_path: 'output.txt',
@@ -98,8 +100,19 @@ describe('canvasNodeUtils', () => {
       handleType: 'source' as const,
     }
     const node = { id: '1', position: { x: 0, y: 0 }, data: producer }
+    expect(
+      compatibleNodeOptionLabel({
+        nodeDefinition: producer,
+        handleId: 'output-0',
+        argumentName: producer.arguments[0].name,
+      })
+    ).toBe('Write integer to file (File)')
     const fixed = resolveConnectionAndCompatibleNodes(start, node, [file])
-    expect(fixed?.compatibleOptions[0].nodeDefinition).toMatchObject({
+    const option = fixed!.compatibleOptions[0]
+    expect(compatibleNodeOptionLabel(option)).toBe('Generic file (Produced by)')
+    expect(returnNodeName(option.nodeDefinition)).toBe('output.txt')
+    const created = createCanvasNode(option.nodeDefinition, { x: 50, y: 0 })
+    expect(created.data).toMatchObject({
       configuration: {
         path: { value: 'output.txt' },
         input_file: { value: 'false' },
@@ -179,6 +192,53 @@ describe('canvasNodeUtils', () => {
     })
     expect(destination.configuration?.Result).toEqual({
       caption: field('consumer default'),
+    })
+  })
+
+  it('initializes a compatible selection input with the source choice', () => {
+    const choices = ['first', 'second']
+    const source: StandardNodeDefinition = {
+      type: 'demo::Selection',
+      node_type: NodeType.VOID_FUNCTION,
+      selection_source: true,
+      value: 'second',
+      choices,
+      inputs: [],
+      outputs: [0],
+      arguments: [
+        {
+          name: 'Selected value',
+          type: Type.SELECTION,
+          choices,
+          connection_type: ConnectionType.OUTPUT,
+        },
+      ],
+    }
+    const destination: StandardNodeDefinition = {
+      type: 'demo::Consumer',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [0],
+      outputs: [],
+      arguments: [
+        {
+          name: 'Mode',
+          type: Type.SELECTION,
+          choices,
+          connection_type: ConnectionType.INPUT,
+          configuration_path: ['mode'],
+        },
+      ],
+      configuration: {
+        mode: { ...field('first'), pattern: '[Selection first|second ]' },
+      },
+    }
+    const resolved = resolveConnectionAndCompatibleNodes(
+      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { id: '1', position: { x: 0, y: 0 }, data: source },
+      [destination]
+    )
+    expect(resolved?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { mode: { value: 'second', default_value: 'first' } },
     })
   })
 
