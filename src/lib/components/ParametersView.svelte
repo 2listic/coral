@@ -1,6 +1,7 @@
 <script lang="ts">
   import SelectionFields from './SelectionFields.svelte'
   import TrashIcon from './icons/TrashIcon.svelte'
+  import PlusIcon from './icons/PlusIcon.svelte'
   import {
     validateSelection,
     type SelectionValue,
@@ -640,13 +641,19 @@
         <div class="section-add-actions">
           <Button
             size="small"
+            ariaLabel="Add parameter"
             onclick={() => editSectionName(path, '', 'add-parameter')}
-            >Add parameter</Button
+            ><span class="icon-label"
+              ><PlusIcon width="14px" height="14px" />Parameter</span
+            ></Button
           >
           <Button
             size="small"
+            ariaLabel="Add section"
             onclick={() => editSectionName(path, '', 'add-section')}
-            >Add section</Button
+            ><span class="icon-label"
+              ><PlusIcon width="14px" height="14px" />Section</span
+            ></Button
           >
         </div>
       {/if}
@@ -940,6 +947,12 @@
   .section-add-actions {
     display: flex;
     gap: 0.4rem;
+  }
+
+  .icon-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
   }
 
   .section-modal h2 {

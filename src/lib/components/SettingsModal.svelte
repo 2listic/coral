@@ -153,7 +153,7 @@
     {/if}
     <div class="actions">
       <Button onclick={() => getModal(modalId)?.close()} disabled={busy}
-        >Close</Button
+        >Cancel</Button
       >
       {#if parameters}
         <Button onclick={importConfiguration} disabled={busy}
