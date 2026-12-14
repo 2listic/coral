@@ -90,23 +90,45 @@ function replaceById<T extends { id: string }>(
   entries.splice(at ?? (existing >= 0 ? existing : entries.length), 0, entry)
 }
 
-function artifacts(graph: Graph, parents: string[] = []) {
+function artifacts(
+  graph: Graph,
+  registries: Workflow['registries'],
+  scope: string,
+  parents: string[] = []
+) {
   const sources: { source: ArtifactSource; label: string }[] = []
+  const signatures = registries[scope] as
+    | Record<string, { outputs?: Record<string, { file_path?: string }> }>
+    | undefined
   for (const [key, node] of Object.entries(graph.nodes)) {
     const nodeId = node.id ?? key
     const nodePath = [...parents, nodeId]
-    if (node.workflow) sources.push(...artifacts(node.workflow, nodePath))
+    if (node.workflow)
+      sources.push(
+        ...artifacts(
+          node.workflow,
+          registries,
+          node.registry ?? scope,
+          nodePath
+        )
+      )
     const portOutputs = node.file_outputs as
       | Array<string | { path?: string }>
       | undefined
-    for (const port of portOutputs ?? []) {
-      const name = typeof port === 'string' ? port : port.path
+    const names = new Set([
+      ...Object.values(signatures?.[node.type ?? '']?.outputs ?? {}).map(
+        (port) => port.file_path
+      ),
+      ...(portOutputs ?? []).map((port) =>
+        typeof port === 'string' ? port : port.path
+      ),
+    ])
+    for (const name of names)
       if (name)
         sources.push({
           source: { node_path: nodePath, name },
           label: String(node.name ?? nodeId),
         })
-    }
   }
   return sources
 }
@@ -331,7 +353,11 @@ export function registerDashboardTools(
       tool(async () => {
         const workflow = checkWorkflow(document) as Workflow
         const { graph } = graphAt(workflow, [])
-        const declared = artifacts(graph)
+        const declared = artifacts(
+          graph,
+          workflow.registries,
+          workflow.registry
+        )
         const sources = new Map(
           declared.map((entry) => [JSON.stringify(entry.source), entry])
         )
