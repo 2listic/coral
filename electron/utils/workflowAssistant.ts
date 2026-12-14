@@ -28,12 +28,12 @@ const discover = [
   'describe_backend_configuration',
 ]
 const edit = ['add_workflow_node', 'connect_workflow_ports']
-const register = 'register_executable'
+const configure = ['register_executable', 'update_executable']
 const instructions = [
   'You are the dealiiX-platform workflow assistant. Answer in the user’s language.',
   'Use the active workflow and the selected backend registry as the source of truth.',
   'Use stable workflow instance IDs and public port IDs. Inspect registered node types and ports before editing.',
-  'When the user requests a new backend node type, inspect its editable configuration and register the entry before staging workflow edits. Registration persists immediately and refreshes discovery. Search for the returned type before adding it. Existing workflow nodes and their connections stay in place.',
+  'When the user asks to create or update a backend node type, read its editable configuration and use register_executable for a new entry or update_executable for an existing entry. Send the full definition when updating and keep the registered identity. Make these changes before staging workflow edits. Backend changes persist immediately and refresh discovery. Inspect the refreshed type and ports before using it.',
   'You can stage additions and connections. Call propose_workflow once the requested draft is complete.',
   'The editor applies a proposal only after the user clicks Apply to workflow. Report any validation error.',
 ].join(' ')
@@ -118,7 +118,9 @@ export function registerWorkflowAssistant(
     const customTools = tools
       .filter(
         ({ name }) =>
-          discover.includes(name) || edit.includes(name) || name === register
+          discover.includes(name) ||
+          edit.includes(name) ||
+          configure.includes(name)
       )
       .map(({ name, description, inputSchema }) => {
         const stagesChange = edit.includes(name)
@@ -145,9 +147,9 @@ export function registerWorkflowAssistant(
           execute: async (_id, params, signal) => {
             if (!turn || turn.cancelled)
               throw new Error('The turn was stopped.')
-            if (name === register && turn.draft)
+            if (configure.includes(name) && turn.draft)
               throw new Error(
-                'Register backend types before staging workflow changes so the draft uses the refreshed registry.'
+                'Configure backend types before staging workflow changes so the draft uses the refreshed registry.'
               )
             let data: JsonObject
             if (stagesChange) {
