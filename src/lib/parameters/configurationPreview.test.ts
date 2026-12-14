@@ -27,12 +27,15 @@ it('edits inherited fields on an arbitrary node and saves only overrides and exp
   vi.spyOn(workflowService, 'operations', 'get').mockReturnValue([
     'resolve_files',
   ])
-  const resolve = vi.spyOn(workflowService, 'resolveFiles').mockResolvedValue({
+  const preview = {
     message: 'Mesh settings',
     inherited_configuration: {
       Mesh: { width: field('1'), height: field('2'), depth: field('3') },
     },
-  })
+  }
+  const resolve = vi
+    .spyOn(workflowService, 'resolveFiles')
+    .mockResolvedValue(preview)
   try {
     editor.openConfiguration('Mesh', definition.configuration, {
       nodeId: 'm',
@@ -56,10 +59,25 @@ it('edits inherited fields on an arbitrary node and saves only overrides and exp
     const mesh = editor.document!.parameters.Mesh as ParameterTree
     const width = mesh.width as ParameterLeaf
     width.value = '4'
+    // The file was replaced while the modal was open. Validate against its new schema.
+    resolve.mockResolvedValue({
+      ...preview,
+      configuration_schema: {
+        properties: {
+          Mesh: {
+            required: ['depth'],
+            properties: { width: { properties: { value: { enum: ['5'] } } } },
+          },
+        },
+      },
+    })
+    await expect(editor.save()).rejects.toThrow('Mesh / width / value')
+    expect(getNodes()[0].data.configuration).toEqual(definition.configuration)
+    width.value = '5'
     await editor.save()
     expect(getNodes()[0].data.configuration).toEqual({
       label: field('mesh'),
-      Mesh: { width: { ...field('1'), value: '4' }, height: field('2') },
+      Mesh: { width: { ...field('1'), value: '5' }, height: field('2') },
     })
   } finally {
     editor.close()
