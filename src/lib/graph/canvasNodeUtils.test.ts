@@ -49,6 +49,139 @@ const withoutMetadata = (type: string): StandardNodeDefinition => {
 }
 
 describe('canvasNodeUtils', () => {
+  const field = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    editor: { kind: 'text' },
+  })
+
+  it('creates a produced File with its port path and keeps the registry default', () => {
+    const fileType = 'orchestrator::file' as Type
+    const file: StandardNodeDefinition = {
+      type: 'orchestrator::GenericFile',
+      node_type: NodeType.VOID_FUNCTION,
+      arguments: [
+        {
+          type: fileType,
+          name: 'Produced by',
+          connection_type: ConnectionType.INPUT,
+        },
+      ],
+      inputs: [0],
+      outputs: [],
+      path_source: { path: ['path'] },
+      configuration: {
+        path: field(''),
+        input_file: field('true'),
+        output_file: field('false'),
+      },
+    }
+    const producer: StandardNodeDefinition = {
+      type: 'orchestrator::WriteInteger',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [],
+      outputs: [0],
+      arguments: [
+        {
+          type: fileType,
+          name: 'File',
+          port_id: 'file',
+          connection_type: ConnectionType.OUTPUT,
+          file_path: 'output.txt',
+        },
+      ],
+    }
+    const start = {
+      nodeId: '1',
+      handleId: 'output-0',
+      handleType: 'source' as const,
+    }
+    const node = { id: '1', position: { x: 0, y: 0 }, data: producer }
+    const fixed = resolveConnectionAndCompatibleNodes(start, node, [file])
+    expect(fixed?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: {
+        path: { value: 'output.txt' },
+        input_file: { value: 'false' },
+        output_file: { value: 'true' },
+      },
+    })
+    const registeredProducer = structuredClone(producer)
+    delete producer.arguments[0].file_path
+    const restored = resolveConnectionAndCompatibleNodes(start, node, [
+      file,
+      registeredProducer,
+    ])
+    expect(restored?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { path: { value: 'output.txt' } },
+    })
+    producer.file_outputs = [{ port_id: 'file', path: 'report.txt' }]
+    const dynamic = resolveConnectionAndCompatibleNodes(start, node, [file])
+    expect(dynamic?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { path: { value: 'report.txt' } },
+    })
+    producer.file_outputs = [{ port_id: 'file', id: 'result' }]
+    const unbound = resolveConnectionAndCompatibleNodes(start, node, [
+      file,
+      registeredProducer,
+    ])
+    expect(unbound?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { path: { value: '' } },
+    })
+    expect(file.configuration?.path).toMatchObject({ value: '' })
+  })
+
+  it('copies the current port setting to a matching field, preserving the destination default', () => {
+    const source: StandardNodeDefinition = {
+      type: 'demo::Source',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [],
+      outputs: [0],
+      configuration: {
+        Result: {
+          caption: { ...field('default label'), value: 'active label' },
+        },
+      },
+      arguments: [
+        {
+          type: Type.STRING,
+          name: 'caption',
+          connection_type: ConnectionType.OUTPUT,
+          configuration_path: ['Result', 'caption'],
+        },
+      ],
+    }
+    const destination: StandardNodeDefinition = {
+      type: 'demo::Consumer',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [0],
+      outputs: [],
+      configuration: { Result: { caption: field('consumer default') } },
+      arguments: [
+        {
+          type: Type.STRING,
+          name: 'caption',
+          connection_type: ConnectionType.INPUT,
+        },
+      ],
+    }
+    const resolved = resolveConnectionAndCompatibleNodes(
+      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { id: '1', position: { x: 0, y: 0 }, data: source },
+      [destination]
+    )
+    expect(resolved?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: {
+        Result: {
+          caption: { value: 'active label', default_value: 'consumer default' },
+        },
+      },
+    })
+    expect(destination.configuration?.Result).toEqual({
+      caption: field('consumer default'),
+    })
+  })
+
   it('extracts source type and connection name from a regular output', () => {
     // GridGenerator<2> has outputs: [0] → arguments[0] = pass_through triangulation
     const sourceNode = {
@@ -772,6 +905,23 @@ describe('canvasNodeUtils', () => {
       source: source.id,
       target: target.id,
       targetHandle: valueHandle,
+    })
+  })
+
+  it('initializes a new int with the current source value', () => {
+    const integer = registry.int
+    const source = createCanvasNode({ ...integer, value: '5' }, { x: 0, y: 0 })
+    const resolved = resolveConnectionAndCompatibleNodes(
+      { nodeId: source.id, handleId: 'output-0', handleType: 'source' },
+      source,
+      [integer]
+    )
+    const target = createCanvasNode(
+      resolved!.compatibleOptions[0].nodeDefinition,
+      { x: 50, y: 50 }
+    )
+    expect(target.data.configuration).toMatchObject({
+      value: { value: '5', default_value: '0' },
     })
   })
 

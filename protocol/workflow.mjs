@@ -194,12 +194,14 @@ export function withInstanceFilePorts(definition, node, location = {}) {
         )
       ids.add(id)
       names.add(name)
+      const path = typeof entry === 'string' ? entry : entry.path
       indices.push(arguments_.length)
       arguments_.push({
         name: `${family.label} ${index + 1} · ${name}`,
         port_id: id,
         type: family.type,
         connection_type: side,
+        ...(family.binding === 'path' && path && { file_path: path }),
         ...(direction === 'inputs' && { max_connections: 1 }),
         ...pick(family, ['min_connections', 'max_connections', 'choices']),
       })
