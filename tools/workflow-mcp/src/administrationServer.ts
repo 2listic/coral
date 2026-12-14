@@ -28,6 +28,12 @@ export function createAdministrationServer(
         'Use describe_service for backend capabilities and revisions. To register an executable, use the backend documentation, inspect it with the requested help flag, and send a v1 parameter tree entry with the current configuration digest.',
     }
   )
+  registerConfigurationTools(
+    server,
+    backend,
+    'describe_service',
+    documentationFile
+  )
 
   if (documentationFile) {
     server.registerResource(
@@ -49,11 +55,50 @@ export function createAdministrationServer(
     )
   }
 
+  const executableInput = identifier.describe(
+    'Command name on the MCP host PATH, or an absolute local path'
+  )
   server.registerTool(
-    'describe_service',
+    'discover_executables',
     {
       description:
-        'Read service identity, capabilities, and revisions. Request configuration_path to read a section of the editable parameter tree.',
+        'Find local executable paths in PATH order without launching them.',
+      inputSchema: z.object({ executable: executableInput }),
+      annotations,
+    },
+    ({ executable }) =>
+      tool(async () => ({ paths: await discoverExecutables(executable) }))
+  )
+
+  server.registerTool(
+    'inspect_executable',
+    {
+      description:
+        'Run a local executable with only the requested help flag. A name resolves to the first PATH match. Read stdout and stderr to construct the documented interface.',
+      inputSchema: z.object({
+        executable: executableInput,
+        help_flag: z.enum(['-h', '--help']),
+      }),
+      annotations: { readOnlyHint: false, openWorldHint: true },
+    },
+    ({ executable, help_flag }) =>
+      tool(() => inspectExecutable(executable, help_flag))
+  )
+
+  return server
+}
+
+export function registerConfigurationTools(
+  server: McpServer,
+  backend: Backend,
+  describeName: string,
+  documentationFile?: string
+) {
+  server.registerTool(
+    describeName,
+    {
+      description:
+        'Read backend capabilities and revisions. Request configuration_path to read an editable section such as ["Executables"] or ["Hosts"].',
       inputSchema: z.object({
         refresh: z
           .boolean()
@@ -92,41 +137,10 @@ export function createAdministrationServer(
       })
   )
 
-  const executableInput = identifier.describe(
-    'Command name on the MCP host PATH, or an absolute local path'
-  )
-  server.registerTool(
-    'discover_executables',
-    {
-      description:
-        'Find local executable paths in PATH order without launching them.',
-      inputSchema: z.object({ executable: executableInput }),
-      annotations,
-    },
-    ({ executable }) =>
-      tool(async () => ({ paths: await discoverExecutables(executable) }))
-  )
-
-  server.registerTool(
-    'inspect_executable',
-    {
-      description:
-        'Run a local executable with only the requested help flag. A name resolves to the first PATH match. Read stdout and stderr to construct the documented interface.',
-      inputSchema: z.object({
-        executable: executableInput,
-        help_flag: z.enum(['-h', '--help']),
-      }),
-      annotations: { readOnlyHint: false, openWorldHint: true },
-    },
-    ({ executable, help_flag }) =>
-      tool(() => inspectExecutable(executable, help_flag))
-  )
-
   server.registerTool(
     'register_executable',
     {
-      description:
-        'Persist a new entry in an existing backend configuration section using configure. Use the backend documentation and executable help to construct the entry in v1 parameter tree form. Pass the digest from describe_service.',
+      description: `Persist a new entry in an existing backend configuration section using configure, then discover the updated registry. Use the selected backend's v1 parameter tree format and pass the digest from ${describeName}.`,
       inputSchema: z.object({
         section_path: sectionPath,
         entry: identifier.describe('New key to add to that section'),
@@ -163,7 +177,14 @@ export function createAdministrationServer(
         )
         const reply = await backend.configure(discovery, configuration)
         if ('error' in reply) return reply
-        const { __backend, ...entries } = reply.result as Registry
+        let updated = reply.result as Registry
+        let refreshError: string | undefined
+        try {
+          updated = (await backend.describe(true)).registry
+        } catch (error) {
+          refreshError = error instanceof Error ? error.message : String(error)
+        }
+        const { __backend, ...entries } = updated
         return {
           version: reply.version,
           operation: reply.operation,
@@ -171,6 +192,8 @@ export function createAdministrationServer(
             entry_path: [...section_path, entry],
             configuration_digest: __backend?.configuration_digest,
             registry_digest: __backend?.registry_digest,
+            registry_refreshed: refreshError === undefined,
+            ...(refreshError && { refresh_error: refreshError }),
             added_types: Object.keys(entries)
               .filter(
                 (type) =>
@@ -183,6 +206,4 @@ export function createAdministrationServer(
         }
       })
   )
-
-  return server
 }
