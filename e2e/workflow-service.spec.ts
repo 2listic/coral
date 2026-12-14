@@ -488,6 +488,51 @@ test('Backend Settings validates imports and renames declared sections with thei
       .click()
     await name.fill('solver-v2')
     await rename.click()
+
+    await backendSettings.locator('summary').filter({ hasText: 'hpc' }).click()
+    await backendSettings
+      .getByRole('combobox', {
+        name: 'Add setting to Hosts / hpc',
+        exact: true,
+      })
+      .selectOption('section')
+    const add = backendSettings.getByRole('button', {
+      name: 'Add',
+      exact: true,
+    })
+    await backendSettings
+      .getByRole('textbox', { name: 'Section name', exact: true })
+      .fill('Limits')
+    await add.click()
+    await backendSettings
+      .locator('summary')
+      .filter({ hasText: 'Limits' })
+      .click()
+    const limits = backendSettings.getByRole('combobox', {
+      name: 'Add setting to Hosts / hpc / Limits',
+      exact: true,
+    })
+    const parameterName = backendSettings.getByRole('textbox', {
+      name: 'Parameter name',
+      exact: true,
+    })
+    await limits.selectOption('double')
+    await parameterName.fill('Tolerance')
+    await add.click()
+    const tolerance = backendSettings.getByRole('spinbutton', {
+      name: 'Tolerance',
+    })
+    await expect(tolerance).toHaveAttribute('step', 'any')
+    await tolerance.fill('0.25')
+    await tolerance.press('Tab')
+    await limits.selectOption('integer')
+    await parameterName.fill('Retries')
+    await add.click()
+    const retries = backendSettings.getByRole('spinbutton', { name: 'Retries' })
+    await expect(retries).toHaveAttribute('step', '1')
+    await retries.fill('3')
+    await retries.press('Tab')
+
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
@@ -496,7 +541,28 @@ test('Backend Settings validates imports and renames declared sections with thei
       configuration: {
         Label: { ...leaf('After'), default_value: 'Before' },
         Hosts: {
-          hpc: { address: leaf('cluster.example.test') },
+          hpc: {
+            address: leaf('cluster.example.test'),
+            Limits: {
+              __extra: true,
+              Tolerance: {
+                ...leaf('0'),
+                value: '0.25',
+                pattern: '[Double]',
+                pattern_description: '[Double]',
+                editor: { kind: 'number' },
+                __extra: true,
+              },
+              Retries: {
+                ...leaf('0'),
+                value: '3',
+                pattern: '[Integer]',
+                pattern_description: '[Integer]',
+                editor: { kind: 'integer' },
+                __extra: true,
+              },
+            },
+          },
           local: { address: leaf('127.0.0.1') },
         },
         Executables: {

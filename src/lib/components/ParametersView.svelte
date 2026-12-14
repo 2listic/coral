@@ -44,6 +44,8 @@
     onEdit: () => void
     /** Names that can be edited in settings collections declared by the backend. */
     sectionRenames?: ConfigurationSectionRename[]
+    /** Offer typed additions throughout a settings draft. */
+    typedAdditions?: boolean
     /** Paths of registry sections that accept new entries. */
     openSections?: string[][]
     /** Frontend-only parameter port exposure state. */
@@ -68,6 +70,7 @@
     onChange,
     onEdit,
     sectionRenames = [],
+    typedAdditions = false,
     openSections = [],
     exposures = [],
     primitiveValue,
@@ -173,6 +176,44 @@
       submit: 'Add',
     },
   }
+  const settingTypes = {
+    bool: { label: 'Bool', kind: 'boolean', pattern: '[Bool]', value: 'false' },
+    integer: {
+      label: 'Integer',
+      kind: 'integer',
+      pattern: '[Integer]',
+      value: '0',
+    },
+    double: {
+      label: 'Double',
+      kind: 'number',
+      pattern: '[Double]',
+      value: '0',
+    },
+    text: { label: 'Text', kind: 'text', pattern: '[Anything]', value: '' },
+    multiline: {
+      label: 'Multiline text',
+      kind: 'multiline',
+      pattern: '[Anything]',
+      value: '',
+    },
+    file: {
+      label: 'File name',
+      kind: 'text',
+      pattern: '[FileName]',
+      value: '',
+    },
+    directory: {
+      label: 'Directory name',
+      kind: 'text',
+      pattern: '[DirectoryName]',
+      value: '',
+    },
+    selection: { label: 'Selection' },
+  } as const
+  type SettingType = keyof typeof settingTypes
+  let settingType = $state<SettingType>('text')
+  let settingSelection = $state<SelectionValue>({ choices: [''], value: '' })
   let sectionAction = $state<keyof typeof sectionActions>('duplicate')
   const sectionForm = $derived(sectionActions[sectionAction])
   let sectionName = $state('')
@@ -252,6 +293,18 @@
     getModal(sectionModalId)?.open()
   }
 
+  function chooseSettingType(path: string[], select: HTMLSelectElement) {
+    const type = select.value
+    select.value = ''
+    if (type === 'section') {
+      editSectionName(path, '', 'add-section')
+    } else if (Object.hasOwn(settingTypes, type)) {
+      settingType = type as SettingType
+      settingSelection = { choices: [''], value: '' }
+      editSectionName(path, '', 'add-parameter')
+    }
+  }
+
   function confirmSectionName(event: SubmitEvent) {
     event.preventDefault()
     const nextParameters = $state.snapshot(parameters) as ParameterTree
@@ -275,21 +328,54 @@
 
   function addEntry(next: ParameterTree, name: string, section: boolean) {
     const parent = parameterTreeAtPath(next, sectionPath)
-    if (!parent || !isOpenSection(sectionPath))
+    if (!parent || readOnly || (!typedAdditions && !isOpenSection(sectionPath)))
       throw new Error('Entries cannot be added here.')
     if (!name) throw new Error('Enter a name.')
     if (name === '__extra' || name in parent)
       throw new Error(`The name “${name}” is unavailable.`)
-    parent[name] = section
-      ? {}
-      : {
-          value: '',
-          default_value: '',
-          documentation: '',
-          pattern: '[Anything]',
-          pattern_description: '[Anything]',
-        }
+    if (section) {
+      const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
+      if (rule?.fixed_keys?.includes(name))
+        throw new Error(`The name “${name}” is unavailable.`)
+      if (rule?.key_pattern && !new RegExp(rule.key_pattern).test(name))
+        throw new Error(`The section name must match ${rule.key_pattern}.`)
+      parent[name] = typedAdditions ? { __extra: true } : {}
+    } else if (typedAdditions) {
+      parent[name] = createSetting()
+    } else {
+      parent[name] = {
+        value: '',
+        default_value: '',
+        documentation: '',
+        pattern: '[Anything]',
+        pattern_description: '[Anything]',
+      }
+    }
     setParameters(next)
+  }
+
+  function createSetting(): ParameterLeaf {
+    if (settingType === 'selection') {
+      validateSelection(settingSelection)
+      const { choices, value } = settingSelection
+      return {
+        value,
+        default_value: value,
+        documentation: '',
+        editor: { kind: 'selection', choices: [...choices] },
+        __extra: true,
+      }
+    }
+    const { kind, pattern, value } = settingTypes[settingType]
+    return {
+      value,
+      default_value: value,
+      documentation: '',
+      editor: { kind },
+      pattern,
+      pattern_description: pattern,
+      __extra: true,
+    }
   }
 
   function duplicateSection(nextParameters: ParameterTree, newName: string) {
@@ -402,6 +488,24 @@
            the columns sit at the same right edge at every depth. -->
       {#if onExposureChange && depth === 1 && hasLeaf(tree)}
         {@render exposureHeader()}
+      {/if}
+      {#if typedAdditions && !readOnly}
+        <div class="section-add-actions">
+          <select
+            class="add-setting"
+            aria-label={path.length
+              ? `Add setting to ${path.join(' / ')}`
+              : 'Add setting at top level'}
+            title="Add setting"
+            onchange={(event) => chooseSettingType(path, event.currentTarget)}
+          >
+            <option value="" disabled selected>+</option>
+            <option value="section">Section</option>
+            {#each Object.entries(settingTypes) as [type, { label }] (type)}
+              <option value={type}>{label}</option>
+            {/each}
+          </select>
+        </div>
       {/if}
       {#each entries as [key, val] (key)}
         {#if isParameterLeaf(val)}
@@ -564,7 +668,7 @@
                   <span></span>
                 {/if}
               {/if}
-              {#if canAdd}
+              {#if canAdd || (typedAdditions && !readOnly && isExtraNode(val))}
                 <button
                   type="button"
                   class="delete-btn"
@@ -696,6 +800,12 @@
         aria-describedby={sectionError ? sectionErrorId : undefined}
       />
     </label>
+    {#if typedAdditions && sectionAction === 'add-parameter' && settingType === 'selection'}
+      <SelectionFields
+        selection={settingSelection}
+        onEdit={() => (sectionError = '')}
+      />
+    {/if}
     {#if sectionError}<p id={sectionErrorId} role="alert">
         {sectionError}
       </p>{/if}
@@ -953,6 +1063,21 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
+  }
+
+  .add-setting {
+    appearance: none;
+    text-align: center;
+    width: 2rem;
+    height: 2rem;
+    margin: 0.25rem;
+    padding: 0;
+    border: 1px solid var(--ternary-color);
+    border-radius: 6px;
+    background: var(--secondary-color);
+    color: var(--ternary-color);
+    cursor: pointer;
+    font: inherit;
   }
 
   .section-modal h2 {

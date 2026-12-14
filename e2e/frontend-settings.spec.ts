@@ -121,6 +121,66 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     expect(saved['Backend configuration file'].value).toBe(alternative)
     expect(saved.Theme.value).toBe('dark')
+
+    await page.getByTitle('Settings', { exact: true }).click()
+    await menu
+      .getByRole('button', { name: 'Frontend Settings', exact: true })
+      .click()
+    const root = settings.getByRole('combobox', {
+      name: 'Add setting at top level',
+    })
+    await expect(root.locator('option')).toHaveText([
+      '+',
+      'Section',
+      'Bool',
+      'Integer',
+      'Double',
+      'Text',
+      'Multiline text',
+      'File name',
+      'Directory name',
+      'Selection',
+    ])
+    await root.selectOption('section')
+    await settings
+      .getByRole('textbox', { name: 'Section name', exact: true })
+      .fill('Presentation')
+    const add = settings.getByRole('button', { name: 'Add', exact: true })
+    await add.click()
+    const presentation = settings.getByRole('combobox', {
+      name: 'Add setting to Presentation',
+    })
+    await presentation.selectOption('bool')
+    const parameterName = settings.getByRole('textbox', {
+      name: 'Parameter name',
+      exact: true,
+    })
+    await parameterName.fill('Show preview')
+    await add.click()
+    await settings.getByRole('checkbox', { name: 'Show preview' }).check()
+
+    await presentation.selectOption('selection')
+    await parameterName.fill('View')
+    await settings
+      .getByRole('textbox', { name: 'Choice 1', exact: true })
+      .fill('Overview')
+    await settings.getByRole('button', { name: 'Add choice' }).click()
+    await settings
+      .getByRole('textbox', { name: 'Choice 2', exact: true })
+      .fill('Detail')
+    await add.click()
+    await settings
+      .getByRole('combobox', { name: 'View', exact: true })
+      .selectOption('Detail')
+
+    await root.selectOption('multiline')
+    await parameterName.fill('Notes')
+    await add.click()
+    await settings
+      .getByRole('textbox', { name: 'Notes' })
+      .fill('First line\nSecond line')
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(settings).toBeHidden()
   } finally {
     await app.close()
   }
@@ -133,6 +193,20 @@ test('frontend settings validate, persist and switch the root backend', async ({
       )
     ).toBeVisible()
     await expect(page.locator('html')).toHaveClass('dark')
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Frontend Settings', exact: true })
+      .click()
+    const settings = page.locator('#frontend-settings-modal')
+    await expect(
+      settings.getByRole('checkbox', { name: 'Show preview' })
+    ).toBeChecked()
+    await expect(
+      settings.getByRole('combobox', { name: 'View', exact: true })
+    ).toHaveValue('Detail')
+    await expect(settings.getByRole('textbox', { name: 'Notes' })).toHaveValue(
+      'First line\nSecond line'
+    )
   } finally {
     await restarted.close()
   }

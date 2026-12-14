@@ -140,6 +140,7 @@
           <ParametersView
             {parameters}
             {sectionRenames}
+            typedAdditions
             onChange={(draft) => (parameters = draft)}
             onEdit={() => {}}
           />
