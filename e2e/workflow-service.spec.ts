@@ -166,7 +166,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     ).toBeVisible()
     await backendSettings
       .getByRole('checkbox', { name: 'Enabled', exact: true })
-      .check()
+      .press('Space')
     await backendSettings
       .getByRole('button', { name: 'Save', exact: true })
       .click()
@@ -191,7 +191,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     const enabled = page.getByRole('checkbox', { name: 'Enabled', exact: true })
     const mode = page.getByRole('combobox', { name: 'Mode', exact: true })
     await expect(enabled).not.toBeChecked()
-    await page.getByText('Enabled', { exact: true }).click()
+    await enabled.press('Space')
     await expect(enabled).toBeChecked()
     await mode.selectOption('alternate')
     await expect(page.getByRole('textbox', { name: 'Text' })).toHaveValue(
@@ -344,6 +344,49 @@ test('Backend Settings validates imports and renames declared sections with thei
       },
     })
   const initial = settingsFile('Before')
+  const typedLeaf = (kind: string) => ({
+    type: 'object',
+    properties: {
+      value: { type: 'string' },
+      editor: { properties: { kind: { const: kind } }, required: ['kind'] },
+    },
+    required: ['value', 'editor'],
+  })
+  const configurationSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['Label', 'Hosts', 'Executables', 'workflow_locations'],
+    properties: {
+      Label: {
+        properties: { value: { not: { const: 'Rejected by schema' } } },
+      },
+      Hosts: {
+        type: 'object',
+        additionalProperties: false,
+        patternProperties: {
+          '^[A-Za-z][A-Za-z0-9_-]*$': {
+            title: 'Host section',
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              address: true,
+              Limits: {
+                title: 'Limits section',
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  Tolerance: typedLeaf('number'),
+                  Retries: typedLeaf('integer'),
+                },
+              },
+            },
+          },
+        },
+      },
+      Executables: true,
+      workflow_locations: true,
+    },
+  }
   await writeFile(profile, initial)
   await writeFile(incompatible, settingsFile('Wrong', 'other-plugin'))
   await writeFile(compatible, settingsFile('After'))
@@ -376,6 +419,7 @@ test('Backend Settings validates imports and renames declared sections with thei
         __backend: {
           id: 'independent', version: 'test', operations: ['describe', 'configure'],
           configuration_digest: digest(), configuration, configuration_file: true, registry_digest: 'sha256:' + '2'.repeat(64),
+          configuration_schema: ${JSON.stringify(configurationSchema)},
           configuration_section_renames: [
             { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
             { path: ['Executables'] },
@@ -426,6 +470,11 @@ test('Backend Settings validates imports and renames declared sections with thei
     ).toHaveCount(0)
     const label = backendSettings.getByRole('textbox', { name: 'Label' })
     await expect(label).toHaveValue('Before')
+    const hosts = backendSettings.getByRole('combobox', {
+      name: 'Add setting to Hosts',
+      exact: true,
+    })
+    await expect(hosts.locator('option')).toHaveText(['+', 'Host section'])
     const importFile = backendSettings.getByRole('button', {
       name: 'Import from file',
     })
@@ -439,6 +488,12 @@ test('Backend Settings validates imports and renames declared sections with thei
       name: 'Save',
       exact: true,
     })
+    await label.fill('Rejected by schema')
+    await save.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Label / value'
+    )
+    expect(await readFile(profile, 'utf8')).toEqual(initial)
     await label.fill('Invalid')
     await save.click()
     await expect(
@@ -495,7 +550,7 @@ test('Backend Settings validates imports and renames declared sections with thei
         name: 'Add setting to Hosts / hpc',
         exact: true,
       })
-      .selectOption('section')
+      .selectOption({ label: 'Limits section' })
     const add = backendSettings.getByRole('button', {
       name: 'Add',
       exact: true,
@@ -504,10 +559,7 @@ test('Backend Settings validates imports and renames declared sections with thei
       .getByRole('textbox', { name: 'Section name', exact: true })
       .fill('Limits')
     await add.click()
-    await backendSettings
-      .locator('summary')
-      .filter({ hasText: 'Limits' })
-      .click()
+    await backendSettings.getByText('Limits', { exact: true }).click()
     const limits = backendSettings.getByRole('combobox', {
       name: 'Add setting to Hosts / hpc / Limits',
       exact: true,
@@ -516,8 +568,13 @@ test('Backend Settings validates imports and renames declared sections with thei
       name: 'Parameter name',
       exact: true,
     })
-    await limits.selectOption('double')
-    await parameterName.fill('Tolerance')
+    await expect(limits.locator('option')).toHaveText([
+      '+',
+      'Tolerance (Double)',
+      'Retries (Integer)',
+    ])
+    await limits.selectOption({ label: 'Tolerance (Double)' })
+    await expect(parameterName).toHaveValue('Tolerance')
     await add.click()
     const tolerance = backendSettings.getByRole('spinbutton', {
       name: 'Tolerance',
@@ -525,8 +582,8 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(tolerance).toHaveAttribute('step', 'any')
     await tolerance.fill('0.25')
     await tolerance.press('Tab')
-    await limits.selectOption('integer')
-    await parameterName.fill('Retries')
+    await limits.selectOption({ label: 'Retries (Integer)' })
+    await expect(parameterName).toHaveValue('Retries')
     await add.click()
     const retries = backendSettings.getByRole('spinbutton', { name: 'Retries' })
     await expect(retries).toHaveAttribute('step', '1')
@@ -544,7 +601,6 @@ test('Backend Settings validates imports and renames declared sections with thei
           hpc: {
             address: leaf('cluster.example.test'),
             Limits: {
-              __extra: true,
               Tolerance: {
                 ...leaf('0'),
                 value: '0.25',

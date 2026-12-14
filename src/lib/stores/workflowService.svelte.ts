@@ -1,4 +1,6 @@
 import { pendingSubmit } from './pendingSubmit'
+import { assertConfiguration } from '../parameters/configurationSchema'
+import { inheritedParameters } from '../parameters/configurationPreview'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   editorDefinitions,
@@ -19,6 +21,11 @@ import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
 import { canvasActivityState } from './canvasActivity.svelte'
 import { canvasRunState } from './canvasRun.svelte'
 import type { ParameterTree } from '../types/parameterTypes'
+import {
+  isSubGraphNodeDefinition,
+  type StandardNodeDefinition,
+  type LeanNodes,
+} from '../types/nodeTypes'
 import type { SettingsTarget } from '../types/settingsFile'
 import {
   executionVersion,
@@ -72,15 +79,19 @@ export const workflowService = {
     const source = network[editorSource]
     const live =
       registry ?? (source ? bundledEditorRegistry() : editorRegistry())
+    const definitions = source ? editorDefinitions(source, live) : live
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Saved signatures can include nested metadata from the reactive registry.
     return JSON.parse(
-      JSON.stringify(
-        saveWorkflow(network, source ? editorDefinitions(source, live) : live)
-      )
+      JSON.stringify(saveWorkflow(network, definitions))
     ) as SavedWorkflow
   },
   openDocument(document: WireWorkflow) {
     if (!('registries' in document)) {
+      assertWorkflowConfigurations(
+        document.workflow.nodes,
+        registry ?? editorRegistry()
+      )
       if (openSource) setServiceRegistry(registry ?? bundledEditorRegistry())
       openSource = undefined
       return document
@@ -90,6 +101,7 @@ export const workflowService = {
       registry ?? bundledEditorRegistry()
     )
     const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
     setServiceRegistry(definitions)
     openSource = document
     return { ...network, [editorSource]: document }
@@ -312,6 +324,7 @@ export const workflowService = {
       return
     return {
       parameters: $state.snapshot(backend.configuration),
+      schema: $state.snapshot(backend.configuration_schema),
       digest: backend.configuration_digest,
     }
   },
@@ -326,6 +339,7 @@ export const workflowService = {
     configuration_digest: string,
     target?: SettingsTarget
   ) {
+    assertConfiguration(configuration, registry?.__backend.configuration_schema)
     const reply = await exchange(
       {
         operation: 'configure',
@@ -440,6 +454,25 @@ export function obsolete(message: string): void {
 // ── Private helpers ──
 
 function acceptRegistry(document: RegistryDocument) {
+  for (const [type, entry] of Object.entries(document)) {
+    if (
+      !entry ||
+      typeof entry !== 'object' ||
+      !('configuration_schema' in entry)
+    )
+      continue
+    const { configuration, configuration_schema } = entry as {
+      configuration: ParameterTree
+      configuration_schema: RegistryDocument['__backend']['configuration_schema']
+    }
+    try {
+      assertConfiguration(configuration, configuration_schema)
+    } catch (error) {
+      throw new Error(
+        `${type}: ${error instanceof Error ? error.message : String(error)}`
+      )
+    }
+  }
   if (
     registry &&
     (registry.__backend.id !== document.__backend.id ||
@@ -469,9 +502,48 @@ function acceptRegistry(document: RegistryDocument) {
     })
 }
 
+function assertWorkflowConfigurations(
+  nodes: LeanNodes,
+  definitions: Record<string, unknown>,
+  path: string[] = []
+) {
+  for (const [id, node] of Object.entries(nodes)) {
+    const location = [...path, node.name ?? id]
+    const definition = definitions[node.type] as
+      | (Pick<
+          StandardNodeDefinition,
+          'configuration' | 'configuration_schema'
+        > & {
+          value?: { registry?: Record<string, unknown> }
+        })
+      | undefined
+    if (definition?.configuration_schema !== undefined)
+      try {
+        assertConfiguration(
+          inheritedParameters(
+            definition.configuration ?? {},
+            node.configuration ?? {}
+          ),
+          definition.configuration_schema
+        )
+      } catch (error) {
+        throw new Error(
+          `${location.join(' / ')}: ${error instanceof Error ? error.message : String(error)}`
+        )
+      }
+    if (isSubGraphNodeDefinition(node))
+      assertWorkflowConfigurations(
+        node.value.workflow.nodes,
+        definition?.value?.registry ?? definitions,
+        location
+      )
+  }
+}
+
 async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
   if ('registries' in document) return workflowService.openDocument(document)
-  if (!workflowService.operations.includes('migrate')) return document
+  if (!workflowService.operations.includes('migrate'))
+    return workflowService.openDocument(document)
   const reply = await exchange({ operation: 'migrate', document })
   if (reply.operation !== 'migrate')
     throw new Error('Expected a workflow document')

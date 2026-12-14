@@ -147,7 +147,13 @@ test('frontend settings validate, persist and switch the root backend', async ({
       .fill('Presentation')
     const add = settings.getByRole('button', { name: 'Add', exact: true })
     await add.click()
-    const presentation = settings.getByRole('combobox', {
+    const heading = settings
+      .locator('summary')
+      .filter({ hasText: 'Presentation' })
+    await expect(
+      heading.getByRole('button', { name: 'Delete section Presentation' })
+    ).toBeVisible()
+    const presentation = heading.getByRole('combobox', {
       name: 'Add setting to Presentation',
     })
     await presentation.selectOption('bool')
@@ -157,7 +163,9 @@ test('frontend settings validate, persist and switch the root backend', async ({
     })
     await parameterName.fill('Show preview')
     await add.click()
-    await settings.getByRole('checkbox', { name: 'Show preview' }).check()
+    await settings
+      .getByRole('checkbox', { name: 'Show preview' })
+      .press('Space')
 
     await presentation.selectOption('selection')
     await parameterName.fill('View')

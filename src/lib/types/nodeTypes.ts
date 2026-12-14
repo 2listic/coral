@@ -284,6 +284,7 @@ export type StandardNodeDefinition = {
   parameter_bindings?: ParameterFileMetadata
   /** Parameter document of the node: the registry's template, or the instance's own copy. */
   configuration?: ParameterTree
+  configuration_schema?: import('./parameterTypes').ConfigurationSchema
   configuration_exposures?: ParameterFileMetadata
   parameter_resource?: ParameterResource
   configuration_exposable?: boolean
@@ -438,6 +439,7 @@ export type SubGraphNodeDefinition = {
   node_type: NodeType.NETWORK
   configuration?: ParameterTree
   parameter_resource?: ParameterResource
+  configuration_schema?: import('./parameterTypes').ConfigurationSchema
   configuration_exposable?: boolean
   file_references?: FileReferenceTemplates
   workflow_inputs?: boolean
