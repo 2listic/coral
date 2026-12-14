@@ -227,7 +227,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await page.getByTitle('Expose Enabled as a graph input').click()
     await expect(enabled).toBeDisabled()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page.getByRole('button', { name: 'Configure Opened check' }).click()
     await expect(enabled).toBeChecked()
     await expect(enabled).toBeDisabled()
@@ -235,7 +235,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(page.getByRole('textbox', { name: 'Time step' })).toHaveValue(
       '0.002'
     )
-    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Download Graph', exact: true })
@@ -258,7 +258,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(
       page.getByRole('textbox', { name: 'Solver kind' })
     ).toHaveValue('direct')
-    await page.getByRole('button', { name: 'Back to graph' }).click()
+    await page.getByRole('button', { name: 'Close', exact: true }).click()
     await page.getByTitle('Run', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Validate graph', exact: true })
