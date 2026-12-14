@@ -120,6 +120,14 @@ Explicit values take precedence. Saving preserves explicit settings, changes
 and exposed fields without turning other inherited values into overrides.
 With no preview the editor still edits the instance configuration.
 
+A preview with `inherited_configuration` may include a connection-specific
+`configuration_schema`. It applies to the complete effective ParameterTree
+after merging inherited fields and explicit overrides, in addition to the
+general ParameterTree schema and any registry configuration schema. Resolve
+the current connections again when the template changes. The backend
+validates against the template used for the run, including templates produced
+by upstream stages.
+
 For a delegated node, `file_references.file_type` identifies the participating
 ports. The service returns `choices` (objects with `token` and `label`) and
 `valid` (all accepted token strings, including aliases). The editor inserts

@@ -1103,7 +1103,14 @@
         "inherited_configuration": {
           "$ref": "parameters.schema.json",
           "description": "Values inherited from connected resources. Explicit configuration fields take precedence."
+        },
+        "configuration_schema": {
+          "$ref": "common.schema.json#/$defs/configurationSchema",
+          "description": "Optional connection-specific schema applied to the effective configuration after merging inherited fields and instance overrides. Also apply the registry schema when declared."
         }
+      },
+      "dependentRequired": {
+        "configuration_schema": ["inherited_configuration"]
       }
     },
     "read_parameters": {
