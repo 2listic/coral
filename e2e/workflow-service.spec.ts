@@ -398,6 +398,7 @@ test('Backend Settings validates imports and renames declared sections with thei
             required: ['target', 'binary', 'node_id'],
             properties: {
               target: {
+                $ref: 'https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf',
                 properties: {
                   value: {
                     enum: ['cluster', 'local', 'hpc'],
@@ -598,6 +599,20 @@ test('Backend Settings validates imports and renames declared sections with thei
       .click()
     await name.fill('solver-v2')
     await rename.click()
+    const existingSolver = backendSettings
+      .locator('summary')
+      .filter({ hasText: 'solver-v2' })
+    await existingSolver.locator('span').first().click()
+    const existingTarget = existingSolver.locator('..').getByRole('combobox', {
+      name: 'target',
+      exact: true,
+    })
+    await expect(existingTarget).toHaveValue('hpc')
+    await expect(existingTarget.locator('option')).toHaveText([
+      'cluster',
+      'local',
+      'hpc',
+    ])
 
     await backendSettings.locator('summary').filter({ hasText: 'hpc' }).click()
     await expect(
