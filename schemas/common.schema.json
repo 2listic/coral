@@ -467,6 +467,10 @@
         }
       ]
     },
+    "configurationSchema": {
+      "description": "JSON Schema Draft 2020-12 applied to the full companion configuration parameter tree.",
+      "type": ["object", "boolean"]
+    },
     "registryBackend": {
       "description": "Header a backend writes under the registry's `__backend` key.",
       "$ref": "#/$defs/backendIdentity",
@@ -478,6 +482,9 @@
         "configuration": {
           "description": "Editable root parameter tree of the service. Present exactly when `operations` includes `configure`.",
           "$ref": "parameters.schema.json"
+        },
+        "configuration_schema": {
+          "$ref": "#/$defs/configurationSchema"
         },
         "unavailable_targets": {
           "description": "Configured targets omitted during discovery, keyed by type with an actionable diagnostic.",
@@ -568,6 +575,9 @@
         }
       },
       "required": ["id"],
+      "dependentRequired": {
+        "configuration_schema": ["configuration"]
+      },
       "unevaluatedProperties": false,
       "allOf": [
         {
