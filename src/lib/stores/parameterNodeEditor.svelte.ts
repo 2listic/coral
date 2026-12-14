@@ -8,7 +8,11 @@ import {
   isParameterTree,
   restoreExposableParameterControls,
 } from '../parameters/parameterFileFormat'
-import type { ParameterTree } from '../types/parameterTypes'
+import type {
+  ConfigurationSchema,
+  ParameterTree,
+} from '../types/parameterTypes'
+import { assertConfiguration } from '../parameters/configurationSchema'
 import {
   type DynamicPorts,
   type InstanceFilePorts,
@@ -69,6 +73,7 @@ type ConfigurationDocument = ParameterDocument & {
   }
   selection?: SelectionValue
   configurationExposable?: boolean
+  configurationSchema?: ConfigurationSchema
   openSections: string[][]
   filePorts?: InstanceFilePorts
   dynamicPorts?: DynamicPorts
@@ -159,6 +164,10 @@ export const parameterNodeEditorState = {
         ? getNodeData(type)
         : undefined
     const template = registered?.configuration
+    const configurationSchema =
+      registered && 'configuration_schema' in registered
+        ? $state.snapshot(registered.configuration_schema)
+        : undefined
     const dynamicPorts = registered?.dynamic_ports
     const filePorts: InstanceFilePorts | undefined = dynamicPorts && {}
     for (const side of ['inputs', 'outputs'] as const) {
@@ -173,6 +182,7 @@ export const parameterNodeEditorState = {
       name,
       nodeId,
       configurationExposable,
+      configurationSchema,
       runWhen:
         node && 'run_when' in node && node.run_when
           ? $state.snapshot(node.run_when)
@@ -184,9 +194,11 @@ export const parameterNodeEditorState = {
       requiredInputs: registered?.file_inputs?.map(instanceFileName),
       openSections: template ? openSections(template) : [],
       parameters: structuredClone(
-        configurationExposable && template
-          ? restoreExposableParameterControls(template, parameters)
-          : parameters
+        configurationSchema !== undefined && template
+          ? inheritedParameters(template, parameters)
+          : configurationExposable && template
+            ? restoreExposableParameterControls(template, parameters)
+            : parameters
       ),
       exposures: structuredClone(exposures),
       edited: false,
@@ -398,6 +410,7 @@ export const parameterNodeEditorState = {
             conditionFields(document.parameters, document.exposures)
           )
         const edited = $state.snapshot(document.parameters)
+        assertConfiguration(edited, document.configurationSchema)
         const configuration = document.preview
           ? explicitParameters(
               edited,

@@ -123,9 +123,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       await step.fill(value)
       await page.getByRole('button', { name: 'Save', exact: true }).click()
       // Save closes the modal once the backend has recorded the values.
-      await expect(
-        page.getByRole('button', { name: 'Save', exact: true })
-      ).toBeHidden()
+      await expect(page.locator('#node-configuration-modal')).toBeHidden()
       await configure.click()
       await expect(step).toHaveValue(value)
     }

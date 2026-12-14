@@ -363,6 +363,9 @@
       {:else}
         <ParametersView
           parameters={document.parameters}
+          configurationSchema={document.kind === 'configuration'
+            ? document.configurationSchema
+            : undefined}
           rootHeading="Configuration"
           {readOnly}
           openSections={document.kind === 'configuration'
