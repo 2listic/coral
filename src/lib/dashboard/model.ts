@@ -7,6 +7,7 @@ import {
   type GroupBindings,
   type LeanNodes,
   type NetworkEdges,
+  type StandardNodeDefinition,
 } from '../types/nodeTypes'
 import { parameterAtPath } from '../parameters/parameterPorts'
 
@@ -128,15 +129,57 @@ type ArtifactOption = {
 }
 type OutputEndpoint = GroupBindings['outputs'][number]
 
-/** Find declared artifacts at the root and follow exported subnetwork outputs. */
-export function declaredArtifacts(graph: ArtifactGraph): ArtifactOption[] {
+type OutputDefinition = Pick<StandardNodeDefinition, 'arguments' | 'outputs'>
+type FindOutputDefinition = (type: string) => OutputDefinition | undefined
+
+/** Find fixed stage outputs and files exposed by the graph. */
+export function declaredArtifacts(
+  graph: ArtifactGraph,
+  findDefinition?: FindOutputDefinition
+): ArtifactOption[] {
   const options = new Map(
-    collectArtifacts(graph, [], []).map((entry) => [
-      JSON.stringify(entry.source),
-      entry,
-    ])
+    [
+      ...collectArtifacts(graph, [], []),
+      ...collectFixedOutputs(graph, findDefinition),
+    ].map((entry) => [JSON.stringify(entry.source), entry])
   )
   return Array.from(options.values())
+}
+
+function collectFixedOutputs(
+  graph: ArtifactGraph,
+  findDefinition: FindOutputDefinition | undefined,
+  parents: string[] = [],
+  labels: string[] = []
+): ArtifactOption[] {
+  return Object.entries(graph.nodes).flatMap(([key, node]) => {
+    const node_path = [...parents, node.stable_id ?? key]
+    const nodeName = node.name || node.type
+    const pathLabels = [...labels, nodeName]
+    if (isSubGraphNodeDefinition(node) && node.group_bindings)
+      return collectFixedOutputs(
+        node.value.workflow,
+        findDefinition,
+        node_path,
+        pathLabels
+      )
+    const definition =
+      'arguments' in node && 'outputs' in node
+        ? node
+        : findDefinition?.(node.type)
+    return (definition?.outputs ?? []).flatMap((port) => {
+      const name = definition?.arguments?.[port]?.file_path
+      return name
+        ? [
+            {
+              source: { node_path, name },
+              label: [...pathLabels, name].join(' / '),
+              nodeName,
+            },
+          ]
+        : []
+    })
+  })
 }
 
 function collectArtifacts(
