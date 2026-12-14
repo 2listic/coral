@@ -1,0 +1,317 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2listic/dealiiX-platform/tools/orchestrator/configuration.schema.json",
+  "title": "Python orchestrator configuration",
+  "description": "The ParameterTree published by the Python orchestrator and stored as configuration in its backend settings document.",
+  "type": "object",
+  "properties": {
+    "__extra": { "type": "boolean" },
+    "runs_directory": {
+      "title": "Run records directory",
+      "$ref": "#/$defs/absolutePath"
+    },
+    "max_parallel_stages": {
+      "title": "Maximum parallel stages",
+      "$ref": "#/$defs/positiveInteger",
+      "properties": {
+        "value": { "pattern": "^0*(?:[1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$" }
+      }
+    },
+    "json_selection_choices": {
+      "title": "JSON selection reader choices",
+      "$ref": "#/$defs/leaf"
+    },
+    "Hosts": {
+      "title": "Hosts",
+      "type": "object",
+      "properties": { "__extra": { "type": "boolean" } },
+      "patternProperties": {
+        "^[A-Za-z][A-Za-z0-9_-]{0,63}$": { "$ref": "#/$defs/host" }
+      },
+      "additionalProperties": false
+    },
+    "Executables": {
+      "title": "Executables",
+      "type": "object",
+      "properties": { "__extra": { "type": "boolean" } },
+      "patternProperties": {
+        "^[A-Za-z][A-Za-z0-9_-]*$": { "$ref": "#/$defs/executable" }
+      },
+      "additionalProperties": false
+    },
+    "Parameters": {
+      "title": "Parameter generators",
+      "type": "object",
+      "properties": { "__extra": { "type": "boolean" } },
+      "patternProperties": {
+        "^[A-Za-z][A-Za-z0-9_-]*$": { "$ref": "#/$defs/parameterGenerator" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": ["runs_directory", "Hosts", "Executables"],
+  "additionalProperties": false,
+  "$defs": {
+    "leaf": {
+      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+    },
+    "tree": {
+      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/tree"
+    },
+    "absolutePath": {
+      "$ref": "#/$defs/leaf",
+      "properties": { "value": { "pattern": "^/[^\\u0000\\r\\n]*$" } }
+    },
+    "optionalPath": {
+      "$ref": "#/$defs/leaf",
+      "properties": { "value": { "pattern": "^(?:/[^\\u0000\\r\\n]*)?$" } }
+    },
+    "positiveInteger": {
+      "$ref": "#/$defs/leaf",
+      "properties": {
+        "value": { "pattern": "^[0-9]{0,9}[1-9][0-9]*$", "maxLength": 10 }
+      }
+    },
+    "boolean": {
+      "$ref": "#/$defs/leaf",
+      "properties": { "value": { "enum": ["true", "false"] } }
+    },
+    "host": {
+      "title": "Host",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "display_name": { "$ref": "#/$defs/leaf" },
+        "address": {
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": { "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.:-]*)?$" }
+          }
+        },
+        "workdir": { "$ref": "#/$defs/absolutePath" },
+        "rundir": { "$ref": "#/$defs/absolutePath" },
+        "workflowdir": { "$ref": "#/$defs/optionalPath" },
+        "parameter_directory": { "$ref": "#/$defs/optionalPath" },
+        "visualizer_root": { "$ref": "#/$defs/optionalPath" },
+        "visualizer_url": { "$ref": "#/$defs/leaf" },
+        "scheduler": {
+          "$ref": "#/$defs/leaf",
+          "properties": { "value": { "enum": ["none", "slurm"] } }
+        },
+        "ssh": { "$ref": "#/$defs/ssh" },
+        "mpi": { "$ref": "#/$defs/mpi" },
+        "slurm": { "$ref": "#/$defs/slurm" },
+        "workflow_locations": {
+          "title": "Workflow locations",
+          "type": "object",
+          "properties": { "__extra": { "type": "boolean" } },
+          "patternProperties": {
+            "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+              "$ref": "#/$defs/workflowLocation"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["workdir", "rundir"],
+      "additionalProperties": false
+    },
+    "ssh": {
+      "title": "SSH settings",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "user": {
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": { "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$" }
+          }
+        },
+        "port": { "$ref": "#/$defs/positiveInteger" },
+        "identity_file": { "$ref": "#/$defs/optionalPath" },
+        "known_hosts_file": { "$ref": "#/$defs/optionalPath" }
+      },
+      "additionalProperties": false
+    },
+    "mpi": {
+      "title": "MPI settings",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "launcher": { "$ref": "#/$defs/leaf" },
+        "coral_mode": {
+          "$ref": "#/$defs/leaf",
+          "properties": { "value": { "enum": ["backend", "application"] } }
+        }
+      },
+      "additionalProperties": false
+    },
+    "slurm": {
+      "title": "Slurm settings",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "nodes": { "$ref": "#/$defs/positiveInteger" },
+        "partition": { "$ref": "#/$defs/leaf" },
+        "time_limit": { "$ref": "#/$defs/leaf" }
+      },
+      "additionalProperties": false
+    },
+    "workflowLocation": {
+      "title": "Workflow location",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "directory": { "$ref": "#/$defs/absolutePath" },
+        "label": { "$ref": "#/$defs/leaf" },
+        "writable": { "$ref": "#/$defs/boolean" }
+      },
+      "additionalProperties": false
+    },
+    "parameterGenerator": {
+      "title": "Parameter generator",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "target": { "$ref": "#/$defs/leaf" },
+        "template": { "$ref": "#/$defs/optionalPath" },
+        "filename": { "$ref": "#/$defs/leaf" },
+        "dependency_ports": { "$ref": "#/$defs/boolean" }
+      },
+      "additionalProperties": false
+    },
+    "executable": {
+      "title": "Executable",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "target": { "$ref": "#/$defs/leaf" },
+        "binary": { "$ref": "#/$defs/absolutePath" },
+        "node_id": {
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$"
+            }
+          }
+        },
+        "file_target_id": {
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$"
+            }
+          }
+        },
+        "display_name": { "$ref": "#/$defs/leaf" },
+        "palette_section": { "$ref": "#/$defs/leaf" },
+        "palette_subsection": { "$ref": "#/$defs/leaf" },
+        "class_name": { "$ref": "#/$defs/leaf" },
+        "overload_group": { "$ref": "#/$defs/leaf" },
+        "variant_name": { "$ref": "#/$defs/leaf" },
+        "plugin": { "$ref": "#/$defs/optionalPath" },
+        "plugin_id": { "$ref": "#/$defs/leaf" },
+        "mpi_enabled": { "$ref": "#/$defs/boolean" },
+        "mpi_processes": { "$ref": "#/$defs/positiveInteger" },
+        "allow_exclusive": { "$ref": "#/$defs/boolean" },
+        "dependency_ports": { "$ref": "#/$defs/boolean" },
+        "script_directory": { "$ref": "#/$defs/optionalPath" },
+        "argv": {
+          "title": "Command arguments",
+          "description": "Ordered arguments numbered consecutively from zero, one string per argument.",
+          "type": "object",
+          "properties": { "__extra": { "type": "boolean" } },
+          "patternProperties": {
+            "^(?:0|[1-9][0-9]*)$": { "$ref": "#/$defs/leaf" }
+          },
+          "additionalProperties": false
+        },
+        "environment": {
+          "title": "Environment variables",
+          "type": "object",
+          "properties": { "__extra": { "type": "boolean" } },
+          "patternProperties": {
+            "^(?!__extra$)[A-Za-z_][A-Za-z0-9_]*$": { "$ref": "#/$defs/leaf" }
+          },
+          "additionalProperties": false
+        },
+        "instance_file_ports": { "$ref": "#/$defs/boolean" },
+        "instance_argv": { "$ref": "#/$defs/boolean" },
+        "inputs": {
+          "$ref": "#/$defs/ports",
+          "patternProperties": {
+            "^(?!__extra$)[A-Za-z_][A-Za-z0-9_]*$": {
+              "properties": { "path": false, "from": false }
+            }
+          }
+        },
+        "outputs": {
+          "$ref": "#/$defs/ports",
+          "patternProperties": {
+            "^(?!__extra$)[A-Za-z_][A-Za-z0-9_]*$": {
+              "if": {
+                "properties": {
+                  "type": { "properties": { "value": { "const": "file" } } }
+                }
+              },
+              "then": { "required": ["path"], "properties": { "from": false } },
+              "else": { "required": ["from"], "properties": { "path": false } }
+            }
+          }
+        },
+        "config": { "$ref": "#/$defs/tree" }
+      },
+      "required": ["target", "binary", "node_id"],
+      "additionalProperties": false
+    },
+    "ports": {
+      "title": "Declared ports",
+      "type": "object",
+      "properties": { "__extra": { "type": "boolean" } },
+      "patternProperties": {
+        "^(?!__extra$)[A-Za-z_][A-Za-z0-9_]*$": { "$ref": "#/$defs/port" }
+      },
+      "additionalProperties": false
+    },
+    "port": {
+      "title": "Port",
+      "type": "object",
+      "properties": {
+        "__extra": { "type": "boolean" },
+        "type": {
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "enum": ["file", "int", "double", "bool", "string", "selection"]
+            }
+          }
+        },
+        "path": { "$ref": "#/$defs/leaf" },
+        "choices": { "$ref": "#/$defs/leaf" },
+        "from": {
+          "title": "Scalar output source",
+          "type": "object",
+          "properties": {
+            "__extra": { "type": "boolean" },
+            "stdout_json": { "$ref": "#/$defs/leaf" },
+            "file": { "$ref": "#/$defs/leaf" },
+            "json_pointer": { "$ref": "#/$defs/leaf" }
+          },
+          "additionalProperties": false,
+          "if": { "required": ["stdout_json"] },
+          "then": { "properties": { "file": false, "json_pointer": false } },
+          "else": { "required": ["file", "json_pointer"] }
+        }
+      },
+      "required": ["type"],
+      "if": {
+        "properties": {
+          "type": { "properties": { "value": { "const": "selection" } } }
+        }
+      },
+      "then": { "required": ["choices"] },
+      "else": { "properties": { "choices": false } },
+      "additionalProperties": false
+    }
+  }
+}

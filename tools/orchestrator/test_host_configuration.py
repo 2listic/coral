@@ -1,0 +1,138 @@
+"""Regression tests for structured installation profiles."""
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from protocol import Error, configuration, describe, leaf, plan
+
+
+def tree(values):
+    return {
+        key: tree(value) if isinstance(value, dict) else leaf(value, "[Anything]", "")
+        for key, value in values.items()
+    }
+
+
+class HostConfigurationTest(unittest.TestCase):
+    def test_executables_share_host_settings_and_host_owns_collections(self):
+        settings = {
+            "runs_directory": "/tmp/records",
+            "Hosts": {
+                "alpha": {
+                    "address": "alpha",
+                    "display_name": "Alpha cluster",
+                    "workdir": "/scratch/work",
+                    "rundir": "/scratch/runs",
+                    "workflowdir": "/scratch/workflows",
+                    "scheduler": "slurm",
+                    "mpi": {"launcher": "/opt/mpi/bin/mpirun", "coral_mode": "application"},
+                    "slurm": {"nodes": "4", "partition": "batch", "time_limit": "01:00:00"},
+                    "workflow_locations": {
+                        "archive": {"label": "Alpha archive", "writable": "true"},
+                        "examples": {"directory": "/scratch/examples"},
+                    },
+                },
+                "beta": {
+                    "workdir": "/tmp/work",
+                    "rundir": "/tmp/runs",
+                    "workflowdir": "/tmp/workflows",
+                },
+            },
+            "Executables": {
+                "Program": {
+                    "target": "alpha", "node_id": "program", "binary": "/bin/true",
+                    "mpi_enabled": "true", "mpi_processes": "2",
+                },
+                "Plugin": {
+                    "target": "alpha", "node_id": "plugin", "binary": "/bin/true",
+                    "plugin": "/opt/coral/plugin.so",
+                },
+            },
+        }
+        config = configuration(tree(settings))
+        program, plugin = config.targets.values()
+        self.assertEqual(program.launcher, plugin.launcher)
+        self.assertEqual(program.launcher, "/opt/mpi/bin/mpirun")
+        self.assertEqual((program.scheduler, plugin.scheduler), ("slurm", "slurm"))
+        self.assertEqual((program.mpi_mode, plugin.mpi_mode), ("backend", "application"))
+        self.assertEqual(set(config.workflow_locations), {"archive", "examples"})
+        archive = config.workflow_locations["archive"]
+        self.assertEqual(archive.directory, "/scratch/workflows")
+        self.assertTrue(archive.writable)
+        self.assertEqual(archive.target.ssh, program.ssh)
+        self.assertEqual(config.workflow_locations["examples"].directory, "/scratch/examples")
+
+        registry = describe(config, {name: {} for name in config.targets})
+        self.assertEqual(registry["orchestrator::program"]["palette_subsection"], "Alpha cluster")
+        self.assertEqual(registry["std::string"]["display_name"], "string")
+        self.assertNotIn("slurm", registry["orchestrator::program"]["configuration"])
+        graph = {"workflow": {"nodes": {
+            "0": {"type": "orchestrator::program"},
+            "1": {"type": "orchestrator::program", "configuration": tree({
+                "mpi_enabled": "false",
+            })},
+        }, "edges": {}}}
+        _, stages, *_ = plan(graph, config, registry, None)
+        self.assertEqual(stages["0"].resources, (True, 2, 2, "batch", "01:00:00"))
+        self.assertEqual(stages["1"].resources, (False, 2, 1, "batch", "01:00:00"))
+        graph["workflow"]["nodes"]["1"]["configuration"]["slurm"] = tree({"partition": "old"})
+        with self.assertRaisesRegex(Error, "unknown node configuration"):
+            plan(graph, config, registry, None)
+
+        settings["Executables"]["Program"]["scheduler"] = "none"
+        with self.assertRaisesRegex(Error, "unknown settings.*scheduler"):
+            configuration(tree(settings))
+        del settings["Executables"]["Program"]["scheduler"]
+        settings["workflow_locations"] = {}
+        with self.assertRaisesRegex(Error, "under Hosts"):
+            configuration(tree(settings))
+
+    def test_host_references_survive_section_renames(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(root.rmdir)
+        settings = {
+            "runs_directory": str(root / "records"),
+            "Hosts": {"alpha": {
+                "address": "top",
+                "ssh": {"user": "runner"},
+                "workdir": "/scratch/inputs",
+                "rundir": "/scratch/runs",
+                "workflowdir": "/home/runner/workflows",
+                "workflow_locations": {"archive": {"writable": "true"}},
+            }},
+            "Executables": {"temporary_name": {
+                "target": "alpha", "node_id": "portable", "binary": "/bin/true",
+            }},
+        }
+
+        def resolve(settings):
+            config = configuration(tree(settings))
+            target = config.targets["orchestrator::portable"]
+            self.assertEqual(target.ssh["host"], "top")
+            self.assertEqual(target.run_root, "/scratch/runs")
+            self.assertEqual(target.directory, "/scratch/inputs")
+            self.assertEqual(target.workflow_directory, "/home/runner/workflows")
+            self.assertEqual(target.name, "portable")
+            location = config.workflow_locations["archive"]
+            self.assertTrue(location.writable)
+            self.assertEqual(location.target.ssh, target.ssh)
+            self.assertIn(["Executables", "*", "target"],
+                          describe(config, {"orchestrator::portable": {}})["__backend"]
+                          ["configuration_section_renames"][0]["references"])
+            return config
+
+        resolve(settings)
+        settings["Hosts"]["renamed"] = settings["Hosts"].pop("alpha")
+        with self.assertRaisesRegex(Error, "target must name a Hosts section"):
+            configuration(tree(settings))
+        settings["Executables"]["permanent_name"] = settings["Executables"].pop("temporary_name")
+        settings["Executables"]["permanent_name"]["target"] = "renamed"
+        resolve(settings)
+
+    def test_local_rundir_cannot_overlap_orchestration_records(self):
+        settings = {"runs_directory": "/tmp/records", "Hosts": {"local": {
+            "workdir": "/tmp/inputs", "rundir": "/tmp/records",
+        }}, "Executables": {}}
+        with self.assertRaisesRegex(Error, "distinct from runs_directory"):
+            configuration(tree(settings))
