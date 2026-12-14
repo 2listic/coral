@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Handle, Position } from '@xyflow/svelte'
+  import './group-port-handle.css'
   import {
     directionFor,
     getGroupExposure,
@@ -134,23 +135,3 @@
     if (event.key === 'Enter' || event.key === ' ') toggle(event)
   }}
 />
-
-<style>
-  :global(.svelte-flow__handle.group-port-exposed),
-  :global(.svelte-flow__handle.group-port-internal) {
-    pointer-events: auto;
-  }
-
-  :global(.svelte-flow__handle.group-port-exposed) {
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: #188445;
-  }
-  :global(.svelte-flow__handle.group-port-internal) {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #171717;
-  }
-</style>
