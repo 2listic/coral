@@ -146,7 +146,13 @@ function localReference(
 ): ConfigurationSchema | undefined {
   if (ref === '#') return root
   const [id, fragment] = ref.split('#')
-  if (id && id !== parameterTreeSchema.$id) return
+  const rootId =
+    typeof root === 'object' && typeof root.$id === 'string'
+      ? root.$id
+      : undefined
+  const resolvedId =
+    id && rootId && URL.canParse(id, rootId) ? new URL(id, rootId).href : id
+  if (id && resolvedId !== parameterTreeSchema.$id) return
   let target: unknown = id ? parameterTreeSchema : root
   if (!fragment) return isSchema(target) ? target : undefined
   if (!fragment.startsWith('/')) return

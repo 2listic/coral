@@ -14,6 +14,29 @@ export function inheritedParameters(
   return result
 }
 
+/** Drop reset entries from the original overrides before comparing the draft. */
+export function withoutParameterOverrides(
+  original: ParameterTree,
+  paths: string[][]
+): ParameterTree {
+  if (!paths.length) return original
+  const result = structuredClone(original)
+  function remove(tree: ParameterTree, [key, ...rest]: string[]) {
+    if (key === undefined) return
+    if (!rest.length) {
+      delete tree[key]
+    } else {
+      const child = tree[key]
+      if (!isParameterTree(child)) return
+      remove(child, rest)
+      if (Object.keys(child).every((name) => name === '__extra'))
+        delete tree[key]
+    }
+  }
+  for (const path of paths) remove(result, path)
+  return result
+}
+
 /** Preserve existing explicit settings, including overrides equal to the current template. */
 export function explicitParameters(
   tree: ParameterTree,

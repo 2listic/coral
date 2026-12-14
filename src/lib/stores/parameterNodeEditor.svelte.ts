@@ -44,6 +44,7 @@ import {
 import {
   explicitParameters,
   inheritedParameters,
+  withoutParameterOverrides,
 } from '../parameters/configurationPreview'
 
 type ParameterDocument = {
@@ -74,6 +75,8 @@ type ConfigurationDocument = ParameterDocument & {
   selection?: SelectionValue
   configurationExposable?: boolean
   configurationSchema?: ConfigurationSchema
+  template?: ParameterTree
+  resetPaths?: string[][]
   openSections: string[][]
   filePorts?: InstanceFilePorts
   dynamicPorts?: DynamicPorts
@@ -92,6 +95,12 @@ export type ParameterNodeEditorOptions = {
 
 let document = $state<ResourceDocument | ConfigurationDocument | null>(null)
 
+function configurationDefaults(view: ConfigurationDocument) {
+  return view.preview
+    ? inheritedParameters(view.preview.inherited, view.template ?? {})
+    : view.template
+}
+
 function openSections(tree: ParameterTree, path: string[] = []): string[][] {
   const entries = Object.entries(tree).filter(([key]) => key !== '__extra')
   if (entries.length === 0) return [path]
@@ -103,6 +112,11 @@ function openSections(tree: ParameterTree, path: string[] = []): string[][] {
 export const parameterNodeEditorState = {
   get document() {
     return document
+  },
+  get configurationDefaults() {
+    return document?.kind === 'configuration'
+      ? configurationDefaults(document)
+      : undefined
   },
   get isOpen() {
     return document !== null
@@ -169,6 +183,10 @@ export const parameterNodeEditorState = {
         ? $state.snapshot(registered.configuration_schema)
         : undefined
     const dynamicPorts = registered?.dynamic_ports
+    const effective =
+      configurationSchema !== undefined && template
+        ? inheritedParameters(template, parameters)
+        : parameters
     const filePorts: InstanceFilePorts | undefined = dynamicPorts && {}
     for (const side of ['inputs', 'outputs'] as const) {
       if (!filePorts || !dynamicPorts?.[side]) continue
@@ -183,6 +201,7 @@ export const parameterNodeEditorState = {
       nodeId,
       configurationExposable,
       configurationSchema,
+      template: template && $state.snapshot(template),
       runWhen:
         node && 'run_when' in node && node.run_when
           ? $state.snapshot(node.run_when)
@@ -194,11 +213,9 @@ export const parameterNodeEditorState = {
       requiredInputs: registered?.file_inputs?.map(instanceFileName),
       openSections: template ? openSections(template) : [],
       parameters: structuredClone(
-        configurationSchema !== undefined && template
-          ? inheritedParameters(template, parameters)
-          : configurationExposable && template
-            ? restoreExposableParameterControls(template, parameters)
-            : parameters
+        configurationExposable && template
+          ? restoreExposableParameterControls(template, effective)
+          : effective
       ),
       exposures: structuredClone(exposures),
       edited: false,
@@ -246,6 +263,13 @@ export const parameterNodeEditorState = {
           if (document === view && view.preview) view.preview.loading = false
         })
     }
+  },
+  resetConfigurationEntry(parameters: ParameterTree, path: string[]) {
+    if (document?.kind !== 'configuration') return
+    document.parameters = parameters
+    document.resetPaths ??= []
+    document.resetPaths.push(path)
+    document.edited = true
   },
   updateExposures(
     exposures: ParameterExposure[],
@@ -411,14 +435,20 @@ export const parameterNodeEditorState = {
           )
         const edited = $state.snapshot(document.parameters)
         assertConfiguration(edited, document.configurationSchema)
-        const configuration = document.preview
-          ? explicitParameters(
-              edited,
-              document.preview.inherited,
-              document.preview.original,
-              document.exposures.map((e) => e.path)
-            )
+        const defaults = $state.snapshot(configurationDefaults(document))
+        const resets = $state.snapshot(document.resetPaths ?? [])
+        const original = document.preview
+          ? $state.snapshot(document.preview.original)
           : edited
+        const configuration =
+          document.preview || resets.length
+            ? explicitParameters(
+                edited,
+                defaults ?? {},
+                withoutParameterOverrides(original, resets),
+                document.exposures.map((e) => e.path)
+              )
+            : edited
         saveNodeConfiguration(
           document.nodeId,
           configuration,
@@ -434,6 +464,7 @@ export const parameterNodeEditorState = {
           condition
         )
         if (document.preview) document.preview.original = configuration
+        document.resetPaths = undefined
         document.pendingExposures = false
       }
       document.edited = false

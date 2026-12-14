@@ -368,6 +368,9 @@
             : undefined}
           rootHeading="Configuration"
           {readOnly}
+          inherited={parameterNodeEditorState.configurationDefaults}
+          onReset={(next, path) =>
+            parameterNodeEditorState.resetConfigurationEntry(next, path)}
           openSections={document.kind === 'configuration'
             ? document.openSections
             : undefined}

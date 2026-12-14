@@ -90,6 +90,26 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     draft['Backend configuration file'].value = alternative
     draft.Theme.value = 'dark'
+    draft.Presentation = {
+      'Show preview': {
+        value: 'true',
+        default_value: 'false',
+        documentation: '',
+        editor: { kind: 'boolean' },
+      },
+      View: {
+        value: 'Detail',
+        default_value: 'Overview',
+        documentation: '',
+        editor: { kind: 'selection', choices: ['Overview', 'Detail'] },
+      },
+    }
+    draft.Notes = {
+      value: 'First line\nSecond line',
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'multiline' },
+    }
     await writeFile(imported, JSON.stringify(draft))
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
@@ -129,64 +149,32 @@ test('frontend settings validate, persist and switch the root backend', async ({
     const root = settings.getByRole('combobox', {
       name: 'Add setting at top level',
     })
-    await expect(root.locator('option')).toHaveText([
-      '+',
-      'Section',
-      'Bool',
-      'Integer',
-      'Double',
-      'Text',
-      'Multiline text',
-      'File name',
-      'Directory name',
-      'Selection',
-    ])
-    await root.selectOption('section')
-    await settings
-      .getByRole('textbox', { name: 'Section name', exact: true })
-      .fill('Presentation')
-    const add = settings.getByRole('button', { name: 'Add', exact: true })
-    await add.click()
+    await expect(root).toBeDisabled()
     const heading = settings
       .locator('summary')
       .filter({ hasText: 'Presentation' })
     await expect(
       heading.getByRole('button', { name: 'Delete section Presentation' })
     ).toBeVisible()
-    const presentation = heading.getByRole('combobox', {
-      name: 'Add setting to Presentation',
-    })
-    await presentation.selectOption('bool')
-    const parameterName = settings.getByRole('textbox', {
-      name: 'Parameter name',
-      exact: true,
-    })
-    await parameterName.fill('Show preview')
-    await add.click()
+    await expect(
+      heading.getByRole('combobox', { name: 'Add setting to Presentation' })
+    ).toBeDisabled()
+    await expect(
+      settings.getByRole('button', { name: 'Delete parameter Theme' })
+    ).toHaveCount(0)
     await settings
-      .getByRole('checkbox', { name: 'Show preview' })
-      .press('Space')
-
-    await presentation.selectOption('selection')
-    await parameterName.fill('View')
-    await settings
-      .getByRole('textbox', { name: 'Choice 1', exact: true })
-      .fill('Overview')
-    await settings.getByRole('button', { name: 'Add choice' }).click()
-    await settings
-      .getByRole('textbox', { name: 'Choice 2', exact: true })
-      .fill('Detail')
-    await add.click()
-    await settings
-      .getByRole('combobox', { name: 'View', exact: true })
-      .selectOption('Detail')
-
-    await root.selectOption('multiline')
-    await parameterName.fill('Notes')
-    await add.click()
-    await settings
-      .getByRole('textbox', { name: 'Notes' })
-      .fill('First line\nSecond line')
+      .getByRole('button', { name: 'Delete parameter Workflow directory' })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await expect(root.locator('option')).toHaveText([
+      '+',
+      'Workflow directory (Text)',
+    ])
+    await root.selectOption({ label: 'Workflow directory (Text)' })
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(settings).toBeHidden()
   } finally {

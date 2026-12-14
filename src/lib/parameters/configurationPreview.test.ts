@@ -67,3 +67,70 @@ it('edits inherited fields on an arbitrary node and saves only overrides and exp
     vi.restoreAllMocks()
   }
 })
+
+it('restores schema-backed controls and clears a reset override on save', async () => {
+  const field = (value: string): ParameterLeaf => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  })
+  const enabled = { ...field('true'), editor: { kind: 'boolean' } }
+  const mode = {
+    ...field('fast'),
+    editor: { kind: 'selection', choices: ['fast', 'accurate'] },
+  }
+  const definition = {
+    type: 'demo::Solver',
+    node_type: 'void_function',
+    configuration_exposable: true,
+    configuration_schema: { required: ['Solver'] },
+    inputs: [],
+    outputs: [],
+    arguments: [],
+    configuration: { Solver: { enabled, mode } },
+  }
+  const overrides = {
+    Solver: { enabled: field('false'), mode: field('accurate') },
+    Note: field('keep'),
+  }
+  setServiceRegistry({ [definition.type]: definition })
+  setNodes([
+    {
+      id: 'solver',
+      position: { x: 0, y: 0 },
+      data: { ...definition, configuration: overrides },
+    },
+  ])
+  try {
+    editor.openConfiguration('Solver', overrides, {
+      nodeId: 'solver',
+      configurationExposable: true,
+    })
+    expect(editor.document?.parameters.Solver).toEqual({
+      enabled: { ...enabled, value: 'false' },
+      mode: { ...mode, value: 'accurate' },
+    })
+    const defaults = editor.configurationDefaults
+    expect(defaults).toEqual(definition.configuration)
+    editor.resetConfigurationEntry(
+      {
+        ...editor.document!.parameters,
+        Solver: {
+          ...(editor.document!.parameters.Solver as ParameterTree),
+          enabled,
+        },
+      },
+      ['Solver', 'enabled']
+    )
+    await editor.save()
+    expect(getNodes()[0].data.configuration).toEqual({
+      Solver: { mode: { ...mode, value: 'accurate' } },
+      Note: field('keep'),
+    })
+  } finally {
+    editor.close()
+    setNodes([])
+  }
+})

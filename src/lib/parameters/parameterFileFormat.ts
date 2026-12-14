@@ -95,7 +95,11 @@ export const restoreExposableParameterControls = (
         isSelectionParameter(declared) ||
         isBooleanParameter(declared))
     ) {
-      const { selection_options: options } = declared
+      const {
+        selection_options: options,
+        __extra: _templateExtra,
+        ...controls
+      } = declared
       if (
         options &&
         !isParameterLeaf(restored[options]) &&
@@ -104,8 +108,9 @@ export const restoreExposableParameterControls = (
         restored[options] = template[options]
       }
       restored[key] = {
-        __extra: saved.__extra,
-        ...declared,
+        ...controls,
+        ...(options && { selection_options: options }),
+        ...(saved.__extra !== undefined && { __extra: saved.__extra }),
         value: saved.value,
       }
     }
