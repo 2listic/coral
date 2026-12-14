@@ -357,6 +357,23 @@
     return { value, choices }
   }
 
+  function schemaSelections(path: string[]) {
+    const root = configurationSchema
+    const selections: Record<string, string[] | undefined> = Object.create(null)
+    if (root === undefined) return selections
+    for (const { name, schema } of configurationEntryRules(root, path)) {
+      if (!name || configurationSettingType(root, schema) !== 'selection')
+        continue
+      const { choices } = initialSetting(schema, 'selection')
+      if (choices.length) {
+        selections[name] = [
+          ...new Set([...(selections[name] ?? []), ...choices]),
+        ]
+      }
+    }
+    return selections
+  }
+
   function createLeaf(
     type: SettingType,
     value: string,
@@ -795,6 +812,7 @@
       only: 'all' | 'leaves' | 'sections'
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
+      {@const schemaOptions = schemaSelections(path)}
       {@const canAdd =
         !readOnly && configurationSchema === undefined && isOpenSection(path)}
       <!-- Leaves before sections, as deal.II writes parameter files: a section's
@@ -829,7 +847,9 @@
               ? primitiveValue?.connected
               : Boolean(exposure?.input))}
           {@const inputType =
-            isSelectionParameter(val) || exposure?.type === 'selection'
+            schemaOptions[key] ||
+            isSelectionParameter(val) ||
+            exposure?.type === 'selection'
               ? 'selection'
               : isBooleanParameter(val) || exposure?.type === 'bool'
                 ? 'bool'
@@ -892,8 +912,11 @@
                   onchange={(event) => updateBoolean(val, event)}
                 />
               {:else if inputType === 'selection'}
+                {@const declaredOptions = schemaOptions[key]}
                 {@const options =
-                  exposure?.choices ?? parameterSelectionOptions(tree, val)}
+                  exposure?.choices ??
+                  declaredOptions ??
+                  parameterSelectionOptions(tree, val)}
                 <select
                   id={fieldId}
                   value={val.value}
@@ -903,7 +926,7 @@
                     markEdited()
                   }}
                 >
-                  {#if val.selection_options && !options.includes(val.value)}
+                  {#if (declaredOptions || val.selection_options) && !options.includes(val.value)}
                     <option value={val.value} disabled>Choose an option</option>
                   {/if}
                   {#each options as opt (opt)}

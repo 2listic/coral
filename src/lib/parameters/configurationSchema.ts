@@ -244,7 +244,9 @@ export function configurationEntryHints(
   root: ConfigurationSchema,
   schema: ConfigurationSchema
 ) {
-  const constraints = rules(root, schema)
+  // Apply local constraints after inherited hints so a generic reference
+  // does not replace a field's enum or default.
+  const constraints = rules(root, schema).reverse()
   const fields = Object.assign(
     {},
     ...constraints.map((rule) => schemaMap(rule.properties))
