@@ -1,4 +1,5 @@
 <script lang="ts">
+  import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
@@ -46,7 +47,8 @@
 
   async function loadConfiguration() {
     parameters = undefined
-    configurationSchema = undefined
+    configurationSchema =
+      scope === 'frontend' ? frontendSettingsSchema : undefined
     sectionRenames = []
     importedTarget = undefined
     error = ''
@@ -155,7 +157,8 @@
             {parameters}
             {sectionRenames}
             {configurationSchema}
-            typedAdditions
+            typedAdditions={scope === 'backend'}
+            declaredSettingsOnly={scope === 'frontend'}
             onChange={(draft) => (parameters = draft)}
             onEdit={() => {}}
           />

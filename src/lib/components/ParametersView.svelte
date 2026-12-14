@@ -1,6 +1,7 @@
 <script lang="ts">
   import SelectionFields from './SelectionFields.svelte'
   import TrashIcon from './icons/TrashIcon.svelte'
+  import RefreshIcon from './icons/RefreshIcon.svelte'
   import PlusIcon from './icons/PlusIcon.svelte'
   import {
     validateSelection,
@@ -62,6 +63,9 @@
     /** Offer typed additions throughout a settings draft. */
     typedAdditions?: boolean
     configurationSchema?: ConfigurationSchema
+    declaredSettingsOnly?: boolean
+    inherited?: ParameterTree
+    onReset?: (_parameters: ParameterTree, _path: string[]) => void
     /** Paths of registry sections that accept new entries. */
     openSections?: string[][]
     /** Frontend-only parameter port exposure state. */
@@ -88,6 +92,9 @@
     sectionRenames = [],
     typedAdditions = false,
     configurationSchema,
+    declaredSettingsOnly = false,
+    inherited,
+    onReset,
     openSections = [],
     exposures = [],
     primitiveValue,
@@ -456,6 +463,7 @@
     const choices: Record<string, SettingChoice> = {}
     for (const rule of configurationEntryRules(root, path)) {
       const { name, pattern } = rule
+      if (declaredSettingsOnly && !name) continue
       if (name && name in tree) continue
       for (const schema of configurationEntryAlternatives(root, rule.schema)) {
         const { leaf, hint } = configurationEntryHints(root, schema)
@@ -704,6 +712,7 @@
     openSection: boolean
   ): boolean {
     if (readOnly || typeof entry !== 'object') return false
+    if (inheritedEntry(path, key) !== undefined) return false
     const section = isParameterTree(entry)
     if (
       section &&
@@ -717,6 +726,41 @@
       next !== undefined &&
       preservesConfiguration(configurationSchema, parameters, next)
     )
+  }
+
+  function inheritedEntry(path: string[], key: string) {
+    return inherited && parameterTreeAtPath(inherited, path)?.[key]
+  }
+
+  function resetEntry(path: string[], key: string) {
+    if (readOnly || !onReset) return
+    const root = $state.snapshot(inherited)
+    const defaults = root && parameterTreeAtPath(root, path)?.[key]
+    if (typeof defaults !== 'object') return
+    const next = $state.snapshot(parameters) as ParameterTree
+    const parent = parameterTreeAtPath(next, path)
+    if (!parent) return
+    parent[key] = defaults
+    const entryPath = [...path, key]
+    const wouldRemoveExposure = exposures.some(
+      ({ path }) =>
+        isWithin(path, entryPath) &&
+        !isParameterLeaf(
+          parameterTreeAtPath(next, path.slice(0, -1))?.[path[path.length - 1]]
+        )
+    )
+    if (
+      wouldRemoveExposure ||
+      (configurationSchema !== undefined &&
+        !preservesConfiguration(configurationSchema, parameters, next))
+    ) {
+      toastState.add({
+        message: `Cannot reset ${key} with the current configuration and exposed ports.`,
+        type: 'error',
+      })
+      return
+    }
+    onReset(next, entryPath)
   }
 
   async function deleteEntry(path: string[], key: string) {
@@ -805,6 +849,19 @@
       {/if}
     {/snippet}
 
+    {#snippet resetSetting(path: string[], key: string)}
+      <button
+        type="button"
+        class="delete-btn"
+        aria-label={`Reset ${key} to default`}
+        title="Reset to default"
+        onclick={(event) => {
+          event.stopPropagation()
+          resetEntry(path, key)
+        }}><RefreshIcon width="16px" height="16px" rotation={0} /></button
+      >
+    {/snippet}
+
     {#snippet renderEntries(
       tree: ParameterTree,
       depth: number,
@@ -837,6 +894,8 @@
       {/if}
       {#each entries as [key, val] (key)}
         {@const canDelete = canDeleteEntry(path, key, val, canAdd)}
+        {@const canReset =
+          !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
           {@const primitiveInput =
@@ -1022,6 +1081,8 @@
                   onclick={() => deleteEntry(path, key)}
                   ><TrashIcon width="16px" height="16px" /></button
                 >
+              {:else if canReset && !inputLocked}
+                {@render resetSetting(path, key)}
               {:else}
                 <span></span>
               {/if}
@@ -1031,16 +1092,18 @@
           <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
             <summary class:extra={isExtraNode(val)}>
               <span>{key}</span>
-              <button
-                type="button"
-                class="duplicate-btn"
-                disabled={readOnly}
-                title="Duplicate section"
-                onclick={(e) => {
-                  e.stopPropagation()
-                  editSectionName(path, key, 'duplicate')
-                }}>⧉ Copy</button
-              >
+              {#if !declaredSettingsOnly}
+                <button
+                  type="button"
+                  class="duplicate-btn"
+                  disabled={readOnly}
+                  title="Duplicate section"
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    editSectionName(path, key, 'duplicate')
+                  }}>⧉ Copy</button
+                >
+              {/if}
               {#if canRenameSection(renameRule, key)}
                 <button
                   type="button"
@@ -1070,6 +1133,8 @@
                       deleteEntry(path, key)
                     }}><TrashIcon width="16px" height="16px" /></button
                   >
+                {:else if canReset}
+                  {@render resetSetting(path, key)}
                 {:else}
                   <span></span>
                 {/if}
