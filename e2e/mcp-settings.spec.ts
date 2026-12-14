@@ -130,6 +130,26 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         arguments: {},
       })
       expect(result.structuredContent?.id).toBe('mock')
+      const registration = await admin.callTool({
+        name: 'register_executable',
+        arguments: {
+          section_path: [],
+          entry: 'Desktop registration',
+          configuration_digest: result.structuredContent?.configuration_digest,
+          definition: {},
+        },
+      })
+      expect(registration.structuredContent?.result).toMatchObject({
+        entry_path: ['Desktop registration'],
+        registry_refreshed: true,
+      })
+      const refreshed = await platform.callTool({
+        name: 'describe_service',
+        arguments: {},
+      })
+      expect(refreshed.structuredContent?.configuration_digest).not.toBe(
+        result.structuredContent?.configuration_digest
+      )
       const current = await platform.callTool({
         name: 'get_active_workflow',
         arguments: {},
