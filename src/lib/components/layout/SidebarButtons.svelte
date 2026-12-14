@@ -36,7 +36,6 @@
   import SettingsIcon from '../icons/SettingsIcon.svelte'
   import DashboardIcon from '../icons/DashboardIcon.svelte'
   import OpenIcon from '../icons/OpenIcon.svelte'
-  import PlusIcon from '../icons/PlusIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
@@ -986,21 +985,16 @@
 
   <!-- Import group -->
   {#if !isParameterEditorOpen}
-    <EditorActionButton
-      title="New workflow"
-      label="New"
-      onclick={newWorkflow}
-      disabled={runActionPending || savingGraph}
-    >
-      {#snippet icon()}
-        <PlusIcon width="30px" height="30px" />
-      {/snippet}
-    </EditorActionButton>
     <SidebarGroupButton title="Import / Export">
       {#snippet icon()}
         <UploadIcon width="30px" height="30px" />
       {/snippet}
       {#snippet items()}
+        <SidebarGroupButtonItem
+          label="New"
+          onclick={newWorkflow}
+          disabled={runActionPending || savingGraph}
+        />
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
         <SidebarGroupButtonItem
           label="Import Remote Graph"
@@ -1175,7 +1169,6 @@
     border-radius: 10px;
     cursor: pointer;
     margin: 0.5rem 0.2rem;
-    /* stroke="currentColor" icons (PlusIcon/UploadIcon) inherit this */
     color: var(--ternary-color);
   }
 
