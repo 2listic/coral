@@ -135,6 +135,9 @@ export function registerConfigurationTools(
           ...(documentationFile && { backend_documentation: documentationUri }),
           ...(configuration_path !== undefined && {
             configuration: readConfiguration(discovery, configuration_path),
+            ...(header.configuration_schema !== undefined && {
+              configuration_schema: header.configuration_schema,
+            }),
           }),
         }
       })
