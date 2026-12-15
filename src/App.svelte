@@ -3,6 +3,7 @@
   import coralLogo from '../electron/assets/coral-orange.png'
   import { SvelteFlowProvider } from '@xyflow/svelte'
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
+  import CanvasSearch from './lib/components/CanvasSearch.svelte'
   import Sidebar from './lib/components/layout/Sidebar.svelte'
   import SidebarButtons from './lib/components/layout/SidebarButtons.svelte'
   import JobsTable from './lib/components/layout/JobsTable.svelte'
@@ -21,6 +22,9 @@
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
   import { workflowService } from './lib/stores/workflowService.svelte'
 
+  const canvasSearchScope = $derived(
+    JSON.stringify([graphStackState.generation, graphStackState.path])
+  )
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
     canvasActivityState.label ??
@@ -101,7 +105,15 @@
         <SidebarButtons />
       </div>
       <div class="main-content">
-        <JobsTable />
+        <JobsTable>
+          {#snippet belowTable()}
+            {#if !parameterNodeEditorState.isOpen}
+              {#key canvasSearchScope}
+                <CanvasSearch />
+              {/key}
+            {/if}
+          {/snippet}
+        </JobsTable>
         <div class="top-right-overlay">
           <ButtonToggleDarkMode />
         </div>

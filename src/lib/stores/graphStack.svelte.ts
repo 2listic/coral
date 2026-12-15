@@ -5,6 +5,7 @@ import type {
   RegisteredNodes,
 } from '../types/nodeTypes'
 import { currentProjectState } from './currentProjectStore.svelte.js'
+import { graphViewportState } from './graphViewport'
 import {
   getEdgesSnapshot,
   getNodesSnapshot,
@@ -134,14 +135,18 @@ export const graphStackState = {
     return graphGeneration
   },
 
-  nodePath(nodeId: string, stableId: unknown): string[] {
-    const parents = graphStack.slice(1).map(({ parentNodeId }, depth) => {
+  /** Stable IDs of the groups from the root to the current canvas. */
+  get path(): string[] {
+    return graphStack.slice(1).map(({ parentNodeId }, depth) => {
       const parent = graphStack[depth].current.nodes.find(
         ({ id }) => id === parentNodeId
       )
       return String(parent?.data.stable_id ?? parentNodeId)
     })
-    return [...parents, String(stableId ?? nodeId)]
+  },
+
+  nodePath(nodeId: string, stableId: unknown): string[] {
+    return [...this.path, String(stableId ?? nodeId)]
   },
 
   /** Older bound literals belong to their closest delegated execution scope. */
@@ -186,6 +191,7 @@ export const graphStackState = {
 
   /** Resets the context stack to a single empty root context. */
   reset(): void {
+    graphViewportState.clear()
     graphGeneration++
     graphStack = [
       {
