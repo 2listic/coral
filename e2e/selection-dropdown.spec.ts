@@ -123,7 +123,6 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       .getByRole('textbox', { name: 'choices' })
       .fill('baseline | alternate | third case')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await page.getByRole('button', { name: 'Back to graph' }).click()
     await dropdown.selectOption('third case')
     await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()

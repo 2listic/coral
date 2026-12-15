@@ -4,6 +4,8 @@
     instancePortId,
   } from '../../../protocol/dynamicPorts.mjs'
   import Button from './layout/Button.svelte'
+  import PlusIcon from './icons/PlusIcon.svelte'
+  import Modal, { getModal } from './layout/Modal.svelte'
   import RunConditionFields from './RunConditionFields.svelte'
   import SelectionFields from './SelectionFields.svelte'
   import { parameterHandle } from '../graph/handleIds'
@@ -28,6 +30,7 @@
   import { canvasRunState } from '../stores/canvasRun.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
 
+  const modalId = 'node-configuration-modal'
   let document = $derived(parameterNodeEditorState.document)
   let readOnly = $derived(
     document?.kind === 'resource'
@@ -103,6 +106,8 @@
     try {
       await parameterNodeEditorState.save()
       toastState.add({ message: 'Parameters saved', type: 'success' })
+      // Saving ends the edit; on failure the modal stays open with the draft.
+      getModal(modalId)?.close()
     } catch (error) {
       toastState.add({
         message:
@@ -156,36 +161,89 @@
     return true
   }
 
-  const backToGraph = async () => {
-    if (
-      document?.edited &&
-      !(await confirmAction({
-        message: 'Discard unsaved parameter changes and return to the graph?',
-        confirmText: 'Discard',
-        confirmVariant: 'delete',
-      }))
-    ) {
-      return
-    }
-    parameterNodeEditorState.close()
+  const confirmDiscard = async () =>
+    !document?.edited ||
+    (await confirmAction({
+      message: 'Discard unsaved parameter changes?',
+      confirmText: 'Discard',
+      confirmVariant: 'delete',
+    }))
+
+  const closeEditor = async () => {
+    if (await confirmDiscard()) getModal(modalId)?.close()
   }
+
+  // The store decides when the editor is open; the modal follows it.
+  $effect(() => {
+    if (parameterNodeEditorState.isOpen) getModal(modalId)?.open()
+    else getModal(modalId)?.close()
+  })
 </script>
 
-<div class="parameter-editor">
+<Modal
+  id={modalId}
+  closeOnBackdrop={false}
+  beforeClose={confirmDiscard}
+  onClose={() => parameterNodeEditorState.close()}
+>
   {#if document}
-    {#if document.kind === 'configuration' && document.preview}
-      {#if document.preview.loading}<p>Loading configuration…</p>{/if}
-      {#if document.preview.message}<p class="preview-message">
-          {document.preview.message}
-        </p>{/if}
-    {/if}
+    <div class="configuration-dialog">
+      <h2>
+        {document.kind === 'resource'
+          ? document.source.resource_id
+          : `${document.name} · Node configuration`}
+      </h2>
+      {#if document.kind === 'configuration' && document.preview}
+        {#if document.preview.loading}<p>Loading configuration…</p>{/if}
+        {#if document.preview.message}<p class="preview-message">
+            {document.preview.message}
+          </p>{/if}
+      {/if}
+      <div class="dialog-body">
+        {@render blocks()}
+      </div>
+      <div class="dialog-footer">
+        <div class="editor-info">
+          <span>
+            {#if readOnly}
+              Read-only parameters.
+            {:else}
+              Save records these values {document.kind === 'resource'
+                ? 'in the backend'
+                : 'on this node'}.
+            {/if}
+          </span>
+          {#if evaluated?.output_value !== undefined && !document.edited}
+            <span
+              >Evaluated output <output>{String(evaluated.output_value)}</output
+              ></span
+            >
+          {/if}
+        </div>
+        <Button onclick={closeEditor}>{readOnly ? 'Close' : 'Cancel'}</Button>
+        <Button
+          variant="action"
+          disabled={document.saving || readOnly}
+          onclick={save}
+        >
+          {document.saving ? 'Saving…' : 'Save'}
+        </Button>
+      </div>
+    </div>
+  {/if}
+</Modal>
+
+<!-- One card per contract source: instance ports (dynamic_ports), the execution
+     condition (supports_run_when → run_when), then the configuration template. -->
+{#snippet blocks()}
+  {#if document}
     {#if document.kind === 'configuration' && document.filePorts}
       {@const heading = Object.values(document.dynamicPorts ?? {}).some(
         (family) => family.binding === 'name'
       )
         ? 'Instance ports'
         : 'File ports'}
-      <section class="file-ports" aria-label={heading}>
+      <section class="file-ports card" aria-label={heading}>
         <h3>{heading}</h3>
         <div class="file-port-lists">
           {#each fileDirections.filter((direction) => document?.kind === 'configuration' && document.filePorts?.[direction.field] !== undefined) as direction (direction.field)}
@@ -196,6 +254,36 @@
             {@const noun = family?.binding === 'name' ? 'port' : 'file'}
             <div class="file-port-list">
               <h4>{family?.label} <small>{family?.type}</small></h4>
+              <!-- The add form comes before the list, so the input and output
+                   name fields stay on one row however many ports exist. -->
+              {#if !family?.actions || family.actions.includes('add')}
+                <form
+                  onsubmit={(event) => {
+                    event.preventDefault()
+                    addFilePort(direction.field)
+                  }}
+                >
+                  <input
+                    aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
+                    placeholder={family?.binding === 'path'
+                      ? 'mox.json'
+                      : family?.label}
+                    bind:value={portNames[direction.field]}
+                  />
+                  <Button
+                    type="submit"
+                    size="small"
+                    ariaLabel={`Add ${noun} ${direction.label.toLowerCase()}`}
+                    ><span class="icon-label"
+                      ><PlusIcon width="14px" height="14px" />{direction.label}
+                      {noun}</span
+                    ></Button
+                  >
+                </form>
+              {/if}
+              {#if portErrors[direction.field]}
+                <div role="alert">{portErrors[direction.field]}</div>
+              {/if}
               <ul>
                 {#each document.filePorts[direction.field] ?? [] as entry, index (JSON.stringify(entry))}
                   {@const name = instanceFileName(entry)}
@@ -248,50 +336,34 @@
                   </li>
                 {/each}
               </ul>
-              {#if !family?.actions || family.actions.includes('add')}
-                <form
-                  onsubmit={(event) => {
-                    event.preventDefault()
-                    addFilePort(direction.field)
-                  }}
-                >
-                  <input
-                    aria-label={`New ${noun} ${direction.label.toLowerCase()} name`}
-                    placeholder={family?.binding === 'path'
-                      ? 'mox.json'
-                      : family?.label}
-                    bind:value={portNames[direction.field]}
-                  />
-                  <Button type="submit" size="small"
-                    >Add {noun} {direction.label.toLowerCase()}</Button
-                  >
-                </form>
-              {/if}
-              {#if portErrors[direction.field]}
-                <div role="alert">{portErrors[direction.field]}</div>
-              {/if}
             </div>
           {/each}
         </div>
       </section>
     {/if}
     {#if document.kind === 'configuration' && document.runWhen !== undefined}
-      <RunConditionFields
-        condition={document.runWhen}
-        parameters={document.parameters}
-        exposures={document.exposures}
-        onchange={parameterNodeEditorState.setRunCondition}
-      />
+      <div class="card">
+        <h3>Execution condition</h3>
+        <RunConditionFields
+          condition={document.runWhen}
+          parameters={document.parameters}
+          exposures={document.exposures}
+          onchange={parameterNodeEditorState.setRunCondition}
+        />
+      </div>
     {/if}
     <div class="editor-content">
       {#if document.kind === 'configuration' && document.selection}
-        <SelectionFields
-          selection={document.selection}
-          onEdit={() => parameterNodeEditorState.markEdited()}
-        />
+        <div class="card">
+          <SelectionFields
+            selection={document.selection}
+            onEdit={() => parameterNodeEditorState.markEdited()}
+          />
+        </div>
       {:else}
         <ParametersView
           parameters={document.parameters}
+          rootHeading="Configuration"
           {readOnly}
           openSections={document.kind === 'configuration'
             ? document.openSections
@@ -313,65 +385,66 @@
         />
       {/if}
     </div>
-    <div class="editor-footer">
-      <div class="editor-actions">
-        <Button
-          variant="action"
-          size="small"
-          disabled={document.saving || readOnly}
-          onclick={save}
-        >
-          {document.saving ? 'Saving…' : 'Save'}
-        </Button>
-        <Button size="small" onclick={backToGraph}>Back to graph</Button>
-      </div>
-      <div class="editor-info">
-        {#if document.kind === 'resource'}
-          <span class="editor-label">{document.source.resource_id}</span>
-        {:else}
-          <span class="editor-label">{document.name} · Node configuration</span>
-        {/if}
-        <span>
-          {#if readOnly}
-            Read-only parameters.
-          {:else}
-            Save records these values {document.kind === 'resource'
-              ? 'in the backend'
-              : 'on this node'}.
-          {/if}
-        </span>
-        {#if evaluated?.output_value !== undefined && !document.edited}
-          <span>Evaluated output</span>
-          <output>{String(evaluated.output_value)}</output>
-        {/if}
-      </div>
-    </div>
   {/if}
-</div>
+{/snippet}
 
 <style>
   .preview-message {
+    /* Ends where the cards end: the body below keeps this space for its scrollbar. */
+    margin: 0 0.5rem 0 0;
+    padding: 0.5rem 0.75rem;
+    border-left: 3px solid var(--link-color);
+    border-radius: 4px;
+    background: var(--surface-color);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
     white-space: pre-line;
   }
 
-  .parameter-editor {
-    position: relative;
+  /* Title and footer stay put; only the body scrolls, however long the tree. */
+  .configuration-dialog {
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    width: 100%;
-    height: 100%;
-    background: var(--background-color);
+    gap: 0.75rem;
+    /* One column of rows: wider only spreads names and fields apart. */
+    width: min(60rem, calc(100vw - 4rem));
+    max-height: calc(100vh - 6rem);
+    padding: 0.5rem 1rem;
     color: var(--ternary-color);
   }
 
-  .file-ports {
-    max-height: 45%;
-    overflow: auto;
-    padding: 1rem;
-    border-bottom: 1px solid var(--border-color);
+  .configuration-dialog h2 {
+    margin: 0;
   }
 
-  .file-ports h3,
+  .dialog-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 0.5rem;
+  }
+
+  /* Same card as the top-level blocks drawn by ParametersView. */
+  .card {
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--surface-color);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  }
+
+  .card h3 {
+    margin: 0.25rem 0.25rem 0.5rem;
+    font-size: 1rem;
+  }
+
+  .dialog-footer {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding-top: 1rem;
+  }
+
   .file-ports h4,
   .file-ports ul {
     margin: 0 0 0.5rem;
@@ -390,69 +463,52 @@
     min-width: 0;
   }
 
+  .file-port-list form {
+    margin-bottom: 0.5rem;
+  }
+
+  /* Plain buttons keep their aria-labels; the colours match Button's default. */
   .file-port-list li button {
     margin-inline-start: 0.6rem;
+    padding: 0.1rem 0.5rem;
+    border: 1px solid var(--ternary-color);
+    border-radius: 8px;
+    background-color: var(--secondary-color);
+    color: var(--ternary-color);
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .file-port-list li button:hover:not(:disabled) {
+    border-color: var(--border-color-hover);
+  }
+
+  .file-port-list li button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 
   .file-port-list input {
     min-width: 0;
     padding: 0.35rem 0.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--background-color);
   }
 
-  .editor-content {
-    min-height: 0;
-    flex: 1;
-  }
-
-  .editor-content :global(.parameters-view) {
-    box-sizing: border-box;
-    height: 100%;
-    /* Keeps the last rows scrollable above the footer. */
-    padding-bottom: 8rem;
-  }
-
-  .editor-footer {
-    position: absolute;
-    left: 1rem;
-    right: 1rem;
-    bottom: 1rem;
-    z-index: 10;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.5rem;
-    pointer-events: none;
-  }
-
-  .editor-actions {
-    pointer-events: auto;
-    display: flex;
+  .icon-label {
+    display: inline-flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 62rem;
-    background: var(--surface-color);
-    box-shadow: 0 0.2rem 0.8rem
-      color-mix(in srgb, var(--ternary-color) 8%, transparent);
+    gap: 0.25rem;
   }
 
   .editor-info {
-    pointer-events: auto;
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
-    max-width: 100%;
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.5rem;
-    background: var(--surface-color);
+    margin-right: auto;
+    min-width: 0;
     font-size: 0.8rem;
-  }
-
-  .editor-label {
-    overflow: hidden;
-    font-family: monospace;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    opacity: 0.7;
+    opacity: 0.8;
   }
 </style>

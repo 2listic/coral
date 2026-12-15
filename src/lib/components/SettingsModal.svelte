@@ -130,39 +130,63 @@
   }
 </script>
 
-<Modal id={modalId} size={parameters ? 'lg' : 'md'} closeOnBackdrop={!busy}>
-  <h2>{title}</h2>
-  {#if parameters}
-    <fieldset disabled={busy}>
-      <ParametersView
-        {parameters}
-        {sectionRenames}
-        onChange={(draft) => (parameters = draft)}
-        onEdit={() => {}}
-      />
-    </fieldset>
-  {/if}
-  {#if error}
-    <p role="alert">{error}</p>
-  {:else if busy && !parameters}
-    <p role="status">Loading settings…</p>
-  {/if}
-  <div class="actions">
-    <Button onclick={() => getModal(modalId)?.close()} disabled={busy}
-      >Close</Button
-    >
+<Modal id={modalId} closeOnBackdrop={!busy}>
+  <div class="settings-dialog">
+    <h2>{title}</h2>
     {#if parameters}
-      <Button onclick={importConfiguration} disabled={busy}
-        >Import from file</Button
-      >
-      <Button variant="action" onclick={saveConfiguration} disabled={busy}
-        >Save</Button
-      >
+      <!-- A div scrolls: Chromium does not clip a scrolling fieldset inside a flex column. -->
+      <div class="dialog-body">
+        <fieldset disabled={busy}>
+          <ParametersView
+            {parameters}
+            {sectionRenames}
+            onChange={(draft) => (parameters = draft)}
+            onEdit={() => {}}
+          />
+        </fieldset>
+      </div>
     {/if}
+    {#if error}
+      <p role="alert">{error}</p>
+    {:else if busy && !parameters}
+      <p role="status">Loading settings…</p>
+    {/if}
+    <div class="actions">
+      <Button onclick={() => getModal(modalId)?.close()} disabled={busy}
+        >Cancel</Button
+      >
+      {#if parameters}
+        <Button onclick={importConfiguration} disabled={busy}
+          >Import from file</Button
+        >
+        <Button variant="action" onclick={saveConfiguration} disabled={busy}
+          >Save</Button
+        >
+      {/if}
+    </div>
   </div>
 </Modal>
 
 <style>
+  /* Same frame as the node configuration modal: only the tree scrolls. */
+  .settings-dialog {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    width: min(60rem, calc(100vw - 4rem));
+    max-height: calc(100vh - 6rem);
+    padding: 0.5rem 1rem;
+  }
+  h2 {
+    margin: 0;
+  }
+  .dialog-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 0.5rem;
+  }
   fieldset {
     border: 0;
     min-width: 0;
@@ -173,6 +197,6 @@
     display: flex;
     justify-content: flex-end;
     gap: 0.75rem;
-    margin-top: 1rem;
+    padding-top: 1rem;
   }
 </style>

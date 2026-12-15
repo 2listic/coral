@@ -1,5 +1,7 @@
 <script lang="ts">
   import SelectionFields from './SelectionFields.svelte'
+  import TrashIcon from './icons/TrashIcon.svelte'
+  import PlusIcon from './icons/PlusIcon.svelte'
   import {
     validateSelection,
     type SelectionValue,
@@ -51,6 +53,8 @@
       connected: boolean
       value?: string | number | boolean
     }
+    /** Title of the card holding the fields outside any section; none when omitted. */
+    rootHeading?: string
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -67,10 +71,24 @@
     openSections = [],
     exposures = [],
     primitiveValue,
+    rootHeading,
     onExposureChange,
   }: Props = $props()
 
+  const hasRootLeaves = $derived(
+    Object.entries(parameters).some(
+      ([key, node]) => key !== '__extra' && isParameterLeaf(node)
+    )
+  )
+
   const setParameters = (next: ParameterTree) => onChange(next)
+
+  const hasLeaf = (tree: ParameterTree): boolean =>
+    Object.entries(tree).some(
+      ([key, node]) =>
+        key !== '__extra' &&
+        (isParameterLeaf(node) || (isParameterTree(node) && hasLeaf(node)))
+    )
 
   const markEdited = () => onEdit()
 
@@ -208,6 +226,10 @@
     prefix.every((key, index) => key === path[index])
   const isOpenSection = (path: string[]) =>
     openSections.some((prefix) => isWithin(path, prefix))
+  // Only trees with an open section can offer "Make dropdown"; elsewhere the column would stay empty.
+  const dropdownColumn = $derived(
+    !!onExposureChange && !readOnly && openSections.length > 0
+  )
 
   // Action: sets open once on mount, then lets the browser own the state.
   // No update() → Svelte never re-applies this on re-renders, so user-opened
@@ -343,24 +365,44 @@
 
 <div class="parameters-view">
   <div class="tree">
-    {#snippet exposureHeader(secondColumn: boolean)}
-      <div class="exposure-header" class:second-column={secondColumn}>
-        <div class="exposure-switches" aria-hidden="true">
+    {#snippet exposureHeader()}
+      <div class="exposure-header" aria-hidden="true">
+        <span class="row-columns with-exposure">
           <span>Input</span>
           <span>{primitiveValue ? '' : 'Output'}</span>
-        </div>
+          <span></span>
+        </span>
       </div>
     {/snippet}
 
-    {#snippet renderTree(tree: ParameterTree, depth: number, path: string[])}
+    {#snippet renderEntries(
+      tree: ParameterTree,
+      depth: number,
+      path: string[],
+      only: 'all' | 'leaves' | 'sections'
+    )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
       {@const canAdd = !readOnly && isOpenSection(path)}
-      {@const entries = Object.entries(tree).filter(
-        ([key]) => key !== '__extra'
-      )}
-      {@const leafKeys = entries
-        .filter(([, node]) => isParameterLeaf(node))
-        .map(([key]) => key)}
+      <!-- Leaves before sections, as deal.II writes parameter files: a section's
+           own settings come first, then its subsections. -->
+      {@const entries = Object.entries(tree)
+        .filter(
+          ([key, node]) =>
+            key !== '__extra' &&
+            (only === 'all' || (only === 'leaves') === isParameterLeaf(node))
+        )
+        .sort(
+          ([, a], [, b]) =>
+            Number(!isParameterLeaf(a)) - Number(!isParameterLeaf(b))
+        )}
+      {@const firstLeaf = entries.find(([, node]) =>
+        isParameterLeaf(node)
+      )?.[0]}
+      <!-- One header per top-level section, covering its nested sections too:
+           the columns sit at the same right edge at every depth. -->
+      {#if onExposureChange && depth === 1 && hasLeaf(tree)}
+        {@render exposureHeader()}
+      {/if}
       {#each entries as [key, val] (key)}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
@@ -377,14 +419,13 @@
               : isBooleanParameter(val) || exposure?.type === 'bool'
                 ? 'bool'
                 : parsePatternType(val)}
-          <!-- Column headers before a level's first leaf. Inside a section the
-               leaves can form two grid columns (≥900px), each needing its own. -->
-          {#if onExposureChange && key === leafKeys[0]}
-            {@render exposureHeader(false)}
-            {#if depth > 0 && leafKeys.length > 1}
-              {@render exposureHeader(true)}
-            {/if}
+          {#if onExposureChange && depth === 0 && key === firstLeaf}
+            {@render exposureHeader()}
           {/if}
+          {@const connectedPrimitive =
+            primitiveInput && primitiveValue?.connected}
+          {@const toggle = inputType === 'bool' && !connectedPrimitive}
+          {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
           <div class="param-leaf">
             {#if val.documentation}
               <span
@@ -392,99 +433,124 @@
                 class:extra={val.__extra}
                 title={val.documentation}>i</span
               >
+            {:else}
+              <span class="param-doc-space"></span>
             {/if}
-            {#if primitiveInput && primitiveValue?.connected}
-              <label>
-                <span class="param-name">{key}</span>
+            <!-- The switch names itself through ariaLabel; other fields take
+                 their accessible name from this label. -->
+            <svelte:element
+              this={toggle ? 'span' : 'label'}
+              for={toggle ? undefined : fieldId}
+              class="param-name"
+              class:extra={val.__extra}
+              title={val.documentation || undefined}>{key}</svelte:element
+            >
+            {#if dropdownColumn}
+              <span class="dropdown-cell">
+                {#if canAdd && !isSelectionParameter(val)}
+                  <button
+                    type="button"
+                    class="row-btn"
+                    aria-label={`Make a dropdown for ${key}`}
+                    title="Offer a fixed list of values, chosen on the canvas"
+                    onclick={() => editSelectionInput([...path, key], val)}
+                    >Make dropdown</button
+                  >
+                {/if}
+              </span>
+            {/if}
+            <span class="param-value">
+              {#if connectedPrimitive}
                 <input
+                  id={fieldId}
                   type="text"
-                  value={primitiveValue.value ?? ''}
+                  value={primitiveValue?.value ?? ''}
                   disabled
                 />
-              </label>
-            {:else if inputType === 'bool' && onExposureChange}
-              <div class="param-toggle" class:extra={val.__extra}>
+              {:else if toggle}
                 <ToggleSwitch
-                  label={key}
+                  ariaLabel={key}
                   title={val.documentation || undefined}
                   size="small"
                   checked={val.value === 'true'}
                   disabled={inputLocked}
                   onchange={(event) => updateBoolean(val, event)}
                 />
-              </div>
-            {:else}
-              <label title={val.documentation || undefined}>
-                <span class="param-name" class:extra={val.__extra}>{key}</span>
-                {#if inputType === 'bool'}
-                  <input
-                    type="checkbox"
-                    checked={val.value === 'true'}
-                    disabled={inputLocked}
-                    onchange={(event) => updateBoolean(val, event)}
-                  />
-                {:else if inputType === 'selection'}
-                  {@const options =
-                    exposure?.choices ?? parameterSelectionOptions(tree, val)}
-                  <select
-                    value={val.value}
-                    disabled={inputLocked}
-                    onchange={(e) => {
-                      val.value = (e.target as HTMLSelectElement).value
-                      markEdited()
-                    }}
-                  >
-                    {#if val.selection_options && !options.includes(val.value)}
-                      <option value={val.value} disabled
-                        >Choose an option</option
-                      >
-                    {/if}
-                    {#each options as opt (opt)}
-                      <option value={opt}>{opt}</option>
-                    {/each}
-                  </select>
-                {:else if inputType === 'number'}
-                  <input
-                    type="number"
-                    value={val.value}
-                    disabled={inputLocked}
-                    min={val.editor?.minimum}
-                    max={val.editor?.maximum}
-                    step={(
-                      val.editor
-                        ? val.editor.kind === 'integer'
-                        : val.pattern_description?.startsWith('[Integer')
-                    )
-                      ? '1'
-                      : 'any'}
-                    onchange={(e) => {
-                      val.value = (e.target as HTMLInputElement).value
-                      markEdited()
-                    }}
+              {:else if inputType === 'selection'}
+                {@const options =
+                  exposure?.choices ?? parameterSelectionOptions(tree, val)}
+                <select
+                  id={fieldId}
+                  value={val.value}
+                  disabled={inputLocked}
+                  onchange={(e) => {
+                    val.value = (e.target as HTMLSelectElement).value
+                    markEdited()
+                  }}
+                >
+                  {#if val.selection_options && !options.includes(val.value)}
+                    <option value={val.value} disabled>Choose an option</option>
+                  {/if}
+                  {#each options as opt (opt)}
+                    <option value={opt}>{opt}</option>
+                  {/each}
+                </select>
+              {:else if inputType === 'number'}
+                <input
+                  id={fieldId}
+                  type="number"
+                  value={val.value}
+                  disabled={inputLocked}
+                  min={val.editor?.minimum}
+                  max={val.editor?.maximum}
+                  step={(
+                    val.editor
+                      ? val.editor.kind === 'integer'
+                      : val.pattern_description?.startsWith('[Integer')
+                  )
+                    ? '1'
+                    : 'any'}
+                  onchange={(e) => {
+                    val.value = (e.target as HTMLInputElement).value
+                    markEdited()
+                  }}
+                />
+              {:else}
+                <input
+                  id={fieldId}
+                  type="text"
+                  value={val.value}
+                  disabled={inputLocked}
+                  oninput={(e) => {
+                    val.value = (e.target as HTMLInputElement).value
+                    markEdited()
+                  }}
+                />
+              {/if}
+              {#if exposure?.input && !readOnly}
+                <small
+                  class="exposed-note"
+                  title={`${key} is a graph input: a connected value is used instead of this one`}
+                  >from input</small
+                >
+              {/if}
+            </span>
+            <!-- Every row has the same cells, empty when not offered, so the
+                 switches and the delete button line up with the header. -->
+            <span class="row-columns" class:with-exposure={!!onExposureChange}>
+              {#if onExposureChange}
+                {#if !primitiveValue || primitiveInput}
+                  <ToggleSwitch
+                    size="small"
+                    ariaLabel={`Expose ${key} as input`}
+                    title={`Expose ${key} as a graph input`}
+                    checked={exposure?.input ?? false}
+                    onchange={(event) =>
+                      toggleExposure(event, [...path, key], val, 'input')}
                   />
                 {:else}
-                  <input
-                    type="text"
-                    value={val.value}
-                    disabled={inputLocked}
-                    oninput={(e) => {
-                      val.value = (e.target as HTMLInputElement).value
-                      markEdited()
-                    }}
-                  />
+                  <span></span>
                 {/if}
-              </label>
-            {/if}
-            {#if onExposureChange && (!primitiveValue || primitiveInput)}
-              <div class="exposure-switches">
-                <ToggleSwitch
-                  size="small"
-                  ariaLabel={`Expose ${key} as input`}
-                  title={`Expose ${key} as a graph input`}
-                  checked={exposure?.input ?? false}
-                  onchange={(event) =>
-                    toggleExposure(event, [...path, key], val, 'input')}
-                />
                 {#if !primitiveValue}
                   <ToggleSwitch
                     size="small"
@@ -494,29 +560,26 @@
                     onchange={(event) =>
                       toggleExposure(event, [...path, key], val, 'output')}
                   />
+                {:else}
+                  <span></span>
                 {/if}
-              </div>
-            {/if}
-            {#if canAdd && onExposureChange && !isSelectionParameter(val)}
-              <button
-                type="button"
-                class="duplicate-btn"
-                aria-label={`Configure selection input for ${key}`}
-                onclick={() => editSelectionInput([...path, key], val)}
-                >Selection input…</button
-              >
-            {/if}
-            {#if canAdd}
-              <button
-                type="button"
-                class="delete-btn"
-                aria-label={`Delete parameter ${key}`}
-                onclick={() => deleteExtraNode(path, key)}>× Delete</button
-              >
-            {/if}
+              {/if}
+              {#if canAdd}
+                <button
+                  type="button"
+                  class="delete-btn"
+                  aria-label={`Delete parameter ${key}`}
+                  title="Delete parameter"
+                  onclick={() => deleteExtraNode(path, key)}
+                  ><TrashIcon width="16px" height="16px" /></button
+                >
+              {:else}
+                <span></span>
+              {/if}
+            </span>
           </div>
         {:else}
-          <details use:setInitialOpen={depth < 1}>
+          <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
             <summary class:extra={isExtraNode(val)}>
               {key}
               <button
@@ -541,45 +604,69 @@
                   }}>Rename</button
                 >
               {/if}
-              {#if isExtraNode(val) || canAdd}
-                <button
-                  type="button"
-                  class="delete-btn"
-                  disabled={readOnly}
-                  title="Delete section"
-                  onclick={(e) => {
-                    e.stopPropagation()
-                    deleteExtraNode(path, key)
-                  }}>× Delete</button
-                >
-              {/if}
+              <span
+                class="row-columns"
+                class:with-exposure={!!onExposureChange}
+              >
+                {#if onExposureChange}<span></span><span></span>{/if}
+                {#if isExtraNode(val) || canAdd}
+                  <button
+                    type="button"
+                    class="delete-btn"
+                    disabled={readOnly}
+                    aria-label={`Delete section ${key}`}
+                    title="Delete section"
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      deleteExtraNode(path, key)
+                    }}><TrashIcon width="16px" height="16px" /></button
+                  >
+                {:else}
+                  <span></span>
+                {/if}
+              </span>
             </summary>
             <div class="section-content">
-              {@render renderTree(val as ParameterTree, depth + 1, [
-                ...path,
-                key,
-              ])}
+              {@render renderEntries(
+                val as ParameterTree,
+                depth + 1,
+                [...path, key],
+                'all'
+              )}
             </div>
           </details>
         {/if}
       {/each}
-      {#if canAdd}
+      {#if canAdd && only !== 'leaves'}
         <div class="section-add-actions">
           <Button
             size="small"
+            ariaLabel="Add parameter"
             onclick={() => editSectionName(path, '', 'add-parameter')}
-            >Add parameter</Button
+            ><span class="icon-label"
+              ><PlusIcon width="14px" height="14px" />Parameter</span
+            ></Button
           >
           <Button
             size="small"
+            ariaLabel="Add section"
             onclick={() => editSectionName(path, '', 'add-section')}
-            >Add section</Button
+            ><span class="icon-label"
+              ><PlusIcon width="14px" height="14px" />Section</span
+            ></Button
           >
         </div>
       {/if}
     {/snippet}
 
-    {@render renderTree(parameters, 0, [])}
+    <!-- Top level: one card for the fields outside any section, then one card per section. -->
+    {#if hasRootLeaves}
+      <div class="card">
+        {#if rootHeading}<h3 class="card-heading">{rootHeading}</h3>{/if}
+        {@render renderEntries(parameters, 0, [], 'leaves')}
+      </div>
+    {/if}
+    {@render renderEntries(parameters, 0, [], 'sections')}
   </div>
 </div>
 
@@ -622,20 +709,49 @@
 </Modal>
 
 <style>
+  /* The host dialog scrolls; the view itself sizes to its content. */
   .parameters-view {
     width: 100%;
-    height: 100%;
-    background-color: var(--background-color);
-    overflow-y: auto;
     color: var(--ternary-color);
-  }
-
-  .tree {
-    padding: 7rem 2rem 2rem 1rem;
   }
 
   details {
     margin: 0.25rem 0;
+    /* Lets the height below animate to and from auto, so the dialog grows and shrinks smoothly. */
+    interpolate-size: allow-keywords;
+  }
+
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 0.2s ease,
+      content-visibility 0.2s allow-discrete;
+  }
+
+  details[open]::details-content {
+    height: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    details::details-content {
+      transition: none;
+    }
+  }
+
+  /* Top-level blocks: the fields outside any section, then each section. */
+  .card {
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--surface-color);
+    /* As the jobs table: black, so it shows on the light modal gradient and vanishes in dark mode. */
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  }
+
+  .card-heading {
+    margin: 0.25rem 0.25rem 0.5rem;
+    font-size: 1rem;
   }
 
   summary {
@@ -677,11 +793,11 @@
 
   .duplicate-btn {
     margin-left: auto;
-    opacity: 0;
   }
 
   .duplicate-btn,
   .rename-btn,
+  .row-btn,
   .delete-btn {
     border: 1px solid transparent;
     background: transparent;
@@ -693,23 +809,22 @@
     flex: 0 0 auto;
   }
 
-  summary:hover .duplicate-btn,
-  summary:focus-within .duplicate-btn,
-  summary:hover .delete-btn,
-  summary:focus-within .delete-btn,
-  .param-leaf:hover .delete-btn,
-  .param-leaf:focus-within .delete-btn {
-    opacity: 1;
-  }
-
   .duplicate-btn:hover,
   .rename-btn:hover,
+  .row-btn:hover,
   .delete-btn:hover {
     border-color: var(--ternary-color);
   }
 
+  .row-btn {
+    border-color: var(--border-color);
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
   .delete-btn {
-    opacity: 0;
+    display: inline-flex;
+    padding: 0.2rem;
   }
 
   .section-content {
@@ -719,24 +834,9 @@
   }
 
   summary.extra,
-  .param-toggle.extra,
   .param-name.extra,
   .param-doc.extra {
     color: var(--link-color);
-  }
-
-  @media (min-width: 900px) {
-    /* only apply when viewport is ≥ 900px */
-    .section-content {
-      display: grid;
-      grid-template-columns: 1fr 1fr; /* two equal-width columns */
-      column-gap: 2.5rem;
-    }
-
-    /* :global() needed because <details> rendered inside a snippet */
-    .section-content :global(details) {
-      grid-column: 1 / -1; /* span both columns so a section never splits across them */
-    }
   }
 
   .param-leaf {
@@ -746,54 +846,50 @@
     padding: 0.25rem 0.25rem;
   }
 
-  .param-leaf > label,
-  .param-toggle {
+  /* Fixed widths after the name keep every value field at the same x,
+     whatever the depth, the name length or the field kind. */
+  .dropdown-cell {
+    flex: 0 0 7.5rem;
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .param-value {
+    flex: 0 0 24rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
     min-width: 0;
   }
 
-  .param-toggle :global(.toggle) {
-    flex: 1;
-    min-width: 0;
-    justify-content: space-between;
-    font-size: 0.85rem;
-  }
-
-  .param-toggle :global(.toggle-label) {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  /* Two fixed-width columns at the right edge of the row; the header uses the
-     same box, so its labels sit over the switches. */
-  .exposure-switches {
+  /* Fixed-width cells at the right edge of every row and of the header:
+     Input, Output and delete, or only delete when nothing can be exposed. */
+  .row-columns {
     display: grid;
-    grid-template-columns: repeat(2, 3rem);
+    grid-template-columns: 2rem;
     justify-items: center;
     align-items: center;
     flex: 0 0 auto;
-    font-size: 0.7rem;
+  }
+
+  .row-columns.with-exposure {
+    grid-template-columns: 3.5rem 3.5rem 2rem;
   }
 
   .exposure-header {
     display: flex;
     justify-content: flex-end;
     padding: 0.25rem 0.25rem 0;
+    font-size: 0.8rem;
+    opacity: 0.85;
+  }
+
+  .exposed-note {
+    font-size: 0.7rem;
+    font-style: italic;
     opacity: 0.7;
-  }
-
-  /* One column below 900px, so only the first header is needed there. */
-  .exposure-header.second-column {
-    display: none;
-  }
-
-  @media (min-width: 900px) {
-    .exposure-header.second-column {
-      display: flex;
-    }
+    white-space: nowrap;
   }
 
   .param-leaf input:disabled,
@@ -803,27 +899,28 @@
   }
 
   .param-name {
-    flex: 1 1 50%;
-    font-size: 0.85rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 0.95rem;
   }
 
+  /* Same look as the other dialog fields, such as the File port name. */
   .param-leaf input[type='text'],
   .param-leaf input[type='number'],
   .param-leaf select {
-    flex: 1 1 50%;
-    padding: 0.25rem 0.4rem;
-    background: var(--primary-color);
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    background: var(--background-color);
     color: var(--ternary-color);
-    border: 1px solid var(--xy-edge-stroke, #555);
-    border-radius: 3px;
-    font-size: 0.85rem;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
     min-width: 0;
   }
 
-  .param-leaf input[type='checkbox'] {
-    width: 1rem;
-    height: 1rem;
-    margin-left: auto;
+  .param-doc-space {
+    flex: 0 0 1.2rem;
   }
 
   .param-doc {
@@ -848,9 +945,14 @@
   }
 
   .section-add-actions {
-    grid-column: 1 / -1;
     display: flex;
     gap: 0.4rem;
+  }
+
+  .icon-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
   }
 
   .section-modal h2 {
