@@ -31,21 +31,9 @@ After the build you should have:
 
 ## Configure the app
 
-Open **Settings** and set the following under **Execution Mode**:
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-| Setting           | Value                                                           |
-| ----------------- | --------------------------------------------------------------- |
-| Location          | `local`                                                         |
-| Backend kind      | `coral`                                                         |
-| Working directory | `<repo>/local_runs/coral` (or any writable directory)           |
-| Coral binary path | `<repo>/coral/build/core/coral`                                 |
-| Coral plugin path | `<repo>/coral/build/backends/dealii/libcoral_backend_dealii.so` |
-
-> The **Coral plugin path** field accepts a plugin file path (use **Browse**) or any free-text value
-> passed to the backend's `-p` flag — for example a comma-separated list of module names. Type it
-> directly when it isn't a file on disk.
-
-Click **Save & Sync** to probe the binary, load the node registry into the sidebar, and confirm everything works.
+Declare a local host with writable work and run directories and a CORAL target with the absolute binary and plugin paths from the build above. Place the delegated stage and open its child canvas.
 
 ## Manual testing
 
