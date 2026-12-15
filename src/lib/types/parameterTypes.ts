@@ -1,3 +1,5 @@
+export type ConfigurationSchema = boolean | Record<string, unknown>
+
 export type ParameterLeaf = {
   value: string
   default_value: string
@@ -9,8 +11,8 @@ export type ParameterLeaf = {
     maximum?: number
     port_type?: string
   }
-  pattern: string
-  pattern_description: string
+  pattern?: string
+  pattern_description?: string
   actions?: string
   selection_options?: string
   __extra?: boolean

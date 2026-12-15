@@ -62,6 +62,7 @@ export type FileConnections = InstanceFilePorts & {
 export type ResolvedFiles = {
   message?: string
   inherited_configuration?: ParameterTree
+  configuration_schema?: import('./parameterTypes').ConfigurationSchema
   choices?: { token: string; label: string }[]
   valid?: string[]
 }

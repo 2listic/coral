@@ -8,6 +8,7 @@
   interface Props {
     modalId: string
     title?: string
+    registerName?: boolean
     submitText?: string
     onCreate: (_name: string) => Promise<void> | void
   }
@@ -16,6 +17,7 @@
     modalId,
     title = 'Create Network Node',
     submitText = 'Create',
+    registerName = true,
     onCreate,
   }: Props = $props()
 
@@ -54,6 +56,7 @@
     }
 
     if (
+      registerName &&
       isNodeInNetworkNodes(name) &&
       !(await confirmAction({
         title: `Network Node with the name '${name}' Already Exists`,

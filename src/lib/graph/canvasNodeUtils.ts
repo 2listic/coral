@@ -172,10 +172,6 @@ const cloneNodeDefinition = (
     arguments: nodeDefinition.arguments.map((argument) => ({ ...argument })),
     inputs: [...nodeDefinition.inputs],
     outputs: [...nodeDefinition.outputs],
-    ...('parameter_file' in nodeDefinition &&
-      nodeDefinition.parameter_file && {
-        parameter_file: structuredClone(nodeDefinition.parameter_file),
-      }),
     ...('parameter_bindings' in nodeDefinition &&
       nodeDefinition.parameter_bindings && {
         parameter_bindings: {

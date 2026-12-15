@@ -147,7 +147,6 @@ export const parameterExposureArgument = (
 export const nodeParameterExposures = (
   data: Pick<
     StandardNodeDefinition,
-    | 'parameter_file'
     | 'parameter_bindings'
     | 'configuration_exposures'
     | 'workflow_inputs'
@@ -155,11 +154,7 @@ export const nodeParameterExposures = (
   >
 ): ParameterExposure[] => {
   const exposures = normalizeParameterExposures(
-    (
-      data.configuration_exposures ??
-      data.parameter_bindings ??
-      data.parameter_file
-    )?.exposures
+    (data.configuration_exposures ?? data.parameter_bindings)?.exposures
   )
   if (data.workflow_inputs && data.value?.workflow) {
     exposures.push(...workflowParameterInputs(data.value as Network))
@@ -239,11 +234,7 @@ function workflowParameterInputs(
         return workflowParameterInputs(node.value, address + '_')
       }
       return normalizeParameterExposures(
-        (
-          node.configuration_exposures ??
-          node.parameter_bindings ??
-          node.parameter_file
-        )?.exposures
+        (node.configuration_exposures ?? node.parameter_bindings)?.exposures
       )
         .filter(
           (port) =>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { login } from '../requests/authentication'
+  import { canvasActivityState } from '../stores/canvasActivity.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import Button from './layout/Button.svelte'
   import { getModal } from './layout/Modal.svelte'
@@ -14,7 +15,7 @@
     if (formElement.checkValidity()) {
       const data = { username, password }
       try {
-        await login(data)
+        await canvasActivityState.track('Logging in', () => login(data))
       } catch (error) {
         console.error('Login failed:', error)
         password = ''

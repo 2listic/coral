@@ -37,11 +37,13 @@ export type Argument = {
   min_connections?: number
   max_connections?: number | null
   configuration_path?: string[]
+  file_path?: string
 } & InheritanceMetadata
 
 /** Parameter types include native elementary types advertised by a registry. */
 export type ParameterPortType = string
 
+/** Frontend-only exposure metadata for one parameter-file leaf. */
 export type ParameterExposure = {
   choices?: string[]
   path: string[]
@@ -153,7 +155,6 @@ export const nodeColors = {
 }
 
 /** Border colour of a string literal marked as a parameter file. */
-export const PARAMETER_FILE_COLOR = 'darkorange'
 
 export enum Type {
   SELECTION = 'selection',
@@ -280,7 +281,6 @@ export type StandardNodeDefinition = {
   derived?: string[]
   value?: any
   is_valid?: boolean
-  parameter_file?: ParameterFileMetadata
   parameter_bindings?: ParameterFileMetadata
   /** Parameter document of the node: the registry's template, or the instance's own copy. */
   configuration?: ParameterTree
@@ -412,7 +412,6 @@ export type LeanStandardNode = {
   value?: string
   name?: string
   position?: { x: number; y: number }
-  parameter_file?: ParameterFileMetadata
   parameter_bindings?: ParameterFileMetadata
   configuration?: ParameterTree
   configuration_exposures?: ParameterFileMetadata

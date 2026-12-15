@@ -183,7 +183,6 @@ const validationNodeData = (
     ...('run_when' in node && node.run_when && { run_when: node.run_when }),
     ...(node.base !== undefined && { base: node.base }),
     ...(node.bases !== undefined && { bases: [...node.bases] }),
-    ...(node.parameter_file && { parameter_file: node.parameter_file }),
     ...(node.parameter_bindings && {
       parameter_bindings: node.parameter_bindings,
     }),
@@ -358,9 +357,6 @@ const mergeNodeData = (
       ...(regularNode.choices && { choices: regularNode.choices }),
       ...(regularNode.run_when && { run_when: regularNode.run_when }),
       ...(regularNode.value !== undefined && { value: regularNode.value }),
-      ...(regularNode.parameter_file && {
-        parameter_file: normalizeParameterFile(regularNode.parameter_file),
-      }),
       ...(regularNode.parameter_bindings && {
         parameter_bindings: normalizeParameterFile(
           regularNode.parameter_bindings
@@ -623,9 +619,6 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
       )
         node.value = data.value
       // Kept with no exposures: the marker is what makes the node a parameter file.
-      if ('parameter_file' in data && data.parameter_file) {
-        node.parameter_file = normalizeParameterFile(data.parameter_file)
-      }
       if ('parameter_bindings' in data && data.parameter_bindings) {
         node.parameter_bindings = normalizeParameterFile(
           data.parameter_bindings

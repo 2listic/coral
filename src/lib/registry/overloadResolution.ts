@@ -823,15 +823,11 @@ const concreteFamilyData = (
 ): StandardNodeDefinition => {
   // Literal and parameter-file fields are set on the canvas node, outside the family type.
   const own = family as OverloadNodeDefinition &
-    Pick<
-      StandardNodeDefinition,
-      'value' | 'parameter_bindings' | 'parameter_file'
-    >
+    Pick<StandardNodeDefinition, 'value' | 'parameter_bindings'>
   return {
     ...candidate,
     ...(own.name !== undefined && { name: own.name }),
     ...(own.value !== undefined && { value: own.value }),
-    ...(own.parameter_file && { parameter_file: own.parameter_file }),
     ...(own.parameter_bindings && {
       parameter_bindings: own.parameter_bindings,
     }),

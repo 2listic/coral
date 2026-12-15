@@ -1,67 +1,46 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  parameterFileExists: vi.fn(),
-  parameterFileTarget: vi.fn((location: string, fileName: string) => ({
-    location,
-    workingDirectory: '/work',
-    fileName,
-  })),
+  settings: { visualizerUrl: 'https://visualizer.example' },
   openNewWindow: vi.fn(),
   addToast: vi.fn(),
 }))
 
-vi.mock('../stores/executionSelection.svelte', () => ({
-  executionSelectionState: { location: 'remote' },
-}))
-vi.mock('../stores/settingsStore.svelte', () => ({
-  settingsState: { urlVisualizer: 'https://visualizer.example' },
+vi.mock('../stores/frontendSettings.svelte', () => ({
+  frontendSettingsState: mocks.settings,
 }))
 vi.mock('../stores/toastsStore.svelte', () => ({
   toastState: { add: mocks.addToast },
 }))
-vi.mock('../execution/sshMessages', () => ({
+vi.mock('../execution/openNewWindow', () => ({
   openNewWindow: mocks.openNewWindow,
 }))
-vi.mock('../parameters/parameterFileAccess', () => ({
-  parameterFileExists: mocks.parameterFileExists,
-  parameterFileTarget: mocks.parameterFileTarget,
-}))
-
 import { openVtkFile } from './vtkActions'
 
 describe('openVtkFile', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mocks.settings.visualizerUrl = 'https://visualizer.example'
   })
 
-  it('opens the visualizer on the file of the working directory', async () => {
-    mocks.parameterFileExists.mockResolvedValue(true)
-
+  it('opens a dataset in the configured visualizer', async () => {
     await openVtkFile('run-1/solution.pvd')
 
-    expect(mocks.parameterFileTarget).toHaveBeenCalledWith(
-      'remote',
-      'run-1/solution.pvd'
-    )
-    expect(mocks.parameterFileExists).toHaveBeenCalledTimes(1)
     const url = new URL(mocks.openNewWindow.mock.calls[0][0])
     expect(url.origin + url.pathname).toBe(
       'https://visualizer.example/api/open'
     )
-    expect(url.searchParams.get('working_directory')).toBe('/work')
     expect(url.searchParams.get('file')).toBe('run-1/solution.pvd')
     expect(mocks.addToast).not.toHaveBeenCalled()
   })
 
-  it('reports a file missing from the working directory in a toast', async () => {
-    mocks.parameterFileExists.mockResolvedValue(false)
-
-    await openVtkFile('missing.pvd')
+  it('explains how to configure the visualizer URL when it is missing', async () => {
+    mocks.settings.visualizerUrl = ''
+    await openVtkFile('mesh.vtk')
 
     expect(mocks.openNewWindow).not.toHaveBeenCalled()
     expect(mocks.addToast).toHaveBeenCalledWith({
-      message: 'VTK file is not available in the working directory',
+      message: 'Set the visualizer URL in Frontend Settings',
       type: 'error',
     })
   })

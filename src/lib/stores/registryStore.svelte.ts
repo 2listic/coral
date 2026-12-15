@@ -1,4 +1,3 @@
-import type { ExecutionLocation } from '../types/settingsTypes'
 import { editorScopes } from '../../../protocol/workflow.mjs'
 import {
   type BackendIdentity,
@@ -40,26 +39,6 @@ const sortRegistry = (nodes: RegisteredNodes): RegisteredNodes => {
   return Object.fromEntries([...elementary, ...rest])
 }
 
-type LocationRegistries = Record<ExecutionLocation, RegisteredNodes>
-
-/**
- * Per-location application registries (one coral node set per execution
- * location). Reads resolve against the {@link activeLocation}; the palette and
- * graph only ever see the active location's registry.
- */
-let registries = $state<LocationRegistries>({
-  local: {},
-  remote: {},
-})
-
-/**
- * Location whose registry the read APIs resolve against. Set by the
- * execution-mode switch orchestration and the startup bootstrap. Plain internal
- * state (no `settingsState` import) so this module stays free of electron side
- * effects in test/util contexts.
- */
-let activeLocation: ExecutionLocation = $state('remote')
-
 type Registry = { nodes: RegisteredNodes; backend?: BackendIdentity }
 
 // The bundled nodes remain available for graph editing before a backend is configured.
@@ -74,97 +53,6 @@ const persistStoreValue = async (key: string, value: unknown) => {
   } else {
     console.warn(`Electron store not available while persisting '${key}'`)
   }
-}
-
-// Type guard distinguishing the per-location shape from a legacy flat registry.
-const isPerLocationRegistry = (
-  value: unknown
-): value is Record<ExecutionLocation, RegisteredNodes> => {
-  if (!value || typeof value !== 'object') return false
-  const v = value as Record<string, unknown>
-  return (
-    typeof v.local === 'object' &&
-    v.local !== null &&
-    typeof v.remote === 'object' &&
-    v.remote !== null
-  )
-}
-
-// Load per-location registries from electron-store, migrating an old flat value.
-const loadRegistries = async () => {
-  if (!globalThis.window?.electron?.store) {
-    const fallback = sortRegistry(defaultNodes)
-    registries = { local: fallback, remote: fallback }
-    console.warn('Electron store not available (e.g., dev:vite mode)')
-    return
-  }
-  const stored = await window.electron.store.get('registered_nodes', undefined)
-  if (stored === undefined) {
-    const fallback = sortRegistry(defaultNodes)
-    registries = { local: fallback, remote: fallback }
-  } else if (isPerLocationRegistry(stored)) {
-    registries = {
-      local: sortRegistry(
-        Object.keys(stored.local).length ? stored.local : defaultNodes
-      ),
-      remote: sortRegistry(
-        Object.keys(stored.remote).length ? stored.remote : defaultNodes
-      ),
-    }
-  } else {
-    // Legacy flat registry — seed both locations from it and re-persist.
-    const flat = sortRegistry(stored as RegisteredNodes)
-    registries = { local: flat, remote: flat }
-    await persistStoreValue('registered_nodes', $state.snapshot(registries))
-  }
-}
-loadRegistries()
-
-/**
- * Set which location's registry the read APIs resolve against.
- * @param location - The execution location to make active.
- */
-export const setActiveLocation = (location: ExecutionLocation): void => {
-  activeLocation = location
-}
-
-/**
- * Replace the given location's registry with the given nodes (does not change
- * the active location). Filters out entries that are not valid
- * StandardNodeDefinition objects.
- * @param data - Dictionary of node data to register.
- * @param location - The execution location whose registry to replace.
- * @returns List of keys that were skipped due to invalid structure.
- */
-export const setRegistry = async (
-  data: Record<string, unknown>,
-  location: ExecutionLocation
-): Promise<string[]> => {
-  const [filtered, skipped] = filterValidNodes(data)
-  registries[location] = sortRegistry(filtered)
-  await persistStoreValue('registered_nodes', $state.snapshot(registries))
-  return skipped
-}
-
-/**
- * Merge the given nodes into the given location's registry (imported keys win),
- * preserving nodes already registered for that location. Does not change the
- * active location.
- * @param data - Dictionary of node data to merge in.
- * @param location - The execution location whose registry to merge into.
- * @returns List of keys that were skipped due to invalid structure.
- */
-export const mergeRegistry = async (
-  data: Record<string, unknown>,
-  location: ExecutionLocation
-): Promise<string[]> => {
-  const [filtered, skipped] = filterValidNodes(data)
-  registries[location] = sortRegistry({
-    ...registries[location],
-    ...filtered,
-  })
-  await persistStoreValue('registered_nodes', $state.snapshot(registries))
-  return skipped
 }
 
 /**
@@ -186,8 +74,7 @@ export const documentScope = (id?: string) =>
   id ? documentScopes?.get(id) : undefined
 
 const activeRegistry = () =>
-  graphStackState.getTopContext()?.registry ??
-  rootRegistry ?? { nodes: registries[activeLocation] }
+  graphStackState.getTopContext()?.registry ?? rootRegistry ?? bundledRegistry
 
 /** Registry snapshot for document I/O when the execution service is offline. */
 export function bundledEditorRegistry() {

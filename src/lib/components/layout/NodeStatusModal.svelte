@@ -3,14 +3,14 @@
   import Button from './Button.svelte'
   import SuccessIcon from '../icons/SuccessIcon.svelte'
   import ErrorIcon from '../icons/ErrorIcon.svelte'
-  import { getNodesExecutionStatus } from '../../execution/sshMessages'
-  import { executionSelectionState } from '../../stores/executionSelection.svelte'
-  import { ExecNodeStatus } from '../../types/jobTypes'
+  import {
+    outcomeLabels,
+    type NodeRunStatus,
+  } from '../../types/executionService'
 
   interface Props {
     modalId: string
-    statusMap: Map<string, string[]>
-    jobIdInternal: number | undefined
+    nodes: Record<string, NodeRunStatus>
     isJobTerminal?: boolean
     title?: string
     onClose?: () => void
@@ -18,101 +18,20 @@
 
   let {
     modalId,
-    statusMap,
-    jobIdInternal,
+    nodes,
     isJobTerminal = false,
     title = 'Nodes Execution Status',
     onClose,
   }: Props = $props()
 
-  // Shallow copy of the prop that the poll below can reassign; the writable $derived keeps that
-  // override until the prop changes — i.e. until the modal opens for another job.
-  //
-  // It must track the prop *unconditionally*: an empty statusMap is a result, not a missing one, so
-  // guarding on its size left the previous job's rows on screen and froze the poll with them (the
-  // stop condition derives from this map).
-  //
-  // consider to use SvelteMap if partial updates are needed instead of full replacement
-  let internalStatusMap = $derived(new Map<string, string[]>(statusMap))
-
-  const StatusToDisplay = {
-    [ExecNodeStatus.FAILED]: 'Failed',
-    [ExecNodeStatus.SUCCEEDED]: 'Succeeded',
-    [ExecNodeStatus.RUNNING]: 'running...',
-    UNKNOWN: 'unknown',
-  } as const
-
-  const getDisplayStatus = (statuses: string[]): string => {
-    if (statuses.includes(ExecNodeStatus.FAILED))
-      return StatusToDisplay[ExecNodeStatus.FAILED]
-    if (statuses.includes(ExecNodeStatus.SUCCEEDED))
-      return StatusToDisplay[ExecNodeStatus.SUCCEEDED]
-    if (statuses.includes(ExecNodeStatus.RUNNING))
-      return StatusToDisplay[ExecNodeStatus.RUNNING]
-    return StatusToDisplay.UNKNOWN
+  const labels = {
+    queued: 'Waiting',
+    running: 'Running',
+    succeeded: 'Succeeded',
+    failed: 'Failed',
+    cancelled: 'Cancelled',
+    skipped: 'Skipped',
   }
-
-  // Split qualified Id over underscore to get array of Ids
-  const formatNodeId = (nodeId: string): string[] => {
-    return nodeId.split('_')
-  }
-
-  // Check if all nodes have succeeded
-  const allNodesSucceeded = $derived.by(() => {
-    if (internalStatusMap.size === 0) return false
-    for (const statuses of internalStatusMap.values()) {
-      const status = getDisplayStatus(statuses)
-      if (status !== StatusToDisplay[ExecNodeStatus.SUCCEEDED]) {
-        return false
-      }
-    }
-    return true
-  })
-
-  // Check if at least one node has failed
-  const anyNodeFailed = $derived.by(() => {
-    if (internalStatusMap.size === 0) return false
-    for (const statuses of internalStatusMap.values()) {
-      const status = getDisplayStatus(statuses)
-      if (status === StatusToDisplay[ExecNodeStatus.FAILED]) {
-        return true
-      }
-    }
-    return false
-  })
-
-  // Reads the job's node statuses into internalStatusMap, leaving the rows already on screen in
-  // place if the read fails.
-  const readNodesStatus = async (jobId: number): Promise<void> => {
-    try {
-      const result = await getNodesExecutionStatus(
-        executionSelectionState.location,
-        jobId
-      )
-      // an in-flight read cannot be cancelled, so drop a result the modal has moved on from
-      if (jobId !== jobIdInternal) return
-      internalStatusMap = result
-    } catch (error) {
-      console.error('Polling error:', error)
-    }
-  }
-
-  // Polling effect - stops when the job is over, all nodes succeed, any node fails, or modal closes
-  // effect runs when modal component is mounted and when reactive dependencies change
-  $effect(() => {
-    // nothing to read: no job is selected, or the modal has been closed
-    if (jobIdInternal === undefined) return
-
-    if (isJobTerminal || allNodesSucceeded || anyNodeFailed) {
-      readNodesStatus(jobIdInternal)
-      return
-    }
-
-    const interval = setInterval(() => readNodesStatus(jobIdInternal), 5000)
-
-    // cleanup function (stopping polling) called when the effect re-runs and when modal component is destroyed
-    return () => clearInterval(interval)
-  })
 
   const handleClose = () => {
     getModal(modalId)?.close()
@@ -123,34 +42,27 @@
   <div class="status-modal">
     <h2>{title}</h2>
     <div class="status-list">
-      {#each internalStatusMap as [nodeId, statuses] (nodeId)}
-        {@const displayStatus = getDisplayStatus(statuses)}
-        {@const idParts = formatNodeId(nodeId)}
-        <div class="status-row">
+      {#each Object.entries(nodes) as [key, node] (key)}
+        <div class="status-row" title={node.error?.message}>
           <span class="node-id">
-            {#each idParts as part, i (i)}
+            {#each node.node_path ?? [key] as part, index (index)}
+              {#if index}<span class="id-separator">→</span>{/if}
               <span class="id-part">{part}</span>
-              {#if i < idParts.length - 1}
-                <span class="id-separator">→</span>
-              {/if}
             {/each}
           </span>
-          {#if !(displayStatus === StatusToDisplay[ExecNodeStatus.RUNNING] && anyNodeFailed)}
-            <span
-              class="status-badge"
-              class:failed={displayStatus ===
-                StatusToDisplay[ExecNodeStatus.FAILED]}
-              class:running={displayStatus ===
-                StatusToDisplay[ExecNodeStatus.RUNNING]}
-            >
-              {#if displayStatus === StatusToDisplay[ExecNodeStatus.SUCCEEDED]}
-                <SuccessIcon width="16px" />
-              {:else if displayStatus === StatusToDisplay[ExecNodeStatus.FAILED]}
-                <ErrorIcon width="16px" />
-              {/if}
-              {displayStatus}
-            </span>
-          {/if}
+          <span
+            class="status-badge"
+            class:failed={node.state === 'failed'}
+            class:running={node.state === 'running'}
+          >
+            {#if node.state === 'succeeded'}<SuccessIcon width="16px" />{/if}
+            {#if node.state === 'failed'}<ErrorIcon width="16px" />{/if}
+            {node.outcome
+              ? outcomeLabels[node.outcome]
+              : node.reused
+                ? 'Reused'
+                : labels[node.state]}
+          </span>
         </div>
       {:else}
         <div class="empty-state">
