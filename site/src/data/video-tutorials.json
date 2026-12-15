@@ -1,0 +1,82 @@
+[
+  {
+    "id": "nodes-panel",
+    "area": "Workflow editor",
+    "section": "Nodes panel",
+    "title": "Show, pin, and hide the Nodes panel",
+    "description": "Hover over the left rail to show the panel. Click the menu icon to pin it, then click again and move away to collapse it.",
+    "spec": "nodes-panel",
+    "test": "shows, pins and collapses the Nodes panel",
+    "firstSteps": true
+  },
+  {
+    "id": "configure-backend",
+    "area": "Backend setup",
+    "section": "Backend profiles",
+    "title": "Configure the root backend",
+    "description": "Set the backend configuration file in Frontend Settings and check that the node palette refreshes.",
+    "spec": "frontend-settings",
+    "test": "frontend settings validate, persist and switch the root backend",
+    "firstSteps": true
+  },
+  {
+    "id": "register-executable",
+    "area": "Backend setup",
+    "section": "Executables",
+    "title": "Register an executable",
+    "description": "Add an executable in Backend Settings. Set its target host, binary, and node ID, then save.",
+    "spec": "workflow-service",
+    "test": "Backend Settings validates imports and renames declared sections with their references",
+    "firstSteps": true
+  },
+  {
+    "id": "add-node",
+    "area": "Workflow editor",
+    "section": "Canvas",
+    "title": "Add a node to the canvas",
+    "description": "Drag a node from the Nodes panel and drop it on the canvas.",
+    "spec": "canvas",
+    "test": "dragging a node from sidebar creates it on the canvas",
+    "firstSteps": true
+  },
+  {
+    "id": "connect-ports",
+    "area": "Workflow editor",
+    "section": "Ports and groups",
+    "title": "Connect two ports",
+    "description": "Drag from an output port to a compatible input port.",
+    "spec": "connect",
+    "test": "connecting an output handle to a compatible input handle creates an edge",
+    "firstSteps": true
+  },
+  {
+    "id": "expose-port",
+    "area": "Workflow editor",
+    "section": "Ports and groups",
+    "title": "Expose a group port",
+    "description": "Double-click an unconnected port inside a group, then check the new port on the parent canvas.",
+    "spec": "subnetworks",
+    "test": "exposes only declared group ports and preserves the parent edge while editing",
+    "firstSteps": true
+  },
+  {
+    "id": "run-workflow",
+    "area": "Runs and results",
+    "section": "Execution",
+    "title": "Validate and run a workflow",
+    "description": "Validate the graph, submit a new run, and follow its status in the run table.",
+    "spec": "run-actions",
+    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "firstSteps": true
+  },
+  {
+    "id": "open-vtk",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Open a result in the VTK Visualizer",
+    "description": "Choose View latest outputs for a completed run, then open a VTU result in Coral Visualizer.",
+    "spec": "run-actions",
+    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "firstSteps": true
+  }
+]
