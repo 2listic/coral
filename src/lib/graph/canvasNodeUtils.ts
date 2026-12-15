@@ -1,4 +1,6 @@
 import { inheritedParameters } from '../parameters/configurationPreview'
+import { preservesConfiguration } from '../parameters/configurationSchema'
+import type { ParameterTree } from '../types/parameterTypes'
 import {
   embeddedRegistry,
   registryBackend,
@@ -50,10 +52,14 @@ import {
 } from '../registry/overloadResolution'
 
 import {
+  isParameterLeaf,
+  isParameterTree,
   isSelectionParameter,
   parameterSelectionOptions,
   parameterTreeAtPath,
 } from '../parameters/parameterFileFormat'
+import { instanceFilePort } from './groupExposure'
+import { portId } from './networkNode'
 
 /** Actual choices at a named or exposed canvas endpoint, including literal instances. */
 export function selectionDomain(
@@ -453,16 +459,23 @@ export const getInputTypeAndName = (
 
 /**
  * Returns the display name for a node definition: its stored instance name,
- * else its family or owner label (the label of its sidebar tile), else
- * "Subnetwork" for a subnetwork without a name.
+ * file path when requested, family or owner label, or "Subnetwork".
  *
  * @param node - Registry node or stored subgraph node.
  * @returns Display name.
  */
-export const returnNodeName = (node: NodeDefinitions): string => {
+export const returnNodeName = (
+  node: NodeDefinitions,
+  { showFilePath = true } = {}
+): string => {
   if (node.name) return formatSuggestedNodeName(node.name)
 
-  if ('path_source' in node && node.path_source && node.configuration) {
+  if (
+    showFilePath &&
+    'path_source' in node &&
+    node.path_source &&
+    node.configuration
+  ) {
     const path = parameterAtPath(
       node.configuration,
       node.path_source.path
@@ -482,10 +495,8 @@ export const returnNodeName = (node: NodeDefinitions): string => {
 }
 
 /**
- * Label of one entry in the "Create Connected Node" list: the node's
- * {@link returnNodeName}, the label it gets on the canvas, followed by the
- * port it would connect through in brackets, unless the port is missing or
- * equal to the name.
+ * Label for a node type in the "Create Connected Node" list, with its
+ * connection port when it adds information.
  *
  * @param option - A compatible node and the port that would be wired.
  * @returns The label, e.g. `"Scalar field (space)"`.
@@ -493,9 +504,17 @@ export const returnNodeName = (node: NodeDefinitions): string => {
 export const compatibleNodeOptionLabel = (
   option: CompatibleNodeOption
 ): string => {
-  const name = returnNodeName(option.nodeDefinition)
+  const { nodeDefinition, handleId } = option
+  const name = returnNodeName(nodeDefinition, { showFilePath: false })
+  const direction = handleId.startsWith('output-') ? 'outputs' : 'inputs'
+  const index = nodeDefinition[direction]?.[handleIdToIndex(handleId)]
+  const path =
+    index === undefined ? undefined : nodeDefinition.arguments[index]?.file_path
   const port = option.argumentName?.trim()
-  return port && port !== name.trim() ? `${name} (${port})` : name
+  const suffix = path && ` · ${path}`
+  const label =
+    suffix && port?.endsWith(suffix) ? port.slice(0, -suffix.length) : port
+  return label && label !== name.trim() ? `${name} (${label})` : name
 }
 
 /**
@@ -632,6 +651,112 @@ function compatibleFilePaths(
   })
 }
 
+function connectionParameterPath(data: NodeDefinitions, handle: string) {
+  const exposed = parameterHandlePath(handle)
+  if (exposed) return exposed.path
+  const direction = handle.startsWith('output-') ? 'outputs' : 'inputs'
+  const index = data[direction]?.[handleIdToIndex(handle)]
+  return index === SELF && elementaryValueConfiguration(data)
+    ? ['value']
+    : index === undefined
+      ? undefined
+      : data.arguments[index]?.configuration_path
+}
+
+function connectionFilePath(
+  data: NodeDefinitions,
+  handle: string,
+  template: StandardNodeDefinition | undefined
+) {
+  const direction = handle.startsWith('output-') ? 'outputs' : 'inputs'
+  const index = data[direction]?.[handleIdToIndex(handle)]
+  if (index === undefined) return
+  const id = portId(data, direction, handle)
+  const instance = instanceFilePort(data, direction, id)
+  if (instance !== undefined)
+    return typeof instance === 'string' ? instance : instance.path
+  const argument = data.arguments[index]
+  const configuredPath =
+    argument && 'path_source' in data && data.path_source && data.configuration
+      ? parameterAtPath(data.configuration, data.path_source.path)?.value
+      : undefined
+  const registeredPort = template?.[direction].find((argumentIndex) => {
+    const port = template.arguments[argumentIndex]
+    return port && (port.port_id ?? port.name) === id
+  })
+  return (
+    configuredPath ??
+    argument?.file_path ??
+    (registeredPort === undefined
+      ? undefined
+      : template?.arguments[registeredPort]?.file_path)
+  )
+}
+
+function setConnectedValue(
+  tree: ParameterTree,
+  [key, ...nested]: string[],
+  value: string
+): ParameterTree {
+  const entry = tree[key]
+  if (nested.length && isParameterTree(entry)) {
+    const updated = setConnectedValue(entry, nested, value)
+    return updated === entry ? tree : { ...tree, [key]: updated }
+  }
+  if (
+    nested.length ||
+    !isParameterLeaf(entry) ||
+    entry.value === value ||
+    (isSelectionParameter(entry) &&
+      !parameterSelectionOptions(tree, entry).includes(value))
+  )
+    return tree
+  return { ...tree, [key]: { ...entry, value } }
+}
+
+function seedConnectedNode(
+  option: CompatibleNodeOption,
+  origin: ConnectStartParams,
+  filePath: string | undefined,
+  parameterPath: string[] | undefined,
+  parameterValue: string | undefined
+): CompatibleNodeOption {
+  const node = option.nodeDefinition
+  const configuration =
+    elementaryValueConfiguration(node)?.configuration ??
+    ('configuration' in node ? node.configuration : undefined)
+  if (!configuration) return option
+  let next = configuration
+  if (filePath) {
+    const file = 'path_source' in node ? node.path_source : undefined
+    next = setConnectedValue(next, file?.path ?? ['path'], filePath)
+    // The new File node represents the role indicated by the edge being created.
+    if (file) {
+      next = setConnectedValue(
+        next,
+        ['input_file'],
+        String(origin.handleType === 'target')
+      )
+      next = setConnectedValue(
+        next,
+        ['output_file'],
+        String(origin.handleType === 'source')
+      )
+    }
+  } else if (parameterValue !== undefined) {
+    const path = connectionParameterPath(node, option.handleId) ?? parameterPath
+    if (path) next = setConnectedValue(next, path, parameterValue)
+  }
+  if (
+    next === configuration ||
+    ('configuration_schema' in node &&
+      node.configuration_schema !== undefined &&
+      !preservesConfiguration(node.configuration_schema, configuration, next))
+  )
+    return option
+  return { ...option, nodeDefinition: { ...node, configuration: next } }
+}
+
 /**
  * Resolves handle metadata and compatible node definitions for a drag-to-connect drop.
  * @param connectStartParams - The handle that initiated the connection drag.
@@ -659,7 +784,27 @@ export const resolveConnectionAndCompatibleNodes = (
   const { connectionType, connectionName } = connectionInfo
   const connectionTypes = connectionInfo.connectionTypes ?? [connectionType]
   const data = node.data as StandardNodeDefinition
+  const path = connectionParameterPath(data, connectStartParams.handleId)
+  const template = availableNodes.find(
+    (definition) => definition.type === data.type
+  ) as StandardNodeDefinition | undefined
+  const sourceEntry =
+    path &&
+    (parameterAtPath(data.configuration ?? {}, path) ??
+      parameterAtPath(template?.configuration ?? {}, path))
+  const filePath = connectionFilePath(
+    data,
+    connectStartParams.handleId,
+    template
+  )
   const domain = selectionDomain(data, connectStartParams.handleId)
+  const parameterValue =
+    sourceEntry?.value ??
+    (data.selection_source &&
+    typeof data.value === 'string' &&
+    domain?.includes(data.value)
+      ? data.value
+      : undefined)
   if (domain && connectStartParams.handleType === 'target') {
     const compatibleOptions = availableNodes.flatMap((definition) => {
       if (
@@ -673,7 +818,10 @@ export const resolveConnectionAndCompatibleNodes = (
           nodeDefinition: {
             ...definition,
             choices: [...domain],
-            value: domain[0],
+            value:
+              parameterValue !== undefined && domain.includes(parameterValue)
+                ? parameterValue
+                : domain[0],
           },
           handleId: 'output-0',
           argumentName: connectionName,
@@ -733,11 +881,21 @@ export const resolveConnectionAndCompatibleNodes = (
   return {
     connectionType,
     connectionName,
-    compatibleOptions: compatibleOptions.filter((option) => {
-      if (connectStartParams.handleType !== 'source') return true
-      const accepted = selectionDomain(option.nodeDefinition, option.handleId)
-      return accepted === undefined || acceptsSelection(domain, accepted)
-    }),
+    compatibleOptions: compatibleOptions
+      .filter((option) => {
+        if (connectStartParams.handleType !== 'source') return true
+        const accepted = selectionDomain(option.nodeDefinition, option.handleId)
+        return accepted === undefined || acceptsSelection(domain, accepted)
+      })
+      .map((option) =>
+        seedConnectedNode(
+          option,
+          connectStartParams,
+          filePath,
+          path,
+          parameterValue
+        )
+      ),
     ...(suggestedName && { suggestedName }),
   }
 }

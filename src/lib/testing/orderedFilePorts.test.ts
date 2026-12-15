@@ -274,3 +274,93 @@ it('carries finite output capacity through two group boundaries', async () => {
     /connection limit/
   )
 })
+
+it.each([null, 2])(
+  'round-trips an input with limit %s shared across two group boundaries',
+  (limit) => {
+    const input = { name: 'After', type: 'dependency', max_connections: limit }
+    const output = { name: 'Done', type: 'dependency' }
+    const signatures = {
+      Emit: { inputs: {}, outputs: { out: output } },
+      Sink: { inputs: { in: input }, outputs: {} },
+    }
+    const registry = {
+      __backend: { id: 'test' },
+      Emit: { type: 'Emit', ...signatures.Emit },
+      Sink: { type: 'Sink', ...signatures.Sink },
+    }
+    const emit = { kind: 'registered', type: 'Emit' }
+    const edge = (source: string, target: string, port: string) => ({
+      source: { node: source, port: 'out' },
+      target: { node: target, port },
+    })
+    const group = (port: string, workflow: SavedWorkflow['workflow']) => ({
+      kind: 'group',
+      inputs: { after: { node: '0', port } },
+      outputs: {},
+      workflow,
+    })
+    const document: SavedWorkflow = {
+      version: 1,
+      registry: 'test',
+      registries: { test: signatures },
+      workflow: {
+        nodes: {
+          '0': group('after', {
+            nodes: {
+              '0': group('in', {
+                nodes: { '0': { kind: 'registered', type: 'Sink' }, '1': emit },
+                edges: { '0': edge('1', '0', 'in') },
+              }),
+            },
+            edges: {},
+          }),
+          '1': emit,
+          '2': emit,
+        },
+        edges: { '0': edge('1', '0', 'after') },
+      },
+    }
+    for (const editor of [false, true]) {
+      const { network } = openWorkflow(document, registry, editor)
+      const outer = network.workflow.nodes['0']
+      if (!isSubGraphNodeDefinition(outer)) throw Error('Missing group')
+      expect(outer.arguments[outer.inputs[0]].max_connections).toBe(
+        limit === null ? null : 1
+      )
+      if (editor) {
+        expect(saveWorkflow(network, registry).workflow.edges).toEqual(
+          document.workflow.edges
+        )
+        network.workflow.edges['1'] = {
+          ...network.workflow.edges['0'],
+          source: 2,
+        }
+        if (limit === null) {
+          expect(saveWorkflow(network, registry).workflow.edges['1']).toEqual(
+            edge('2', '0', 'after')
+          )
+        } else {
+          expect(() => saveWorkflow(network, registry)).toThrow(
+            /connection limit/
+          )
+        }
+      }
+    }
+    if (limit === 2) {
+      document.workflow.edges['1'] = edge('2', '0', 'after')
+      expect(() => openWorkflow(document, registry, true)).toThrow(
+        /connection limit/
+      )
+      delete document.workflow.edges['1']
+      const implicit = { ...input, max_connections: undefined }
+      const defaultRegistry = {
+        ...registry,
+        Sink: { ...registry.Sink, inputs: { in: implicit } },
+      }
+      expect(() => openWorkflow(document, defaultRegistry, true)).toThrow(
+        /Invalid group binding/
+      )
+    }
+  }
+)
