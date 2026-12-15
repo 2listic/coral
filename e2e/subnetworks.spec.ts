@@ -1,3 +1,4 @@
+import { tutorial } from './tutorials/capture'
 import path from 'path'
 import { test, expect } from './fixtures'
 import { connectHandles } from './helpers'
@@ -44,6 +45,8 @@ test('collapsing a selection into a subnetwork and exploding it restores the nod
 test('exposes only declared group ports and preserves the parent edge while editing', async ({
   page,
 }) => {
+  const clip = tutorial('expose-port')
+  await clip.pinNodesPanel(page)
   const input = {
     name: 'Value',
     type: 'int',
@@ -94,7 +97,7 @@ test('exposes only declared group ports and preserves the parent edge while edit
                 kind: 'registered',
                 type: 'example::Source',
                 name: 'Internal source',
-                position: { x: -350, y: 150 },
+                position: clip.enabled ? { x: 0, y: 245 } : { x: -350, y: 150 },
               },
             },
             edges: {},
@@ -117,7 +120,9 @@ test('exposes only declared group ports and preserves the parent edge while edit
 
   const group = page.getByRole('group', { name: 'Lungs', exact: true })
   await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(1)
-  await group.getByTitle('Open subnetwork').click()
+  const open = group.getByTitle('Open subnetwork')
+  await clip.step(page, 'Open the group.', { target: open })
+  await open.click()
   const first = page.getByRole('group', { name: 'First stage', exact: true })
   const wired = first.getByRole('button', { name: 'Exposed port a, int' })
   await expect(wired).toHaveAttribute('title', /parent canvas/)
@@ -126,11 +131,20 @@ test('exposes only declared group ports and preserves the parent edge while edit
 
   const free = first.locator('[data-handleid="input-1"]')
   await expect(free).toHaveClass(/group-port-internal/)
+  await clip.step(page, 'Double-click an unconnected port to expose it.', {
+    target: free,
+  })
   await free.dblclick()
   await expect(free).toHaveClass(/group-port-exposed/)
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  const back = page.getByRole('button', { name: 'Back', exact: true })
+  await clip.step(page, 'The port turns green. Click Back.', { target: back })
+  await back.click()
   await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(2)
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+  await clip.step(page, 'The port is available on the group node.', {
+    target: group,
+  })
+  await clip.finish()
 
   await group.getByTitle('Open subnetwork').click()
   await expect(free).toHaveClass(/group-port-exposed/)
