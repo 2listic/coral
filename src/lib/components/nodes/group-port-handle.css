@@ -1,0 +1,17 @@
+.svelte-flow__handle.group-port-exposed,
+.svelte-flow__handle.group-port-internal {
+  pointer-events: auto;
+}
+
+.svelte-flow__handle.group-port-exposed {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #188445;
+}
+.svelte-flow__handle.group-port-internal {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #171717;
+}

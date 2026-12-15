@@ -237,14 +237,21 @@ export const loadParentGraph = async (): Promise<void> => {
         await removeNetworkNode(currentContext.originalName)
       }
 
-      // Strip the subnetwork node and all its connected edges from the parent.
+      const removedIds = parentContext.current.nodes
+        .filter((node) =>
+          matchesInstance(
+            node,
+            currentContext.parentNodeId,
+            currentContext.originalName
+          )
+        )
+        .map((node) => node.id)
       const parentNodes = cloneNodes(parentContext.current.nodes).filter(
-        (node) => node.id !== currentContext.parentNodeId
+        (node) => !removedIds.includes(node.id)
       )
       const parentEdges = cloneEdges(parentContext.current.edges).filter(
         (edge) =>
-          edge.source !== currentContext.parentNodeId &&
-          edge.target !== currentContext.parentNodeId
+          !removedIds.includes(edge.source) && !removedIds.includes(edge.target)
       )
 
       graphStackState.collapseToParent({
@@ -303,16 +310,20 @@ export const loadParentGraph = async (): Promise<void> => {
 
     // Update the subnetwork's canvas node in the parent context so its
     // handle interface (arguments, inputs, outputs) stays in sync.
-    let parentNodeFound = false
+    const updatedIds: string[] = []
     const parentNodes = cloneNodes(parentContext.current.nodes).map((node) => {
       if (
-        node.id !== currentContext.parentNodeId ||
-        !isNetworkCanvasNode(node)
+        !isNetworkCanvasNode(node) ||
+        !matchesInstance(
+          node,
+          currentContext.parentNodeId,
+          ownsWorkflow ? null : currentContext.originalName
+        )
       ) {
         return node
       }
 
-      parentNodeFound = true
+      updatedIds.push(node.id)
       return {
         ...node,
         data: {
@@ -330,7 +341,10 @@ export const loadParentGraph = async (): Promise<void> => {
       }
     })
 
-    if (!parentNodeFound) {
+    if (
+      !currentContext.parentNodeId ||
+      !updatedIds.includes(currentContext.parentNodeId)
+    ) {
       throw new Error('Parent subnetwork node was not found.')
     }
 
@@ -365,10 +379,10 @@ export const loadParentGraph = async (): Promise<void> => {
         return edge
       })
     }
-    const [validParentEdges, removedEdgesCount] = filterStaleParentEdges(
+    const [validParentEdges, removedEdgesCount] = filterInstanceEdges(
       restoredEdges,
       parentNodes,
-      currentContext.parentNodeId!,
+      updatedIds,
       updatedNetworkNode
     )
     if (currentContext.explicitGroup && removedEdgesCount)
@@ -501,14 +515,20 @@ export const renameCurrentSubnetwork = async (name: string): Promise<void> => {
   // Patch the subnetwork's canvas node in the parent context.
   // The parent stores name + the full handle interface (arguments, inputs, outputs),
   // so all four fields must be updated together to keep handles in sync.
+  const updatedIds: string[] = []
   const parentNodes = cloneNodes(parentContext.current.nodes).map((node) => {
     if (
-      node.id !== refreshedCurrentContext.parentNodeId ||
-      !isNetworkCanvasNode(node)
+      !isNetworkCanvasNode(node) ||
+      !matchesInstance(
+        node,
+        refreshedCurrentContext.parentNodeId,
+        refreshedCurrentContext.originalName
+      )
     ) {
       return node
     }
 
+    updatedIds.push(node.id)
     return {
       ...node,
       data: {
@@ -521,9 +541,20 @@ export const renameCurrentSubnetwork = async (name: string): Promise<void> => {
     }
   })
 
+  const [parentEdges, removed] = filterInstanceEdges(
+    parentContext.current.edges,
+    parentNodes,
+    updatedIds,
+    updatedNetworkNode
+  )
+  if (removed)
+    toastState.add({
+      message: `Removed ${removed} edge${removed === 1 ? '' : 's'} — subnetwork interface changed`,
+      type: 'error',
+    })
   // Persist both sides of the rename: parent canvas node and current breadcrumb label.
   graphStackState.updateParentContext({
-    current: { nodes: parentNodes, edges: parentContext.current.edges },
+    current: { nodes: parentNodes, edges: parentEdges },
   })
   graphStackState.updateTopContext({
     label: updatedNetworkNode.name,
@@ -532,6 +563,33 @@ export const renameCurrentSubnetwork = async (name: string): Promise<void> => {
 }
 
 // ── Private helpers ────────────────────────────────────────────────────────────
+
+function matchesInstance(
+  node: Node,
+  owner: string | null,
+  name: string | null
+): boolean {
+  return (
+    node.id === owner ||
+    (name !== null &&
+      isNetworkCanvasNode(node) &&
+      node.data.type === TypeField.CORAL_NETWORK &&
+      !node.data.group_bindings &&
+      node.data.name === name)
+  )
+}
+
+function filterInstanceEdges(
+  edges: Edge[],
+  nodes: Node[],
+  ids: string[],
+  definition: SubGraphNodeDefinition
+): [Edge[], number] {
+  let valid = edges
+  for (const id of ids)
+    [valid] = filterStaleParentEdges(valid, nodes, id, definition)
+  return [valid, edges.length - valid.length]
+}
 
 const cloneNodes = (nodes: Node[]): Node[] =>
   $state.snapshot(nodes) as unknown as Node[]
