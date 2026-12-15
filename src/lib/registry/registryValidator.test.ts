@@ -1,6 +1,7 @@
+import { protocolErrors } from '../testing/protocolSchemas'
 import { describe, it, expect } from 'vitest'
 import defaultRegistry from '../data/defaultNodes.json'
-import { filterValidNodes } from './registryValidator'
+import { filterValidNodes, registryBackend } from './registryValidator'
 
 describe('filterValidNodes', () => {
   it('accepts all entries from a valid registry', () => {
@@ -14,18 +15,20 @@ describe('filterValidNodes', () => {
     )
   })
 
-  it('skips a string entry like __backend_name', () => {
+  it('ignores metadata keys without reporting them', () => {
     const data = {
       ...defaultRegistry,
       __backend_name: 'dealii',
+      __backend: { id: 'coral', version: '1' },
     }
 
     const [filtered, skipped] = filterValidNodes(
       data as Record<string, unknown>
     )
 
-    expect(skipped).toEqual(['__backend_name'])
+    expect(skipped).toEqual([])
     expect(filtered).not.toHaveProperty('__backend_name')
+    expect(filtered).not.toHaveProperty('__backend')
     expect(Object.keys(filtered)).toHaveLength(
       Object.keys(defaultRegistry).length
     )
@@ -109,8 +112,8 @@ describe('filterValidNodes', () => {
   it('skips multiple non-compliant entries at once', () => {
     const data = {
       ...defaultRegistry,
-      __backend_name: 'dealii',
-      __version: 42,
+      backend_name: 'dealii',
+      version: 42,
       missing_fields: { node_type: 'constructor' },
     }
 
@@ -119,8 +122,8 @@ describe('filterValidNodes', () => {
     )
 
     expect(skipped).toHaveLength(3)
-    expect(skipped).toContain('__backend_name')
-    expect(skipped).toContain('__version')
+    expect(skipped).toContain('backend_name')
+    expect(skipped).toContain('version')
     expect(skipped).toContain('missing_fields')
     expect(Object.keys(filtered)).toHaveLength(
       Object.keys(defaultRegistry).length
@@ -129,8 +132,8 @@ describe('filterValidNodes', () => {
 
   it('returns an empty registry when all entries are invalid', () => {
     const data = {
-      __backend_name: 'dealii',
-      __version: 42,
+      backend_name: 'dealii',
+      version: 42,
     }
 
     const [filtered, skipped] = filterValidNodes(
@@ -139,5 +142,41 @@ describe('filterValidNodes', () => {
 
     expect(skipped).toHaveLength(2)
     expect(Object.keys(filtered)).toHaveLength(0)
+  })
+})
+
+describe('registryBackend', () => {
+  it('returns the __backend header', () => {
+    const header = {
+      id: 'dealiix.mock',
+      version: '1',
+      registry_digest: `sha256:${'0'.repeat(64)}`,
+      operations: ['describe', 'validate'],
+    }
+
+    expect(registryBackend({ ...defaultRegistry, __backend: header })).toEqual(
+      header
+    )
+  })
+
+  it('keeps the logical identity while excluding backend configuration and capabilities', () => {
+    const registry = {
+      __backend: {
+        id: 'coral',
+        plugin: 'dealii',
+        configuration: {},
+      },
+    }
+    expect(registryBackend(registry)).toEqual({ id: 'coral', plugin: 'dealii' })
+    expect(protocolErrors('registry', registry)).toEqual([])
+    expect(
+      filterValidNodes({ __backend: { id: '/path/to/coral' } })[1]
+    ).toEqual(['__backend'])
+  })
+
+  it('returns undefined without a header or without an id', () => {
+    expect(registryBackend(defaultRegistry)).toBeUndefined()
+    expect(registryBackend({ __backend: { version: '1' } })).toBeUndefined()
+    expect(registryBackend({ __backend: 'coral' })).toBeUndefined()
   })
 })
