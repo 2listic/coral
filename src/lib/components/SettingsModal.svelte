@@ -1,4 +1,5 @@
 <script lang="ts">
+  import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
@@ -6,8 +7,12 @@
   import { getNodesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
+  import { assertConfiguration } from '../parameters/configurationSchema'
   import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
-  import type { ParameterTree } from '../types/parameterTypes'
+  import type {
+    ConfigurationSchema,
+    ParameterTree,
+  } from '../types/parameterTypes'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
   import ParametersView from './ParametersView.svelte'
   import Button from './layout/Button.svelte'
@@ -19,6 +24,7 @@
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
   let parameters = $state<ParameterTree>()
+  let configurationSchema = $state.raw<ConfigurationSchema>()
   let sectionRenames = $state<ConfigurationSectionRename[]>([])
   let backendRevision = ''
   let importedTarget: SettingsTarget | undefined
@@ -30,11 +36,19 @@
       return
     getModal(modalId)?.open()
     await canvasActivityState.track('Loading settings', loadConfiguration)
-    if (draft && parameters) applyDraft(draft)
+    if (draft && parameters) {
+      try {
+        applyDraft(draft)
+      } catch (cause) {
+        error = cause instanceof Error ? cause.message : String(cause)
+      }
+    }
   }
 
   async function loadConfiguration() {
     parameters = undefined
+    configurationSchema =
+      scope === 'frontend' ? frontendSettingsSchema : undefined
     sectionRenames = []
     importedTarget = undefined
     error = ''
@@ -47,6 +61,7 @@
         if (!configuration) return
         sectionRenames = workflowService.getConfigurationSectionRenames()
         parameters = configuration.parameters
+        configurationSchema = configuration.schema
         backendRevision = configuration.digest
       }
     } catch (cause) {
@@ -103,6 +118,7 @@
   }
 
   function applyDraft(draft: SettingsDraft) {
+    assertConfiguration(draft.parameters, configurationSchema)
     parameters = draft.parameters
     importedTarget = draft.target
   }
@@ -140,6 +156,9 @@
           <ParametersView
             {parameters}
             {sectionRenames}
+            {configurationSchema}
+            typedAdditions={scope === 'backend'}
+            declaredSettingsOnly={scope === 'frontend'}
             onChange={(draft) => (parameters = draft)}
             onEdit={() => {}}
           />

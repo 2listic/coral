@@ -223,7 +223,9 @@
         <Button onclick={closeEditor}>{readOnly ? 'Close' : 'Cancel'}</Button>
         <Button
           variant="action"
-          disabled={document.saving || readOnly}
+          disabled={document.saving ||
+            readOnly ||
+            (document.kind === 'configuration' && document.preview?.loading)}
           onclick={save}
         >
           {document.saving ? 'Saving…' : 'Save'}
@@ -363,8 +365,14 @@
       {:else}
         <ParametersView
           parameters={document.parameters}
+          configurationSchema={document.kind === 'configuration'
+            ? document.configurationSchema
+            : undefined}
           rootHeading="Configuration"
           {readOnly}
+          inherited={parameterNodeEditorState.configurationDefaults}
+          onReset={(next, path) =>
+            parameterNodeEditorState.resetConfigurationEntry(next, path)}
           openSections={document.kind === 'configuration'
             ? document.openSections
             : undefined}

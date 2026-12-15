@@ -8,7 +8,11 @@ import {
   isParameterTree,
   restoreExposableParameterControls,
 } from '../parameters/parameterFileFormat'
-import type { ParameterTree } from '../types/parameterTypes'
+import type {
+  ConfigurationSchema,
+  ParameterTree,
+} from '../types/parameterTypes'
+import { assertConfiguration } from '../parameters/configurationSchema'
 import {
   type DynamicPorts,
   type InstanceFilePorts,
@@ -40,6 +44,7 @@ import {
 import {
   explicitParameters,
   inheritedParameters,
+  withoutParameterOverrides,
 } from '../parameters/configurationPreview'
 
 type ParameterDocument = {
@@ -69,6 +74,9 @@ type ConfigurationDocument = ParameterDocument & {
   }
   selection?: SelectionValue
   configurationExposable?: boolean
+  configurationSchema?: ConfigurationSchema
+  template?: ParameterTree
+  resetPaths?: string[][]
   openSections: string[][]
   filePorts?: InstanceFilePorts
   dynamicPorts?: DynamicPorts
@@ -87,6 +95,27 @@ export type ParameterNodeEditorOptions = {
 
 let document = $state<ResourceDocument | ConfigurationDocument | null>(null)
 
+function configurationDefaults(view: ConfigurationDocument) {
+  return view.preview
+    ? inheritedParameters(view.preview.inherited, view.template ?? {})
+    : view.template
+}
+
+function resolveConfigurationPreview(nodeId: string, node: NodeDefinitions) {
+  const ids = (side: 'inputs' | 'outputs') =>
+    node[side].flatMap((_, i) => {
+      const id = portId(node, side, side.slice(0, -1) + '-' + i)
+      return id === undefined ? [] : [id]
+    })
+  return workflowService.resolveFiles(
+    node.type,
+    fileConnections(nodeId, node, {
+      inputs: ids('inputs'),
+      outputs: ids('outputs'),
+    })
+  )
+}
+
 function openSections(tree: ParameterTree, path: string[] = []): string[][] {
   const entries = Object.entries(tree).filter(([key]) => key !== '__extra')
   if (entries.length === 0) return [path]
@@ -98,6 +127,11 @@ function openSections(tree: ParameterTree, path: string[] = []): string[][] {
 export const parameterNodeEditorState = {
   get document() {
     return document
+  },
+  get configurationDefaults() {
+    return document?.kind === 'configuration'
+      ? configurationDefaults(document)
+      : undefined
   },
   get isOpen() {
     return document !== null
@@ -159,7 +193,15 @@ export const parameterNodeEditorState = {
         ? getNodeData(type)
         : undefined
     const template = registered?.configuration
+    const configurationSchema =
+      registered && 'configuration_schema' in registered
+        ? $state.snapshot(registered.configuration_schema)
+        : undefined
     const dynamicPorts = registered?.dynamic_ports
+    const effective =
+      configurationSchema !== undefined && template
+        ? inheritedParameters(template, parameters)
+        : parameters
     const filePorts: InstanceFilePorts | undefined = dynamicPorts && {}
     for (const side of ['inputs', 'outputs'] as const) {
       if (!filePorts || !dynamicPorts?.[side]) continue
@@ -173,6 +215,8 @@ export const parameterNodeEditorState = {
       name,
       nodeId,
       configurationExposable,
+      configurationSchema,
+      template: template && $state.snapshot(template),
       runWhen:
         node && 'run_when' in node && node.run_when
           ? $state.snapshot(node.run_when)
@@ -185,8 +229,8 @@ export const parameterNodeEditorState = {
       openSections: template ? openSections(template) : [],
       parameters: structuredClone(
         configurationExposable && template
-          ? restoreExposableParameterControls(template, parameters)
-          : parameters
+          ? restoreExposableParameterControls(template, effective)
+          : effective
       ),
       exposures: structuredClone(exposures),
       edited: false,
@@ -199,31 +243,21 @@ export const parameterNodeEditorState = {
       registered.configuration_preview &&
       workflowService.operations.includes('resolve_files')
     ) {
-      const ids = (side: 'inputs' | 'outputs') =>
-        node[side].flatMap((_, i) => {
-          const id = portId(node, side, side.slice(0, -1) + '-' + i)
-          return id === undefined ? [] : [id]
-        })
-      const connections = fileConnections(nodeId, node, {
-        inputs: ids('inputs'),
-        outputs: ids('outputs'),
-      })
       const view = document
       view.preview = {
         inherited: {},
-        original: $state.snapshot(view.parameters),
+        original: structuredClone(parameters),
         message: '',
         loading: true,
       }
-      void workflowService
-        .resolveFiles(node.type, connections)
+      void resolveConfigurationPreview(nodeId, node)
         .then((result) => {
           if (document !== view || !view.preview || !result) return
           view.preview.message = result.message ?? ''
           view.preview.inherited = result.inherited_configuration ?? {}
           view.parameters = inheritedParameters(
-            $state.snapshot(view.preview.inherited),
-            $state.snapshot(view.preview.original)
+            $state.snapshot(configurationDefaults(view)) ?? {},
+            $state.snapshot(view.parameters)
           )
         })
         .catch((error) => {
@@ -234,6 +268,13 @@ export const parameterNodeEditorState = {
           if (document === view && view.preview) view.preview.loading = false
         })
     }
+  },
+  resetConfigurationEntry(parameters: ParameterTree, path: string[]) {
+    if (document?.kind !== 'configuration') return
+    document.parameters = parameters
+    document.resetPaths ??= []
+    document.resetPaths.push(path)
+    document.edited = true
   },
   updateExposures(
     exposures: ParameterExposure[],
@@ -383,7 +424,10 @@ export const parameterNodeEditorState = {
         validateSelection(selection)
         if (node) saveSelectionValue(node, selection)
       } else {
-        const current = getNodes().find((node) => node.id === document?.nodeId)
+        const view = document
+        if (view.preview?.loading)
+          throw new Error('Wait for the configuration preview to load')
+        const current = getNodes().find((node) => node.id === view.nodeId)
         const ports = document.editedFilePorts
           ? $state.snapshot(document.filePorts)
           : undefined
@@ -398,14 +442,43 @@ export const parameterNodeEditorState = {
             conditionFields(document.parameters, document.exposures)
           )
         const edited = $state.snapshot(document.parameters)
-        const configuration = document.preview
-          ? explicitParameters(
-              edited,
-              document.preview.inherited,
-              document.preview.original,
-              document.exposures.map((e) => e.path)
-            )
+        const defaults = $state.snapshot(configurationDefaults(document))
+        const resets = $state.snapshot(document.resetPaths ?? [])
+        const original = document.preview
+          ? $state.snapshot(document.preview.original)
           : edited
+        const configuration =
+          document.preview || resets.length
+            ? explicitParameters(
+                edited,
+                defaults ?? {},
+                withoutParameterOverrides(original, resets),
+                document.exposures.map((e) => e.path)
+              )
+            : edited
+        let effective = inheritedParameters(
+          $state.snapshot(view.template) ?? {},
+          configuration
+        )
+        if (view.preview && current) {
+          // A connected template can change while the editor is open.
+          const node = definition
+            ? { ...current.data, ...definition, ...ports }
+            : current.data
+          const preview = await resolveConfigurationPreview(
+            view.nodeId,
+            node as NodeDefinitions
+          )
+          if (document !== view) return
+          if (!preview) throw new Error('Configuration preview is unavailable')
+          effective = inheritedParameters(
+            preview.inherited_configuration ?? {},
+            effective
+          )
+          if (preview.configuration_schema !== undefined)
+            assertConfiguration(effective, preview.configuration_schema)
+        }
+        assertConfiguration(effective, view.configurationSchema)
         saveNodeConfiguration(
           document.nodeId,
           configuration,
@@ -421,6 +494,7 @@ export const parameterNodeEditorState = {
           condition
         )
         if (document.preview) document.preview.original = configuration
+        document.resetPaths = undefined
         document.pendingExposures = false
       }
       document.edited = false

@@ -166,7 +166,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     ).toBeVisible()
     await backendSettings
       .getByRole('checkbox', { name: 'Enabled', exact: true })
-      .check()
+      .press('Space')
     await backendSettings
       .getByRole('button', { name: 'Save', exact: true })
       .click()
@@ -191,7 +191,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     const enabled = page.getByRole('checkbox', { name: 'Enabled', exact: true })
     const mode = page.getByRole('combobox', { name: 'Mode', exact: true })
     await expect(enabled).not.toBeChecked()
-    await page.getByText('Enabled', { exact: true }).click()
+    await enabled.press('Space')
     await expect(enabled).toBeChecked()
     await mode.selectOption('alternate')
     await expect(page.getByRole('textbox', { name: 'Text' })).toHaveValue(
@@ -338,12 +338,91 @@ test('Backend Settings validates imports and renames declared sections with thei
           local: { address: leaf('127.0.0.1') },
         },
         Executables: {
-          solver: { target: leaf('cluster'), node_id: leaf('StableSolver') },
+          solver: {
+            target: leaf('cluster'),
+            binary: leaf('/bin/true'),
+            node_id: leaf('StableSolver'),
+          },
         },
         workflow_locations: { results: { host: leaf('cluster') } },
       },
     })
   const initial = settingsFile('Before')
+  const typedLeaf = (kind: string) => ({
+    type: 'object',
+    properties: {
+      value: { type: 'string' },
+      editor: { properties: { kind: { const: kind } }, required: ['kind'] },
+    },
+    required: ['value', 'editor'],
+  })
+  const configurationSchema = {
+    type: 'object',
+    additionalProperties: false,
+    required: ['Label', 'Hosts', 'Executables', 'workflow_locations'],
+    properties: {
+      Label: {
+        properties: { value: { not: { const: 'Rejected by schema' } } },
+      },
+      Hosts: {
+        type: 'object',
+        additionalProperties: false,
+        patternProperties: {
+          '^[A-Za-z][A-Za-z0-9_-]*$': {
+            title: 'Host section',
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              address: true,
+              Limits: {
+                title: 'Limits section',
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  Tolerance: typedLeaf('number'),
+                  Retries: typedLeaf('integer'),
+                },
+              },
+            },
+          },
+        },
+      },
+      Executables: {
+        type: 'object',
+        additionalProperties: false,
+        patternProperties: {
+          '^[A-Za-z][A-Za-z0-9_-]*$': {
+            title: 'Executable',
+            type: 'object',
+            additionalProperties: false,
+            required: ['target', 'binary', 'node_id'],
+            properties: {
+              target: {
+                $ref: 'https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf',
+                properties: {
+                  value: {
+                    enum: ['cluster', 'local', 'hpc'],
+                    default: 'local',
+                  },
+                },
+              },
+              binary: { properties: { value: { pattern: '^/' } } },
+              node_id: { properties: { value: { minLength: 1 } } },
+              timeout: typedLeaf('number'),
+              batch_queue: { properties: { value: { type: 'string' } } },
+            },
+            if: {
+              properties: {
+                target: { properties: { value: { const: 'local' } } },
+              },
+            },
+            then: { properties: { batch_queue: false } },
+          },
+        },
+      },
+      workflow_locations: true,
+    },
+  }
   await writeFile(profile, initial)
   await writeFile(incompatible, settingsFile('Wrong', 'other-plugin'))
   await writeFile(compatible, settingsFile('After'))
@@ -376,6 +455,7 @@ test('Backend Settings validates imports and renames declared sections with thei
         __backend: {
           id: 'independent', version: 'test', operations: ['describe', 'configure'],
           configuration_digest: digest(), configuration, configuration_file: true, registry_digest: 'sha256:' + '2'.repeat(64),
+          configuration_schema: ${JSON.stringify(configurationSchema)},
           configuration_section_renames: [
             { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
             { path: ['Executables'] },
@@ -384,6 +464,12 @@ test('Backend Settings validates imports and renames declared sections with thei
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function',
           inputs: {}, outputs: {}, class_name: value,
+        },
+        'independent::BrokenTemplate': {
+          type: 'independent::BrokenTemplate', node_type: 'void_function',
+          inputs: {}, outputs: {}, class_name: 'Broken template',
+          configuration: { Label: configuration.Label },
+          configuration_schema: { required: ['Unknown'] },
         },
       } }))
     }
@@ -404,6 +490,14 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(page.getByTestId('flow-canvas')).toBeVisible()
     const sidebar = page.getByTestId('sidebar')
     await expect(sidebar.locator('[data-class-name="Before"]')).toBeAttached()
+    await expect(
+      sidebar.locator('[data-class-name="Broken template"]')
+    ).toHaveCount(0)
+    await expect(
+      page.getByText('Discovery skipped independent::BrokenTemplate', {
+        exact: false,
+      })
+    ).toBeVisible()
     await page.getByTitle('Settings', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Backend Settings', exact: true })
@@ -426,6 +520,17 @@ test('Backend Settings validates imports and renames declared sections with thei
     ).toHaveCount(0)
     const label = backendSettings.getByRole('textbox', { name: 'Label' })
     await expect(label).toHaveValue('Before')
+    await expect(
+      backendSettings.getByRole('button', { name: 'Delete parameter Label' })
+    ).toHaveCount(0)
+    await expect(
+      backendSettings.getByRole('button', { name: 'Delete section Hosts' })
+    ).toHaveCount(0)
+    const hosts = backendSettings.getByRole('combobox', {
+      name: 'Add setting to Hosts',
+      exact: true,
+    })
+    await expect(hosts.locator('option')).toHaveText(['+', 'Host section'])
     const importFile = backendSettings.getByRole('button', {
       name: 'Import from file',
     })
@@ -439,6 +544,12 @@ test('Backend Settings validates imports and renames declared sections with thei
       name: 'Save',
       exact: true,
     })
+    await label.fill('Rejected by schema')
+    await save.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Label / value'
+    )
+    expect(await readFile(profile, 'utf8')).toEqual(initial)
     await label.fill('Invalid')
     await save.click()
     await expect(
@@ -488,23 +599,207 @@ test('Backend Settings validates imports and renames declared sections with thei
       .click()
     await name.fill('solver-v2')
     await rename.click()
+    const existingSolver = backendSettings
+      .locator('summary')
+      .filter({ hasText: 'solver-v2' })
+    await existingSolver.locator('span').first().click()
+    const existingTarget = existingSolver.locator('..').getByRole('combobox', {
+      name: 'target',
+      exact: true,
+    })
+    await expect(existingTarget).toHaveValue('hpc')
+    await expect(existingTarget.locator('option')).toHaveText([
+      'cluster',
+      'local',
+      'hpc',
+    ])
+
+    await backendSettings.locator('summary').filter({ hasText: 'hpc' }).click()
+    await expect(
+      backendSettings.getByRole('button', { name: 'Delete parameter address' })
+    ).toBeVisible()
+    await backendSettings
+      .getByRole('combobox', {
+        name: 'Add setting to Hosts / hpc',
+        exact: true,
+      })
+      .selectOption({ label: 'Limits section' })
+    const add = backendSettings.getByRole('button', {
+      name: 'Add',
+      exact: true,
+    })
+    await backendSettings
+      .getByRole('textbox', { name: 'Section name', exact: true })
+      .fill('Limits')
+    await add.click()
+    await backendSettings.getByText('Limits', { exact: true }).click()
+    const limits = backendSettings.getByRole('combobox', {
+      name: 'Add setting to Hosts / hpc / Limits',
+      exact: true,
+    })
+    const parameterName = backendSettings.getByRole('textbox', {
+      name: 'Parameter name',
+      exact: true,
+    })
+    await expect(limits.locator('option')).toHaveText([
+      '+',
+      'Tolerance (Double)',
+      'Retries (Integer)',
+    ])
+    await limits.selectOption({ label: 'Tolerance (Double)' })
+    await expect(parameterName).toHaveValue('Tolerance')
+    await add.click()
+    const tolerance = backendSettings.getByRole('spinbutton', {
+      name: 'Tolerance',
+    })
+    await expect(tolerance).toHaveAttribute('step', 'any')
+    await tolerance.fill('0.25')
+    await tolerance.press('Tab')
+    await limits.selectOption({ label: 'Retries (Integer)' })
+    await expect(parameterName).toHaveValue('Retries')
+    await add.click()
+    const retries = backendSettings.getByRole('spinbutton', { name: 'Retries' })
+    await expect(retries).toHaveAttribute('step', '1')
+    await retries.fill('3')
+    await retries.press('Tab')
+
+    const executables = backendSettings.getByRole('combobox', {
+      name: 'Add setting to Executables',
+      exact: true,
+    })
+    await expect(executables.locator('option')).toHaveText(['+', 'Executable'])
+    await executables.selectOption({ label: 'Executable' })
+    await backendSettings
+      .getByRole('textbox', { name: 'Section name', exact: true })
+      .fill('local_solver')
+    await add.click()
+    const summary = backendSettings
+      .locator('summary')
+      .filter({ hasText: 'local_solver' })
+    await summary.locator('span').first().click()
+    const executable = summary.locator('..')
+    const binary = executable.getByRole('textbox', {
+      name: 'binary',
+      exact: true,
+    })
+    const nodeId = executable.getByRole('textbox', {
+      name: 'node_id',
+      exact: true,
+    })
+    const target = executable.getByRole('combobox', {
+      name: 'target',
+      exact: true,
+    })
+    await expect(binary).toHaveValue('')
+    await expect(nodeId).toHaveValue('')
+    await expect(target).toHaveValue('local')
+    await expect(
+      executable.getByRole('button', { name: 'Delete parameter binary' })
+    ).toHaveCount(0)
+    await expect(
+      executable.getByRole('button', { name: 'Delete section local_solver' })
+    ).toBeVisible()
+    const additions = executable.getByRole('combobox', {
+      name: 'Add setting to Executables / local_solver',
+    })
+    await expect(additions.locator('option')).toHaveText([
+      '+',
+      'timeout (Double)',
+    ])
+    await target.selectOption('hpc')
+    await expect(additions.locator('option')).toHaveText([
+      '+',
+      'timeout (Double)',
+      'batch_queue (Text)',
+    ])
+    await target.selectOption('local')
+    await additions.selectOption({ label: 'timeout (Double)' })
+    await add.click()
+    await expect(additions).toBeDisabled()
+    await executable
+      .getByRole('button', { name: 'Delete parameter timeout' })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await expect(
+      executable.getByRole('spinbutton', { name: 'timeout' })
+    ).toHaveCount(0)
+    await expect(additions).toBeEnabled()
+    await additions.selectOption({ label: 'timeout (Double)' })
+    await add.click()
+    await save.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'Executables / local_solver / binary / value'
+    )
+    await binary.fill('/bin/echo')
+    await binary.press('Tab')
+    await nodeId.fill('LocalSolver')
+    await nodeId.press('Tab')
+
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
-    expect(JSON.parse(await readFile(profile, 'utf8'))).toEqual({
+    const { configuration: saved, backend } = JSON.parse(
+      await readFile(profile, 'utf8')
+    )
+    expect(saved.Executables.local_solver).toMatchObject({
+      target: { value: 'local' },
+      binary: { value: '/bin/echo' },
+      node_id: { value: 'LocalSolver' },
+      timeout: { value: '0' },
+    })
+    delete saved.Executables.local_solver
+    expect({ configuration: saved, backend }).toEqual({
       backend: { id: 'independent' },
       configuration: {
         Label: { ...leaf('After'), default_value: 'Before' },
         Hosts: {
-          hpc: { address: leaf('cluster.example.test') },
+          hpc: {
+            address: leaf('cluster.example.test'),
+            Limits: {
+              Tolerance: {
+                ...leaf('0'),
+                value: '0.25',
+                pattern: '[Double]',
+                pattern_description: '[Double]',
+                editor: { kind: 'number' },
+                __extra: true,
+              },
+              Retries: {
+                ...leaf('0'),
+                value: '3',
+                pattern: '[Integer]',
+                pattern_description: '[Integer]',
+                editor: { kind: 'integer' },
+                __extra: true,
+              },
+            },
+          },
           local: { address: leaf('127.0.0.1') },
         },
         Executables: {
-          'solver-v2': { target: leaf('hpc'), node_id: leaf('StableSolver') },
+          'solver-v2': {
+            target: leaf('hpc'),
+            binary: leaf('/bin/true'),
+            node_id: leaf('StableSolver'),
+          },
         },
         workflow_locations: { results: { host: leaf('hpc') } },
       },
     })
+    await writeFile(profile, settingsFile('Rejected by schema'))
+    const invalidDiscovery = await page.evaluate(() =>
+      window.electron?.workflow.exchange({ version: 1, operation: 'describe' })
+    )
+    expect(invalidDiscovery).toMatchObject({
+      error: {
+        code: 'invalid_configuration',
+        message: expect.stringContaining('configuration/Label/value'),
+      },
+    })
+    await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
   } finally {
     await app.close()
   }

@@ -35,6 +35,7 @@ type ArchiveRequest = Pick<
 export type RegistryDocument = Record<string, unknown> & {
   __backend: BackendIdentity & {
     configuration?: ParameterTree
+    configuration_schema?: import('./parameterTypes').ConfigurationSchema
     features?: string[]
     unavailable_targets?: Record<string, string>
     configuration_section_renames?: ConfigurationSectionRename[]

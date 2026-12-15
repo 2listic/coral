@@ -90,6 +90,26 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     draft['Backend configuration file'].value = alternative
     draft.Theme.value = 'dark'
+    draft.Presentation = {
+      'Show preview': {
+        value: 'true',
+        default_value: 'false',
+        documentation: '',
+        editor: { kind: 'boolean' },
+      },
+      View: {
+        value: 'Detail',
+        default_value: 'Overview',
+        documentation: '',
+        editor: { kind: 'selection', choices: ['Overview', 'Detail'] },
+      },
+    }
+    draft.Notes = {
+      value: 'First line\nSecond line',
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'multiline' },
+    }
     await writeFile(imported, JSON.stringify(draft))
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
@@ -121,6 +141,42 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     expect(saved['Backend configuration file'].value).toBe(alternative)
     expect(saved.Theme.value).toBe('dark')
+
+    await page.getByTitle('Settings', { exact: true }).click()
+    await menu
+      .getByRole('button', { name: 'Frontend Settings', exact: true })
+      .click()
+    const root = settings.getByRole('combobox', {
+      name: 'Add setting at top level',
+    })
+    await expect(root).toBeDisabled()
+    const heading = settings
+      .locator('summary')
+      .filter({ hasText: 'Presentation' })
+    await expect(
+      heading.getByRole('button', { name: 'Delete section Presentation' })
+    ).toBeVisible()
+    await expect(
+      heading.getByRole('combobox', { name: 'Add setting to Presentation' })
+    ).toBeDisabled()
+    await expect(
+      settings.getByRole('button', { name: 'Delete parameter Theme' })
+    ).toHaveCount(0)
+    await settings
+      .getByRole('button', { name: 'Delete parameter Workflow directory' })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await expect(root.locator('option')).toHaveText([
+      '+',
+      'Workflow directory (Text)',
+    ])
+    await root.selectOption({ label: 'Workflow directory (Text)' })
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(settings).toBeHidden()
   } finally {
     await app.close()
   }
@@ -133,6 +189,20 @@ test('frontend settings validate, persist and switch the root backend', async ({
       )
     ).toBeVisible()
     await expect(page.locator('html')).toHaveClass('dark')
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Frontend Settings', exact: true })
+      .click()
+    const settings = page.locator('#frontend-settings-modal')
+    await expect(
+      settings.getByRole('checkbox', { name: 'Show preview' })
+    ).toBeChecked()
+    await expect(
+      settings.getByRole('combobox', { name: 'View', exact: true })
+    ).toHaveValue('Detail')
+    await expect(settings.getByRole('textbox', { name: 'Notes' })).toHaveValue(
+      'First line\nSecond line'
+    )
   } finally {
     await restarted.close()
   }

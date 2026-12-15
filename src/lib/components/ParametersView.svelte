@@ -1,6 +1,7 @@
 <script lang="ts">
   import SelectionFields from './SelectionFields.svelte'
   import TrashIcon from './icons/TrashIcon.svelte'
+  import RefreshIcon from './icons/RefreshIcon.svelte'
   import PlusIcon from './icons/PlusIcon.svelte'
   import {
     validateSelection,
@@ -11,7 +12,22 @@
   import Modal, { getModal } from './layout/Modal.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { confirmAction } from '../stores/confirmation.svelte'
-  import type { ParameterLeaf, ParameterTree } from '../types/parameterTypes'
+  import type {
+    ConfigurationSchema,
+    ParameterLeaf,
+    ParameterNode,
+    ParameterTree,
+  } from '../types/parameterTypes'
+  import {
+    allowsConfigurationEntry,
+    configurationEntryAlternatives,
+    configurationEntryHints,
+    configurationEntryRules,
+    configurationLeafDefaults,
+    configurationSettingType,
+    preservesConfiguration,
+    seedConfigurationSection,
+  } from '../parameters/configurationSchema'
   import type { ParameterExposure, ParameterPortType } from '../types/nodeTypes'
   import {
     isBooleanParameter,
@@ -44,6 +60,12 @@
     onEdit: () => void
     /** Names that can be edited in settings collections declared by the backend. */
     sectionRenames?: ConfigurationSectionRename[]
+    /** Offer typed additions throughout a settings draft. */
+    typedAdditions?: boolean
+    configurationSchema?: ConfigurationSchema
+    declaredSettingsOnly?: boolean
+    inherited?: ParameterTree
+    onReset?: (_parameters: ParameterTree, _path: string[]) => void
     /** Paths of registry sections that accept new entries. */
     openSections?: string[][]
     /** Frontend-only parameter port exposure state. */
@@ -68,6 +90,11 @@
     onChange,
     onEdit,
     sectionRenames = [],
+    typedAdditions = false,
+    configurationSchema,
+    declaredSettingsOnly = false,
+    inherited,
+    onReset,
     openSections = [],
     exposures = [],
     primitiveValue,
@@ -173,6 +200,60 @@
       submit: 'Add',
     },
   }
+  const settingTypes = {
+    bool: { label: 'Bool', kind: 'boolean', pattern: '[Bool]', value: 'false' },
+    integer: {
+      label: 'Integer',
+      kind: 'integer',
+      pattern: '[Integer]',
+      value: '0',
+    },
+    double: {
+      label: 'Double',
+      kind: 'number',
+      pattern: '[Double]',
+      value: '0',
+    },
+    text: { label: 'Text', kind: 'text', pattern: '[Anything]', value: '' },
+    multiline: {
+      label: 'Multiline text',
+      kind: 'multiline',
+      pattern: '[Anything]',
+      value: '',
+    },
+    file: {
+      label: 'File name',
+      kind: 'text',
+      pattern: '[FileName]',
+      value: '',
+    },
+    directory: {
+      label: 'Directory name',
+      kind: 'text',
+      pattern: '[DirectoryName]',
+      value: '',
+    },
+    selection: { label: 'Selection' },
+  } as const
+  type SettingType = keyof typeof settingTypes
+  type SettingChoice = {
+    type: SettingType | 'section'
+    label: string
+    name?: string
+    pattern?: string
+    schema?: ConfigurationSchema
+  }
+  const genericChoices: SettingChoice[] = [
+    { type: 'section', label: 'Section' },
+    ...Object.entries(settingTypes).map(([type, { label }]) => ({
+      type: type as SettingType,
+      label,
+    })),
+  ]
+  let settingChoice = $state.raw<SettingChoice>()
+  let settingType = $state<SettingType>('text')
+  let settingValue = $state('')
+  let settingSelection = $state<SelectionValue>({ choices: [''], value: '' })
   let sectionAction = $state<keyof typeof sectionActions>('duplicate')
   const sectionForm = $derived(sectionActions[sectionAction])
   let sectionName = $state('')
@@ -252,6 +333,217 @@
     getModal(sectionModalId)?.open()
   }
 
+  function initialSetting(
+    schema: ConfigurationSchema | undefined,
+    type: SettingType
+  ) {
+    const hints =
+      configurationSchema !== undefined && schema !== undefined
+        ? configurationEntryHints(configurationSchema, schema)
+        : undefined
+    const options = hints?.value.enum
+    const defaultLeaf = isParameterLeaf(hints?.hint.default)
+      ? hints.hint.default
+      : undefined
+    const choices =
+      Array.isArray(options) &&
+      options.every((option) => typeof option === 'string')
+        ? options
+        : (defaultLeaf?.editor?.choices ?? [])
+    const preset =
+      hints?.value.const ??
+      hints?.value.default ??
+      defaultLeaf?.value ??
+      choices[0]
+    const value =
+      typeof preset === 'string'
+        ? preset
+        : type === 'selection'
+          ? ''
+          : settingTypes[type].value
+    return { value, choices }
+  }
+
+  function schemaSelections(path: string[]) {
+    const root = configurationSchema
+    const selections: Record<string, string[] | undefined> = Object.create(null)
+    if (root === undefined) return selections
+    for (const { name, schema } of configurationEntryRules(root, path)) {
+      if (!name || configurationSettingType(root, schema) !== 'selection')
+        continue
+      const { choices } = initialSetting(schema, 'selection')
+      if (choices.length) {
+        selections[name] = [
+          ...new Set([...(selections[name] ?? []), ...choices]),
+        ]
+      }
+    }
+    return selections
+  }
+
+  function createLeaf(
+    type: SettingType,
+    value: string,
+    choices: string[],
+    schema?: ConfigurationSchema
+  ): ParameterLeaf {
+    const setting: ParameterLeaf =
+      type === 'selection'
+        ? {
+            value,
+            default_value: value,
+            documentation: '',
+            editor: { kind: 'selection', choices: [...choices] },
+            __extra: true,
+          }
+        : {
+            value,
+            default_value: value,
+            documentation: '',
+            editor: { kind: settingTypes[type].kind },
+            pattern: settingTypes[type].pattern,
+            pattern_description: settingTypes[type].pattern,
+            __extra: true,
+          }
+    if (configurationSchema === undefined || schema === undefined)
+      return setting
+    return {
+      ...configurationLeafDefaults(configurationSchema, schema, setting),
+      value,
+    }
+  }
+
+  function draftEntry(choice: SettingChoice): ParameterNode {
+    const root = configurationSchema
+    if (choice.type === 'section') {
+      const section =
+        root !== undefined && choice.schema !== undefined
+          ? seedConfigurationSection(root, choice.schema, (schema) => {
+              const type = configurationSettingType(root, schema) ?? 'text'
+              const { value, choices } = initialSetting(schema, type)
+              const leaf =
+                type === 'selection' && !choices.length
+                  ? createLeaf(type, 'option', ['option'], schema)
+                  : createLeaf(type, value, choices, schema)
+              delete leaf.__extra
+              return leaf
+            })
+          : {}
+      return typedAdditions ? { ...section, __extra: true } : section
+    }
+    const { type, schema } = choice
+    const { value, choices } = initialSetting(schema, type)
+    return type === 'selection' && !choices.length
+      ? createLeaf(type, 'option', ['option'], schema)
+      : createLeaf(type, value, choices, schema)
+  }
+
+  function probeName(tree: ParameterTree, choice: SettingChoice) {
+    if (choice.name) return choice.name
+    const pattern = choice.pattern && new RegExp(choice.pattern, 'u')
+    const literal = choice.pattern?.match(/^\^([A-Za-z0-9_-]+)\$$/)?.[1]
+    if (literal) return literal
+    const stem = choice.label.toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    const candidates = Array.from(
+      { length: Object.keys(tree).length + 1 },
+      (_, index) => [String(index), `${stem}_${index}`, `entry_${index}`]
+    ).flat()
+    return [stem, 'entry', 'x', 'X', ...candidates].find(
+      (name) => name && !(name in tree) && (!pattern || pattern.test(name))
+    )
+  }
+
+  function settingChoices(
+    tree: ParameterTree,
+    path: string[]
+  ): SettingChoice[] {
+    if (declaredSettingsOnly && path.length) return []
+    const root = configurationSchema
+    if (root === undefined) return genericChoices
+    const snapshot = $state.snapshot(parameters) as ParameterTree
+    const choices: Record<string, SettingChoice> = {}
+    for (const rule of configurationEntryRules(root, path)) {
+      const { name, pattern } = rule
+      if (declaredSettingsOnly && !name) continue
+      if (name && name in tree) continue
+      for (const schema of configurationEntryAlternatives(root, rule.schema)) {
+        const { leaf, hint } = configurationEntryHints(root, schema)
+        const title = typeof hint.title === 'string' ? hint.title : undefined
+        const preferred =
+          configurationSettingType(root, schema) ?? (name ? 'text' : undefined)
+        for (const { type, label } of genericChoices) {
+          if (
+            schema !== true &&
+            (leaf
+              ? type === 'section' || (preferred && preferred !== type)
+              : type !== 'section' ||
+                (hint.type !== undefined && hint.type !== 'object'))
+          )
+            continue
+          const choice = {
+            type,
+            label: title ?? (name ? `${name} (${label})` : label),
+            name,
+            pattern,
+            schema,
+          }
+          const key = probeName(tree, choice)
+          if (key !== undefined) {
+            if (key in tree) continue
+            const candidate = draftEntry(choice)
+            const { __extra: _extra, ...unmarked } = candidate
+            if (
+              !allowsConfigurationEntry(
+                root,
+                snapshot,
+                path,
+                key,
+                candidate,
+                true
+              ) &&
+              !(
+                _extra &&
+                allowsConfigurationEntry(
+                  root,
+                  snapshot,
+                  path,
+                  key,
+                  unmarked,
+                  true
+                )
+              )
+            )
+              continue
+          }
+          const optionId = JSON.stringify([name, pattern, type])
+          if (!Object.hasOwn(choices, optionId)) choices[optionId] = choice
+        }
+      }
+    }
+    return Object.values(choices)
+  }
+
+  function chooseSettingType(
+    path: string[],
+    choices: SettingChoice[],
+    select: HTMLSelectElement
+  ) {
+    const choice = choices[select.selectedIndex - 1]
+    select.value = ''
+    if (!choice) return
+    settingChoice = choice
+    if (choice.type === 'section') {
+      editSectionName(path, '', 'add-section')
+    } else {
+      settingType = choice.type
+      const { value, choices } = initialSetting(choice.schema, choice.type)
+      settingValue = value
+      settingSelection = { choices: choices.length ? choices : [''], value }
+      editSectionName(path, '', 'add-parameter')
+    }
+    if (choice.name) sectionName = choice.name
+  }
+
   function confirmSectionName(event: SubmitEvent) {
     event.preventDefault()
     const nextParameters = $state.snapshot(parameters) as ParameterTree
@@ -261,7 +553,20 @@
         const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
         if (!rule) throw new Error('This section cannot be renamed.')
         renameParameterSection(nextParameters, rule, sectionKey, newName)
-        if (newName !== sectionKey) setParameters(nextParameters)
+        if (newName !== sectionKey) {
+          if (
+            configurationSchema !== undefined &&
+            !preservesConfiguration(
+              configurationSchema,
+              $state.snapshot(parameters),
+              nextParameters
+            )
+          )
+            throw new Error(
+              'The configuration schema does not allow this rename.'
+            )
+          setParameters(nextParameters)
+        }
       } else if (sectionAction === 'duplicate') {
         duplicateSection(nextParameters, newName)
       } else {
@@ -275,21 +580,91 @@
 
   function addEntry(next: ParameterTree, name: string, section: boolean) {
     const parent = parameterTreeAtPath(next, sectionPath)
-    if (!parent || !isOpenSection(sectionPath))
+    if (
+      !parent ||
+      readOnly ||
+      (!typedAdditions &&
+        configurationSchema === undefined &&
+        !isOpenSection(sectionPath))
+    )
       throw new Error('Entries cannot be added here.')
     if (!name) throw new Error('Enter a name.')
     if (name === '__extra' || name in parent)
       throw new Error(`The name “${name}” is unavailable.`)
-    parent[name] = section
-      ? {}
-      : {
-          value: '',
-          default_value: '',
-          documentation: '',
-          pattern: '[Anything]',
-          pattern_description: '[Anything]',
-        }
+    let entry: ParameterNode
+    if (section) {
+      const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
+      if (rule?.fixed_keys?.includes(name))
+        throw new Error(`The name “${name}” is unavailable.`)
+      if (rule?.key_pattern && !new RegExp(rule.key_pattern).test(name))
+        throw new Error(`The section name must match ${rule.key_pattern}.`)
+      entry = draftEntry(settingChoice ?? { type: 'section', label: 'Section' })
+    } else if (typedAdditions || configurationSchema !== undefined) {
+      entry = createSetting()
+    } else {
+      entry = {
+        value: '',
+        default_value: '',
+        documentation: '',
+        pattern: '[Anything]',
+        pattern_description: '[Anything]',
+      }
+    }
+    if (configurationSchema !== undefined) {
+      if (
+        (settingChoice?.name && settingChoice.name !== name) ||
+        (settingChoice?.pattern &&
+          !new RegExp(settingChoice.pattern, 'u').test(name))
+      )
+        throw new Error('Choose a name allowed by the configuration schema.')
+      if (
+        !allowsConfigurationEntry(
+          configurationSchema,
+          next,
+          sectionPath,
+          name,
+          entry,
+          section
+        )
+      ) {
+        delete entry.__extra
+        if (
+          !allowsConfigurationEntry(
+            configurationSchema,
+            next,
+            sectionPath,
+            name,
+            entry,
+            section
+          )
+        )
+          throw new Error(
+            `The configuration schema does not allow “${name}” here with these settings.`
+          )
+      }
+    }
+    parent[name] = entry
     setParameters(next)
+  }
+
+  function createSetting(): ParameterLeaf {
+    if (settingType === 'selection') {
+      validateSelection(settingSelection)
+      return createLeaf(
+        settingType,
+        settingSelection.value,
+        settingSelection.choices,
+        settingChoice?.schema
+      )
+    }
+    return createLeaf(
+      settingType,
+      configurationSchema === undefined
+        ? settingTypes[settingType].value
+        : settingValue,
+      [],
+      settingChoice?.schema
+    )
   }
 
   function duplicateSection(nextParameters: ParameterTree, newName: string) {
@@ -300,7 +675,22 @@
     if (!newName) throw new Error('Enter a section name.')
     if (newName in parentTree)
       throw new Error(`A section named “${newName}” already exists.`)
-    parentTree[newName] = markAsExtra(sourceNode) as ParameterTree
+    const copy =
+      configurationSchema === undefined
+        ? markAsExtra(sourceNode)
+        : structuredClone(sourceNode)
+    if (
+      configurationSchema !== undefined &&
+      !allowsConfigurationEntry(
+        configurationSchema,
+        nextParameters,
+        sectionPath,
+        newName,
+        copy
+      )
+    )
+      throw new Error('The configuration schema does not allow a copy here.')
+    parentTree[newName] = copy
     setParameters(nextParameters)
     toastState.add({
       message: `Section ${sectionKey} duplicated as ${newName}`,
@@ -308,13 +698,73 @@
     })
   }
 
-  /**
-   * Deletes a copied entry or one added under an open section after confirmation.
-   * @param path - Path to the parent tree.
-   * @param key  - Key of the node to delete within its parent.
-   */
-  async function deleteExtraNode(path: string[], key: string) {
-    if (!parameters) return
+  function removalCandidate(path: string[], key: string) {
+    const next = $state.snapshot(parameters) as ParameterTree
+    const parent = parameterTreeAtPath(next, path)
+    if (!parent || !Object.hasOwn(parent, key)) return
+    delete parent[key]
+    return next
+  }
+
+  function canDeleteEntry(
+    path: string[],
+    key: string,
+    entry: ParameterNode | boolean | undefined,
+    openSection: boolean
+  ): boolean {
+    if (readOnly || typeof entry !== 'object') return false
+    if (inheritedEntry(path, key) !== undefined) return false
+    const section = isParameterTree(entry)
+    if (
+      section &&
+      sectionRenameRuleAt(sectionRenames, path)?.fixed_keys?.includes(key)
+    )
+      return false
+    if (configurationSchema === undefined)
+      return typedAdditions || openSection || (section && isExtraNode(entry))
+    const next = removalCandidate(path, key)
+    return (
+      next !== undefined &&
+      preservesConfiguration(configurationSchema, parameters, next)
+    )
+  }
+
+  function inheritedEntry(path: string[], key: string) {
+    return inherited && parameterTreeAtPath(inherited, path)?.[key]
+  }
+
+  function resetEntry(path: string[], key: string) {
+    if (readOnly || !onReset) return
+    const root = $state.snapshot(inherited)
+    const defaults = root && parameterTreeAtPath(root, path)?.[key]
+    if (typeof defaults !== 'object') return
+    const next = $state.snapshot(parameters) as ParameterTree
+    const parent = parameterTreeAtPath(next, path)
+    if (!parent) return
+    parent[key] = defaults
+    const entryPath = [...path, key]
+    const wouldRemoveExposure = exposures.some(
+      ({ path }) =>
+        isWithin(path, entryPath) &&
+        !isParameterLeaf(
+          parameterTreeAtPath(next, path.slice(0, -1))?.[path[path.length - 1]]
+        )
+    )
+    if (
+      wouldRemoveExposure ||
+      (configurationSchema !== undefined &&
+        !preservesConfiguration(configurationSchema, parameters, next))
+    ) {
+      toastState.add({
+        message: `Cannot reset ${key} with the current configuration and exposed ports.`,
+        type: 'error',
+      })
+      return
+    }
+    onReset(next, entryPath)
+  }
+
+  async function deleteEntry(path: string[], key: string) {
     if (
       !(await confirmAction({
         message: `Delete "${key}"?`,
@@ -324,11 +774,10 @@
     ) {
       return
     }
-    // Deep-clone so intermediate mutations don't touch the live reactive store.
-    const next = $state.snapshot(parameters) as ParameterTree
-    // parent is a reference into next — mutations propagate back via JS reference semantics.
-    const parent = parameterTreeAtPath(next, path)
-    if (!parent) return
+    const entry = parameterTreeAtPath(parameters, path)?.[key]
+    if (!entry || !canDeleteEntry(path, key, entry, isOpenSection(path))) return
+    const next = removalCandidate(path, key)
+    if (!next) return
     const entryPath = [...path, key]
     const remaining = exposures.filter(
       (exposure) => !isWithin(exposure.path, entryPath)
@@ -339,8 +788,6 @@
       !(await onExposureChange(remaining))
     )
       return
-    // mutation here propagates back to next.
-    delete parent[key]
     // only this final assignment triggers Svelte reactivity.
     setParameters(next)
     toastState.add({ message: `${key} removed`, type: 'success' })
@@ -375,6 +822,47 @@
       </div>
     {/snippet}
 
+    {#snippet addSetting(tree: ParameterTree, path: string[])}
+      {#if (typedAdditions || configurationSchema !== undefined) && !readOnly}
+        {@const choices = settingChoices(tree, path)}
+        <select
+          class="add-setting"
+          disabled={!choices.length}
+          aria-label={path.length
+            ? `Add setting to ${path.join(' / ')}`
+            : 'Add setting at top level'}
+          title={choices.length
+            ? 'Add setting'
+            : 'No compatible settings to add'}
+          onclick={(event) => event.stopPropagation()}
+          onchange={(event) =>
+            chooseSettingType(path, choices, event.currentTarget)}
+        >
+          <option value="" disabled selected>+</option>
+          {#each choices as choice (choice)}
+            <option
+              value={choice.name
+                ? `${choice.name}:${choice.type}`
+                : choice.type}>{choice.label}</option
+            >
+          {/each}
+        </select>
+      {/if}
+    {/snippet}
+
+    {#snippet resetSetting(path: string[], key: string)}
+      <button
+        type="button"
+        class="delete-btn"
+        aria-label={`Reset ${key} to default`}
+        title="Reset to default"
+        onclick={(event) => {
+          event.stopPropagation()
+          resetEntry(path, key)
+        }}><RefreshIcon width="16px" height="16px" rotation={0} /></button
+      >
+    {/snippet}
+
     {#snippet renderEntries(
       tree: ParameterTree,
       depth: number,
@@ -382,7 +870,9 @@
       only: 'all' | 'leaves' | 'sections'
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
-      {@const canAdd = !readOnly && isOpenSection(path)}
+      {@const schemaOptions = schemaSelections(path)}
+      {@const canAdd =
+        !readOnly && configurationSchema === undefined && isOpenSection(path)}
       <!-- Leaves before sections, as deal.II writes parameter files: a section's
            own settings come first, then its subsections. -->
       {@const entries = Object.entries(tree)
@@ -404,6 +894,9 @@
         {@render exposureHeader()}
       {/if}
       {#each entries as [key, val] (key)}
+        {@const canDelete = canDeleteEntry(path, key, val, canAdd)}
+        {@const canReset =
+          !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
           {@const primitiveInput =
@@ -414,7 +907,9 @@
               ? primitiveValue?.connected
               : Boolean(exposure?.input))}
           {@const inputType =
-            isSelectionParameter(val) || exposure?.type === 'selection'
+            schemaOptions[key] ||
+            isSelectionParameter(val) ||
+            exposure?.type === 'selection'
               ? 'selection'
               : isBooleanParameter(val) || exposure?.type === 'bool'
                 ? 'bool'
@@ -477,8 +972,11 @@
                   onchange={(event) => updateBoolean(val, event)}
                 />
               {:else if inputType === 'selection'}
+                {@const declaredOptions = schemaOptions[key]}
                 {@const options =
-                  exposure?.choices ?? parameterSelectionOptions(tree, val)}
+                  exposure?.choices ??
+                  declaredOptions ??
+                  parameterSelectionOptions(tree, val)}
                 <select
                   id={fieldId}
                   value={val.value}
@@ -488,7 +986,7 @@
                     markEdited()
                   }}
                 >
-                  {#if val.selection_options && !options.includes(val.value)}
+                  {#if (declaredOptions || val.selection_options) && !options.includes(val.value)}
                     <option value={val.value} disabled>Choose an option</option>
                   {/if}
                   {#each options as opt (opt)}
@@ -515,6 +1013,17 @@
                     markEdited()
                   }}
                 />
+              {:else if val.editor?.kind === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
+                <textarea
+                  id={fieldId}
+                  rows="5"
+                  value={val.value}
+                  disabled={inputLocked}
+                  oninput={(event) => {
+                    val.value = event.currentTarget.value
+                    markEdited()
+                  }}
+                ></textarea>
               {:else}
                 <input
                   id={fieldId}
@@ -564,15 +1073,17 @@
                   <span></span>
                 {/if}
               {/if}
-              {#if canAdd}
+              {#if canDelete}
                 <button
                   type="button"
                   class="delete-btn"
                   aria-label={`Delete parameter ${key}`}
                   title="Delete parameter"
-                  onclick={() => deleteExtraNode(path, key)}
+                  onclick={() => deleteEntry(path, key)}
                   ><TrashIcon width="16px" height="16px" /></button
                 >
+              {:else if canReset && !inputLocked}
+                {@render resetSetting(path, key)}
               {:else}
                 <span></span>
               {/if}
@@ -581,17 +1092,19 @@
         {:else}
           <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
             <summary class:extra={isExtraNode(val)}>
-              {key}
-              <button
-                type="button"
-                class="duplicate-btn"
-                disabled={readOnly}
-                title="Duplicate section"
-                onclick={(e) => {
-                  e.stopPropagation()
-                  editSectionName(path, key, 'duplicate')
-                }}>⧉ Copy</button
-              >
+              <span>{key}</span>
+              {#if !declaredSettingsOnly}
+                <button
+                  type="button"
+                  class="duplicate-btn"
+                  disabled={readOnly}
+                  title="Duplicate section"
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    editSectionName(path, key, 'duplicate')
+                  }}>⧉ Copy</button
+                >
+              {/if}
               {#if canRenameSection(renameRule, key)}
                 <button
                   type="button"
@@ -604,23 +1117,25 @@
                   }}>Rename</button
                 >
               {/if}
+              {@render addSetting(val as ParameterTree, [...path, key])}
               <span
                 class="row-columns"
                 class:with-exposure={!!onExposureChange}
               >
                 {#if onExposureChange}<span></span><span></span>{/if}
-                {#if isExtraNode(val) || canAdd}
+                {#if canDelete}
                   <button
                     type="button"
                     class="delete-btn"
-                    disabled={readOnly}
                     aria-label={`Delete section ${key}`}
                     title="Delete section"
                     onclick={(e) => {
                       e.stopPropagation()
-                      deleteExtraNode(path, key)
+                      deleteEntry(path, key)
                     }}><TrashIcon width="16px" height="16px" /></button
                   >
+                {:else if canReset}
+                  {@render resetSetting(path, key)}
                 {:else}
                   <span></span>
                 {/if}
@@ -666,6 +1181,7 @@
         {@render renderEntries(parameters, 0, [], 'leaves')}
       </div>
     {/if}
+    {@render addSetting(parameters, [])}
     {@render renderEntries(parameters, 0, [], 'sections')}
   </div>
 </div>
@@ -696,6 +1212,27 @@
         aria-describedby={sectionError ? sectionErrorId : undefined}
       />
     </label>
+    {#if (typedAdditions || configurationSchema !== undefined) && sectionAction === 'add-parameter' && settingType === 'selection'}
+      <SelectionFields
+        selection={settingSelection}
+        onEdit={() => (sectionError = '')}
+      />
+    {:else if configurationSchema !== undefined && sectionAction === 'add-parameter'}
+      <label class="section-field">
+        <span>Initial value</span>
+        {#if settingType === 'bool'}
+          <select class="section-input" bind:value={settingValue}>
+            <option value="false">False</option>
+            <option value="true">True</option>
+          </select>
+        {:else if settingType === 'multiline'}
+          <textarea class="section-input" rows="4" bind:value={settingValue}
+          ></textarea>
+        {:else}
+          <input class="section-input" type="text" bind:value={settingValue} />
+        {/if}
+      </label>
+    {/if}
     {#if sectionError}<p id={sectionErrorId} role="alert">
         {sectionError}
       </p>{/if}
@@ -893,7 +1430,8 @@
   }
 
   .param-leaf input:disabled,
-  .param-leaf select:disabled {
+  .param-leaf select:disabled,
+  .param-leaf textarea:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
@@ -908,7 +1446,8 @@
   /* Same look as the other dialog fields, such as the File port name. */
   .param-leaf input[type='text'],
   .param-leaf input[type='number'],
-  .param-leaf select {
+  .param-leaf select,
+  .param-leaf textarea {
     box-sizing: border-box;
     width: 100%;
     padding: 0.35rem 0.5rem;
@@ -953,6 +1492,26 @@
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
+  }
+
+  .add-setting {
+    appearance: none;
+    text-align: center;
+    width: 2rem;
+    height: 2rem;
+    margin: 0.25rem;
+    padding: 0;
+    border: 1px solid var(--ternary-color);
+    border-radius: 6px;
+    background: var(--secondary-color);
+    color: var(--ternary-color);
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .add-setting:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
 
   .section-modal h2 {
