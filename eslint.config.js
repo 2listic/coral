@@ -14,6 +14,7 @@ export default defineConfig([
       'out/**',
       'dist/**',
       'dist-electron/**',
+      'site/dist/**',
       'coral-remote-server/**',
       'coral-visualizer/**',
       'coral/**',
