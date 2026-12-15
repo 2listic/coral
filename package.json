@@ -42,7 +42,8 @@
     "format": "prettier . --write",
     "prepare": "husky",
     "dashboard:demo": "sh scripts/demo-workflow-dashboard.sh",
-    "build:mcp": "esbuild tools/workflow-mcp/src/managed.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-electron/tools/workflow-mcp/managed.mjs"
+    "build:mcp": "esbuild tools/workflow-mcp/src/managed.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-electron/tools/workflow-mcp/managed.mjs",
+    "tutorials:record": "node site/scripts/record-tutorials.mjs"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.8.1",
