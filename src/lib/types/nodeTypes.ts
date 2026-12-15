@@ -40,14 +40,8 @@ export type Argument = {
 } & InheritanceMetadata
 
 /** Parameter types include native elementary types advertised by a registry. */
-export type ParameterPortType =
-  | 'string'
-  | 'int'
-  | 'unsigned int'
-  | 'double'
-  | 'bool'
+export type ParameterPortType = string
 
-/** Frontend-only exposure metadata for one parameter-file leaf. */
 export type ParameterExposure = {
   choices?: string[]
   path: string[]

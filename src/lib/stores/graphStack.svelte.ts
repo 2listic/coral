@@ -1,4 +1,9 @@
 import type { Edge, Node } from '@xyflow/svelte'
+import type {
+  BackendIdentity,
+  GroupPortDirection,
+  RegisteredNodes,
+} from '../types/nodeTypes'
 import { currentProjectState } from './currentProjectStore.svelte.js'
 import {
   getEdgesSnapshot,
@@ -21,6 +26,17 @@ export type GraphContext = {
   originalName: string | null
   /** ID of the network node on the parent canvas that was clicked to enter this level, or null for the root. */
   parentNodeId: string | null
+  /** Keep the port interface declared by a delegated stage when leaving it. */
+  usesRegistryPorts?: boolean
+  forwardsConfigurationInputs?: boolean
+  /** Transparent groups expose only the child ports chosen on this canvas. */
+  explicitGroup?: boolean
+  /** Child handles whose group ports already participate in the parent graph. */
+  lockedGroupPorts?: Record<
+    string,
+    { direction: GroupPortDirection; port: string; reserved: number }
+  >
+  registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
    *  Not the live canvas state — use getNodesSnapshot()/getEdgesSnapshot() for that. */
@@ -46,6 +62,8 @@ let graphStack = $state<GraphContext[]>([
     future: [],
   },
 ])
+let graphGeneration = $state(0)
+let graphRevision = $state(0)
 
 /** Temporary pre-gesture snapshot held between begin() and commit().
  *  Discarded on any navigation action to prevent cross-level contamination. */
@@ -112,6 +130,32 @@ export const graphStackState = {
     return graphStack.at(-1)?.label ?? rootLabel()
   },
 
+  get generation(): number {
+    return graphGeneration
+  },
+
+  nodePath(nodeId: string, stableId: unknown): string[] {
+    const parents = graphStack.slice(1).map(({ parentNodeId }, depth) => {
+      const parent = graphStack[depth].current.nodes.find(
+        ({ id }) => id === parentNodeId
+      )
+      return String(parent?.data.stable_id ?? parentNodeId)
+    })
+    return [...parents, String(stableId ?? nodeId)]
+  },
+
+  /** Older bound literals belong to their closest delegated execution scope. */
+  getExecutionNodeType(): string | undefined {
+    const index = graphStack.findLastIndex(
+      (context) => context.usesRegistryPorts === true
+    )
+    if (index < 1) return
+    const owner = graphStack[index - 1].current.nodes.find(
+      (n) => n.id === graphStack[index].parentNodeId
+    )
+    return typeof owner?.data.type === 'string' ? owner.data.type : undefined
+  },
+
   // ---- Read accessors ----
 
   /** Returns the top (current) context, or undefined if the stack is empty. */
@@ -120,8 +164,12 @@ export const graphStackState = {
   },
 
   /** Returns the parent (second from top) context, or undefined if it doesn't exist. */
-  getParentContext(): GraphContext | undefined {
-    return graphStack.at(-2)
+  forwardsConfigurationInputs(): boolean {
+    return graphStack.some((context) => context.forwardsConfigurationInputs)
+  },
+
+  getParentContext(levelsUp = 1): GraphContext | undefined {
+    return graphStack.at(-1 - levelsUp)
   },
 
   // ---- Mutators ----
@@ -138,6 +186,7 @@ export const graphStackState = {
 
   /** Resets the context stack to a single empty root context. */
   reset(): void {
+    graphGeneration++
     graphStack = [
       {
         label: rootLabel(),
@@ -195,6 +244,11 @@ export const graphStackState = {
 export const graphHistoryState = {
   // ---- Reactive getters ----
 
+  /** Canvas revision for results that must be discarded after an edit. */
+  get revision(): number {
+    return graphRevision
+  },
+
   /** True when there is at least one action to undo at the current navigation level. */
   get canUndo(): boolean {
     return (graphStack.at(-1)?.past.length ?? 0) > 0
@@ -214,6 +268,7 @@ export const graphHistoryState = {
    * Note: distinct from syncCurrent(), which updates GraphContext.current
    */
   checkpoint(): void {
+    graphRevision++
     pushToPast(snapshotCanvas())
   },
 
@@ -224,6 +279,7 @@ export const graphHistoryState = {
    * Pair with commit() at the end of the gesture.
    */
   begin(): void {
+    graphRevision++
     _stagedEntry = snapshotCanvas()
   },
 
@@ -250,6 +306,7 @@ export const graphHistoryState = {
     const top = graphStack.at(-1)
     if (!top || top.past.length === 0) return
     const prev = top.past.at(-1)!
+    graphRevision++
     const liveState = snapshotCanvas()
     graphStack[graphStack.length - 1] = {
       ...top,
@@ -267,6 +324,7 @@ export const graphHistoryState = {
     const top = graphStack.at(-1)
     if (!top || top.future.length === 0) return
     const next = top.future.at(-1)!
+    graphRevision++
     const liveState = snapshotCanvas()
     graphStack[graphStack.length - 1] = {
       ...top,

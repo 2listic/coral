@@ -1,4 +1,7 @@
+import type { ExecutionLocation } from '../types/settingsTypes'
+import { editorScopes } from '../../../protocol/workflow.mjs'
 import {
+  type BackendIdentity,
   type RegisteredNodes,
   type StandardNodeDefinition,
   type SubGraphNodeDefinition,
@@ -8,8 +11,11 @@ import {
 import defaultNodesJson from '../data/defaultNodes.json'
 import defaultNetworkNodesJson from '../data/defaultNetworkNodes.json'
 import { canonicalTypeKey } from '../registry/canonicalTypeKey'
-import { filterValidNodes } from '../registry/registryValidator'
-import type { ExecutionLocation } from '../types/settingsTypes'
+import {
+  filterValidNodes,
+  registryBackend,
+} from '../registry/registryValidator'
+import { graphStackState } from './graphStack.svelte'
 
 // ================= Registered nodes (sidebar) ========================
 
@@ -53,6 +59,12 @@ let registries = $state<LocationRegistries>({
  * effects in test/util contexts.
  */
 let activeLocation: ExecutionLocation = $state('remote')
+
+type Registry = { nodes: RegisteredNodes; backend?: BackendIdentity }
+
+// The bundled nodes remain available for graph editing before a backend is configured.
+const bundledRegistry: Registry = { nodes: sortRegistry(defaultNodes) }
+let rootRegistry = $state<Registry>()
 
 const persistStoreValue = async (key: string, value: unknown) => {
   // globalThis.window (not bare window) so this never throws a ReferenceError in
@@ -156,17 +168,61 @@ export const mergeRegistry = async (
 }
 
 /**
- * Get all the available nodes from the active location's registry.
+ * Set the root registry supplied by the workflow service.
+ * @param data - The registry returned by describe.
+ * @returns The registry keys that could not be read by the editor.
+ */
+export const setServiceRegistry = (data: Record<string, unknown>): string[] => {
+  documentScopes = (
+    data as { [editorScopes]?: Map<string, Record<string, unknown>> }
+  )[editorScopes]
+  const [nodes, skipped] = filterValidNodes(data)
+  rootRegistry = { nodes: sortRegistry(nodes), backend: registryBackend(data) }
+  return skipped
+}
+
+let documentScopes: Map<string, Record<string, unknown>> | undefined
+export const documentScope = (id?: string) =>
+  id ? documentScopes?.get(id) : undefined
+
+const activeRegistry = () =>
+  graphStackState.getTopContext()?.registry ??
+  rootRegistry ?? { nodes: registries[activeLocation] }
+
+/** Registry snapshot for document I/O when the execution service is offline. */
+export function bundledEditorRegistry() {
+  return { ...bundledRegistry.nodes, __backend: { id: 'coral' } }
+}
+
+export function editorRegistry() {
+  const { nodes, backend } = activeRegistry()
+  return {
+    ...$state.snapshot(nodes),
+    __backend: { id: backend?.id ?? 'coral' },
+  }
+}
+
+/**
+ * Get the backend header of the current graph's registry.
+ * @returns A plain copy of the header, or undefined when the registry has none.
+ */
+export const getRegistryBackend = (): BackendIdentity | undefined => {
+  const backend = activeRegistry().backend
+  return backend && $state.snapshot(backend)
+}
+
+/**
+ * Get all the available nodes from the current graph's registry.
  * @remarks Returns reactive state - changes will trigger UI updates
  * @returns {StandardNodeDefinition[]}
  */
 export const getAvailableNodes = (): StandardNodeDefinition[] => {
-  const nodes = Object.values(registries[activeLocation])
-  return nodes
+  // The palette filters hidden types. The canvas also uses them to wire ports.
+  return Object.values(activeRegistry().nodes)
 }
 
 /**
- * Get node definition from the active location's registry by type (snapshot for validation)
+ * Get node definition from the current graph's registry by type (snapshot for validation)
  * @param {string} type - The node type identifier (e.g., 'Triangulation', 'DoFHandler')
  * @returns {StandardNodeDefinition} A snapshot (non-reactive copy) of the node definition for the given type
  * @throws {Error} If the node type is not found in the registry
@@ -177,16 +233,24 @@ export const getNodeData = (type: string): StandardNodeDefinition => {
     console.error(`Node type '${type}' was not found in the available nodes.`)
     throw new Error(`Node type '${type}' was not found in the available nodes.`)
   }
-  return $state.snapshot(registries[activeLocation][key])
+  return $state.snapshot(activeRegistry().nodes[key])
 }
 
 /**
- * Returns if node is present in the active location's registry of available nodes
+ * Returns if node is present in the current graph's registry of available nodes
  * @param {string} type - The node type identifier (e.g., 'Triangulation', 'DoFHandler')
  * @returns {boolean} True if present, false if not
  */
 export const isNodeInRegistry = (type: string): boolean => {
   return registryKey(type) !== undefined
+}
+
+/** Whether the active registry declares an editable template for this node. */
+export const hasNodeConfiguration = (type: string): boolean => {
+  const key = registryKey(type)
+  return (
+    key !== undefined && activeRegistry().nodes[key].configuration !== undefined
+  )
 }
 
 // ============ Registered network nodes section (sidebar) ======================
@@ -260,13 +324,16 @@ export const removeNetworkNode = async (name: string) => {
 }
 
 /**
- * Get all the stored network nodes
+ * Get saved network nodes whose backend ID matches the open graph's registry.
  * @remarks Returns reactive state - changes will trigger UI updates
  * @returns {SubGraphNodeDefinition[]}
  */
 export const getStoredNetworkNodes = (): SubGraphNodeDefinition[] => {
-  const nodes = Object.values(networkNodes)
-  return nodes
+  const backendId = getRegistryBackend()?.id
+  if (!backendId) return []
+  return Object.values(networkNodes).filter(
+    (node) => node.value?.backend?.id === backendId
+  )
 }
 
 /**
@@ -299,7 +366,8 @@ export const isNodeInNetworkNodes = (name: string): boolean => {
 // Canonical type key → the first active-registry key with that form, as Coral picks it.
 const canonicalRegistryKeys = $derived.by(() => {
   const keys: Record<string, string> = Object.create(null)
-  for (const key of Object.keys(registries[activeLocation])) {
+  for (const key of Object.keys(activeRegistry().nodes)) {
+    if (activeRegistry().nodes[key].type_matching === 'exact') continue
     const canonical = canonicalTypeKey(key)
     if (!Object.hasOwn(keys, canonical)) keys[canonical] = key
   }
@@ -308,6 +376,6 @@ const canonicalRegistryKeys = $derived.by(() => {
 
 // The stored key for a type: an exact match, else the key with the same canonical spelling.
 const registryKey = (type: string): string | undefined =>
-  Object.hasOwn(registries[activeLocation], type)
+  Object.hasOwn(activeRegistry().nodes, type)
     ? type
     : canonicalRegistryKeys[canonicalTypeKey(type)]
