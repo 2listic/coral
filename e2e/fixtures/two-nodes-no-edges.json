@@ -7,7 +7,7 @@
       },
       "3": {
         "type": "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>",
-        "position": { "x": 625, "y": 240 }
+        "position": { "x": 355, "y": 330 }
       }
     },
     "edges": {}
