@@ -67,7 +67,8 @@
     parameterAtPath,
   } from '../../parameters/parameterPorts'
   import {
-    primitiveInputReadOnly,
+    primitiveValueHandle,
+    primitiveValueSource,
     saveNodeConfiguration,
   } from '../../parameters/parameterNodeCanvas'
   import {
@@ -181,9 +182,12 @@
   let isBooleanLiteral = $derived(isLiteral && literalType === Type.BOOLEAN)
   let primitive = $derived(primitiveConfiguration(data))
   let elementary = $derived(elementaryValueConfiguration(data))
-  let connectedPrimitive = $derived(
-    Boolean(elementary && primitiveInputReadOnly(id))
+  // The primitive's `value` port, drawn with its literal field inline.
+  let valueHandle = $derived(
+    elementary ? primitiveValueHandle(data) : undefined
   )
+  let valueSource = $derived(valueHandle ? primitiveValueSource(id) : undefined)
+  let connectedPrimitive = $derived(Boolean(valueSource))
   let hasLegacyParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
       (isLiteral &&
@@ -369,6 +373,19 @@
           workflowService.isRunPending
         )
       : undefined
+  )
+  // A connected field names its source until a run of this revision reports the value.
+  const connectedValue = $derived(
+    valueSource &&
+      (primitiveValues?.input_value === undefined
+        ? {
+            text: `from ${valueSource.source}`,
+            tooltip: `Value from ${valueSource.source}; shown here after the next run`,
+          }
+        : {
+            text: String(primitiveValues.input_value),
+            tooltip: `Value from ${valueSource.source}, as of the last run`,
+          })
   )
   const runStatusLabel = $derived(
     runStatus &&
@@ -794,6 +811,7 @@
       {/each}
 
       {#each data.inputs as i, index (index)}
+        {@const isValueInput = valueHandle === `input-${index}`}
         <div
           class="port-label input-port"
           style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
@@ -807,14 +825,19 @@
             className={isPassthroughArgument(i)
               ? 'passthrough-handle'
               : undefined}
+            tooltip={isValueInput ? connectedValue?.tooltip : undefined}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label" title={groupInputLabels[index]?.title}>
               {groupInputLabels[index]?.label ?? data.arguments[i].name}
             </div>
-            {#each inputPortTypes(i, index) as portType (portType)}
-              <div class="input-type">{displayTypeName(portType)}</div>
-            {/each}
+            {#if isValueInput}
+              {@render literalField()}
+            {:else}
+              {#each inputPortTypes(i, index) as portType (portType)}
+                <div class="input-type">{displayTypeName(portType)}</div>
+              {/each}
+            {/if}
           {/if}
         </div>
       {/each}
@@ -904,14 +927,15 @@
 
   <ConfigurationPorts {id} {data} />
 
-  <!-- Elementary constructor / primitive literal input fields -->
-  {#if isLiteral}
+  <!-- Literal input field: in the `value` port row, or below the ports for a node without one -->
+  {#snippet literalField()}
     <div class="value-row" class:nodrag={isBooleanLiteral}>
-      {#if connectedPrimitive}
+      {#if connectedValue}
         <input
           type="text"
           aria-label={`Input value for ${nodeDisplayName}`}
-          value={primitiveValues?.input_value ?? ''}
+          title={connectedValue.tooltip}
+          value={connectedValue.text}
           disabled
         />
       {:else if isBooleanLiteral}
@@ -951,6 +975,12 @@
         />
       {/if}
     </div>
+  {/snippet}
+
+  {#if isLiteral}
+    {#if !valueHandle}
+      {@render literalField()}
+    {/if}
     {#if fileReferences?.choices.length}
       <select
         class="nodrag"

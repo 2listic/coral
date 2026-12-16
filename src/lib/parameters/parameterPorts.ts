@@ -11,23 +11,46 @@ import {
   type ParameterPortType,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { parameterHandlePath } from '../graph/handleIds'
+import { handleIdToIndex, parameterHandlePath } from '../graph/handleIds'
 import { isParameterLeaf } from './parameterFileFormat'
 
-/** Configuration bindings use an exact scalar type declared by the backend. */
+/**
+ * Whether an input handle binds backend configuration, which takes an exact scalar type.
+ * @param data - Node definition owning the handle.
+ * @param handle - Target handle id.
+ * @returns True for an exposed parameter input, a forwarded workflow input, or an input argument with a `configuration_path`.
+ */
 export const isConfigurationInput = (
   data: NodeDefinitions,
   handle: string | null | undefined
 ): boolean => {
   const port = parameterHandlePath(handle)
+  if (!port) return configurationInputPath(data, handle) !== undefined
   return (
-    port?.direction === 'input' &&
+    port.direction === 'input' &&
     (('configuration_exposures' in data &&
       Boolean(data.configuration_exposures)) ||
       ('workflow_inputs' in data &&
         Boolean(data.workflow_inputs) &&
         port.path[0] === '$workflow'))
   )
+}
+
+/**
+ * Returns the configuration leaf an input handle stands for.
+ * @param data - Node definition owning the handle.
+ * @param handle - Target handle id.
+ * @returns The path of a parameter input handle, the `configuration_path` of the input argument at an ordinary handle, or undefined for an input bound to no leaf.
+ */
+export const configurationInputPath = (
+  data: NodeDefinitions,
+  handle: string | null | undefined
+): string[] | undefined => {
+  const port = parameterHandlePath(handle)
+  if (port) return port.direction === 'input' ? port.path : undefined
+  if (!handle?.startsWith('input-')) return undefined
+  return data.arguments?.[data.inputs?.[handleIdToIndex(handle)] ?? -1]
+    ?.configuration_path
 }
 
 /** Returns the frontend port type implied by a parameter template description. */
