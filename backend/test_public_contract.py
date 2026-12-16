@@ -41,6 +41,9 @@ class PublicContractTest(unittest.TestCase):
                     binary = directory / "stage"
                     binary.write_text('#!/bin/sh\nwhile test -e "' + str(directory / "hold") + '"; do sleep 0.1; done\ndd if=/dev/zero of=sample.txt bs=1048576 count=2 2>/dev/null\n')
                     binary.chmod(0o700)
+                    measure = directory / "measure"
+                    measure.write_text('#!/bin/sh\necho \'{"duration": 0.5}\'\n')
+                    measure.chmod(0o700)
                     tree = parameters({
                         "runs_directory": str(directory / "records"),
                         "Hosts": {"local": {"workdir": str(directory), "rundir": str(directory / "runs"),
@@ -49,6 +52,9 @@ class PublicContractTest(unittest.TestCase):
                             "target": "local", "node_id": "Stage", "binary": str(binary),
                             "allow_exclusive": "true", "dependency_ports": "true",
                             "outputs": {"sample": {"type": "file", "path": "sample.txt"}},
+                        }, "Executable": {
+                            "target": "local", "node_id": "Executable", "binary": str(measure),
+                            "outputs": {"Duration": {"type": "double", "from": {"stdout_json": "/duration"}}},
                         }},
                     })
                     write(profile, {"backend": {"id": backend}, "configuration": tree})
@@ -127,6 +133,51 @@ class PublicContractTest(unittest.TestCase):
             self.assertEqual(send(operation, network=document, **revisions)["error"]["code"], "invalid_edge")
         selection["choices"] = ["if_missing"]
         self.assertEqual(send("validate", network=document, **revisions)["error"]["code"], "invalid_parameters")
+
+        # A configuration input accepts a literal, a configuration output or a runtime value, and nothing else.
+        def into_value(source, port, target_type, value):
+            types = {source["type"], target_type}
+            return {
+                "version": 1, "registry": "root",
+                "registries": {"root": {
+                    name: {"inputs": registry[name]["inputs"], "outputs": registry[name]["outputs"]} for name in types
+                }},
+                "workflow": {"nodes": {"0": source, "1": {"kind": "registered", "type": target_type, "value": value}},
+                             "edges": {"0": {"source": {"node": "0", "port": port},
+                                             "target": {"node": "1", "port": "value"}}}},
+            }
+
+        exposed = node("Stage", kind="registered", configuration={"exclusive": "true"},
+                       configuration_exposures={"exposures": [
+                           {"path": ["exclusive"], "type": "bool", "input": False, "output": True},
+                       ]})
+        runtime = into_value(node("Executable", kind="registered"), "Duration", "double", 1.5)
+        accepted = {
+            "literal": into_value({"kind": "registered", "type": "double", "value": 3},
+                                  next(iter(registry["double"]["outputs"])), "double", 1.5),
+            "configuration output": into_value(node("Selection", kind="registered", choices=["always"], value="always"),
+                                               output_id, "std::string", "unset"),
+            "virtual parameter output": into_value(exposed, "parameter-output-%5B%22exclusive%22%5D", "bool", False),
+            "runtime value": runtime,
+        }
+        for name, network in accepted.items():
+            with self.subTest(source=name):
+                self.assertTrue(result("validate", network=network, **revisions)["valid"])
+        other = into_value(node("Stage", kind="registered"), "Completed", "double", 1.5)
+        for operation in ("validate", "submit"):
+            self.assertEqual(send(operation, network=other, **revisions)["error"]["code"], "invalid_edge")
+
+        # The runtime value reaches the primitive before it is consumed.
+        measured = result("submit", network=runtime, **revisions)["run_id"]
+        for _ in range(50):
+            state = result("status", run_id=measured)
+            if state["state"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.1)
+        self.assertEqual(state["state"], "succeeded", state)
+        produced = state["nodes"]["0"]["port_values"]["Duration"]
+        self.assertIsNotNone(produced)
+        self.assertEqual(state["nodes"]["1"]["input_value"], produced)
 
         # Identical on disk, in both execution services, and on retry.
         canonical = json.loads((ROOT / "schemas/examples/portable-workflow.json").read_text())

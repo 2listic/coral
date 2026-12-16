@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 import re
 from graphlib import TopologicalSorter
 from pathlib import PurePosixPath
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from executable_ports import argument_at
 from json_values import selection_options
@@ -34,6 +34,13 @@ LITERAL_TYPES = {
 LITERAL_KINDS = {type_name: kind for kind, type_name in LITERAL_TYPES.items() if kind != "selection"}
 INTEGER_PATTERN = r"^[+-]?[0-9]+$"
 NUMBER_PATTERN = r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
+
+
+def parameter_handle(path, direction):
+    """Encode a configuration path as the handle of an exposed port."""
+    text = json.dumps(list(path), ensure_ascii=False, separators=(",", ":"))
+    encoded = quote(text, safe="-_.!~*'()")
+    return f"parameter-{direction}-{encoded}"
 
 
 def parameter_handle_path(handle, direction):
