@@ -2,6 +2,9 @@
 
 import re
 
+PRIMITIVE_NODE_TYPES = {"elementary_constructor", "primitive"}
+PRIMITIVE_VALUE_PATH = ["value"]
+
 
 def editor_tree(tree):
     """Translate native parameter hints at the public service boundary."""
@@ -68,6 +71,12 @@ def named_ports(definition, side):
         if side == "outputs" and index in definition["inputs"] and argument.get("connection_type") == "pass_through":
             port["passthrough_input"] = port_id
         ports[port_id] = port
+    if side == "inputs" and definition.get("node_type") in PRIMITIVE_NODE_TYPES:
+        # The native definition has no argument for it: resolve() binds an edge here as a configuration exposure.
+        if "value" in ports:
+            raise ValueError(f"{definition['type']}: duplicate inputs ID 'value'")
+        ports["value"] = {"name": "value", "type": definition.get("output_type", definition["type"]),
+                          "configuration_path": PRIMITIVE_VALUE_PATH}
     return ports
 
 

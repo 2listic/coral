@@ -2048,7 +2048,7 @@ Specific value: `true`
 | **Type**     | `array of string` |
 | **Required** | No                |
 
-**Description:** Configuration leaf supplying or receiving the value at this endpoint.
+**Description:** Configuration leaf supplying or receiving the value at this endpoint. An input with a configuration path is optional: the leaf is its value while it is unconnected.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |

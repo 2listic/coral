@@ -1446,7 +1446,9 @@ printf 'message to stderr' >&2
             definition = registry[type_name]
             self.assertEqual(definition["node_type"], "elementary_constructor")
             self.assertNotIn("arguments", definition)
-            self.assertEqual(definition["inputs"], {})
+            self.assertEqual(definition["inputs"], {
+                "value": {"name": "value", "type": type_name, "configuration_path": ["value"]},
+            })
             self.assertEqual(definition["outputs"], {"self": {"name": "self", "type": type_name}})
             self.assertEqual(definition["value"], default)
             self.assertEqual(definition["configuration"]["value"]["value"], default)
@@ -1496,6 +1498,26 @@ printf 'message to stderr' >&2
         error = self.invoke("validate", self.network, success=False)
         self.assertEqual(error["code"], "invalid_edge")
         self.assertIn("incompatible", error["message"])
+
+    def test_a_saved_edge_into_a_primitive_value_port_supplies_its_input(self):
+        registry = self.exchange("describe")["result"]
+        header = registry["__backend"]
+        signature = {field: registry["int"][field] for field in ("inputs", "outputs")}
+        document = {
+            "version": 1, "registry": "root", "registries": {"root": {"int": signature}},
+            "workflow": {
+                "nodes": {"0": {"kind": "registered", "type": "int", "id": "levels", "value": 4},
+                          "1": {"kind": "registered", "type": "int", "id": "refinements", "value": 2}},
+                "edges": {"0": {"source": {"node": "levels", "port": "self"},
+                                "target": {"node": "refinements", "port": "value"}}},
+            },
+        }
+        reply = self.exchange("validate", network=document, **{
+            key: header[key] for key in ("configuration_digest", "registry_digest")})
+        self.assertIn("result", reply, reply)
+        checked = reply["result"]
+        self.assertTrue(checked["valid"], checked)
+        self.assertEqual(checked["nodes"]["1"]["input_value"], 4)
 
     def test_primitive_formulas_follow_typed_configuration_edges(self):
         def primitive(kind, value, expression, *, linked=True):
