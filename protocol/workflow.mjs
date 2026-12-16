@@ -1,6 +1,10 @@
 import { instancePortId, instanceFileName } from './dynamicPorts.mjs'
 // Named endpoints are resolved against the live registry only at the adapter boundary.
-import { canvasRegistry } from './registry.mjs'
+import {
+  canvasRegistry,
+  PRIMITIVE_VALUE_PATH,
+  primitiveValuePort,
+} from './registry.mjs'
 
 function editorRegistry(registry) {
   const definition = Object.entries(registry).find(
@@ -41,6 +45,110 @@ const mapValues = (object, fn) =>
 const has = (obj, key) => Object.hasOwn(obj ?? {}, key)
 const error = (message, code = 'invalid_network', location = {}) => {
   throw Object.assign(new Error(message), { code, ...location })
+}
+
+function parameterHandle(path, direction) {
+  return (
+    'parameter-' + direction + '-' + encodeURIComponent(JSON.stringify(path))
+  )
+}
+
+function parameterHandlePath(handle, direction) {
+  const prefix = 'parameter-' + direction + '-'
+  if (!handle.startsWith(prefix)) return undefined
+  try {
+    const path = JSON.parse(decodeURIComponent(handle.slice(prefix.length)))
+    return Array.isArray(path) ? path : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+function withoutValueExposure(node) {
+  const exposures = node.configuration_exposures?.exposures
+  if (!exposures) return
+  const kept = exposures.filter(
+    (entry) => !samePath(entry.path, PRIMITIVE_VALUE_PATH)
+  )
+  if (kept.length)
+    node.configuration_exposures = {
+      ...node.configuration_exposures,
+      exposures: kept,
+    }
+  else delete node.configuration_exposures
+}
+
+// The native adapter addresses a forwarded child input by its path in the stage.
+function stageInputHandles(saved, definition, childDefinitions, location) {
+  if (!definition.workflow_inputs)
+    error(
+      saved.type + ' does not expose child inputs',
+      'invalid_network',
+      location
+    )
+  const declared = ports(definition, 'inputs')
+  const children = identities(saved.workflow.nodes)
+  return mapValues(saved.inputs, (target, label) => {
+    if (declared.has(label))
+      error(
+        'Stage input ' + label + ' repeats a declared input',
+        'invalid_network',
+        location
+      )
+    const key = children.get(target.node)
+    if (key === undefined)
+      error('Unknown node: ' + target.node, 'invalid_edge', location)
+    const child = saved.workflow.nodes[key]
+    const path =
+      parameterHandlePath(target.port, 'input') ??
+      (child.kind === 'registered' &&
+      target.port === 'value' &&
+      primitiveValuePort(childDefinitions[child.type])
+        ? PRIMITIVE_VALUE_PATH
+        : undefined)
+    if (!path)
+      error(
+        'Stage input ' + label + ' must bind a configuration input',
+        'invalid_edge',
+        location
+      )
+    if (
+      Object.values(saved.workflow.edges).some(
+        (edge) =>
+          edge.target.node === target.node && edge.target.port === target.port
+      )
+    )
+      error(
+        'Stage input ' + label + ' is connected inside the stage',
+        'invalid_edge',
+        location
+      )
+    return parameterHandle(['$workflow', key, ...path], 'input')
+  })
+}
+
+// Saved workflows reach a stage's child inputs and a primitive's value only
+// through their declared ports.
+function rejectFormerInput(node, definition, port, location) {
+  const path = parameterHandlePath(port, 'input')
+  if (node.kind === 'delegated' && path?.[0] === '$workflow')
+    error(
+      'Unknown stage input ' + port + ': bind the child input on the stage',
+      'invalid_edge',
+      location
+    )
+  if (
+    node.kind === 'registered' &&
+    primitiveValuePort(definition) &&
+    samePath(path, PRIMITIVE_VALUE_PATH)
+  )
+    error(
+      "Reconnect this edge to the primitive's value port",
+      'invalid_edge',
+      location
+    )
 }
 
 function parameterValues(tree, original = {}) {
@@ -739,6 +847,7 @@ export function openWorkflow(document, registry, editor = false) {
       error('Missing registry scope: ' + scope)
     const ids = identities(graph.nodes)
     const interfaces = Object.create(null)
+    const stageInputs = Object.create(null)
     const nodes = mapValues(graph.nodes, (saved, key) => {
       const id = saved.id ?? key
       const qid = prefix + key
@@ -829,6 +938,9 @@ export function openWorkflow(document, registry, editor = false) {
       interfaces[key] = def
       const node = { type, ...pick(saved, instanceFields), ...fileShape }
       if (editor) delete node.instance_ports
+      // The declared `value` port replaces the exposure older editors saved for it.
+      if (!editor && saved.kind === 'registered' && primitiveValuePort(def))
+        withoutValueExposure(node)
       if (!editor && Object.keys(fileShape).length) {
         Object.assign(node, pick(def, ['arguments', 'inputs', 'outputs']))
         if (saved.instance_ports) {
@@ -839,7 +951,7 @@ export function openWorkflow(document, registry, editor = false) {
             if (entries.length) delete node[`file_${direction}`]
         }
       }
-      if (!editor && saved.configuration_exposures && !saved.configuration)
+      if (!editor && node.configuration_exposures && !saved.configuration)
         node.configuration = {}
       if (saved.configuration)
         node.configuration = parameterTree(
@@ -859,21 +971,29 @@ export function openWorkflow(document, registry, editor = false) {
           node_type: 'network',
           ...pick(def, ['arguments', 'inputs', 'outputs']),
         })
+        const childDefinitions = nested
+          ? (registry[editorScopes]?.get(saved.registry) ??
+            live.value?.registry)
+          : definitions
         node.value = {
           ...saved.metadata,
           ...(editor && nested && { editor_scope: saved.registry }),
           workflow: open(
             saved.workflow,
             nested ? saved.registry : scope,
-            nested
-              ? (registry[editorScopes]?.get(saved.registry) ??
-                  live.value?.registry)
-              : definitions,
+            childDefinitions,
             qid + '_',
             paths[qid],
             nested ? undefined : saved
           ),
         }
+        if (!editor && nested && saved.inputs)
+          stageInputs[key] = stageInputHandles(
+            saved,
+            def,
+            childDefinitions,
+            location
+          )
         if (!nested) {
           const candidate = groupBoundary(
             node.value.workflow,
@@ -956,8 +1076,37 @@ export function openWorkflow(document, registry, editor = false) {
         if (key === undefined) error('Unknown node: ' + endpoint.node)
         decoded[side] = Number(key)
         const port = endpoint.port
+        const location = {
+          qualified_id: prefix + key,
+          node_path: paths[prefix + key],
+        }
+        if (direction === 'inputs' && has(stageInputs[key], port)) {
+          decoded.target_handle = stageInputs[key][port]
+          continue
+        }
         if (port.startsWith('parameter-' + direction.slice(0, -1) + '-')) {
+          if (!editor && direction === 'inputs')
+            rejectFormerInput(graph.nodes[key], interfaces[key], port, location)
           decoded[side + '_handle'] = port
+          continue
+        }
+        const valuePort =
+          !editor &&
+          direction === 'inputs' &&
+          port === 'value' &&
+          graph.nodes[key].kind === 'registered' &&
+          primitiveValuePort(interfaces[key])
+        if (valuePort) {
+          if (
+            savedTypes[interfaces[key].type]?.inputs?.value?.type !==
+            valuePort.type
+          )
+            error(
+              'Incompatible port: ' + endpoint.node + ' / ' + port,
+              'incompatible_port',
+              location
+            )
+          decoded.target_handle = parameterHandle(PRIMITIVE_VALUE_PATH, 'input')
           continue
         }
         const definition = interfaces[key]

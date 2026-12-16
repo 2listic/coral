@@ -25,6 +25,8 @@ default `message`. An empty `Greeting` is valid for the backend profile, so
 discovery keeps the other types available and reports the omitted stage in
 `unavailable_targets`. The mock checks a placed stage's effective
 configuration during validation and submission, including statically bound values.
+Each primitive publishes a `value` input: a connected value replaces its literal.
+A saved `mock::Child` stage forwards the child inputs it binds in `inputs`.
 
 The original `backend.cjs -p REGISTRY register` mode copies the registry to
 `node_types.json` for the legacy CORAL probe exercised by the editor tests.

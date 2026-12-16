@@ -152,7 +152,18 @@ function exposure(node, handle, direction) {
   return port
 }
 
-function workflowInput(node, address, path) {
+const isPrimitive = (definition) =>
+  definition?.node_type === 'elementary_constructor'
+const isValuePath = (path) => JSON.stringify(path) === '["value"]'
+
+// A connected primitive reports its value as a typed scalar.
+function typedScalar(type, text) {
+  if (type === 'int' || type === 'double') return Number(text)
+  if (type === 'bool') return text === 'true'
+  return text
+}
+
+function workflowInput(node, address, path, childRegistry) {
   if (!address || !/^\d+(?:_\d+)*$/.test(address))
     fail('invalid_edge', 'Invalid child workflow address')
   let graph = node.value?.workflow
@@ -161,9 +172,12 @@ function workflowInput(node, address, path) {
   for (const key of keys) graph = graph?.nodes[key]?.value?.workflow
   const file = graph?.nodes[target]
   const matches = (value) => JSON.stringify(value) === JSON.stringify(path)
-  const port = file?.parameter_bindings?.exposures.find(
-    (item) => item.input && matches(item.path)
-  )
+  const port =
+    isValuePath(path) && isPrimitive(childRegistry?.[file?.type])
+      ? { path, type: file.type, primitive: true }
+      : file?.parameter_bindings?.exposures.find(
+          (item) => item.input && matches(item.path)
+        )
   if (
     !port ||
     Object.values(graph.edges).some(
@@ -424,6 +438,7 @@ function prepare(network, registry, resource) {
     // Resolve static configuration before scheduling. A producer can read the
     // configured destination of a file whose contents it will later supply.
     const usedInputs = new Set()
+    const inputValues = {}
     for (const key of order(keys, bindings)) {
       const item = graphNodes[key]
       const config = parameters[key]
@@ -437,9 +452,16 @@ function prepare(network, registry, resource) {
             ? inputPath[1]
             : undefined
         const input =
-          address === undefined
-            ? exposure(item, edge.target_handle, 'input')
-            : workflowInput(item, address, inputPath.slice(2))
+          address !== undefined
+            ? workflowInput(
+                item,
+                address,
+                inputPath.slice(2),
+                definitions[item.type].value?.registry
+              )
+            : isValuePath(inputPath) && isPrimitive(definitions[item.type])
+              ? { path: inputPath, type: item.type, primitive: true }
+              : exposure(item, edge.target_handle, 'input')
         const inputKey = key + ':' + JSON.stringify(inputPath)
         if (usedInputs.has(inputKey))
           fail('invalid_edge', 'Duplicate parameter input')
@@ -482,15 +504,20 @@ function prepare(network, registry, resource) {
           ? parameter(parameters[edge.source], path)?.value
           : (literals[edge.source] ?? source.value)
         if (
-          sourceType !== parameterType[input.type] ||
+          sourceType !==
+            (input.primitive ? input.type : parameterType[input.type]) ||
           typeof value !== 'string' ||
-          (!destination && address === undefined)
+          (!destination && address === undefined && !input.primitive)
         )
           fail(
             'invalid_edge',
             'Parameter binding types or paths are incompatible'
           )
-        if (address === undefined) {
+        if (address === undefined && input.primitive) {
+          // The connected value replaces the literal for every consumer.
+          if (Object.hasOwn(literals, key)) literals[key] = value
+          inputValues[key] = typedScalar(item.type, value)
+        } else if (address === undefined) {
           destination.value = value
           changed = true
         } else {
@@ -545,6 +572,10 @@ function prepare(network, registry, resource) {
         qualified_id,
         state: outcome ? 'skipped' : checked ? 'succeeded' : 'queued',
         ...(outcome && { outcome }),
+        ...(Object.hasOwn(inputValues, key) && {
+          input_value: inputValues[key],
+          output_value: inputValues[key],
+        }),
       }
       effective[qualified_id] = parameters[key]
       if (['mock::Executable', 'mock::Stage'].includes(item.type)) {
