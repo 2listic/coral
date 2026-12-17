@@ -17,6 +17,7 @@ type Draft = AssistantProposal & { document: JsonObject; revision: string }
 type Turn = {
   draft?: Draft
   proposal?: Draft
+  backendConfigured?: boolean
   cancelled: boolean
   agent?: AgentSession
 }
@@ -34,7 +35,7 @@ const instructions = [
   'Use the active workflow and the selected backend registry as the source of truth.',
   'Use stable workflow instance IDs and public port IDs. Inspect registered node types and ports before editing.',
   'When the user asks to create or update a backend node type, read its editable configuration and use register_executable for a new entry or update_executable for an existing entry. Send the full definition when updating and keep the registered identity. Make these changes before staging workflow edits. Backend changes persist immediately and refresh discovery. Inspect the refreshed type and ports before using it.',
-  'You can stage additions and connections. Call propose_workflow once the requested draft is complete.',
+  'When the user asks to create or configure a node type for reuse, leave it in the palette. Stage an instance or a connection only if the user also asks for a canvas edit. Call propose_workflow only for those staged edits.',
   'The editor applies a proposal only after the user clicks Apply to workflow. Report any validation error.',
 ].join(' ')
 
@@ -110,6 +111,11 @@ export function registerWorkflowAssistant(
       )
   }
 
+  async function draftIsCurrent(draft: Draft, signal?: AbortSignal) {
+    const { revision } = await call('get_active_workflow', {}, signal)
+    return draft.revision === revision
+  }
+
   async function createSession() {
     const pi = await import('@earendil-works/pi-coding-agent')
     const agentDir = profileOverride() || pi.getAgentDir()
@@ -177,6 +183,12 @@ export function registerWorkflowAssistant(
               data = { document: draft.document, changes: draft.changes }
             } else {
               data = await call(name, params, signal)
+              if (
+                configure.includes(name) &&
+                (data.result as JsonObject | undefined)
+                  ?.configuration_applied === true
+              )
+                turn.backendConfigured = true
             }
             return {
               content: [{ type: 'text', text: JSON.stringify(data) }],
@@ -193,10 +205,29 @@ export function registerWorkflowAssistant(
       parameters: Type.Object({}),
       executionMode: 'sequential',
       execute: async (_id, _params, signal) => {
-        if (!turn?.draft?.changes.length)
+        const current = turn
+        const draft = current?.draft
+        if (current?.backendConfigured && !draft?.changes.length)
+          return {
+            content: [
+              {
+                type: 'text',
+                text: 'The backend configuration is already saved. There are no canvas edits to approve.',
+              },
+            ],
+            details: undefined,
+          }
+        if (!draft?.changes.length || !current)
           throw new Error('Stage at least one change first.')
-        await validate(turn.draft, signal)
-        turn.proposal = turn.draft
+        if (!(await draftIsCurrent(draft, signal))) {
+          current.draft = undefined
+          current.proposal = undefined
+          throw new Error(
+            'The canvas changed. Read the current workflow before proposing edits.'
+          )
+        }
+        await validate(draft, signal)
+        current.proposal = draft
         return {
           content: [
             {
@@ -318,7 +349,16 @@ export function registerWorkflowAssistant(
       const message = agent.messages.at(-1)
       if (message?.role === 'assistant' && message.stopReason === 'error')
         throw new Error(message.errorMessage || 'The model request failed.')
-      proposal = current.proposal
+      if (current.proposal) {
+        const ready = await draftIsCurrent(current.proposal).catch(() => false)
+        if (ready && !current.cancelled) proposal = current.proposal
+        else
+          send({
+            kind: 'text',
+            delta:
+              '\nThe canvas changed or is being edited. The workflow proposal was discarded.',
+          })
+      }
       return { proposal: proposal && { changes: proposal.changes } }
     } finally {
       unsubscribe?.()
@@ -337,6 +377,10 @@ export function registerWorkflowAssistant(
     proposal = undefined
     applying = true
     try {
+      if (!(await draftIsCurrent(draft)))
+        throw new Error(
+          'The canvas changed. Ask the assistant to prepare the workflow edits again.'
+        )
       await validate(draft)
       await call('apply_active_workflow', {
         revision: draft.revision,
