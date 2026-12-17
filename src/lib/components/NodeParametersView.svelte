@@ -20,7 +20,6 @@
   import {
     checkSelectionConnections,
     filePortRemovalImpact,
-    primitiveInputReadOnly,
     staleParameterEdges,
   } from '../parameters/parameterNodeCanvas'
   import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
@@ -377,15 +376,10 @@
             ? document.openSections
             : undefined}
           exposures={document.exposures}
-          primitiveValue={elementary && node
-            ? {
-                type: elementary.type,
-                connected: primitiveInputReadOnly(node.id),
-                value: evaluated?.input_value,
-              }
-            : undefined}
-          onExposureChange={document.kind === 'configuration' &&
-          document.configurationExposable === false
+          primitive={Boolean(elementary)}
+          onExposureChange={elementary ||
+          (document.kind === 'configuration' &&
+            document.configurationExposable === false)
             ? undefined
             : changeExposures}
           onChange={(next) => parameterNodeEditorState.replaceParameters(next)}

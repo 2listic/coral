@@ -28,7 +28,7 @@
     preservesConfiguration,
     seedConfigurationSection,
   } from '../parameters/configurationSchema'
-  import type { ParameterExposure, ParameterPortType } from '../types/nodeTypes'
+  import type { ParameterExposure } from '../types/nodeTypes'
   import {
     isBooleanParameter,
     isExtraNode,
@@ -70,11 +70,8 @@
     openSections?: string[][]
     /** Frontend-only parameter port exposure state. */
     exposures?: ParameterExposure[]
-    primitiveValue?: {
-      type: ParameterPortType
-      connected: boolean
-      value?: string | number | boolean
-    }
+    /** A primitive's configuration: its root `value` leaf is edited on the canvas port, so it is not drawn. */
+    primitive?: boolean
     /** Title of the card holding the fields outside any section; none when omitted. */
     rootHeading?: string
     /** Called when a parameter input/output switch changes; false keeps the old state. */
@@ -97,14 +94,18 @@
     onReset,
     openSections = [],
     exposures = [],
-    primitiveValue,
+    primitive = false,
     rootHeading,
     onExposureChange,
   }: Props = $props()
 
+  const isHiddenEntry = (path: string[], key: string) =>
+    primitive && path.length === 0 && key === 'value'
+
   const hasRootLeaves = $derived(
     Object.entries(parameters).some(
-      ([key, node]) => key !== '__extra' && isParameterLeaf(node)
+      ([key, node]) =>
+        key !== '__extra' && !isHiddenEntry([], key) && isParameterLeaf(node)
     )
   )
 
@@ -149,8 +150,7 @@
         leaf.editor?.port_type ??
         (choices
           ? 'selection'
-          : (primitiveValue?.type ??
-            current?.type ??
+          : (current?.type ??
             (isBooleanParameter(leaf)
               ? 'bool'
               : leaf.editor
@@ -816,7 +816,7 @@
       <div class="exposure-header" aria-hidden="true">
         <span class="row-columns with-exposure">
           <span>Input</span>
-          <span>{primitiveValue ? '' : 'Output'}</span>
+          <span>Output</span>
           <span></span>
         </span>
       </div>
@@ -879,6 +879,7 @@
         .filter(
           ([key, node]) =>
             key !== '__extra' &&
+            !isHiddenEntry(path, key) &&
             (only === 'all' || (only === 'leaves') === isParameterLeaf(node))
         )
         .sort(
@@ -899,13 +900,7 @@
           !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
-          {@const primitiveInput =
-            primitiveValue && path.length === 0 && key === 'value'}
-          {@const inputLocked =
-            readOnly ||
-            (primitiveInput
-              ? primitiveValue?.connected
-              : Boolean(exposure?.input))}
+          {@const inputLocked = readOnly || Boolean(exposure?.input)}
           {@const inputType =
             schemaOptions[key] ||
             isSelectionParameter(val) ||
@@ -917,9 +912,7 @@
           {#if onExposureChange && depth === 0 && key === firstLeaf}
             {@render exposureHeader()}
           {/if}
-          {@const connectedPrimitive =
-            primitiveInput && primitiveValue?.connected}
-          {@const toggle = inputType === 'bool' && !connectedPrimitive}
+          {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
           <div class="param-leaf">
             {#if val.documentation}
@@ -955,14 +948,7 @@
               </span>
             {/if}
             <span class="param-value">
-              {#if connectedPrimitive}
-                <input
-                  id={fieldId}
-                  type="text"
-                  value={primitiveValue?.value ?? ''}
-                  disabled
-                />
-              {:else if toggle}
+              {#if toggle}
                 <ToggleSwitch
                   ariaLabel={key}
                   title={val.documentation || undefined}
@@ -1048,30 +1034,22 @@
                  switches and the delete button line up with the header. -->
             <span class="row-columns" class:with-exposure={!!onExposureChange}>
               {#if onExposureChange}
-                {#if !primitiveValue || primitiveInput}
-                  <ToggleSwitch
-                    size="small"
-                    ariaLabel={`Expose ${key} as input`}
-                    title={`Expose ${key} as a graph input`}
-                    checked={exposure?.input ?? false}
-                    onchange={(event) =>
-                      toggleExposure(event, [...path, key], val, 'input')}
-                  />
-                {:else}
-                  <span></span>
-                {/if}
-                {#if !primitiveValue}
-                  <ToggleSwitch
-                    size="small"
-                    ariaLabel={`Expose ${key} as output`}
-                    title={`Expose ${key} as a graph output`}
-                    checked={exposure?.output ?? false}
-                    onchange={(event) =>
-                      toggleExposure(event, [...path, key], val, 'output')}
-                  />
-                {:else}
-                  <span></span>
-                {/if}
+                <ToggleSwitch
+                  size="small"
+                  ariaLabel={`Expose ${key} as input`}
+                  title={`Expose ${key} as a graph input`}
+                  checked={exposure?.input ?? false}
+                  onchange={(event) =>
+                    toggleExposure(event, [...path, key], val, 'input')}
+                />
+                <ToggleSwitch
+                  size="small"
+                  ariaLabel={`Expose ${key} as output`}
+                  title={`Expose ${key} as a graph output`}
+                  checked={exposure?.output ?? false}
+                  onchange={(event) =>
+                    toggleExposure(event, [...path, key], val, 'output')}
+                />
               {/if}
               {#if canDelete}
                 <button

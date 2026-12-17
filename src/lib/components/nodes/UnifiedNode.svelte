@@ -402,18 +402,24 @@
 
   let editNodeModalId = $derived(`edit-node-${id}`)
   let configuration = $derived(
-    elementary?.configuration ??
-      ('dynamic_ports' in data && data.dynamic_ports
-        ? (data.configuration ?? {})
-        : undefined) ??
-      (!isBooleanLiteral &&
-      !(isLiteral && hasLegacyParameterResource) &&
-      'configuration' in data &&
-      (hasNodeConfiguration(data.type) ||
-        ('configuration_exposures' in data &&
-          Boolean(data.configuration_exposures)))
-        ? data.configuration
-        : undefined)
+    elementary
+      ? // A primitive's `value` is edited on its port, so the gear opens only for its other settings.
+        Object.keys(elementary.configuration).some(
+          (key) => key !== 'value' && key !== '__extra'
+        )
+        ? elementary.configuration
+        : undefined
+      : (('dynamic_ports' in data && data.dynamic_ports
+          ? (data.configuration ?? {})
+          : undefined) ??
+          (!isBooleanLiteral &&
+          !(isLiteral && hasLegacyParameterResource) &&
+          'configuration' in data &&
+          (hasNodeConfiguration(data.type) ||
+            ('configuration_exposures' in data &&
+              Boolean(data.configuration_exposures)))
+            ? data.configuration
+            : undefined))
   )
   let configurationUnavailable = $derived(
     !configuration && hasLegacyParameterResource
@@ -544,7 +550,6 @@
       {
         nodeId: id,
         configurationExposable:
-          Boolean(elementary) ||
           ('configuration_exposable' in data &&
             data.configuration_exposable === true) ||
           ('configuration_exposures' in data &&

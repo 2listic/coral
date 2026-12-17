@@ -117,15 +117,6 @@ export function primitiveValueSource(
 }
 
 /**
- * Whether a primitive's `value` input is fed from elsewhere, so its field is read-only.
- * @param id - Id of the primitive node.
- * @returns True when an edge or the parent canvas feeds the input.
- */
-export function primitiveInputReadOnly(id: string): boolean {
-  return primitiveValueSource(id) !== undefined
-}
-
-/**
  * Returns the edges attached to parameter handles of a node that the given
  * exposures would no longer provide.
  *
