@@ -297,8 +297,8 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         'Saved the backend configuration.'
       )
       await expect(
-        assistant.getByRole('button', { name: 'Send' })
-      ).toBeEnabled()
+        assistant.getByRole('button', { name: 'Stop', exact: true })
+      ).toHaveCount(0)
       await expect(
         assistant.getByRole('button', { name: 'Apply to workflow' })
       ).toHaveCount(0)
