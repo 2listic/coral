@@ -68,7 +68,11 @@
   }: {
     graphActions: Snippet<[boolean]>
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
-    onopen: (_artifact: RunArtifact) => void
+    onopen: (
+      _artifact: RunArtifact,
+      _runId: string,
+      _source: ArtifactSource
+    ) => void
     onvisibilitychange: (_visible: boolean) => void
     beforerun: () => Promise<boolean>
   } = $props()

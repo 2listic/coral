@@ -1,10 +1,18 @@
-import type { RunArtifact, WorkflowDocument } from '../types/executionService'
+import type {
+  RunArtifact,
+  RunArtifactSource,
+  WorkflowDocument,
+} from '../types/executionService'
 
 type DashboardSession = {
   draftOpen(): boolean
   show(view?: string, runId?: string): Promise<void>
   refresh(source?: WorkflowDocument): Promise<void>
-  openArtifact(artifact: RunArtifact): Promise<void>
+  openArtifact(
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource
+  ): Promise<void>
 }
 
 let active: DashboardSession | undefined
