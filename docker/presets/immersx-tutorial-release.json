@@ -8,7 +8,7 @@
         "username": "root",
         "sshKeyPath": "/run/tutorial-ssh/id_ed25519",
         "workingDirectory": "/app/shared-data",
-        "coralBinaryPath": "/usr/local/bin/coral-release",
+        "coralBinaryPath": "/usr/local/bin/coral-cpp-release",
         "coralPluginPath": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so"
       }
     }

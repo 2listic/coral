@@ -1,5 +1,5 @@
-[submodule "coral"]
-	path = coral
+[submodule "coral-cpp"]
+	path = coral-cpp
 	url = https://github.com/2listic/coral-cpp.git
 [submodule "coral-visualizer"]
 	path = coral-visualizer

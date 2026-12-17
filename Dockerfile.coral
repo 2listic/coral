@@ -35,6 +35,6 @@ EXPOSE 22 6817 6818 8000
 
 WORKDIR /
 
-COPY coral /app
+COPY coral-cpp /app
 
 ENTRYPOINT ["/etc/slurm/docker-entrypoint.sh"]

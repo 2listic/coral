@@ -13,7 +13,7 @@ Local machine
   │   to container:22                      └─ container coral-ssh-slurm
   │                                             sshd on :22 (mapped to host :2222)
   │                                             Slurm (slurmctld + slurmd)
-  │                                             coral-cpp binary at /app/build/core/coral
+  │                                             coral-cpp binary at /app/build/core/coral-cpp
   │
   ├─ HTTP → localhost:8008 ──────→ coral-visualizer container
   └─ HTTP → localhost:8080 ──────→ coral-remote-server container (optional)
@@ -116,7 +116,7 @@ Open Settings → Execution Mode → Remote. Through the tunnel the ports match 
 | Username          | `root`                                                  |
 | SSH key path      | `~/.ssh/id_ed25519` (your local private key)            |
 | Working directory | `/app/shared-data`                                      |
-| Coral binary path | `/app/build/core/coral`                                 |
+| Coral binary path | `/app/build/core/coral-cpp`                                 |
 | Coral plugin path | `/app/build/backends/dealii/libcoral_backend_dealii.so` |
 
 Click **Save & Sync Execution** to verify the connection.
@@ -131,7 +131,7 @@ ssh -p 2222 root@localhost 'echo hello'
 ssh -p 2222 root@localhost 'sinfo'
 
 # CORAL binary exists
-ssh -p 2222 root@localhost '/app/build/core/coral --help'
+ssh -p 2222 root@localhost '/app/build/core/coral-cpp --help'
 
 # Visualizer is reachable
 curl http://localhost:8008

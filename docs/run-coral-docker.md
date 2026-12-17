@@ -33,7 +33,7 @@ Then:
 docker compose up -d
 ```
 
-To rebuild images (e.g. after updating the `coral` submodule or changing `Dockerfile.coral`):
+To rebuild images (e.g. after updating the `coral-cpp` submodule or changing `Dockerfile.coral`):
 
 ```bash
 docker compose up -d --build
@@ -98,13 +98,13 @@ docker exec -it coral-ssh-slurm cat /app/shared-data/graph.json
 
 ```bash
 cd /app
-./build/core/coral --plugin ./build/backends/dealii/libcoral_backend_dealii.so register --registry-path shared-data/registry.json
+./build/core/coral-cpp --plugin ./build/backends/dealii/libcoral_backend_dealii.so register --registry-path shared-data/registry.json
 ```
 
 ### Run a graph directly
 
 ```bash
-/app/build/core/coral --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json --touch-dir node-execution-status
+/app/build/core/coral-cpp --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json --touch-dir node-execution-status
 ```
 
 ### Read a file from outside the container
@@ -123,7 +123,7 @@ sbatch --wrap="echo Hello from \$(hostname)" --output=hello.out
 ### Test Slurm and coral-cpp together
 
 ```bash
-sbatch --wrap="/app/build/core/coral --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json"
+sbatch --wrap="/app/build/core/coral-cpp --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json"
 ```
 
 ### Inspect a Slurm job (e.g. job id 2)
