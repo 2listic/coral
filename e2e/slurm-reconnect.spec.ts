@@ -14,13 +14,9 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
   const root = '/tmp/dealiix-contract-' + randomUUID()
   const docker = (...args: string[]) =>
     execFileSync('docker', args, { encoding: 'utf8' })
-  docker('exec', service, 'mkdir', '-p', root + '/tools')
+  docker('exec', service, 'mkdir', '-p', root)
   docker('cp', 'schemas', service + ':' + root + '/schemas')
-  docker(
-    'cp',
-    'tools/orchestrator',
-    service + ':' + root + '/tools/orchestrator'
-  )
+  docker('cp', 'backend', service + ':' + root + '/backend')
   const leaf = (value: string) => ({
     value,
     default_value: value,
@@ -66,7 +62,7 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
     '-i',
     service,
     'python3',
-    root + '/tools/orchestrator/orchestrator',
+    root + '/backend/orchestrator',
     '--configuration',
     root + '/profile.json',
   ]

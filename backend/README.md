@@ -16,11 +16,11 @@ runs `wc -l`. The stage log should report one line.
 ```bash
 python3 -m venv .ai/orchestrator-venv
 source .ai/orchestrator-venv/bin/activate
-python -m pip install -r tools/orchestrator/requirements.txt
+python -m pip install -r backend/requirements.txt
 
-cp tools/orchestrator/examples/backend.config.json backend.config.json
-orchestrator="$PWD/tools/orchestrator/orchestrator"
-network="$PWD/tools/orchestrator/examples/network.json"
+cp backend/examples/backend.config.json backend.config.json
+orchestrator="$PWD/backend/orchestrator"
+network="$PWD/backend/examples/network.json"
 "$orchestrator" --configuration backend.config.json register
 "$orchestrator" --configuration backend.config.json validate "$network"
 "$orchestrator" --configuration backend.config.json run "$network" --touch-dir status
@@ -50,7 +50,7 @@ path. For a child orchestrator configured under `Executables`, put
 ## Execution service protocol
 
 `orchestrator exchange` reads one request
-from stdin and writes one response to stdout. [Protocol v1](../../schemas/execution-service.schema.json)
+from stdin and writes one response to stdout. [Protocol v1](../schemas/execution-service.schema.json)
 validates both messages. For example:
 
 ```json
@@ -80,9 +80,9 @@ Its `configure` operation checks the current digest and saves through the
 backend before publishing the refreshed registry.
 
 Settings files for the Python backend carry a `backend` header with
-`"id": "orchestrator"` and put the [parameter tree](../../schemas/parameters.schema.json)
+`"id": "orchestrator"` and put the [parameter tree](../schemas/parameters.schema.json)
 under `configuration`. See [the example profile](examples/backend.config.json)
-and the [settings schema](../../schemas/backend-settings.schema.json).
+and the [settings schema](../schemas/backend-settings.schema.json).
 Wrap a bare parameter tree in `{"backend":{"id":"orchestrator"},"configuration": ...}`. **Save** in Backend Settings overwrites the file passed with `--configuration`.
 The configuration digest is an
 opaque revision in the execution service.
@@ -119,7 +119,7 @@ The backend reads base64 chunks from the execution target.
 
 The CLI validates the full registry and saved graph, parameter trees and
 effective CORAL graphs using the schema identifiers in `schemas/`.
-The [saved workflow](../../schemas/workflow-v1.schema.json) is the editor input. The [native network schema](../../schemas/network.schema.json) documents CORAL adapter files. The identities are `__backend` in a registry and `backend` in
+The [saved workflow](../schemas/workflow-v1.schema.json) is the editor input. The [native network schema](../schemas/network.schema.json) documents CORAL adapter files. The identities are `__backend` in a registry and `backend` in
 a graph, with a logical `id` and optional `plugin`. The CLI checks an explicit
 identity against the selected target when the target declares a plugin ID.
 
@@ -130,7 +130,7 @@ node defaults in `configuration` and each CORAL node's child registry in
 settings.
 
 The backend profile has a `backend` identity and a `configuration`
-[ParameterTree](../../schemas/parameters.schema.json). Discovery publishes
+[ParameterTree](../schemas/parameters.schema.json). Discovery publishes
 that tree and the [Python configuration schema](configuration.schema.json)
 in `__backend`. Loading a profile and configuring the backend both check
 the tree, executable host references and argument placeholders.
@@ -139,7 +139,7 @@ To author a profile in concise JSON, put the root settings and sections in
 `profile.source.json` and compile them before launching the backend.
 
 ```sh
-tools/orchestrator/orchestrator compile-profile profile.source.json > backend.config.json
+backend/orchestrator compile-profile profile.source.json > backend.config.json
 ```
 
 In the source JSON, each `argv` is an array of strings. The compiler stores
@@ -411,7 +411,7 @@ select one explicitly.
 
 In a delegated graph, choose **Use connected File…** on a string literal.
 A named input such as `settings` yields `{input:settings}` and follows
-the connected File across path changes. See the [desktop example](../../docs/parameter-files-in-runs.md).
+the connected File across path changes. See the [desktop example](../docs/parameter-files-in-runs.md).
 
 | Placeholder                   | Resolved value                                                             |
 | ----------------------------- | -------------------------------------------------------------------------- |
@@ -433,7 +433,7 @@ file can be shared directly among stages
 on the same execution host. Use **Transfer** to copy it to a different path or
 host. Use `{outputs.name}` in an executable’s declared `argv` to refer to an
 output by port ID. The editor stores these references in the corresponding
-[configuration value](../../schemas/workflow-contract-v1.md#elementary-values).
+[configuration value](../schemas/workflow-contract-v1.md#elementary-values).
 
 Validation checks required external inputs and verifies that the producer and
 consumer relationships are acyclic. Inputs with a producer are checked before
@@ -512,7 +512,7 @@ above. The shared conformance test also uses Node.js and the mock dependencies.
 
 ```bash
 npm ci --ignore-scripts
-python -m unittest discover -s tools/orchestrator -v
+python -m unittest discover -s backend -v
 ```
 
 ## Contract review
@@ -522,7 +522,7 @@ publishes ImmersX as a scoped CORAL node. Local and remote variants can opt
 into the same overload family when their declared interfaces are compatible.
 Child registries remain scoped to the concrete variant.
 
-Use stable port IDs in [canonical workflows](../../schemas/workflow-contract-v1.md).
+Use stable port IDs in [canonical workflows](../schemas/workflow-contract-v1.md).
 The Python adapter resolves native CORAL positions at submission time.
 The [mesh and scene example](examples/mesh_scene/README.md) exercises the
 canonical path. The [circulation CLI example](examples/circulation/README.md)
@@ -592,7 +592,7 @@ It resolves a connected template on its File owner's host and directory, parses 
 as PRM, JSON or YAML, and returns inherited fields. An upstream-produced template
 becomes available at execution. For CORAL it returns token choices and aliases,
 including fixed outputs and input-directory references. Desktop clients pass the
-configuration digest on every request. See the [protocol contract](../../schemas/workflow-contract-v1.md#connected-file-previews).
+configuration digest on every request. See the [protocol contract](../schemas/workflow-contract-v1.md#connected-file-previews).
 
 The optional `read_parameters` and `write_parameters` operations exchange a JSON parameter tree and revision. The Python adapter resolves the resource ID within its configured target, parses PRM and JSON, and preserves unrelated members of wrapped CORAL requests. The client sends its expected revision on save.
 

@@ -36,7 +36,7 @@ if (!values.mock && !(values.python && values.coral && values.plugin)) {
 const dashboardPython = values['preview-python']
 if (values['run-dashboard'] && (!dashboardPython || values.mock))
   throw new Error('--run-dashboard requires CORAL and --preview-python')
-const scene = join(root, 'tools/orchestrator/examples/mesh_scene')
+const scene = join(root, 'backend/examples/mesh_scene')
 const directory = await mkdtemp(join(tmpdir(), 'dealiix-workflow-mcp-'))
 const profile = join(directory, 'backend.config.json')
 const write = (path, data) =>
@@ -93,7 +93,7 @@ const args = [
     root,
     values.mock
       ? 'test_files/protocol-mock/backend.cjs'
-      : 'tools/orchestrator/orchestrator'
+      : 'backend/orchestrator'
   ),
   ...(values.mock ? [] : ['--configuration', profile]),
 ]
@@ -128,7 +128,7 @@ try {
       'src/orchestrator-admin.ts',
       values.mock
         ? []
-        : ['--backend-docs', join(root, 'tools/orchestrator/README.md')]
+        : ['--backend-docs', join(root, 'backend/README.md')]
     )
   )
   const adminService = await administer('describe_service', {})

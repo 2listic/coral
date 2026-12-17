@@ -202,7 +202,7 @@ Available keys are defined in [electron/utils/storage.ts](electron/utils/storage
 
 The editor opens the workflow graph with the root backend registry. A graph can
 contain local and remote stages, executable stages and CORAL subnetworks when
-the root backend publishes them. See the [Python orchestrator guide](tools/orchestrator/README.md)
+the root backend publishes them. See the [Python orchestrator guide](backend/README.md)
 for target configuration and workflow examples.
 
 See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).

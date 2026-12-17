@@ -31,7 +31,7 @@ After the build you should have:
 
 ## Configure the app
 
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
 Declare a local host with writable work and run directories and a CORAL target with the absolute binary and plugin paths from the build above. Place the delegated stage and open its child canvas.
 

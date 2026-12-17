@@ -375,7 +375,7 @@ reply. The backend chooses the transport and publishes the file atomically.
 ## Acceptance
 
 Exercise the same public request scenarios against the JavaScript mock and
-Python backend. Run the local [mesh and scene example](https://github.com/2listic/dealiiX-platform/blob/experiment/python-reference-contract/tools/orchestrator/examples/mesh_scene/README.md)
+Python backend. Run the local [mesh and scene example](../backend/examples/mesh_scene/README.md)
 through CORAL and Python. From the desktop, build a graph from declared
 capabilities, reconnect to its run and open the dataset and scene. Verify a
 real upstream-to-ImmersX handoff in the Virtual Human integration.
