@@ -70,7 +70,7 @@ Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touche
 
 ### Submodules (separate repos)
 
-- `coral/` - C++ computational graph library using deal.II, builds `coral/build/core/coral` (CLI binary) and `coral/build/backends/dealii/libcoral_backend_dealii.so` (deal.II plugin)
+- `coral-cpp/` - C++ computational graph library using deal.II, builds `coral-cpp/build/core/coral-cpp` (CLI binary) and `coral-cpp/build/backends/dealii/libcoral_backend_dealii.so` (deal.II plugin)
 - `coral-remote-server/` - Go REST API server for project management and authentication
 - `coral-visualizer/` - Python Flask app for VTK file visualization
 

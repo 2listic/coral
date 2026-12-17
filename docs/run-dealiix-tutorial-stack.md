@@ -8,7 +8,7 @@ The [dealii-X tutorial stack](https://github.com/dealii-X/dealii-X/blob/main/doc
 | `coral-visualizer` | `ghcr.io/2listic/coral-visualizer` | the VTK visualizer                                                                                                                              |
 | `dealiix-platform` | `ghcr.io/2listic/dealiix-platform` | Coral, in the browser through noVNC                                                                                                     |
 
-ImmersX reads parameter files through its "Initialize parameters" node, so use this stack to run graphs with parameter-file nodes end to end. Use it with the platform in the browser, or with the desktop app run from this repository. To test changes to coral-cpp from the `coral/` submodule, use [this repository's stack](run-coral-docker.md) instead, which builds coral-cpp inside its container.
+ImmersX reads parameter files through its "Initialize parameters" node, so use this stack to run graphs with parameter-file nodes end to end. Use it with the platform in the browser, or with the desktop app run from this repository. To test changes to coral-cpp from the `coral-cpp/` submodule, use [this repository's stack](run-coral-docker.md) instead, which builds coral-cpp inside its container.
 
 ## Prerequisites
 
@@ -47,7 +47,7 @@ Wait until `docker compose ps` shows `coral-ssh-slurm` as `healthy`. Its SSH ser
 
 In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-Use the [ImmersX profile](../backend/examples/immersx.config.json) as a starting point. Configure the SSH host, identity file and working directories for this stack. The ImmersX 2D target uses `/usr/local/bin/coral-release` and `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so`. Set the viewer URL to `http://localhost:8008` in Frontend Settings.
+Use the [ImmersX profile](../backend/examples/immersx.config.json) as a starting point. Configure the SSH host, identity file and working directories for this stack. The ImmersX 2D target uses `/usr/local/bin/coral-cpp-release` and `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so`. Set the viewer URL to `http://localhost:8008` in Frontend Settings.
 
 ### Other plugins
 
@@ -55,9 +55,9 @@ The `_2` plugin is the 2D one. The backend has more, each selected by its execut
 
 | Plugin                  | Coral binary path              | Coral plugin path                                                          |
 | ----------------------- | ------------------------------ | -------------------------------------------------------------------------- |
-| ImmersX 1D, 3D          | `/usr/local/bin/coral-release` | `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_1.so`, `_3.so`    |
-| ImmersX 2D, Debug       | `/usr/local/bin/coral-debug`   | `/opt/immersx-debug/lib/immersx/coral/libcoral_backend_immersx_2_debug.so` |
-| coral-cpp deal.II backend | `/usr/local/bin/coral-release` | `/opt/dealiix/coral/Release/lib/Release/libcoral_backend_dealii.so`        |
+| ImmersX 1D, 3D          | `/usr/local/bin/coral-cpp-release` | `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_1.so`, `_3.so`    |
+| ImmersX 2D, Debug       | `/usr/local/bin/coral-cpp-debug`   | `/opt/immersx-debug/lib/immersx/coral/libcoral_backend_immersx_2_debug.so` |
+| coral-cpp deal.II backend | `/usr/local/bin/coral-cpp-release` | `/opt/dealiix/coral/Release/lib/Release/libcoral_backend_dealii.so`        |
 
 To list them:
 

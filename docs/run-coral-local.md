@@ -18,17 +18,18 @@ sudo apt install libdeal.ii-dev
 
 ## Build coral-cpp
 
-From the Coral checkout, build the [coral-cpp](https://github.com/2listic/coral-cpp) submodule:
+From the Coral checkout, initialize the submodules and build [coral-cpp](https://github.com/2listic/coral-cpp):
 
 ```bash
-cmake -S coral -B coral/build -DCMAKE_BUILD_TYPE=Release
+git submodule update --init --recursive coral-cpp
+cmake -S coral-cpp -B coral-cpp/build -DCMAKE_BUILD_TYPE=Release
 cmake --build coral/build -j4
 ```
 
 After the build you should have:
 
-- `coral/build/core/coral` — the coral-cpp CLI binary
-- `coral/build/backends/dealii/libcoral_backend_dealii.so` — the deal.II plugin
+- `coral-cpp/build/core/coral-cpp` — the coral-cpp CLI binary
+- `coral-cpp/build/backends/dealii/libcoral_backend_dealii.so` — the deal.II plugin
 
 ## Configure the app
 
@@ -41,13 +42,13 @@ Declare a local host with writable work and run directories and a coral-cpp targ
 ### Generate the node registry
 
 ```bash
-./coral/build/core/coral -p ./coral/build/backends/dealii/libcoral_backend_dealii.so register
+./coral-cpp/build/core/coral-cpp -p ./coral-cpp/build/backends/dealii/libcoral_backend_dealii.so register
 ```
 
 ### Run a graph
 
 ```bash
-./coral/build/core/coral -p ./coral/build/backends/dealii/libcoral_backend_dealii.so run graph.json --touch-dir nodes-exec-status/1
+./coral-cpp/build/core/coral-cpp -p ./coral-cpp/build/backends/dealii/libcoral_backend_dealii.so run graph.json --touch-dir nodes-exec-status/1
 ```
 
 ### Run locally with MPI
@@ -57,8 +58,8 @@ the Run dialog and set the number of **Processes**. Coral receives the MPI plugi
 configuration automatically. The equivalent command is:
 
 ```bash
-mpirun -np 4 ./coral/build/core/coral \
-  -p ./coral/build/backends/dealii/libcoral_backend_dealii.so \
+mpirun -np 4 ./coral-cpp/build/core/coral-cpp \
+  -p ./coral-cpp/build/backends/dealii/libcoral_backend_dealii.so \
   run graph.json --touch-dir nodes-exec-status/1
 ```
 

@@ -11,7 +11,7 @@ const release = buildSuppliedSettings({
     remote: {
       host: 'coral-ssh-slurm',
       port: 22,
-      coralBinaryPath: '/usr/local/bin/coral-release',
+      coralBinaryPath: '/usr/local/bin/coral-cpp-release',
     },
   },
 })
@@ -21,7 +21,7 @@ const debug = buildSuppliedSettings({
     remote: {
       host: 'coral-ssh-slurm',
       port: 22,
-      coralBinaryPath: '/usr/local/bin/coral-debug',
+      coralBinaryPath: '/usr/local/bin/coral-cpp-debug',
     },
   },
 })
@@ -110,7 +110,7 @@ describe('applySuppliedSettings', () => {
     const result = applySuppliedSettings(stored, debug, release)
 
     expect(result.execution.remote.coralBinaryPath).toBe(
-      '/usr/local/bin/coral-debug'
+      '/usr/local/bin/coral-cpp-debug'
     )
   })
 
