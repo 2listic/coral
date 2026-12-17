@@ -23,6 +23,7 @@
     LocalWorkflowSource,
     LocalWorkflowTarget,
     RunArtifact,
+    RunArtifactSource,
     WorkflowSource,
   } from '../../types/executionService'
   import LoginForm from '../LoginForm.svelte'
@@ -59,12 +60,15 @@
   } from '../../stores/workflowService.svelte'
 
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
+  import ArtifactTextPreview from '../ArtifactTextPreview.svelte'
+  import { isTextArtifact } from '../../dashboard/artifactPreview'
   import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
   import { registerDashboardSession } from '../../dashboard/desktopSession'
 
   let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
     $props()
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
+  let textPreview: ReturnType<typeof ArtifactTextPreview>
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
 
@@ -250,13 +254,28 @@
     })
 
   const artifactAction = (artifact: RunArtifact) => {
+    if (
+      workflowService.operations.includes('artifact') &&
+      isTextArtifact(artifact)
+    )
+      return 'Preview text'
+    if (!artifact.viewer_url && !(hasVisualizer && artifact.view_path)) return
     if (artifact.media_type === 'application/vnd.vtk') return 'Open VTK dataset'
     if (artifact.media_type === 'application/vnd.paraview.state+xml')
       return 'Restore ParaView scene'
     return artifact.viewer_url ? 'Open in viewer' : undefined
   }
 
-  async function openOutput(artifact: RunArtifact) {
+  async function openOutput(
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource
+  ) {
+    if (
+      workflowService.operations.includes('artifact') &&
+      isTextArtifact(artifact)
+    )
+      return textPreview.open(artifact, runId, source)
     if (artifact.viewer_url) {
       const viewer = new URL(artifact.viewer_url)
       if (
@@ -280,9 +299,13 @@
     )
   }
 
-  const accessOutput = (artifact: RunArtifact) =>
+  const accessOutput = (
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource
+  ) =>
     runAction(async () => {
-      await openOutput(artifact)
+      await openOutput(artifact, runId, source)
     })
 
   const cancelLatestRun = () =>
@@ -637,8 +660,8 @@
       refresh: async (source) => {
         if (source) await dashboard?.refreshWorkflow(source)
       },
-      openArtifact: async (artifact) => {
-        if (!(await openOutput(artifact)))
+      openArtifact: async (artifact, runId, source) => {
+        if (!(await openOutput(artifact, runId, source)))
           throw new Error('The desktop could not open the artifact viewer')
       },
     })
@@ -1088,13 +1111,17 @@
     <h3>Node {path?.join(' → ') ?? key}</h3>
     <ul class="run-outputs">
       {#each files as artifact (artifact.name)}
+        {@const label = artifactAction(artifact)}
         <li>
           <span>{artifact.name}</span>
-          {#if artifact.viewer_url || (hasVisualizer && artifact.view_path)}
-            {@const label = artifactAction(artifact)}
-            {#if label}
-              <button onclick={() => accessOutput(artifact)}>{label}</button>
-            {/if}
+          {#if label}
+            <button
+              onclick={() =>
+                accessOutput(artifact, outputsRunId, {
+                  name: artifact.name,
+                  ...(path ? { node_path: path } : { qualified_id: key }),
+                })}>{label}</button
+            >
           {/if}
           {#if workflowService.operations.includes('artifact')}
             <button
@@ -1120,6 +1147,8 @@
   {/each}
   <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
 </Modal>
+
+<ArtifactTextPreview bind:this={textPreview} />
 
 {#key graphStackState.generation}
   <WorkflowDashboard

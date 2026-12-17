@@ -64,7 +64,10 @@ export async function serveDesktopSession(value: unknown) {
             message: 'The service did not report this run artifact',
           },
         }
-      await desktopDashboardSession().openArtifact(artifact)
+      await desktopDashboardSession().openArtifact(artifact, command.run_id, {
+        node_path: command.node_path,
+        name: artifact.name,
+      })
       return { result: { opened: command.name } }
     }
     if (graphStackState.canGoBack || parameterNodeEditorState.isOpen)

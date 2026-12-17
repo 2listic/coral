@@ -5,6 +5,7 @@
   import { workflowService } from '../stores/workflowService.svelte'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
   import { readCsvPlot, type PlotSeries } from '../dashboard/csvPlot'
+  import { isTextArtifact } from '../dashboard/artifactPreview'
   import DashboardCsvPlot from './DashboardCsvPlot.svelte'
   import Button from './layout/Button.svelte'
 
@@ -25,7 +26,11 @@
     label?: string
     mode: 'image' | 'open' | 'csv'
     plot?: { xColumn: string; yColumns: string[] }
-    onopen: (_artifact: RunArtifact) => void
+    onopen: (
+      _artifact: RunArtifact,
+      _runId: string,
+      _source: ArtifactSource
+    ) => void
   } = $props()
 
   let root: HTMLDivElement
@@ -149,7 +154,8 @@
 
   const canOpen = $derived(
     Boolean(
-      artifact?.viewer_url ||
+      (artifact && canRead && isTextArtifact(artifact)) ||
+        artifact?.viewer_url ||
         (artifact?.view_path &&
           frontendSettingsState.visualizerUrl &&
           [
@@ -162,7 +168,7 @@
   async function access() {
     if (!artifact) return
     if (canOpen) {
-      onopen(artifact)
+      onopen(artifact, runId, source)
       return
     }
     error = ''
