@@ -245,7 +245,9 @@ export function registerWorkflowAssistant(
       cwd,
       agentDir,
       settingsManager: pi.SettingsManager.inMemory(),
-      systemPrompt: instructions,
+      systemPrompt: [instructions, connection.getInstructions()]
+        .filter(Boolean)
+        .join(' '),
       noExtensions: true,
       noSkills: true,
       noPromptTemplates: true,
