@@ -1,7 +1,7 @@
 # Remote setup guide
 
 How to connect the DealiiX Electron app (running locally) to a real remote machine
-that runs the CORAL + Slurm containers.
+that runs the coral-cpp and Slurm containers.
 
 ## Architecture
 
@@ -13,7 +13,7 @@ Local machine
   │   to container:22                      └─ container coral-ssh-slurm
   │                                             sshd on :22 (mapped to host :2222)
   │                                             Slurm (slurmctld + slurmd)
-  │                                             CORAL binary at /app/build/core/coral
+  │                                             coral-cpp binary at /app/build/core/coral
   │
   ├─ HTTP → localhost:8008 ──────→ coral-visualizer container
   └─ HTTP → localhost:8080 ──────→ coral-remote-server container (optional)
@@ -88,7 +88,7 @@ files and will report permission errors in edit mode.
 docker compose up -d --build
 ```
 
-## Step 6 — build CORAL inside the container
+## Step 6 — build coral-cpp inside the container
 
 This takes several minutes the first time:
 

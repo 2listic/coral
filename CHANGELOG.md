@@ -6,7 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Documentation and installation
 
-- The Coral desktop and workflow platform now lives at `2listic/coral`. The C++ runtime lives at `2listic/coral-cpp`, and the documentation site is at [2listic.github.io/coral](https://2listic.github.io/coral/).
+- [#311](https://github.com/2listic/coral/pull/311) The Coral desktop and workflow platform now lives at `2listic/coral`. The C++ runtime lives at `2listic/coral-cpp`, and the documentation site is at [2listic.github.io/coral](https://2listic.github.io/coral/).
 
 ### Backend
 

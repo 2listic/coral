@@ -4,11 +4,11 @@ The [dealii-X tutorial stack](https://github.com/dealii-X/dealii-X/blob/main/doc
 
 | Service            | Image                              | What it runs                                                                                                                                    |
 | ------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `coral-ssh-slurm`  | `ghcr.io/dealii-x/dealii-x`        | Slurm and an SSH server, on the [ImmersX](https://github.com/luca-heltai/immersx) image: Coral, the ImmersX plugins and Coral's deal.II backend |
+| `coral-ssh-slurm`  | `ghcr.io/dealii-x/dealii-x`        | Slurm and an SSH server, on the [ImmersX](https://github.com/luca-heltai/immersx) image: coral-cpp, the ImmersX plugins, and the coral-cpp deal.II backend |
 | `coral-visualizer` | `ghcr.io/2listic/coral-visualizer` | the VTK visualizer                                                                                                                              |
 | `dealiix-platform` | `ghcr.io/2listic/dealiix-platform` | Coral, in the browser through noVNC                                                                                                     |
 
-ImmersX reads parameter files through its "Initialize parameters" node, so use this stack to run graphs with parameter-file nodes end to end. Use it with the platform in the browser, or with the desktop app run from this repository. To test changes to Coral from the `coral/` submodule, use [this repository's stack](run-coral-docker.md) instead, which builds Coral inside its container.
+ImmersX reads parameter files through its "Initialize parameters" node, so use this stack to run graphs with parameter-file nodes end to end. Use it with the platform in the browser, or with the desktop app run from this repository. To test changes to coral-cpp from the `coral/` submodule, use [this repository's stack](run-coral-docker.md) instead, which builds coral-cpp inside its container.
 
 ## Prerequisites
 
@@ -57,7 +57,7 @@ The `_2` plugin is the 2D one. The backend has more, each selected by its execut
 | ----------------------- | ------------------------------ | -------------------------------------------------------------------------- |
 | ImmersX 1D, 3D          | `/usr/local/bin/coral-release` | `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_1.so`, `_3.so`    |
 | ImmersX 2D, Debug       | `/usr/local/bin/coral-debug`   | `/opt/immersx-debug/lib/immersx/coral/libcoral_backend_immersx_2_debug.so` |
-| Coral's deal.II backend | `/usr/local/bin/coral-release` | `/opt/dealiix/coral/Release/lib/Release/libcoral_backend_dealii.so`        |
+| coral-cpp deal.II backend | `/usr/local/bin/coral-release` | `/opt/dealiix/coral/Release/lib/Release/libcoral_backend_dealii.so`        |
 
 To list them:
 
@@ -123,7 +123,7 @@ Branches and pull requests are not published: build their images locally under a
   IMMERSX_TAG=local DEALIIX_TAG=local docker compose up -d --no-build
   ```
 
-- **Coral**, from a Coral clone with its submodules: `docker build -t ghcr.io/2listic/coral:local .`, then build ImmersX on it with `docker build --build-arg CORAL_IMAGE=ghcr.io/2listic/coral:local -t ghcr.io/luca-heltai/immersx:local .` and continue as for ImmersX.
+- **coral-cpp**, from a coral-cpp clone with its submodules: `docker build -t ghcr.io/2listic/coral:local .`, then build ImmersX on it with `docker build --build-arg CORAL_IMAGE=ghcr.io/2listic/coral:local -t ghcr.io/luca-heltai/immersx:local .` and continue as for ImmersX.
 
 With a `local` tag, leave out `--pull` on `docker compose build` and do not `docker compose pull` the services you built: both look for the image on GHCR, where `local` does not exist. To pull the others, name them, e.g. `docker compose pull coral-visualizer`.
 
