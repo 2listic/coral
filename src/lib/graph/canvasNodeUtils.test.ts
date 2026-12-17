@@ -13,6 +13,7 @@ import {
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
 import {
+  buildEdgeForNewNode,
   compatibleNodeOptionLabel,
   createCanvasNode,
   findCompatibleSourceNodesAsOptions,
@@ -48,6 +49,199 @@ const withoutMetadata = (type: string): StandardNodeDefinition => {
 }
 
 describe('canvasNodeUtils', () => {
+  const field = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    editor: { kind: 'text' },
+  })
+
+  it('creates a produced File with its port path and keeps the registry default', () => {
+    const fileType = 'orchestrator::file' as Type
+    const file: StandardNodeDefinition = {
+      type: 'orchestrator::GenericFile',
+      display_name: 'Generic file',
+      node_type: NodeType.VOID_FUNCTION,
+      arguments: [
+        {
+          type: fileType,
+          name: 'Produced by',
+          connection_type: ConnectionType.INPUT,
+        },
+      ],
+      inputs: [0],
+      outputs: [],
+      path_source: { path: ['path'] },
+      configuration: {
+        path: field(''),
+        input_file: field('true'),
+        output_file: field('false'),
+      },
+    }
+    const producer: StandardNodeDefinition = {
+      type: 'orchestrator::WriteInteger',
+      display_name: 'Write integer to file',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [],
+      outputs: [0],
+      arguments: [
+        {
+          type: fileType,
+          name: 'File · output.txt',
+          port_id: 'file',
+          connection_type: ConnectionType.OUTPUT,
+          file_path: 'output.txt',
+        },
+      ],
+    }
+    const start = {
+      nodeId: '1',
+      handleId: 'output-0',
+      handleType: 'source' as const,
+    }
+    const node = { id: '1', position: { x: 0, y: 0 }, data: producer }
+    expect(
+      compatibleNodeOptionLabel({
+        nodeDefinition: producer,
+        handleId: 'output-0',
+        argumentName: producer.arguments[0].name,
+      })
+    ).toBe('Write integer to file (File)')
+    const fixed = resolveConnectionAndCompatibleNodes(start, node, [file])
+    const option = fixed!.compatibleOptions[0]
+    expect(compatibleNodeOptionLabel(option)).toBe('Generic file (Produced by)')
+    expect(returnNodeName(option.nodeDefinition)).toBe('output.txt')
+    const created = createCanvasNode(option.nodeDefinition, { x: 50, y: 0 })
+    expect(created.data).toMatchObject({
+      configuration: {
+        path: { value: 'output.txt' },
+        input_file: { value: 'false' },
+        output_file: { value: 'true' },
+      },
+    })
+    const registeredProducer = structuredClone(producer)
+    delete producer.arguments[0].file_path
+    const restored = resolveConnectionAndCompatibleNodes(start, node, [
+      file,
+      registeredProducer,
+    ])
+    expect(restored?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { path: { value: 'output.txt' } },
+    })
+    producer.file_outputs = [{ port_id: 'file', path: 'report.txt' }]
+    const dynamic = resolveConnectionAndCompatibleNodes(start, node, [file])
+    expect(dynamic?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { path: { value: 'report.txt' } },
+    })
+    producer.file_outputs = [{ port_id: 'file', id: 'result' }]
+    const unbound = resolveConnectionAndCompatibleNodes(start, node, [
+      file,
+      registeredProducer,
+    ])
+    expect(unbound?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { path: { value: '' } },
+    })
+    expect(file.configuration?.path).toMatchObject({ value: '' })
+  })
+
+  it('copies the current port setting to a matching field, preserving the destination default', () => {
+    const source: StandardNodeDefinition = {
+      type: 'demo::Source',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [],
+      outputs: [0],
+      configuration: {
+        Result: {
+          caption: { ...field('default label'), value: 'active label' },
+        },
+      },
+      arguments: [
+        {
+          type: Type.STRING,
+          name: 'caption',
+          connection_type: ConnectionType.OUTPUT,
+          configuration_path: ['Result', 'caption'],
+        },
+      ],
+    }
+    const destination: StandardNodeDefinition = {
+      type: 'demo::Consumer',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [0],
+      outputs: [],
+      configuration: { Result: { caption: field('consumer default') } },
+      arguments: [
+        {
+          type: Type.STRING,
+          name: 'caption',
+          connection_type: ConnectionType.INPUT,
+        },
+      ],
+    }
+    const resolved = resolveConnectionAndCompatibleNodes(
+      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { id: '1', position: { x: 0, y: 0 }, data: source },
+      [destination]
+    )
+    expect(resolved?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: {
+        Result: {
+          caption: { value: 'active label', default_value: 'consumer default' },
+        },
+      },
+    })
+    expect(destination.configuration?.Result).toEqual({
+      caption: field('consumer default'),
+    })
+  })
+
+  it('initializes a compatible selection input with the source choice', () => {
+    const choices = ['first', 'second']
+    const source: StandardNodeDefinition = {
+      type: 'demo::Selection',
+      node_type: NodeType.VOID_FUNCTION,
+      selection_source: true,
+      value: 'second',
+      choices,
+      inputs: [],
+      outputs: [0],
+      arguments: [
+        {
+          name: 'Selected value',
+          type: Type.SELECTION,
+          choices,
+          connection_type: ConnectionType.OUTPUT,
+        },
+      ],
+    }
+    const destination: StandardNodeDefinition = {
+      type: 'demo::Consumer',
+      node_type: NodeType.VOID_FUNCTION,
+      inputs: [0],
+      outputs: [],
+      arguments: [
+        {
+          name: 'Mode',
+          type: Type.SELECTION,
+          choices,
+          connection_type: ConnectionType.INPUT,
+          configuration_path: ['mode'],
+        },
+      ],
+      configuration: {
+        mode: { ...field('first'), pattern: '[Selection first|second ]' },
+      },
+    }
+    const resolved = resolveConnectionAndCompatibleNodes(
+      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { id: '1', position: { x: 0, y: 0 }, data: source },
+      [destination]
+    )
+    expect(resolved?.compatibleOptions[0].nodeDefinition).toMatchObject({
+      configuration: { mode: { value: 'second', default_value: 'first' } },
+    })
+  })
+
   it('extracts source type and connection name from a regular output', () => {
     // GridGenerator<2> has outputs: [0] → arguments[0] = pass_through triangulation
     const sourceNode = {
@@ -361,7 +555,7 @@ describe('canvasNodeUtils', () => {
       position: { x: 0, y: 0 },
       data: {
         ...structuredClone(registry['std::string']),
-        parameter_file: {
+        parameter_bindings: {
           exposures: [
             {
               path: ['Solver', 'Tolerance'],
@@ -388,6 +582,119 @@ describe('canvasNodeUtils', () => {
     expect(resolved?.compatibleOptions[0].nodeDefinition.node_type).toBe(
       NodeType.ELEMENTARY_CONSTRUCTOR
     )
+  })
+
+  it('offers exact scalar types when creating a source for exposed configuration', () => {
+    const path = ['Iterations']
+    const target = {
+      id: 'configured',
+      position: { x: 0, y: 0 },
+      data: {
+        type: 'mock::Configured',
+        configuration_exposures: {
+          exposures: [{ path, type: 'int', input: true, output: false }],
+        },
+      },
+    }
+    const resolved = resolveConnectionAndCompatibleNodes(
+      {
+        nodeId: target.id,
+        handleId: parameterHandle('input', path),
+        handleType: 'target',
+      },
+      target,
+      [registry.bool, registry.int, registry.double]
+    )
+    expect(
+      resolved?.compatibleOptions.map(
+        ({ nodeDefinition }) => nodeDefinition.type
+      )
+    ).toEqual([Type.INT])
+  })
+
+  it('names sources for forwarded CORAL inputs after the exposed parameter', () => {
+    const path = ['MetricFlowSystem<1, 3>', 'IDA parameters', 'Initial time']
+    const forwarded = ['$workflow', '0', ...path]
+    const target = {
+      id: '1',
+      position: { x: 0, y: 0 },
+      data: {
+        type: 'mock::Child',
+        node_type: NodeType.NETWORK,
+        workflow_inputs: true,
+        value: {
+          workflow: {
+            nodes: {
+              0: {
+                type: 'std::string',
+                parameter_bindings: {
+                  exposures: [
+                    { path, type: 'string', input: true, output: false },
+                  ],
+                },
+              },
+            },
+            edges: {},
+          },
+        },
+      },
+    }
+    const handleId = parameterHandle('input', forwarded)
+    const connection = {
+      nodeId: target.id,
+      handleId,
+      handleType: 'target' as const,
+    }
+    const leaf = {
+      value: 'true',
+      default_value: 'true',
+      pattern: '[Bool]',
+      pattern_description: '[Bool]',
+      documentation: '',
+    }
+    const file = {
+      type: 'arbitrary::PathSource',
+      path_source: {
+        path: ['filename'],
+        configuration: {
+          input_file: { ...leaf, value: 'false' },
+          output_file: { ...leaf, value: 'false' },
+        },
+      },
+      node_type: NodeType.VOID_FUNCTION,
+      arguments: [],
+      inputs: [],
+      outputs: [],
+      configuration: { filename: leaf, input_file: leaf, output_file: leaf },
+    } as StandardNodeDefinition
+    const resolved = resolveConnectionAndCompatibleNodes(connection, target, [
+      registry['std::string'],
+      file,
+    ])
+    const pathSource = resolved?.compatibleOptions.find(
+      (option) => option.nodeDefinition.type === file.type
+    )
+    expect(pathSource).toMatchObject({
+      handleId: parameterHandle('output', ['filename']),
+      nodeDefinition: {
+        configuration: {
+          input_file: { value: 'false' },
+          output_file: { value: 'false' },
+        },
+      },
+    })
+    expect(file.configuration?.input_file).toMatchObject({ value: 'true' })
+    expect(resolved?.suggestedName).toBe('Initial time')
+    expect(resolved?.connectionName).toBe(forwarded.join(' / '))
+    const source = resolved?.compatibleOptions[0]
+    expect(source).toBeDefined()
+    expect(
+      buildEdgeForNewNode(connection, '11', source!.handleId)
+    ).toMatchObject({
+      source: '11',
+      target: '1',
+      targetHandle: handleId,
+    })
   })
 
   it('matches a source typed "any" against a concrete target input', () => {
@@ -603,6 +910,79 @@ describe('canvasNodeUtils', () => {
     expect(resolved?.compatibleOptions[0].nodeDefinition.type).toBe(
       'consume_string'
     )
+  })
+
+  it.each([
+    ['std::string', 'string', 'file.vtk'],
+    ['unsigned long long', 'unsigned long long', '0'],
+    ['std::vector<double>', 'std::vector<double>', '[]'],
+    ['bool', 'bool', 'false'],
+  ])(
+    'creates %s with a typed value input and an editable default',
+    (type, exposedType, value) => {
+      const definition = {
+        type,
+        value,
+        node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
+        arguments: [],
+        inputs: [],
+        outputs: [-1],
+      } as StandardNodeDefinition
+      const node = createCanvasNode(definition, { x: 0, y: 0 })
+      expect(node.data.configuration).toMatchObject({ value: { value } })
+      expect(node.data.configuration_exposures).toEqual({
+        exposures: [
+          { path: ['value'], type: exposedType, input: true, output: false },
+        ],
+      })
+      expect(definition.configuration).toBeUndefined()
+    }
+  )
+
+  it('offers another int and connects to its value port when dragging from an int', () => {
+    const integer = registry.int
+    const source = createCanvasNode(integer, { x: 0, y: 0 })
+    const start = {
+      nodeId: source.id,
+      handleId: 'output-0',
+      handleType: 'source',
+    } as const
+    const resolved = resolveConnectionAndCompatibleNodes(start, source, [
+      integer,
+      registry.bool,
+    ])
+    const valueHandle = parameterHandle('input', ['value'])
+
+    expect(resolved?.compatibleOptions).toEqual([
+      { nodeDefinition: integer, handleId: valueHandle, argumentName: 'value' },
+    ])
+    const target = createCanvasNode(
+      resolved!.compatibleOptions[0].nodeDefinition,
+      { x: 50, y: 50 }
+    )
+    expect(getInputTypeAndName(target, valueHandle)?.connectionType).toBe('int')
+    expect(buildEdgeForNewNode(start, target.id, valueHandle)).toMatchObject({
+      source: source.id,
+      target: target.id,
+      targetHandle: valueHandle,
+    })
+  })
+
+  it('initializes a new int with the current source value', () => {
+    const integer = registry.int
+    const source = createCanvasNode({ ...integer, value: '5' }, { x: 0, y: 0 })
+    const resolved = resolveConnectionAndCompatibleNodes(
+      { nodeId: source.id, handleId: 'output-0', handleType: 'source' },
+      source,
+      [integer]
+    )
+    const target = createCanvasNode(
+      resolved!.compatibleOptions[0].nodeDefinition,
+      { x: 50, y: 50 }
+    )
+    expect(target.data.configuration).toMatchObject({
+      value: { value: '5', default_value: '0' },
+    })
   })
 
   it('clones created nodes and applies the requested name', () => {

@@ -10,6 +10,7 @@
     onclick,
     disabled = false,
     title,
+    ariaLabel,
     children,
   }: {
     variant?: ButtonVariant
@@ -18,6 +19,8 @@
     onclick?: () => any
     disabled?: boolean
     title?: string
+    /** Accessible name when the visible content is shortened, e.g. an icon and a noun. */
+    ariaLabel?: string
     children?: () => any
   } = $props()
 </script>
@@ -28,6 +31,7 @@
   {onclick}
   {disabled}
   {title}
+  aria-label={ariaLabel}
 >
   {@render children?.()}
 </button>

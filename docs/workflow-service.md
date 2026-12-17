@@ -1,0 +1,98 @@
+# Use the workflow service in the desktop editor
+
+Build the desktop and [prepare your backend profile](../backend/README.md).
+Launch the desktop with an absolute backend command. Set
+`DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
+configuration-file support.
+
+```sh
+export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
+export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
+npm run build
+npm start
+```
+
+The **Settings** menu offers **Frontend Settings** and **Backend Settings**.
+**Frontend Settings** uses the existing parameter editor for the backend command,
+profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
+this private document as `frontend.config.json` in its Electron user-data
+directory, using the [frontend settings schema](../schemas/desktop/frontend-settings.schema.json).
+Variables in the launch example initialize profiles that do not yet have saved
+settings. On save the desktop validates and loads the selected root backend.
+
+The desktop first discovers the backend with `backend exchange`.
+**Backend Settings** is enabled when the backend advertises `configure`.
+Saving sends the settings and their revision to the backend. With the Python service, **Save** overwrites the selected backend profile. A node’s gear
+edits the settings of that instance, which are saved with the workflow.
+
+Drag a selection input onto an empty part of the canvas to create and connect
+a dropdown with the choices accepted by that input. Changing the dropdown edits
+the node’s saved value. A selection can feed another input when every choice
+it offers is accepted there.
+
+**Import settings from file** opens the matching settings editor with a draft
+for review. Both settings dialogs also offer **Import from file**.
+Backend imports require a [settings document](../schemas/backend-settings.schema.json)
+with an identity compatible with the active backend and its plugin.
+Saving either settings form refreshes the registry. **Import Graph** starts in
+the configured workflow directory, with the selected configuration file's
+directory as the default when the backend supports a file. Backends that publish workflow collections can open and save graphs from
+the same menu.
+
+- **Run → Validate graph** marks verified inputs and reusable stages in green.
+  **Run new job** submits the open graph. If the backend offers partial execution,
+  review the unavailable nodes before choosing **Proceed** or **Abort**.
+- To revisit a run, reopen its workflow at the graph root and choose
+  **Run → Reconnect to run** with its run ID. **View latest outputs** lists
+  artifacts for the selected run. **Replay** uses the saved graph from the
+  original run. The job table shows state, logs and per-node status.
+  The menu offers each action when the active backend supports it.
+- Use a node's gear to edit or expose a configuration entry. Inside a CORAL
+  subnetwork, a string can select a File connected to the parent stage.
+  See [Use a parameter file in a workflow](parameter-files-in-runs.md). Free exposed inputs appear on the
+  parent stage and can be connected from the orchestrator graph.
+- On a VTK File or string node, the cube button opens the dataset in the
+  configured visualizer using a path relative to its shared data directory.
+
+## Elementary values and connections
+
+A new elementary node has an input named **value** with the type advertised by
+the active registry. For example, an **int** output connects to the **value**
+input of another **int**. Drag the output onto an empty part of the canvas to
+create a compatible node. If several choices match, select the one you want.
+
+Use the node’s gear to change its default or toggle **Expose value as input**.
+The connected value takes precedence over the local default. The workflow
+stores the default and the exposure with the node. A green port inside a group or a
+delegated workflow is exposed on its parent. An exposed input is read-only
+inside that workflow. Drag an exposed CORAL string input onto an empty part
+of the canvas to choose a string or the `path` of a File node.
+Backends receive the
+[shared elementary value contract](../schemas/workflow-contract-v1.md#elementary-values).
+
+When running through the Python backend, a string can reference a declared
+output on its execution stage, for example `{output:bulk-grid.vtk}`. See
+[Python backend file references](../backend/README.md#file-references)
+for resolution rules and examples.
+
+## Ordered file inputs on executables
+
+Open the node gear and select **File ports**. For an executable with an aggregate
+file input, add one path per input in command-line order, then **Save**.
+For example, add `mox.json` followed by `large.json` to the 4C preparation
+script. Connect each File node to its numbered input on the canvas. Paths fixed
+by the executable arguments appear in the list already. Use the arrows to move
+additional paths while keeping their connections. Additional paths can
+include subdirectories, such as `output/terminals.csv`.
+
+## File ports on CORAL nodes
+
+Open the gear of the CORAL node on the parent canvas. Under **File ports**,
+enter a port name, choose **Add file input** or **Add file output**, then
+choose **Save**. Back on the canvas, connect the port to a File node and set
+its path there. Inside the CORAL workflow, use `{input:mesh}` to read a File
+connected to the input named `mesh`, or `{output:mesh}` to write the File
+connected to the output named `mesh`. The stage's file ports are saved with
+that workflow instance. Choose **Remove** next to a port to delete it on
+the next save. A connected port asks for confirmation because its edges
+will be removed. Other ports keep their connections.

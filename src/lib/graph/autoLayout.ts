@@ -6,9 +6,7 @@
 
 import dagre from '@dagrejs/dagre'
 import type { Edge, Node } from '@xyflow/svelte'
-
-const DEFAULT_NODE_WIDTH = 240
-const DEFAULT_NODE_HEIGHT = 120
+import { DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT } from './nodePlacement'
 
 /**
  * Positions nodes using the dagre rank-based layout algorithm.
@@ -78,7 +76,7 @@ export const applyAutoLayout = (
  * @returns Explicit `width` override if set, else `measured?.width` (@xyflow populates this
  *   after the first DOM render), else the compile-time default.
  */
-const getNodeWidth = (node: Node): number => {
+export const getNodeWidth = (node: Node): number => {
   if (node.width != null) return node.width
   if (node.measured?.width != null) return node.measured.width
   return DEFAULT_NODE_WIDTH
@@ -89,7 +87,7 @@ const getNodeWidth = (node: Node): number => {
  * @returns Explicit `height` override if set, else `measured?.height` (@xyflow populates this
  *   after the first DOM render), else the compile-time default.
  */
-const getNodeHeight = (node: Node): number => {
+export const getNodeHeight = (node: Node): number => {
   if (node.height != null) return node.height
   if (node.measured?.height != null) return node.measured.height
   return DEFAULT_NODE_HEIGHT

@@ -89,11 +89,21 @@
      */
     size?: 'sm' | 'md' | 'lg'
 
+    /** Confine the backdrop and dialog to the nearest positioned ancestor. */
+    withinParent?: boolean
+
     /**
      * Callback invoked whenever the modal closes (backdrop, X button, ESC, or programmatic).
      * @optional
      */
     onClose?: () => void
+
+    /**
+     * Asked before the backdrop, the X button or ESC closes the modal; false keeps it open.
+     * Programmatic `close()` does not ask.
+     * @optional
+     */
+    beforeClose?: () => boolean | Promise<boolean>
   }
 
   /** Destructure props with default values. */
@@ -102,14 +112,21 @@
     children,
     closeOnBackdrop = true,
     size,
+    withinParent = false,
     onClose: onCloseProp,
+    beforeClose,
   }: Props = $props()
 
   function keyPress(ev: KeyboardEvent) {
     // only respond if the current modal is the top one (and pressing ESC)
     if (ev.key === 'Escape' && onTop === topDiv) {
-      close()
+      requestClose()
     }
+  }
+
+  async function requestClose() {
+    if (beforeClose && !(await beforeClose())) return
+    close()
   }
 
   function open() {
@@ -146,7 +163,7 @@
    */
   function handleBackdropClick() {
     if (closeOnBackdrop) {
-      close()
+      requestClose()
     }
   }
 
@@ -176,6 +193,7 @@
     {id}
     class="modal-backdrop"
     class:visible
+    class:within-parent={withinParent}
     bind:this={topDiv}
     onclick={handleBackdropClick}
     transition:fade={{ duration: 150 }}
@@ -187,7 +205,7 @@
       onclick={(e) => e.stopPropagation()}
       onwheel={(e) => e.stopPropagation()}
     >
-      <svg class="close" onclick={() => close()} viewBox="0 0 12 12">
+      <svg class="close" onclick={() => requestClose()} viewBox="0 0 12 12">
         <circle cx="6" cy="6" r="6" />
         <line x1="3" y1="3" x2="9" y2="9" />
         <line x1="9" y1="3" x2="3" y2="9" />
@@ -243,6 +261,23 @@
 
   .modal.lg {
     width: 80vw;
+  }
+
+  .modal-backdrop.within-parent {
+    position: absolute;
+  }
+
+  .within-parent .modal {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: calc(100% - 2rem);
+    max-height: calc(100% - 2rem);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .within-parent .modal.lg {
+    width: 90%;
   }
 
   .close {

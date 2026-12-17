@@ -5,6 +5,48 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
  * Docs: https://www.electronjs.org/docs/latest/tutorial/context-isolation#usage-with-typescript
  */
 contextBridge.exposeInMainWorld('electron', {
+  importSettingsFile: () => ipcRenderer.invoke('settings:import-file'),
+  frontendSettings: {
+    get: () => ipcRenderer.invoke('frontend-settings:get'),
+    importConfiguration: () => ipcRenderer.invoke('frontend-settings:import'),
+    save: (configuration: unknown) =>
+      ipcRenderer.invoke('frontend-settings:save', configuration),
+    setTheme: (theme: unknown) =>
+      ipcRenderer.invoke('frontend-settings:theme', theme),
+  },
+  workflow: {
+    enabled: () => ipcRenderer.invoke('workflow:enabled'),
+    downloadArtifact: (request: unknown) =>
+      ipcRenderer.invoke('workflow:download-artifact', request),
+    openWorkflow: () => ipcRenderer.invoke('workflow:open'),
+    readLocal: (file: string) =>
+      ipcRenderer.invoke('workflow:read-local', file),
+    saveLocal: (target: unknown, content: string, expectedRevision?: string) =>
+      ipcRenderer.invoke(
+        'workflow:save-local',
+        target,
+        content,
+        expectedRevision
+      ),
+    saveDefault: (name: string) =>
+      ipcRenderer.invoke('workflow:save-default', name),
+    importConfiguration: () =>
+      ipcRenderer.invoke('workflow:import-configuration'),
+    exchange: (request: unknown, target?: unknown) =>
+      ipcRenderer.invoke('workflow:exchange', request, target),
+    subscribeRegistryProgress: (listener: (response: unknown) => void) => {
+      const handler = (_event: unknown, response: unknown) => listener(response)
+      ipcRenderer.on('workflow:registry-progress', handler)
+      return () =>
+        ipcRenderer.removeListener('workflow:registry-progress', handler)
+    },
+    subscribe: (listener: (response: unknown, runId: string) => void) => {
+      const handler = (_event: unknown, response: unknown, runId: string) =>
+        listener(response, runId)
+      ipcRenderer.on('workflow:status', handler)
+      return () => ipcRenderer.removeListener('workflow:status', handler)
+    },
+  },
   send: (channel: string, data?: unknown) => ipcRenderer.send(channel, data),
   on: (channel: string, func: (...args: unknown[]) => void) =>
     ipcRenderer.on(channel, (_event, ...args) => func(...args)),

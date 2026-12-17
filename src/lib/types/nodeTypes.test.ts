@@ -8,6 +8,17 @@ import {
 } from './nodeTypes'
 
 describe('isTypeCompatible', () => {
+  it('only normalizes spelling for a coral-cpp scope', () => {
+    expect(
+      isTypeCompatible('const std::string &', 'std::string&', 'coral-cpp')
+    ).toBe(true)
+    for (const [source, target] of [
+      ['bool', 'int'],
+      ['any', 'float'],
+      ['str', 'std::string'],
+    ])
+      expect(isTypeCompatible(source, target, 'coral-cpp')).toBe(false)
+  })
   it('accepts an exact type match', () => {
     expect(isTypeCompatible(Type.STRING, Type.STRING)).toBe(true)
   })

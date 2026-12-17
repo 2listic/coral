@@ -116,7 +116,11 @@ test('the editor round-trips an orchestrator output shared across a group bounda
     '../../protocol/workflow.mjs'
   )
   const input = { name: 'Input files', type: 'orchestrator::file' }
-  const output = { name: 'Read by', type: 'orchestrator::file' }
+  const output = {
+    name: 'Read by',
+    type: 'orchestrator::file',
+    file_path: 'shared.txt',
+  }
   const source = 'orchestrator::RemoteFile'
   const sink = 'orchestrator::Stage'
   const registry = {
@@ -159,6 +163,11 @@ test('the editor round-trips an orchestrator output shared across a group bounda
     },
   }
   const { network } = openWorkflow(document, registry, true)
+  const editorGroup = network.workflow.nodes[0]
+  assert.equal(
+    editorGroup.arguments[editorGroup.outputs[0]].file_path,
+    'shared.txt'
+  )
   const saved = saveWorkflow(network, registry)
   assert.deepEqual(saved.workflow.nodes[0].outputs, group.outputs)
   assert.deepEqual(saved.workflow.nodes[0].workflow.edges, group.workflow.edges)

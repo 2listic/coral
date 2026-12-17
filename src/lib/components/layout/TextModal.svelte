@@ -3,7 +3,10 @@
   import Button from './Button.svelte'
   import { AnsiUp } from 'ansi_up'
 
+  import type { Snippet } from 'svelte'
+
   interface Props {
+    actions?: Snippet
     modalId: string
     message: string
     title?: string
@@ -11,16 +14,19 @@
     buttonText?: string
     onClose?: () => void
     closeOnBackdrop?: boolean
+    withinParent?: boolean
   }
 
   let {
     modalId,
+    actions,
     message,
     title,
     size = 'md',
     buttonText = 'OK',
     onClose,
     closeOnBackdrop = true,
+    withinParent = false,
   }: Props = $props()
 
   const ansiUp = new AnsiUp()
@@ -34,7 +40,7 @@
   }
 </script>
 
-<Modal id={modalId} {closeOnBackdrop} {size} {onClose}>
+<Modal id={modalId} {closeOnBackdrop} {size} {onClose} {withinParent}>
   <div class="text-modal">
     {#if title}
       <h2>{title}</h2>
@@ -42,6 +48,7 @@
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
     <div class="text-modal-content">{@html htmlMessage}</div>
     <div class="text-modal-actions">
+      {@render actions?.()}
       <Button size="small" onclick={handleClose}>{buttonText}</Button>
     </div>
   </div>
@@ -55,6 +62,7 @@
   .text-modal h2 {
     margin: 0 0 1rem 0;
     text-align: center;
+    overflow-wrap: anywhere;
   }
 
   .text-modal-content {

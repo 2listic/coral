@@ -10,6 +10,8 @@
 !tsconfig.electron.json
 !tsconfig.electron.preload.json
 !src
+!protocol
+!schemas
 !electron
 !public
 !examples

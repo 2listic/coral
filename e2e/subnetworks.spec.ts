@@ -1,5 +1,6 @@
 import path from 'path'
 import { test, expect } from './fixtures'
+import { connectHandles } from './helpers'
 
 const TWO_NODES_FIXTURE = path.resolve('e2e/fixtures/two-nodes-no-edges.json')
 
@@ -13,17 +14,16 @@ test('collapsing a selection into a subnetwork and exploding it restores the nod
   const nodes = page.locator('.svelte-flow__node')
   await expect(nodes).toHaveCount(2)
 
-  // force: bypasses Playwright's actionability wait so nodes can be selected
-  // even when they appear small or partially covered at the fitView zoom level.
-  await nodes.first().click({ force: true })
-  await page.keyboard.down('ControlOrMeta')
-  await nodes.last().click({ force: true })
-  await page.keyboard.up('ControlOrMeta')
-
-  // force: the button may overlap with the minimap at small window sizes
-  await page
-    .getByRole('button', { name: 'Create Subnetwork' })
-    .click({ force: true })
+  // Select the headers once the import has laid out both nodes. Body clicks can
+  // land on an inline editor or port as the viewport fits the new graph.
+  await nodes.first().locator('.node-name').click()
+  await expect(nodes.first()).toHaveClass(/selected/)
+  await nodes
+    .last()
+    .locator('.node-name')
+    .click({ modifiers: ['ControlOrMeta'] })
+  await expect(page.locator('.svelte-flow__node.selected')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Create Subnetwork' }).click()
   await page.locator('#network-node-name-input').fill('test-net')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
 
@@ -39,4 +39,146 @@ test('collapsing a selection into a subnetwork and exploding it restores the nod
   // Explode restores the original two nodes
   await page.locator('.node-button[title="Explode subnetwork"]').click()
   await expect(nodes).toHaveCount(2)
+})
+
+test('exposes only declared group ports and preserves the parent edge while editing', async ({
+  page,
+}) => {
+  const input = {
+    name: 'Value',
+    type: 'int',
+    max_connections: 1,
+  }
+  const workflow = {
+    version: 1,
+    registry: 'example',
+    registries: {
+      example: {
+        'example::Source': { inputs: {}, outputs: { value: input } },
+        'example::Stage': {
+          inputs: { a: input, b: { ...input, name: 'Other' } },
+          outputs: {},
+        },
+      },
+    },
+    workflow: {
+      nodes: {
+        0: {
+          kind: 'registered',
+          type: 'example::Source',
+          position: { x: 0, y: 0 },
+        },
+        1: {
+          kind: 'group',
+          name: 'Lungs',
+          position: { x: 450, y: 0 },
+          inputs: { supplied: { node: 'first', port: 'a' } },
+          outputs: {},
+          workflow: {
+            nodes: {
+              0: {
+                kind: 'registered',
+                type: 'example::Stage',
+                id: 'first',
+                name: 'First stage',
+                position: { x: 0, y: 0 },
+              },
+              1: {
+                kind: 'registered',
+                type: 'example::Stage',
+                id: 'second',
+                name: 'Second stage',
+                position: { x: 450, y: 0 },
+              },
+              2: {
+                kind: 'registered',
+                type: 'example::Source',
+                name: 'Internal source',
+                position: { x: -350, y: 150 },
+              },
+            },
+            edges: {},
+          },
+        },
+      },
+      edges: {
+        0: {
+          source: { node: '0', port: 'value' },
+          target: { node: '1', port: 'supplied' },
+        },
+      },
+    },
+  }
+  await page.getByTestId('import-graph-input').setInputFiles({
+    name: 'groups.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(workflow)),
+  })
+
+  const group = page.getByRole('group', { name: 'Lungs', exact: true })
+  await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(1)
+  await group.getByTitle('Open subnetwork').click()
+  const first = page.getByRole('group', { name: 'First stage', exact: true })
+  const wired = first.getByRole('button', { name: 'Exposed port a, int' })
+  await expect(wired).toHaveAttribute('title', /parent canvas/)
+  await wired.dblclick()
+  await expect(wired).toBeVisible()
+
+  const free = first.locator('[data-handleid="input-1"]')
+  await expect(free).toHaveClass(/group-port-internal/)
+  await free.dblclick()
+  await expect(free).toHaveClass(/group-port-exposed/)
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(2)
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+
+  await group.getByTitle('Open subnetwork').click()
+  await expect(free).toHaveClass(/group-port-exposed/)
+  await free.dblclick()
+  await expect(free).toHaveClass(/group-port-internal/)
+  await free.dblclick()
+  const internalSource = page.getByRole('group', {
+    name: 'Internal source',
+    exact: true,
+  })
+  await connectHandles(
+    page,
+    internalSource.locator('.svelte-flow__handle.source'),
+    free
+  )
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+  await expect(free).toHaveClass(/group-port-internal/)
+  await expect(free).toHaveAttribute('title', /no remaining capacity/)
+  await free.dblclick()
+  await expect(free).toHaveClass(/group-port-internal/)
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(1)
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+})
+
+test('creates an empty group, enters it and builds a nested group there', async ({
+  page,
+}) => {
+  const create = async (name: string) => {
+    await page.getByRole('button', { name: 'Add empty group' }).click()
+    await page.getByLabel('Network node name').fill(name)
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    return page.getByRole('group', { name, exact: true })
+  }
+  const organ = await create('Heart')
+  await organ.getByTitle('Open subnetwork').click()
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(0)
+  const preparation = await create('Input preparation')
+  await preparation.getByTitle('Open subnetwork').click()
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(0)
+  const back = page.getByRole('button', { name: 'Back', exact: true })
+  await back.click()
+  await expect(preparation).toBeVisible()
+  await back.click()
+  await expect(organ).toBeVisible()
+  await organ.getByTitle('Open subnetwork').click()
+  await preparation.getByTitle('Delete', { exact: true }).click()
+  await back.click()
+  await organ.getByTitle('Open subnetwork').click()
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(0)
 })

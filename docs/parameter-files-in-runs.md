@@ -1,26 +1,22 @@
-# Parameter files in runs
+# Use a parameter file in a workflow
 
-A string node naming a `.prm` or `.json` file becomes a parameter file when you click **Use as parameter file** on it. The graph saves this as a `parameter_file` marker on the node. Only marked nodes are treated as parameter files; the file extension only offers the button.
+## Pass a generated file to CORAL
 
-## Each run gets its own copy
+The Python workflow service supplies the **Parameters** generator. Other registries may expose different configurable nodes. For example, to give a CORAL solver a file called `case.prm`:
 
-The file in the configured working directory is the source you edit in the parameter editor. At submit, each marked file is copied into the run folder, keeping its relative path, with the values connected to its exposed inputs written in. Coral receives the copy's absolute path, so the run reads the parameters as they were at submit and the source stays unchanged.
+1. Add **Parameters**. Open its gear and enter the parameters. To start from an existing PRM, JSON or YAML file, connect a File to **Template**. The gear stores your overrides. The backend reads the template on the execution host.
+2. Connect **Parameter file** to **Produced by** on a File. In the File's gear set `path` to `case.prm`, enable `output_file` for the producer and `input_file` for consumers. Choose `rundir` for a per-run file or `workdir` for a persistent one. The filename extension selects the output format. For a fixed persistent path, `overwrite` permits replacing an existing file after successful generation.
+3. On the CORAL stage, add a named input File port with ID `settings`. Connect **Read by** on the File to this port.
+4. Open the CORAL subnetwork. Add a string, choose **Use connected File… → Input · settings — case.prm**, and wire its output to the solver's filename input. The string contains `{input:settings}`. The Python adapter resolves it to the file's path on the execution host. Changing the File's path on the parent canvas updates the solver input on the next run.
 
-```text
-/work/my-subfolder/poisson_2d.prm            source, edited in the parameter editor
-        │  copied at submit, connected values written in
-        ▼
-/work/run-42/my-subfolder/poisson_2d.prm     what Coral reads
-```
+For a CORAL writer, add a named **output** File port, wire it to a File's **Produced by**, and choose the output in the writer's filename string. The backend publishes the result after the stage succeeds. A string containing an unresolved reference shows a warning on the child canvas.
 
-An unmarked string naming an existing file in the working directory is passed by that file's absolute path, without a copy.
+## Pass one value
 
-## A missing file
+For a value supplied by the parent workflow, expose the matching input from the child node's gear and connect a compatible literal or configuration output on the parent canvas. This works for individual entries of an explicitly bound parameter resource as well.
 
-A parameter file must exist before it is used. When **Use as parameter file** cannot find the file, it asks: "Not found at <full path>. A parameter file must exist before it can be used: upload a local file to save there?"
+For JSON generated during execution, **Read JSON field** extracts a typed value by JSON Pointer. For example, `/result` reads the number in `{"result": 2.5}`. Its **Result** can feed a run-time primitive input. The Python backend resolves forwarded CORAL configuration inputs before execution. To use an upstream run-time result in CORAL, pass the generated file through a File port and read it in the delegated graph.
 
-**Upload a local file…** opens a file picker. The picked file is saved at that full path, then opens in the editor, and the node is marked like an existing file. A file in the other format (JSON content for a `.prm` node, or the reverse) is rejected with an error, and the node stays unmarked.
+## Open a workflow with an existing parameter binding
 
-Cancel leaves the node unmarked and shows the error.
-
-A marked file that is missing at submit stops the submission, with an error naming its path.
+The gear still opens a string with an explicit `parameter_bindings` resource in a saved workflow. The Python CORAL adapter applies connected values to a per-run copy. A bare string ending in `.prm` or `.json` is an ordinary filename. Use **Parameters** to author a new parameter file.

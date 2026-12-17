@@ -1,39 +1,21 @@
-/**
- * The VTK button's action on a string literal node: find the file in the
- * working directory and open it in coral-visualizer.
- */
-
-import { executionSelectionState } from '../stores/executionSelection.svelte'
-import { settingsState } from '../stores/settingsStore.svelte'
+import { frontendSettingsState } from '../stores/frontendSettings.svelte'
 import { toastState } from '../stores/toastsStore.svelte'
-import { openNewWindow } from '../execution/sshMessages'
-import {
-  parameterFileExists,
-  parameterFileTarget,
-} from '../parameters/parameterFileAccess'
+import { openNewWindow } from '../execution/openNewWindow'
 import { buildVtkVisualizerUrl } from './vtkVisualizerUrl'
 
 /**
- * Opens a VTK file of the active location's working directory in
- * coral-visualizer; a missing file or a failure is reported in a toast.
+ * Opens a VTK file in the configured coral-visualizer.
  *
- * @param fileName - The file name, relative to the working directory.
+ * @param fileName - The dataset path, relative to the visualizer data directory.
  * @returns Resolves once the window opened or the failure was reported.
  */
 export const openVtkFile = async (fileName: string): Promise<void> => {
   try {
-    if (!settingsState.urlVisualizer) {
-      throw new Error('Set the visualizer URL in Settings')
-    }
-    const target = parameterFileTarget(
-      executionSelectionState.location,
-      fileName
-    )
-    if (!(await parameterFileExists(target))) {
-      throw new Error('VTK file is not available in the working directory')
+    if (!frontendSettingsState.visualizerUrl) {
+      throw new Error('Set the visualizer URL in Frontend Settings')
     }
     await openNewWindow(
-      buildVtkVisualizerUrl(settingsState.urlVisualizer, target)
+      buildVtkVisualizerUrl(frontendSettingsState.visualizerUrl, fileName)
     )
   } catch (error) {
     toastState.add({

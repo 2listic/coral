@@ -48,5 +48,10 @@
     "VTK visualizer URL",
     "Project server URL"
   ],
-  "additionalProperties": false
+  "additionalProperties": {
+    "anyOf": [
+      { "$ref": "../parameters.schema.json#/$defs/leaf" },
+      { "$ref": "../parameters.schema.json#/$defs/tree" }
+    ]
+  }
 }

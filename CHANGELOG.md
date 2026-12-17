@@ -18,14 +18,27 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
+- [#299](https://github.com/2listic/dealiiX-platform/pull/299) Derive omitted reusable network interfaces during import before validating their external connections.
+
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Validate canvas connections against published port limits. Dragging a selection input onto the canvas creates a connected dropdown with the accepted choices.
+
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Use the existing graph editor, palette and configuration panels with the workflow service. Submit the saved graph and display the backend's run status and logs.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Show exposed parameter inputs on the parent CORAL node so they can be connected from the orchestrator graph.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Open VTK datasets from File nodes and string literals in the configured CORAL Visualizer.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Show in green the nodes that pass validation and need no execution, including reusable stages.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Name new nodes connected to exposed CORAL inputs after the parameter, keeping the full path on the destination port.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Keep verified nodes green while submitting the same workflow. Distinguish replaying a saved workflow from running the current graph.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Center run logs within the visible canvas when the node palette is open.
+
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Graphs can be selected and imported directly from JSON files in the configured remote working directory.
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Every overload of a registry function is offered in the sidebar and in the connected-node suggestions, saved under Coral's signature key; graphs saved with a free function's plain name no longer load. The bundled default registry, used when no registry has been loaded from Coral, is regenerated from Coral's deal.II plugin, with its labels and signature keys.
+- [#299](https://github.com/2listic/dealiiX-platform/pull/299) Editing or renaming a subnetwork now updates every canvas instance that uses it and removes edges that no longer match the shared interface.
 
 - [#226](https://github.com/2listic/dealiiX-platform/pull/226) Graph import, connections, and connection suggestions accept concrete derived values and their ancestors, preserving concrete types through pass-through nodes. Compiler-specific C++ type spellings are matched consistently with Coral.
 
 - [#216](https://github.com/2listic/dealiiX-platform/pull/216) Fixed the canvas rejecting edges the backend actually accepts: an `any`-typed output can now be wired into a typed input, not just the reverse, and a `bool` or `int` value can be wired into a `float` input. Applies to loading a graph, drawing connections by hand, and the drag-to-connect suggestions.
 - [#226](https://github.com/2listic/dealiiX-platform/pull/226) Parameter-file nodes can now be edited from the graph, expose selected parameters as graph ports, and materialize connected values in the per-run copy while keeping frontend-only metadata out of the backend graph.
-- [#250](https://github.com/2listic/dealiiX-platform/pull/250) Every marked parameter file is copied into the run folder, locally and remotely, keeping its subfolder. When **Use as parameter file** cannot find the file, it offers to upload a local file of the same format to that path; a marked file still missing at submit stops the run with an error naming its path.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Existing CORAL resource bindings open in the gear and use a per-run copy. New workflows generate PRM, JSON or YAML with **Parameters** and pass the result through a File port.
 
 ### Project-Structure
 
@@ -67,11 +80,12 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
+- [#281](https://github.com/2listic/dealiiX-platform/pull/281) The jobs table is hidden while a node's configuration is open, so it no longer covers the top of the editor.
 - [#261](https://github.com/2listic/dealiiX-platform/pull/261) Opening a VTK file from a node with no visualizer URL set now says to set one in Settings, instead of opening an empty window.
 - The import buttons now read **Import Remote Graph** (also the title of its file picker), **Import Pipeline** and **Download Pipeline**, in the same capitalisation as the rest of the sidebar.
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Long words in notifications, such as file paths and C++ type names, now wrap inside the notification instead of running past its edge.
-- [#239](https://github.com/2listic/dealiiX-platform/pull/239) A string node becomes a parameter file only when you choose so. A `.json` or `.prm` value (in any letter case) shows a "Use as parameter file" button next to it, which opens the file and marks the node. A marked node has its own colour and a `parameter_file` line under its title, shows its path read-only next to an "Unmark" button, and lists its exposed parameters grouped by section, each with its handles on the same row. To point it at another file, unmark it, edit the value and mark it again; unmarking asks first when it removes connections. The choice is saved with the graph, even before any parameter is exposed, and a marked node always runs on a copy of its file in the run folder.
-- [#239](https://github.com/2listic/dealiiX-platform/pull/239) Confirmations in the parameter editors (removing connections, discarding edits, deleting an entry, merging extra sections, reloading values) and when unmarking a parameter file now use the app's own dialog. The system dialog used before could leave text fields unable to take the cursor afterwards.
+- [#277](https://github.com/2listic/dealiiX-platform/pull/277) Inside a delegated workflow, a string can select a connected File by its port name. The editor flags unresolved references on the string. Filename extensions have no effect on editing.
+- [#239](https://github.com/2listic/dealiiX-platform/pull/239) Confirmations in the parameter editors (removing connections, discarding edits, deleting an entry, merging extra sections, reloading values) now use the app's own dialog. The system dialog used before could leave text fields unable to take the cursor afterwards.
 - [#239](https://github.com/2listic/dealiiX-platform/pull/239) An exposed parameter input that has no connection, more than one, or a value only computed while the graph runs is now reported when the graph is run or added to a pipeline from the canvas. Previously a pipeline stage was accepted and only failed once the pipeline ran.
 - [#239](https://github.com/2listic/dealiiX-platform/pull/239) Download Graph now asks where to save the graph. The file keeps the parameter-file markers, exposures and their connections, so Import Graph loads it back as it was; the graph Coral ran, with its parameter-file copies, is in each run folder.
 - [#238](https://github.com/2listic/dealiiX-platform/pull/238) In executable mode, **Validate & Sync** now loads the values of the parameters file found in the working directory under the name set in Settings, keeping the executable's template for structure and documentation, instead of resetting every value to the executable's defaults. The parameters view gains **Save**, which writes the values to that file, and **Reload**, which reads them back; values edited in the app are still kept between sessions and used for runs.

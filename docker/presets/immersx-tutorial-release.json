@@ -12,6 +12,5 @@
         "coralPluginPath": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so"
       }
     }
-  },
-  "selection": { "location": "remote", "backendKind": "coral" }
+  }
 }

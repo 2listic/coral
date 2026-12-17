@@ -15,6 +15,7 @@ const guides = new Map([
   ['docs/run-dealiix-tutorial-stack.md', 'platform/guides/tutorial-stack'],
   ['docs/run-pipelines.md', 'platform/guides/pipelines'],
   ['docs/parameter-files-in-runs.md', 'platform/guides/parameter-files'],
+  ['docs/workflow-service.md', 'platform/guides/workflow-service'],
   ['backend/examples/mesh_scene/README.md', 'platform/guides/python-mesh-scene'],
   ['backend/examples/circulation/README.md', 'platform/guides/circulation-example'],
   ['docs/backend-integration.md', 'platform/reference/backend-integration'],

@@ -6,10 +6,17 @@
  */
 
 import type { Connection, Edge, Node } from '@xyflow/svelte'
-import { getNodesSnapshot, getEdgesSnapshot } from '../stores/nodes.svelte'
 import {
+  getNodes,
+  getNodesSnapshot,
+  getEdgesSnapshot,
+} from '../stores/nodes.svelte'
+import {
+  acceptsSelection,
+  selectionDomain,
   getInputTypeAndName,
   getOutputTypeAndName,
+  resolveInputArgument,
   resolveOutputTypeCandidates,
 } from './canvasNodeUtils'
 import {
@@ -25,12 +32,35 @@ import {
   getNodeData,
   isNodeInNetworkNodes,
 } from '../stores/registryStore.svelte'
-import { isSubnetworkParameterOutput } from '../orchestration/materializeNetwork'
+import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
+import { isConfigurationInput } from '../parameters/parameterPorts'
+import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
+import { graphStackState } from '../stores/graphStack.svelte'
+import { connectionPorts, groupPortKey, groupPortUses } from './groupExposure'
+import { isShareableGroupOutput } from './networkNode'
 
 let connectionCache = new Map<string, boolean>()
 
 const isValidConnection = (connection: Connection | Edge): boolean => {
+  const locked = graphStackState.getTopContext()?.lockedGroupPorts
+  if (
+    locked &&
+    connectionPorts(connection).some(([id, handle]) => {
+      const node = getNodes().find((item) => item.id === id)
+      const reservation = node && locked[groupPortKey(node, handle)]
+      return (
+        node &&
+        reservation &&
+        !isShareableGroupOutput(
+          node.data as NodeDefinitions,
+          handle,
+          reservation.reserved + groupPortUses(getEdgesSnapshot(), id, handle)
+        )
+      )
+    })
+  )
+    return false
   // Create a cache key from the connection
   const cacheKey = `${connection.source}-${connection.sourceHandle}-${connection.target}-${connection.targetHandle}`
   // Return cached result if available
@@ -46,18 +76,9 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   console.log('nodes', nodes)
   console.log('edges', edges)
 
-  // Check if the target handle is already connected
-  if (
-    isTargetHandleConnected(
-      edges,
-      connection.target,
-      connection.targetHandle as string
-    )
-  ) {
-    console.warn(
-      `Handle ${connection.targetHandle} on node ${connection.target} already connected`
-    )
-    connectionCache.set(cacheKey, false) // Cache the result
+  const targetNode = nodes.find((node) => node.id === connection.target)
+  if (!targetNode) {
+    connectionCache.set(cacheKey, false)
     return false
   }
 
@@ -70,16 +91,50 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   }
 
   // Resolve the expected input type and the source's output type
-  const targetNode = nodes.find((node) => node.id === connection.target)
-  if (!targetNode) {
+  const targetHandle = connection.targetHandle as string
+  const sourceHandle = connection.sourceHandle as string
+  if (
+    edges.some(
+      (edge) =>
+        edge.source === connection.source &&
+        edgeHandle(edge, 'source') === sourceHandle &&
+        edge.target === connection.target &&
+        edgeHandle(edge, 'target') === targetHandle
+    ) ||
+    exceedsPortLimit(edges, sourceNode, sourceHandle, 'source') ||
+    exceedsPortLimit(edges, targetNode, targetHandle, 'target')
+  ) {
     connectionCache.set(cacheKey, false)
     return false
   }
-
-  const targetHandle = connection.targetHandle as string
-  const sourceHandle = connection.sourceHandle as string
+  const accepted = selectionDomain(targetNode.data, targetHandle)
+  const offered = selectionDomain(sourceNode.data, sourceHandle)
+  if (accepted && !acceptsSelection(offered, accepted)) return false
   const targetParameter = parameterHandlePath(targetHandle)
   const sourceParameter = parameterHandlePath(sourceHandle)
+  const outputArgument =
+    sourceNode.data.arguments?.[
+      sourceNode.data.outputs?.[handleIdToIndex(sourceHandle)] ?? -1
+    ]
+  const runtime = outputArgument?.runtime_value === true
+  const runtimeTarget =
+    runtime &&
+    targetParameter?.direction === 'input' &&
+    targetParameter.path.length === 1 &&
+    targetParameter.path[0] === 'value' &&
+    primitiveConfiguration(targetNode.data)
+  const targetArgument =
+    targetNode.data.arguments?.[
+      targetNode.data.inputs?.[handleIdToIndex(targetHandle)] ?? -1
+    ]
+  if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
+  if (
+    outputArgument?.configuration_path &&
+    targetParameter?.direction !== 'input'
+  ) {
+    connectionCache.set(cacheKey, false)
+    return false
+  }
 
   // Exposed parameter inputs are evaluated before execution. A computed
   // backend/subnetwork output cannot provide their value at that point; only
@@ -88,6 +143,9 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   if (
     targetParameter?.direction === 'input' &&
     !sourceParameter &&
+    !outputArgument?.configuration_path &&
+    !runtimeTarget &&
+    !offered &&
     sourceNode.data.node_type !== NodeType.ELEMENTARY_CONSTRUCTOR &&
     sourceNode.data.node_type !== NodeType.PRIMITIVE &&
     !isCanvasSubnetworkParameterOutput(sourceNode, sourceHandle)
@@ -136,9 +194,19 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
       connection.targetHandle
     } expects ${expectedInputType?.toString()}, source provides ${sourceType?.toString()}`
   )
-  const isValid = sourceTypes.some((type) =>
-    isTypeCompatible(type, expectedInputType)
-  )
+  const exact = isConfigurationInput(targetNode.data, targetHandle)
+  const isValid =
+    Boolean(accepted && offered) ||
+    (offered && ['std::string', 'str'].includes(expectedInputType ?? '')) ||
+    sourceTypes.some((type) =>
+      exact
+        ? type === expectedInputType
+        : isTypeCompatible(
+            type,
+            expectedInputType,
+            targetNode.data.type_matching
+          )
+    )
   console.log('connection is valid?', isValid)
   connectionCache.set(cacheKey, isValid) // Cache the result
   return isValid
@@ -157,7 +225,7 @@ const clearConnectionCache = () => connectionCache.clear()
  * @param resolving - Outputs currently being resolved, used to stop cycles.
  * @returns Unique output types available at the handle.
  */
-const canvasOutputTypeCandidates = (
+export const canvasOutputTypeCandidates = (
   nodeId: string,
   handleId: string,
   nodes: Node<NodeDefinitions>[],
@@ -229,5 +297,32 @@ const isTargetHandleConnected = (
   handleId: string
 ): boolean =>
   edges.some((e) => e.target === nodeId && e.targetHandle === handleId)
+
+/** Whether adding another edge would exceed a port's declared limit. */
+const exceedsPortLimit = (
+  edges: Edge[],
+  node: Node<NodeDefinitions>,
+  handle: string,
+  direction: 'source' | 'target'
+): boolean => {
+  const index = handleIdToIndex(handle)
+  const argument =
+    direction === 'target'
+      ? resolveInputArgument(node.data, index)
+      : node.data.arguments?.[node.data.outputs?.[index] ?? -1]
+  const limit =
+    argument?.max_connections !== undefined
+      ? argument.max_connections
+      : direction === 'target'
+        ? 1
+        : null
+  return (
+    limit !== null &&
+    edges.filter(
+      (edge) =>
+        edge[direction] === node.id && edgeHandle(edge, direction) === handle
+    ).length >= limit
+  )
+}
 
 export { isValidConnection, clearConnectionCache, isTargetHandleConnected }
