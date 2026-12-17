@@ -74,7 +74,7 @@ except ModuleNotFoundError as error:
             {
                 "error": {
                     "code": "missing_dependency",
-                    "message": f"{error}. Install tools/orchestrator/requirements.txt in the Python environment.",
+                    "message": f"{error}. Install backend/requirements.txt in the Python environment.",
                 }
             }
         )
