@@ -3,6 +3,10 @@ import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { Ajv2020 } from 'ajv/dist/2020.js'
+import {
+  checkRegistryConfiguration,
+  registryConfigurationValidator,
+} from '../../../protocol/registryConfiguration.ts'
 
 export type JsonObject = Record<string, unknown>
 export type Diagnostic = { code: string; message: string; node_path?: string[] }
@@ -12,6 +16,7 @@ type BackendHeader = JsonObject & {
   operations?: string[]
   configuration_file?: boolean
   configuration?: JsonObject
+  configuration_schema?: JsonObject | boolean
   configuration_digest?: string
   registry_digest?: string
 }
@@ -43,10 +48,13 @@ export function fail(code: string, message: string): never {
 
 const schemas = new URL('../../../schemas/', import.meta.url)
 const ajv = new Ajv2020({ strictTypes: false, ownProperties: true })
+const configurationAjv = registryConfigurationValidator()
 for (const file of readdirSync(schemas).filter((file) =>
   file.endsWith('.schema.json')
 )) {
-  ajv.addSchema(JSON.parse(readFileSync(new URL(file, schemas), 'utf8')))
+  const schema = JSON.parse(readFileSync(new URL(file, schemas), 'utf8'))
+  ajv.addSchema(schema)
+  configurationAjv.addSchema(schema)
 }
 
 const schemaId = 'https://github.com/2listic/dealiiX-platform/schemas/'
@@ -269,6 +277,22 @@ export class Backend {
         'invalid_backend_response',
         'Backend exchange returned an invalid reply for ' + operation
       )
+    if (
+      'result' in reply &&
+      (operation === 'describe' || operation === 'configure')
+    ) {
+      try {
+        return {
+          ...reply,
+          result: checkRegistryConfiguration(reply.result, configurationAjv),
+        }
+      } catch (error) {
+        fail(
+          'invalid_configuration',
+          error instanceof Error ? error.message : String(error)
+        )
+      }
+    }
     return reply
   }
 }

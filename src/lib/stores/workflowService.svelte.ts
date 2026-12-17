@@ -119,6 +119,7 @@ export const workflowService = {
       registry ?? bundledEditorRegistry()
     )
     const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
     const nodes = nodesFromProtocolToFlow(
       network.workflow.nodes,
       (type) => definitions[type] as StandardNodeDefinition
@@ -136,6 +137,11 @@ export const workflowService = {
     } as Network)
   },
   async desktopExchange(request: ExecutionRequest): Promise<ExecutionReply> {
+    if (request.operation === 'configure')
+      assertConfiguration(
+        request.configuration,
+        registry?.__backend.configuration_schema
+      )
     const reply = await window.electron.workflow.exchange(request)
     if ('result' in reply) {
       if (reply.operation === 'describe' || reply.operation === 'configure')

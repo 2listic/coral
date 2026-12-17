@@ -3,6 +3,12 @@ import type {
   SavedWorkflow,
   WorkflowDocument,
 } from '../../../src/lib/types/executionService.js'
+import {
+  DEFAULT_NODE_HEIGHT,
+  DEFAULT_NODE_WIDTH,
+  defaultNodePosition,
+  nearestFreePosition,
+} from '../../../src/lib/graph/nodePlacement.ts'
 import { checkWorkflow, definitionFor, fail, registryAt } from './backend.ts'
 import type { Discovery, JsonObject } from './backend.ts'
 
@@ -14,7 +20,19 @@ type WorkflowNode = JsonObject & {
   id?: string
   type?: string
   registry?: string
+  position?: { x: number; y: number }
+  inputs?: Record<string, unknown>
+  outputs?: Record<string, unknown>
+  file_inputs?: unknown[]
+  file_outputs?: unknown[]
+  instance_ports?: { inputs?: unknown[]; outputs?: unknown[] }
+  configuration_exposures?: { exposures?: unknown[] }
   workflow?: Graph
+}
+
+type Signature = {
+  inputs?: Record<string, { name?: string; type?: string }>
+  outputs?: Record<string, { name?: string; type?: string }>
 }
 
 export function locateNode(graph: Graph, id: string) {
@@ -45,6 +63,80 @@ export function unusedKey(entries: Record<string, unknown>) {
   return String(index)
 }
 
+function estimatedSize(node: WorkflowNode, signatures: JsonObject | undefined) {
+  const signature = (node.type && signatures?.[node.type]) as
+    | Signature
+    | undefined
+  const inputs = Object.values(signature?.inputs ?? node.inputs ?? {})
+  const outputs = Object.values(signature?.outputs ?? node.outputs ?? {})
+  const portWidth = (ports: unknown[]) =>
+    ports.reduce<number>((width, entry) => {
+      const { name, type } = (entry ?? {}) as { name?: string; type?: string }
+      return Math.max(
+        width,
+        (Math.max(name?.length ?? 0, type?.length ?? 0) + 2) * 8
+      )
+    }, 0)
+  const argumentRows = Math.max(
+    inputs.length +
+      (node.instance_ports?.inputs ?? node.file_inputs ?? []).length,
+    outputs.length +
+      (node.instance_ports?.outputs ?? node.file_outputs ?? []).length
+  )
+  const configurationRows = node.configuration_exposures?.exposures?.length ?? 0
+  const title = typeof node.name === 'string' ? node.name : (node.type ?? '')
+  return {
+    width: Math.max(
+      DEFAULT_NODE_WIDTH,
+      100 + title.length * 8,
+      64 + portWidth(inputs) + portWidth(outputs)
+    ),
+    height:
+      DEFAULT_NODE_HEIGHT +
+      48 * (Math.max(0, argumentRows - 1) + configurationRows),
+  }
+}
+
+export function appendWorkflowNode(
+  graph: Graph,
+  signatures: JsonObject | undefined,
+  node: WorkflowNode & { id: string }
+) {
+  if (
+    Object.entries(graph.nodes).some(
+      ([key, other]) => (other.id ?? key) === node.id
+    )
+  )
+    fail('duplicate_node', `Node ID ${node.id} already exists`)
+
+  graph.nodes[unusedKey(graph.nodes)] = node
+  // Leave malformed settings to the workflow schema instead of repairing them.
+  if (
+    node.position !== undefined &&
+    (!Number.isFinite(node.position?.x) || !Number.isFinite(node.position?.y))
+  )
+    return
+
+  const siblings = Object.values(graph.nodes)
+  const occupied = siblings.flatMap((other, index) =>
+    other === node
+      ? []
+      : [
+          {
+            ...estimatedSize(other, signatures),
+            position: other.position ?? defaultNodePosition(index),
+          },
+        ]
+  )
+  node.position = nearestFreePosition(
+    {
+      ...estimatedSize(node, signatures),
+      position: node.position ?? defaultNodePosition(siblings.indexOf(node)),
+    },
+    occupied
+  )
+}
+
 export function addNode(
   discovery: Discovery,
   input: JsonObject | undefined,
@@ -62,10 +154,6 @@ export function addNode(
         workflow: { nodes: {}, edges: {} },
       }
   const { graph, scope, delegated: registryPath } = graphAt(document, path)
-  if (
-    Object.entries(graph.nodes).some(([key, node]) => (node.id ?? key) === id)
-  )
-    fail('duplicate_node', `Node ID ${id} already exists`)
   const definition = definitionFor(
     registryAt(discovery.registry, registryPath),
     type
@@ -102,7 +190,7 @@ export function addNode(
       writable: true,
     })
   }
-  const node: WorkflowNode = {
+  const node: WorkflowNode & { id: string } = {
     ...(entry.workflow.nodes['0'] as WorkflowNode),
     ...settings,
     id,
@@ -123,6 +211,6 @@ export function addNode(
     !Object.hasOwn(settings, 'configuration')
   )
     delete node.configuration
-  graph.nodes[unusedKey(graph.nodes)] = node
+  appendWorkflowNode(graph, signatures, node)
   return checkWorkflow(document)
 }

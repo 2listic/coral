@@ -122,19 +122,130 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       expect(
         (await platform.listTools()).tools.map((tool) => tool.name)
       ).toContain('get_active_workflow')
-      expect(
-        (await admin.listTools()).tools.map((tool) => tool.name)
-      ).toContain('register_executable')
+      expect((await admin.listTools()).tools.map((tool) => tool.name)).toEqual(
+        expect.arrayContaining(['register_executable', 'update_executable'])
+      )
       const result = await platform.callTool({
         name: 'describe_service',
         arguments: {},
       })
       expect(result.structuredContent?.id).toBe('mock')
+      const registration = await admin.callTool({
+        name: 'register_executable',
+        arguments: {
+          section_path: [],
+          entry: 'Desktop registration',
+          configuration_digest: result.structuredContent?.configuration_digest,
+          definition: {},
+        },
+      })
+      expect(registration.structuredContent?.result).toMatchObject({
+        entry_path: ['Desktop registration'],
+        registry_refreshed: true,
+      })
+      const refreshed = await platform.callTool({
+        name: 'describe_service',
+        arguments: {},
+      })
+      expect(refreshed.structuredContent?.configuration_digest).not.toBe(
+        result.structuredContent?.configuration_digest
+      )
+      const update = {
+        section_path: [],
+        entry: 'Desktop registration',
+        definition: {
+          Marker: {
+            value: 'updated',
+            default_value: 'updated',
+            documentation: '',
+            editor: { kind: 'text' },
+          },
+        },
+        configuration_digest: refreshed.structuredContent?.configuration_digest,
+      }
+      const stale = await admin.callTool({
+        name: 'update_executable',
+        arguments: {
+          ...update,
+          configuration_digest: result.structuredContent?.configuration_digest,
+        },
+      })
+      expect(stale.structuredContent?.error).toMatchObject({
+        code: 'stale_configuration',
+      })
+      const missing = await admin.callTool({
+        name: 'update_executable',
+        arguments: { ...update, entry: 'Missing registration' },
+      })
+      expect(missing.structuredContent?.error).toMatchObject({
+        code: 'configuration_entry_not_found',
+      })
+      const saved = await admin.callTool({
+        name: 'update_executable',
+        arguments: update,
+      })
+      expect(saved.structuredContent?.result).toMatchObject({
+        entry_path: ['Desktop registration'],
+        registry_refreshed: true,
+        added_types: [],
+        updated_types: [],
+        removed_types: [],
+      })
+      const configuration = await admin.callTool({
+        name: 'describe_service',
+        arguments: { configuration_path: [] },
+      })
+      expect(configuration.structuredContent?.configuration).toMatchObject({
+        Greeting: { value: 'hello' },
+        'Desktop registration': { Marker: { value: 'updated' } },
+      })
+      expect(configuration.structuredContent?.configuration_digest).not.toBe(
+        refreshed.structuredContent?.configuration_digest
+      )
       const current = await platform.callTool({
         name: 'get_active_workflow',
         arguments: {},
       })
       expect(current.structuredContent?.revision).toBeTruthy()
+      const position = { x: 0, y: 0 }
+      const first = await platform.callTool({
+        name: 'add_workflow_node',
+        arguments: {
+          document: current.structuredContent?.document,
+          type: 'mock::Stage',
+          id: 'existing',
+          settings: { name: 'Existing stage', position },
+        },
+      })
+      expect(first.isError).toBeFalsy()
+      const second = await platform.callTool({
+        name: 'add_workflow_node',
+        arguments: {
+          document: first.structuredContent?.document,
+          type: 'mock::Stage',
+          id: 'new',
+          settings: { name: 'New stage', position },
+        },
+      })
+      expect(second.isError).toBeFalsy()
+      const group = await platform.callTool({
+        name: 'add_workflow_group',
+        arguments: {
+          document: second.structuredContent?.document,
+          id: 'new_group',
+          position,
+        },
+      })
+      expect(group.isError).toBeFalsy()
+      const document = group.structuredContent?.document as {
+        workflow: { nodes: Record<string, { position: typeof position }> }
+      }
+      expect(document.workflow.nodes['0'].position).toEqual(position)
+      expect(document.workflow.nodes['1'].position).not.toEqual(position)
+      expect(document.workflow.nodes['2'].position).not.toEqual(position)
+      expect(document.workflow.nodes['1'].position).not.toEqual(
+        document.workflow.nodes['2'].position
+      )
     } finally {
       await Promise.all([platform.close(), admin.close()])
     }

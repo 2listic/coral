@@ -55,11 +55,15 @@ Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete
 
 A backend that supports the v1 `configure` operation can use `{"kind":"configuration-admin","documentation":"README.md"}` to expose the bundled administration server. The Python orchestrator ships with this descriptor. The Platform MCP always uses the execution-service contract.
 
-## Register executables with the optional administration MCP
+## Manage executables with the optional administration MCP
 
 Start `tools/workflow-mcp/src/orchestrator-admin.ts` as a second server in the MCP host. Give it the same standalone backend command and profile as the Platform session. Pass `--backend-docs FILE` to expose the selected backend's Markdown documentation.
 
-Use `discover_executables` to resolve a local command, then `inspect_executable` with the selected path and either `-h` or `--help`. Use the backend documentation to prepare the entry as a [v1 parameter tree](../../schemas/parameters.schema.json). Get the destination section and digest with the administration server's `describe_service`. Submit the entry with `register_executable`, then refresh the Platform service's registry with `describe_service` and `refresh: true`. The [Python orchestrator guide](../orchestrator/README.md#executable-inputs-outputs-and-arguments) documents its entry format. Native CORAL plugin development belongs in [2listic/coral](https://github.com/2listic/coral).
+Use `discover_executables` to resolve a local command, then `inspect_executable` with the selected path and either `-h` or `--help`. Use the backend documentation to prepare the entry as a [v1 parameter tree](../../schemas/parameters.schema.json). Get the destination section and digest with the administration server's `describe_service`. After `register_executable` saves the entry, it discovers the updated registry and reports the added types. The desktop palette shares that registry. If the Platform MCP runs in a separate standalone process, call its `describe_service` with `refresh: true` to reload its registry. The [Python orchestrator guide](../orchestrator/README.md#executable-inputs-outputs-and-arguments) documents its entry format. Native CORAL plugin development belongs in [2listic/coral](https://github.com/2listic/coral).
+
+To edit an existing executable, use `describe_service` with `configuration_path: ["Executables"]`, then send `update_executable` the existing `entry`, its `section_path`, the full replacement `definition` and the current `configuration_digest`. Keep the orchestrator's `node_id` and effective `file_target_id`. The update reports which registry types were added, updated, or removed after discovery. If you changed the ports, validate the workflows that use the type.
+
+The desktop AI Assistant uses `describe_backend_configuration`, `register_executable` and `update_executable` when you ask it to create or edit a node type on a configurable backend. It saves the backend change before staging canvas edits. Apply the workflow proposal to place a node on the canvas.
 
 ## Reproduce the mesh preflight
 

@@ -11,7 +11,13 @@ import {
 import type { Backend, JsonObject } from './backend.ts'
 import { tool } from './tool.ts'
 import { registerDashboardTools } from './dashboard.ts'
-import { addNode, graphAt, locateNode, unusedKey } from './graph.ts'
+import {
+  addNode,
+  appendWorkflowNode,
+  graphAt,
+  locateNode,
+  unusedKey,
+} from './graph.ts'
 
 const object = z.record(z.string(), z.unknown())
 const documentInput = object.describe(
@@ -37,8 +43,10 @@ export function createWorkflowServer(
   const server = new McpServer(
     { name: 'dealiix-workflow', version: '0.1.0' },
     {
-      instructions:
+      instructions: [
+        'Use the simplest solution that satisfies the request. Look for an equivalent node on the canvas or in the registry before adding one. Reuse existing scripts and executables and use their ports and arguments directly. Create a script, executable definition, or node only when an existing equivalent cannot do the job.',
         'Use describe_service for backend capabilities. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.',
+      ].join(' '),
     }
   )
 
@@ -211,7 +219,7 @@ export function createWorkflowServer(
     'add_workflow_node',
     {
       description:
-        'Add a registered node or a delegated stage with an empty child graph. Omit document to start a workflow.',
+        'Add a registered node or a delegated stage with an empty child graph at the nearest free canvas position. Omit document to start a workflow.',
       inputSchema: z.object({
         ...edit,
         document: documentInput.optional(),
@@ -284,7 +292,7 @@ export function createWorkflowServer(
     'add_workflow_group',
     {
       description:
-        'Create a transparent group with an empty child graph in the selected workflow.',
+        'Create a transparent group with an empty child graph at the nearest free canvas position.',
       inputSchema: z.object({
         ...edit,
         id: identifier,
@@ -298,8 +306,8 @@ export function createWorkflowServer(
         const updated = structuredClone(
           checkWorkflow(document)
         ) as SavedWorkflow
-        const { graph } = graphAt(updated, path)
-        graph.nodes[unusedKey(graph.nodes)] = {
+        const { graph, scope } = graphAt(updated, path)
+        appendWorkflowNode(graph, updated.registries[scope] as JsonObject, {
           kind: 'group',
           id,
           name,
@@ -307,13 +315,7 @@ export function createWorkflowServer(
           inputs: {},
           outputs: {},
           workflow: { nodes: {}, edges: {} },
-        }
-        if (
-          Object.entries(graph.nodes).filter(
-            ([key, node]) => (node.id ?? key) === id
-          ).length !== 1
-        )
-          fail('duplicate_node', `Node ID ${id} already exists`)
+        })
         return { document: checkWorkflow(updated) }
       })
   )
