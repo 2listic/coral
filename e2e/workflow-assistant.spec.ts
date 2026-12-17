@@ -1,10 +1,26 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { dirname, resolve } from 'node:path'
 
+const backendConfiguration = {
+  Greeting: {
+    default_value: 'hello',
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+    value: 'hello',
+  },
+}
+
 async function fixtureProvider() {
+  const digest =
+    'sha256:' +
+    createHash('sha256')
+      .update(JSON.stringify(backendConfiguration))
+      .digest('hex')
   const calls = [
     {
       name: 'search_nodes',
@@ -35,6 +51,19 @@ async function fixtureProvider() {
       }),
     },
     { name: 'propose_workflow', arguments: '{}' },
+    undefined,
+    {
+      name: 'register_executable',
+      arguments: JSON.stringify({
+        section_path: [],
+        entry: 'Assistant executable',
+        definition: {
+          command: { ...backendConfiguration.Greeting, value: '/bin/echo' },
+        },
+        configuration_digest: digest,
+      }),
+    },
+    { name: 'propose_workflow', arguments: '{}' },
   ]
   const requests: {
     model: string
@@ -51,7 +80,10 @@ async function fixtureProvider() {
     })
     const index = requests.length - 1
     const call = calls[index]
-    const text = 'Added a stage to the proposed workflow.'
+    const text =
+      index < 6
+        ? 'Added a stage to the proposed workflow.'
+        : 'Saved the backend configuration.'
     const item = call
       ? {
           type: 'function_call',
@@ -99,8 +131,16 @@ async function fixtureProvider() {
 
 test('Pi proposes a canvas edit and the dashboard only shows an explicitly placed assistant', async ({}, info) => {
   const file = info.outputPath('dashboard-mock.json')
+  const backendProfile = info.outputPath('backend-profile.json')
   await mkdir(dirname(file), { recursive: true })
   await copyFile(resolve('examples/workflows/dashboard-mock.json'), file)
+  await writeFile(
+    backendProfile,
+    JSON.stringify({
+      backend: { id: 'mock' },
+      configuration: backendConfiguration,
+    })
+  )
   const provider = await fixtureProvider()
   try {
     const profile = info.outputPath('pi-profile')
@@ -140,6 +180,7 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
           process.execPath,
           resolve('test_files/protocol-mock/backend.cjs'),
         ]),
+        DEALIIX_CONFIGURATION: backendProfile,
         OPENAI_API_KEY: '',
         PI_CODING_AGENT_DIR: info.outputPath('default-pi-profile'),
       },
@@ -246,6 +287,28 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       )
       expect(JSON.stringify(provider.requests[5].input)).toContain(
         'ready for user approval'
+      )
+
+      await assistant
+        .getByRole('textbox', { name: 'Message' })
+        .fill('Register an executable for later use')
+      await assistant.getByRole('button', { name: 'Send' }).click()
+      await expect(assistant.getByRole('log')).toContainText(
+        'Saved the backend configuration.'
+      )
+      await expect(
+        assistant.getByRole('button', { name: 'Send' })
+      ).toBeEnabled()
+      await expect(
+        assistant.getByRole('button', { name: 'Apply to workflow' })
+      ).toHaveCount(0)
+      expect(
+        JSON.parse(await readFile(backendProfile, 'utf8')).configuration[
+          'Assistant executable'
+        ].command.value
+      ).toBe('/bin/echo')
+      expect(JSON.stringify(provider.requests[8].input)).toContain(
+        'There are no canvas edits to approve.'
       )
 
       const open = (action: 'Open' | 'Configure') =>
