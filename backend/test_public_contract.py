@@ -12,7 +12,7 @@ from pathlib import Path
 
 from protocol import leaf, write
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def parameters(data):
@@ -37,7 +37,7 @@ class PublicContractTest(unittest.TestCase):
                     command = ["node", str(ROOT / "test_files/protocol-mock/backend.cjs")]
                     write(profile, {"backend": {"id": backend}, "configuration": parameters({"Greeting": "hello", "Archive": "true"})})
                 else:
-                    command = [sys.executable, str(ROOT / "tools/orchestrator/orchestrator")]
+                    command = [sys.executable, str(ROOT / "backend" / "orchestrator")]
                     binary = directory / "stage"
                     binary.write_text('#!/bin/sh\nwhile test -e "' + str(directory / "hold") + '"; do sleep 0.1; done\ndd if=/dev/zero of=sample.txt bs=1048576 count=2 2>/dev/null\n')
                     binary.chmod(0o700)

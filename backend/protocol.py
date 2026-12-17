@@ -28,7 +28,7 @@ from jsonschema.exceptions import best_match
 from referencing import Registry, Resource
 from rfc8785 import dumps as canonical_json
 
-SCHEMAS = Path(__file__).resolve().parents[2] / "schemas"
+SCHEMAS = Path(__file__).resolve().parent.parent / "schemas"
 SCHEMA_DOCUMENTS = {
     path.name.removesuffix(".schema.json"): json.loads(path.read_text())
     for path in SCHEMAS.glob("*.schema.json")
