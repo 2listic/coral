@@ -75,7 +75,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
 
 ## Configure the app
 
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
 Declare the container as an SSH host in the Python profile. Set its work and run directories on that host and point the CORAL target to the binary and plugin built in the container.
 

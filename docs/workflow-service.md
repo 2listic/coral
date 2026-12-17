@@ -1,13 +1,13 @@
 # Use the workflow service in the desktop editor
 
-Build the desktop and [prepare your backend profile](../tools/orchestrator/README.md).
+Build the desktop and [prepare your backend profile](../backend/README.md).
 Launch the desktop with an absolute backend command. Set
 `DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
 configuration-file support.
 
 ```sh
 export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
-export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/tools/orchestrator/orchestrator"]'
+export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
 npm run build
 npm start
 ```
@@ -72,7 +72,7 @@ Backends receive the
 
 When running through the Python backend, a string can reference a declared
 output on its execution stage, for example `{output:bulk-grid.vtk}`. See
-[Python backend file references](../tools/orchestrator/README.md#file-references)
+[Python backend file references](../backend/README.md#file-references)
 for resolution rules and examples.
 
 ## Ordered file inputs on executables

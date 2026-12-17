@@ -30,6 +30,6 @@ docker exec -it coral-ssh-slurm bash -c "
 
 ## Configure the app
 
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
 Declare the SSH host and its working and run directories in the Python profile. Set the executable target to the absolute path of the binary on that host. Place the stage, edit its configuration in the gear, validate and submit.

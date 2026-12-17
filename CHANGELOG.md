@@ -42,6 +42,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Project-Structure
 
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) The Python workflow service, its requirements and examples live in the top-level `backend/` directory.
 - [#263](https://github.com/2listic/dealiiX-platform/pull/263) Define the workflow contract and schemas, including scoped type signatures, named input and output ports, selection domains and the minimum execution service.
 - [#289](https://github.com/2listic/dealiiX-platform/pull/289) Each schema has a generated Markdown reference page listing its fields with their types, required flags, descriptions and allowed values. The pages are regenerated when a commit changes a schema, and CI checks that they match.
 
