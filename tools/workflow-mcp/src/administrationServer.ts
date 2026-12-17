@@ -146,7 +146,7 @@ export function registerConfigurationTools(
     server.registerTool(
       `${action}_executable`,
       {
-        description: `${purpose} Use the selected backend's v1 parameter tree format and pass the digest from ${describeName}. The registry is rediscovered after configuring.`,
+        description: `${purpose} Use the selected backend's v1 parameter tree format and pass the digest from ${describeName}. This saves immediately and refreshes the registry. It does not place a node on the canvas or need a workflow proposal.`,
         inputSchema: z.object({
           section_path: sectionPath,
           entry: identifier.describe(
@@ -205,6 +205,7 @@ export function registerConfigurationTools(
             version: reply.version,
             operation: reply.operation,
             result: {
+              configuration_applied: true,
               entry_path: [...section_path, entry],
               configuration_digest: __backend?.configuration_digest,
               registry_digest: __backend?.registry_digest,
