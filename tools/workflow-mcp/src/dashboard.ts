@@ -517,7 +517,7 @@ export function registerDashboardTools(
       'open_workflow_artifact',
       {
         description:
-          'Open a published run artifact, such as a VTU dataset, in the desktop viewer. Discover run output paths and names with inspect_workflow_run.',
+          'Open a published run artifact in its desktop preview or external viewer. Discover run output paths and names with inspect_workflow_run.',
         inputSchema: z.object({
           run_id: id,
           node_path: z.array(id).min(1),

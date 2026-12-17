@@ -63,6 +63,10 @@ function replace(path, bytes) {
 }
 
 async function main(directory) {
+  replace(
+    join(directory, 'report.txt'),
+    'Output <literal>\n' + 'Verified result\n'.repeat(10000)
+  )
   for (let index = 0; index < 3; index++) {
     await delay(800 + (index ? 1400 : 0))
     replace(join(directory, 'preview.png'), frame(index))
