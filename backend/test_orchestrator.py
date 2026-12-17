@@ -609,7 +609,7 @@ printf 'message to stderr' >&2
         self.write_graph({"0": stage("Success")}, {})
         registry = self.exchange("describe")["result"]
         header = registry["__backend"]
-        schema = read(CLI.parents[2] / "schemas" / "execution-service.schema.json")
+        schema = read(CLI.parent.parent / "schemas" / "execution-service.schema.json")
         self.assertEqual(set(header["operations"]), set(schema["$defs"]["operation"]["enum"]) - {"list_workflows", "read_workflow", "write_workflow", "migrate"})
         revisions = {key: header[key] for key in ("registry_digest", "configuration_digest")}
         self.assertTrue(header["configuration_file"])
@@ -776,7 +776,7 @@ printf 'message to stderr' >&2
         registry = self.exchange("describe")["result"]
         codec = "import {saveWorkflow} from './protocol/workflow.mjs'; import fs from 'node:fs'; const [g,r]=JSON.parse(fs.readFileSync(0)); console.log(JSON.stringify(saveWorkflow(g,r)))"
         saved = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", codec],
-            cwd=CLI.parents[2], input=json.dumps([read(self.network), registry]),
+            cwd=CLI.parent.parent, input=json.dumps([read(self.network), registry]),
             capture_output=True, text=True, check=True).stdout)
         (self.root / "Remote").rename(self.root / "offline")
         current = self.exchange("describe")["result"]
@@ -1947,7 +1947,7 @@ printf 'message to stderr' >&2
 
     def test_nested_group_retains_the_finite_capacity_of_its_producer(self):
         from canonical_workflow import resolve
-        document = read(CLI.parents[2] / "test_files/group-output-capacity.json")
+        document = read(CLI.parent.parent / "test_files/group-output-capacity.json")
         registry = {"__backend": {"id": "test"},
                     "Emit": {"type": "Emit", "inputs": [], "outputs": [0],
                              "arguments": [{"name": "out", "type": "double", "max_connections": 2}]},

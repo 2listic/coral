@@ -19,15 +19,15 @@ interpreter with the VTK modules. The scene and its verification need
 ParaView's `pvpython`.
 
 ```sh
-example=tools/orchestrator/examples/mesh_scene
+example=backend/examples/mesh_scene
 workspace=$(mktemp -d)
 python "$example/prepare.py" --output "$workspace" \
   --coral /path/to/coral --plugin /path/to/libcoral_backend_dealii.so \
   --mesh-graph coral/test_files/graph-no-name.json \
   --python /path/to/python-with-vtk --pvpython /path/to/pvpython
-tools/orchestrator/orchestrator --configuration "$workspace/backend.config.json" \
+backend/orchestrator --configuration "$workspace/backend.config.json" \
   validate "$workspace/network.json"
-tools/orchestrator/orchestrator --configuration "$workspace/backend.config.json" \
+backend/orchestrator --configuration "$workspace/backend.config.json" \
   run "$workspace/network.json" > "$workspace/run.json"
 ```
 

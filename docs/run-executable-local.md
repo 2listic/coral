@@ -49,6 +49,6 @@ cat parameters.prm    # valid PRM with the same parameters
 
 ### Configure the app
 
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
 Declare a local executable target with the built binary, working directory and parameter template. After discovery, place it on the canvas and open its gear. For a smoke test set **Number of time steps** to 1, validate and submit. Declare MPI resources in the profile when required.
