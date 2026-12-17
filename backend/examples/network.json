@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "registry": "orchestrator",
+  "registries": {
+    "orchestrator": {
+      "orchestrator::CoralLocal": {
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          },
+          "outputs": {
+            "type": "orchestrator::file",
+            "label": "Output file",
+            "binding": "alias"
+          }
+        },
+        "inputs": {
+          "After": {
+            "type": "orchestrator::dependency",
+            "max_connections": null,
+            "name": "After"
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "type": "orchestrator::dependency",
+            "name": "Completed"
+          }
+        }
+      },
+      "orchestrator::Parameters": {
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          }
+        },
+        "inputs": {
+          "After": {
+            "type": "orchestrator::dependency",
+            "max_connections": null,
+            "name": "After"
+          },
+          "template": {
+            "type": "orchestrator::file",
+            "max_connections": 1,
+            "min_connections": 0,
+            "name": "Template"
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "type": "orchestrator::dependency",
+            "name": "Completed"
+          },
+          "Output files": {
+            "type": "orchestrator::file",
+            "max_connections": 1,
+            "name": "Parameter file"
+          }
+        }
+      },
+      "orchestrator::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "type": "orchestrator::file",
+            "name": "Produced by"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "type": "orchestrator::file",
+            "name": "Read by"
+          }
+        }
+      },
+      "orchestrator::CountLines": {
+        "inputs": {
+          "document": {
+            "type": "orchestrator::file",
+            "min_connections": 1,
+            "name": "document"
+          }
+        },
+        "outputs": {}
+      }
+    },
+    "[\"orchestrator\",\"orchestrator::CoralLocal\"]": {
+      "int": {
+        "inputs": {},
+        "outputs": {
+          "self": {
+            "type": "int",
+            "name": "self"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "delegated",
+        "type": "orchestrator::CoralLocal",
+        "registry": "[\"orchestrator\",\"orchestrator::CoralLocal\"]",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "int",
+              "value": "42"
+            }
+          },
+          "edges": {}
+        }
+      },
+      "1": {
+        "kind": "registered",
+        "type": "orchestrator::Parameters",
+        "configuration": {
+          "parameters": {
+            "Refinement": "3"
+          }
+        }
+      },
+      "2": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "configuration": {
+          "path": "parameters.prm",
+          "location": "rundir",
+          "output_file": "true",
+          "input_file": "true"
+        }
+      },
+      "3": {
+        "kind": "registered",
+        "type": "orchestrator::CountLines"
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "0",
+          "port": "Completed"
+        },
+        "target": {
+          "node": "1",
+          "port": "After"
+        }
+      },
+      "1": {
+        "source": {
+          "node": "1",
+          "port": "Output files"
+        },
+        "target": {
+          "node": "2",
+          "port": "Produced by"
+        }
+      },
+      "2": {
+        "source": {
+          "node": "2",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "3",
+          "port": "document"
+        }
+      }
+    }
+  }
+}

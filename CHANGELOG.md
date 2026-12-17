@@ -4,6 +4,18 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ## [Unreleased]
 
+### Backend
+
+- [#280](https://github.com/2listic/dealiiX-platform/pull/280) When publishing encounters an existing permanent output, the error names the File and destination and explains the available run and overwrite policies.
+
+- Discovery publishes named ports and both reference services enforce selection domain compatibility. The Python workflow service publishes port connection limits and exposes exclusive execution on stages that enable it in the backend profile.
+
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Add a Python backend for schema-driven workflows with scoped CORAL registries and status, logs and artifact access.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Accept connections from an orchestrator graph to exposed parameters in an embedded CORAL workflow.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Report execution progress for grouped workflows so the canvas can show their current state.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Report the files, values and reusable stages that pass validation without running.
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) Configure the MPI launcher, Slurm defaults and workflow collections on each execution host.
+
 ### Canvas-graph
 
 - [#258](https://github.com/2listic/dealiiX-platform/pull/258) Graphs can be selected and imported directly from JSON files in the configured remote working directory.
@@ -17,6 +29,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Project-Structure
 
+- [#276](https://github.com/2listic/dealiiX-platform/pull/276) The Python workflow service, its requirements and examples live in the top-level `backend/` directory.
 - [#263](https://github.com/2listic/dealiiX-platform/pull/263) Define the workflow contract and schemas, including scoped type signatures, named input and output ports, selection domains and the minimum execution service.
 - [#289](https://github.com/2listic/dealiiX-platform/pull/289) Each schema has a generated Markdown reference page listing its fields with their types, required flags, descriptions and allowed values. The pages are regenerated when a commit changes a schema, and CI checks that they match.
 
