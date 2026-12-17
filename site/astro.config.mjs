@@ -27,7 +27,7 @@ export default defineConfig({
       pagination: false,
       sidebar: [
         {
-          label: 'Platform',
+          label: 'Coral',
           items: [
             { label: 'Overview', slug: 'platform' },
             { label: 'Installation', slug: 'platform/installation' },
@@ -35,7 +35,7 @@ export default defineConfig({
               label: 'Run guides',
               items: [
                 { label: 'Workflow service in the desktop', slug: 'platform/guides/workflow-service' },
-                { label: 'CORAL locally', slug: 'platform/guides/run-coral-local' },
+                { label: 'coral-cpp locally', slug: 'platform/guides/run-coral-local' },
                 { label: 'Executable locally', slug: 'platform/guides/run-executable-local' },
                 { label: 'Docker with SSH and Slurm', slug: 'platform/guides/run-coral-docker' },
                 { label: 'Set up a remote host', slug: 'platform/guides/remote-setup' },
@@ -67,7 +67,7 @@ export default defineConfig({
           label: 'Components',
           items: [
             { label: 'Overview', slug: 'components' },
-            { label: 'Coral C++', slug: 'components/coral' },
+            { label: 'coral-cpp', slug: 'components/coral' },
             { label: 'coral-python', slug: 'components/coral-python' },
             { label: 'Coral Visualizer', slug: 'components/coral-visualizer' },
             { label: 'Coral Remote Server', slug: 'components/coral-remote-server' },

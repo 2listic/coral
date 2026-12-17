@@ -6,7 +6,7 @@ The [dealii-X tutorial stack](https://github.com/dealii-X/dealii-X/blob/main/doc
 | ------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `coral-ssh-slurm`  | `ghcr.io/dealii-x/dealii-x`        | Slurm and an SSH server, on the [ImmersX](https://github.com/luca-heltai/immersx) image: Coral, the ImmersX plugins and Coral's deal.II backend |
 | `coral-visualizer` | `ghcr.io/2listic/coral-visualizer` | the VTK visualizer                                                                                                                              |
-| `dealiix-platform` | `ghcr.io/2listic/dealiix-platform` | this platform, in the browser through noVNC                                                                                                     |
+| `dealiix-platform` | `ghcr.io/2listic/dealiix-platform` | Coral, in the browser through noVNC                                                                                                     |
 
 ImmersX reads parameter files through its "Initialize parameters" node, so use this stack to run graphs with parameter-file nodes end to end. Use it with the platform in the browser, or with the desktop app run from this repository. To test changes to Coral from the `coral/` submodule, use [this repository's stack](run-coral-docker.md) instead, which builds Coral inside its container.
 
@@ -114,7 +114,7 @@ Each image is selected by a variable, `main` by default:
 
 Branches and pull requests are not published: build their images locally under a `local` tag, then select it.
 
-- **Platform**, from this repository: `docker build -f docker/platform.Dockerfile -t ghcr.io/2listic/dealiix-platform:local .`, then `DEALIIX_PLATFORM_TAG=local`.
+- **Coral**, from this repository: `docker build -f docker/platform.Dockerfile -t ghcr.io/2listic/dealiix-platform:local .`, then `DEALIIX_PLATFORM_TAG=local`.
 - **Visualizer**, from a coral-visualizer clone: `docker build -t ghcr.io/2listic/coral-visualizer:local .`, then `CORAL_VISUALIZER_TAG=local`.
 - **ImmersX**, from an ImmersX clone: `docker build -t ghcr.io/luca-heltai/immersx:local .`, then, in dealii-X, rebuild the backend on it:
 

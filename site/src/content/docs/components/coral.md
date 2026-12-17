@@ -1,9 +1,9 @@
 ---
-title: Coral C++
+title: coral-cpp
 description: Build and execute typed computational graphs in C++.
 ---
 
-CORAL is the C++ library and command-line runner for computational graphs. A graph connects callable nodes through typed ports. Plugins make library types and operations available at runtime, and the platform reads the resulting registry when populating the editor.
+coral-cpp is the C++ library and command-line runner for computational graphs. A graph connects callable nodes through typed ports. Plugins make library types and operations available at runtime, and the platform reads the resulting registry when populating the editor.
 
 ## Build the runner
 

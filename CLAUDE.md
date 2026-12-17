@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-DealiiX Platform is an Electron + Svelte 5 desktop application for building and executing computational graphs. It provides a visual node-based editor (using @xyflow/svelte) that discovers a workflow backend and its node registry. The Python reference service can delegate stages to CORAL or standalone executables.
+Coral is an Electron + Svelte 5 desktop application for building and executing computational graphs. It provides a visual node-based editor (using @xyflow/svelte) that discovers a workflow backend and its node registry. The Python reference service can delegate stages to CORAL or standalone executables.
 
 ## Code Conventions
 

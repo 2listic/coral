@@ -7,7 +7,7 @@ description: Download the desktop editor, build it from source, or try the conta
 
 Open [GitHub Releases](https://github.com/2listic/coral/releases) and check the assets for your operating system and architecture. The published desktop packages include a macOS disk image and a Debian package for Linux.
 
-Choose an execution mode in [Platform documentation](../#choose-an-execution-mode) to configure the runtime and working directory. To try the editor, a CORAL backend and the visualizer together, follow the [ImmersX tutorial stack](../guides/tutorial-stack/).
+Choose an execution mode in [Using Coral](../#choose-an-execution-mode) to configure the runtime and working directory. To try the editor, the coral-cpp backend and the visualizer together, follow the [ImmersX tutorial stack](../guides/tutorial-stack/).
 
 ## Build from source
 

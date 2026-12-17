@@ -1,8 +1,8 @@
 # Python orchestrator
 
-The orchestrator runs CORAL workflows and standalone programs as nodes in one
+The orchestrator runs coral-cpp workflows, coral-python workflows, and standalone programs as nodes in one
 workflow. Configure each installation or program as a separate target to use
-multiple CORAL plugins or machines. The same graph can mix local processes,
+plugins on different machines. The same graph can mix local processes,
 direct SSH and Slurm.
 
 ## Run from a checkout
@@ -279,9 +279,9 @@ port. The File supplies the path. Use `{input:source}` and
 the file. Enable `instance_argv` to allow a placed node to replace the
 complete argument list.
 
-### Delegated CORAL workflows
+### Delegated workflows
 
-Register the CORAL executable and plugin as a generic target. Declare file
+Register the coral-cpp or coral-python launcher and its plugin configuration as a generic target. Declare file
 paths at the placed workflow instance through `file_inputs` and
 `file_outputs`. An empty or omitted list adds no ports. Expose parameter
 values and scalar inputs from the child workflow through the editor's
