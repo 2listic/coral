@@ -25,8 +25,10 @@ export function createAdministrationServer(
   const server = new McpServer(
     { name: 'dealiix-orchestrator-admin', version: '0.1.0' },
     {
-      instructions:
-        'Use describe_service for backend capabilities and revisions. To register an executable, use the backend documentation and inspect it with the requested help flag. To update an existing executable, read its definition and preserve its identity. Send the full v1 parameter tree entry and the current configuration digest.',
+      instructions: [
+        'Use the simplest solution that satisfies the request. Check the registry and backend configuration for an equivalent entry. Reuse existing executables, scripts, and node types when they can do the job. Prefer direct arguments and declared ports to wrapper scripts and intermediary files.',
+        'Use describe_service for backend capabilities and revisions. To register an executable, use the backend documentation and inspect it with the requested help flag when needed. To update an existing executable, read its definition and preserve its identity. Send the full v1 parameter tree entry and the current configuration digest.',
+      ].join(' '),
     }
   )
   registerConfigurationTools(
