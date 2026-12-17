@@ -45,9 +45,9 @@ Wait until `docker compose ps` shows `coral-ssh-slurm` as `healthy`. Its SSH ser
 
 ### Connect the desktop
 
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../tools/orchestrator/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
+In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-Use the [ImmersX profile](../tools/orchestrator/examples/immersx.config.json) as a starting point. Configure the SSH host, identity file and working directories for this stack. The ImmersX 2D target uses `/usr/local/bin/coral-release` and `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so`. Set the viewer URL to `http://localhost:8008` in Frontend Settings.
+Use the [ImmersX profile](../backend/examples/immersx.config.json) as a starting point. Configure the SSH host, identity file and working directories for this stack. The ImmersX 2D target uses `/usr/local/bin/coral-release` and `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so`. Set the viewer URL to `http://localhost:8008` in Frontend Settings.
 
 ### Other plugins
 

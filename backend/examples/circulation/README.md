@@ -14,7 +14,7 @@ solve. This exercises the file handoff and numerical startup. The upstream
 From the Platform checkout, with the orchestrator Python environment active:
 
 ```sh
-example=tools/orchestrator/examples/circulation
+example=backend/examples/circulation
 workspace=$(mktemp -d)
 mkdir "$workspace/inputs"
 ln -s /path/to/electromechanics.csv "$workspace/inputs/electromechanics.csv"
@@ -23,9 +23,9 @@ ln -s "$PWD/$example/filter_mox.py" "$workspace/inputs/filter_mox.py"
 python "$example/prepare.py" --output "$workspace" --workspace "$workspace" \
   --python "$(command -v python)" --blood-flow /path/to/blood_flow \
   --parameters /path/to/prepared/adan56/parameters.prm
-tools/orchestrator/orchestrator --configuration "$workspace/backend.config.json" \
+backend/orchestrator --configuration "$workspace/backend.config.json" \
   validate "$workspace/network.json"
-tools/orchestrator/orchestrator --configuration "$workspace/backend.config.json" \
+backend/orchestrator --configuration "$workspace/backend.config.json" \
   run "$workspace/network.json"
 ```
 
