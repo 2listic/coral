@@ -27,6 +27,7 @@
     type DashboardTemplate,
   } from '../dashboard/templates'
   import type { RunArtifact, WorkflowDocument } from '../types/executionService'
+  import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import {
     dashboardFields,
@@ -200,7 +201,11 @@
           validSliderRange(destinationField, sliderStart, sliderEnd)))
   )
   const declared = $derived(
-    workflow ? declaredArtifacts(workflow.workflow) : []
+    workflow
+      ? declaredArtifacts(workflow.workflow, (type) =>
+          isNodeInRegistry(type) ? getNodeData(type) : undefined
+        )
+      : []
   )
   const artifactNames = $derived(
     new Map(

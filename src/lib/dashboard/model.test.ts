@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import { dashboardInputControlsError } from './layout'
-import { NodeType, TypeField, type LeanNodes } from '../types/nodeTypes'
+import {
+  ConnectionType,
+  NodeType,
+  Type,
+  TypeField,
+  type LeanNodes,
+} from '../types/nodeTypes'
 import {
   canLinkDashboard,
   declaredArtifacts,
@@ -77,6 +83,52 @@ it('offers explicit File outputs and excludes files used only as inputs', () => 
     { node_path: ['solver'], name: 'connected.png' },
     { node_path: ['3'], name: 'output.csv' },
   ])
+})
+
+it('offers a fixed stage result inside an unexported group', () => {
+  const nodes: LeanNodes = {
+    0: {
+      type: TypeField.CORAL_NETWORK,
+      node_type: NodeType.NETWORK,
+      name: 'Organ',
+      stable_id: 'organ',
+      group_bindings: { inputs: [], outputs: [] },
+      arguments: [],
+      inputs: [],
+      outputs: [],
+      value: {
+        author: '',
+        date_time_utc: '',
+        version: 1,
+        workflow: {
+          nodes: {
+            0: {
+              type: 'solver',
+              stable_id: 'solver',
+            },
+          },
+          edges: {},
+        },
+      },
+    },
+  }
+  expect(
+    declaredArtifacts({ nodes, edges: {} }, (type) =>
+      type === 'solver'
+        ? {
+            arguments: [
+              {
+                name: 'result',
+                type: Type.ORCHESTRATOR_FILE,
+                connection_type: ConnectionType.OUTPUT,
+                file_path: 'result.pvd',
+              },
+            ],
+            outputs: [0],
+          }
+        : undefined
+    ).map(({ source }) => source)
+  ).toEqual([{ node_path: ['organ', 'solver'], name: 'result.pvd' }])
 })
 
 it('allows reused child views and prevents cycles', () => {
