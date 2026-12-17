@@ -123,7 +123,7 @@ Branches and pull requests are not published: build their images locally under a
   IMMERSX_TAG=local DEALIIX_TAG=local docker compose up -d --no-build
   ```
 
-- **coral-cpp**, from a coral-cpp clone with its submodules: `docker build -t ghcr.io/2listic/coral:local .`, then build ImmersX on it with `docker build --build-arg CORAL_IMAGE=ghcr.io/2listic/coral:local -t ghcr.io/luca-heltai/immersx:local .` and continue as for ImmersX.
+- **coral-cpp**, from a coral-cpp clone with its submodules: `docker build -t ghcr.io/2listic/coral-cpp:local .`, then build ImmersX on it with `docker build --build-arg CORAL_IMAGE=ghcr.io/2listic/coral-cpp:local -t ghcr.io/luca-heltai/immersx:local .` and continue as for ImmersX.
 
 With a `local` tag, leave out `--pull` on `docker compose build` and do not `docker compose pull` the services you built: both look for the image on GHCR, where `local` does not exist. To pull the others, name them, e.g. `docker compose pull coral-visualizer`.
 
