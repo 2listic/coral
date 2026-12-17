@@ -1225,6 +1225,21 @@
     min-width: 0;
   }
 
+  /* In the `value` port row the field is as wide as its content, so it sets
+     neither its column's width nor, through the equal columns, the node's. */
+  .input-port .value-row {
+    margin-top: 0.25rem;
+  }
+
+  .input-port .value-row input[type='text'] {
+    flex: 0 1 auto;
+    width: auto;
+    field-sizing: content;
+    min-width: 8ch;
+    max-width: 12rem;
+    padding: 0.25rem 0.5rem;
+  }
+
   input.vtk-file-input {
     background-color: var(--button-vtk-bg, #287f8f);
     border-color: var(--button-vtk-bg, #287f8f);
@@ -1247,6 +1262,12 @@
       minmax(min-content, 1fr);
     grid-template-rows: repeat(var(--port-row-count), minmax(3.5rem, auto));
     column-gap: 2vh;
+  }
+
+  /* Without a passthrough guide the empty middle column still has a gap on
+     each side; together they make one 0.75rem gap. */
+  .port-columns:not(:has(.passthrough-guide)) {
+    column-gap: 0.375rem;
   }
 
   /* Literals have handles but no port labels */
