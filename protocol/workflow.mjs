@@ -101,12 +101,16 @@ function stageInputHandles(saved, definition, childDefinitions, location) {
     if (key === undefined)
       error('Unknown node: ' + target.node, 'invalid_edge', location)
     const child = saved.workflow.nodes[key]
+    const childDefinition =
+      child.kind === 'registered' && childDefinitions[child.type]
     const path =
       parameterHandlePath(target.port, 'input') ??
-      (child.kind === 'registered' &&
-      target.port === 'value' &&
-      primitiveValuePort(childDefinitions[child.type])
-        ? PRIMITIVE_VALUE_PATH
+      (childDefinition
+        ? (ports(childDefinition, 'inputs').get(target.port)
+            ?.configuration_path ??
+          (target.port === 'value' && primitiveValuePort(childDefinition)
+            ? PRIMITIVE_VALUE_PATH
+            : undefined))
         : undefined)
     if (!path)
       error(
@@ -127,6 +131,66 @@ function stageInputHandles(saved, definition, childDefinitions, location) {
       )
     return parameterHandle(['$workflow', key, ...path], 'input')
   })
+}
+
+// The canvas still derives forwarded configuration handles from the open
+// child graph. Save them as named stage inputs and retain IDs from the source.
+function saveStageInputs(saved, declared, childDefinitions, previous = {}) {
+  const inputs = new Map()
+  const handles = new Map()
+  const children = identities(saved.workflow.nodes)
+  const used = new Set(
+    Object.values(saved.workflow.edges).map(({ target }) =>
+      JSON.stringify([target.node, target.port])
+    )
+  )
+  const matched = new Map(
+    entries(previous).map(([id, target]) => [
+      JSON.stringify([target.node, target.port]),
+      id,
+    ])
+  )
+  const reserved = new Set([...declared, ...Object.keys(previous)])
+  const bind = (key, node, path, port) => {
+    const endpoint = JSON.stringify([node, port])
+    if (used.has(endpoint)) return
+    const handle = parameterHandle(['$workflow', key, ...path], 'input')
+    if (handles.has(handle)) return
+    let id = matched.get(endpoint)
+    if (id === undefined) {
+      id = endpoint
+      while (reserved.has(id)) id += '_'
+    }
+    reserved.add(id)
+    inputs.set(id, { node, port })
+    handles.set(handle, id)
+  }
+  for (const [key, child] of entries(saved.workflow.nodes)) {
+    if (child.kind !== 'registered') continue
+    const node = child.id ?? key
+    const value =
+      childDefinitions[child.type] &&
+      ports(childDefinitions[child.type], 'inputs').get('value')
+    const exposures = child.configuration_exposures ?? child.parameter_bindings
+    for (const { input, path } of exposures?.exposures ?? []) {
+      if (!input) continue
+      const port = samePath(path, value?.configuration_path)
+        ? 'value'
+        : parameterHandle(path, 'input')
+      bind(key, node, path, port)
+    }
+  }
+  for (const target of Object.values(previous)) {
+    const key = children.get(target.node)
+    const child = saved.workflow.nodes[key]
+    if (child?.kind !== 'registered' || target.port !== 'value') continue
+    const definition = childDefinitions[child.type]
+    const path =
+      definition && ports(definition, 'inputs').get('value')?.configuration_path
+    if (path) bind(key, target.node, path, target.port)
+  }
+  if (inputs.size) saved.inputs = Object.fromEntries(inputs)
+  return handles
 }
 
 // Saved workflows reach a stage's child inputs and a primitive's value only
@@ -608,6 +672,10 @@ export function editorDefinitions(document, registry) {
           result[node.type] = {
             ...definition,
             node_type: 'network',
+            ...(!live?.[node.type] &&
+              Object.keys(node.inputs ?? {}).length && {
+                workflow_inputs: true,
+              }),
             value: { ...definition.value, registry: child },
           }
         } else {
@@ -642,6 +710,7 @@ export function saveWorkflow(network, registry) {
     const source = graph.nodes
     const groupLimits = new Map()
     const groupUses = new Map()
+    const stagePorts = new Map()
     const interfaces = Object.create(null)
     const nodes = mapValues(source, (node, key) => {
       const prior = original?.nodes[key]
@@ -758,15 +827,26 @@ export function saveWorkflow(network, registry) {
           ? (previous?.registry ?? JSON.stringify([scope, node.type]))
           : scope
         if (delegated) saved.registry = childScope
+        const childDefinitions = delegated
+          ? (registry[editorScopes]?.get(childScope) ?? current.value.registry)
+          : definitions
         saved.workflow = save(
           child,
           childScope,
-          delegated
-            ? (registry[editorScopes]?.get(childScope) ??
-                current.value.registry)
-            : definitions,
+          childDefinitions,
           previous?.workflow
         )
+        if (delegated && current.workflow_inputs) {
+          stagePorts.set(
+            key,
+            saveStageInputs(
+              saved,
+              interfaces[key].inputs,
+              childDefinitions,
+              previous?.inputs
+            )
+          )
+        }
         const metadata = pick(node.value, ['plugin', 'backend'])
         if (metadata.backend)
           metadata.backend = pick(metadata.backend, ['id', 'plugin'])
@@ -805,9 +885,13 @@ export function saveWorkflow(network, registry) {
       Object.fromEntries(
         sides.map(([side, direction, index]) => {
           const key = String(edge[side])
-          const port =
+          const handle =
             edge[side + '_handle'] ?? interfaces[key][direction][edge[index]]
-          if (!port) error('Unknown ' + side + ' endpoint at ' + key)
+          if (!handle) error('Unknown ' + side + ' endpoint at ' + key)
+          const port =
+            direction === 'inputs'
+              ? (stagePorts.get(key)?.get(handle) ?? handle)
+              : handle
           consumeGroupPort(
             groupUses,
             key,
@@ -987,7 +1071,7 @@ export function openWorkflow(document, registry, editor = false) {
             nested ? undefined : saved
           ),
         }
-        if (!editor && nested && saved.inputs)
+        if (nested && saved.inputs && Object.keys(saved.inputs).length)
           stageInputs[key] = stageInputHandles(
             saved,
             def,
