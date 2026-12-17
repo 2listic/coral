@@ -124,7 +124,7 @@ a graph, with a logical `id` and optional `plugin`. The CLI checks an explicit
 identity against the selected target when the target declares a plugin ID.
 
 The reference backend implements the configuration example in
-[#265](https://github.com/2listic/dealiiX-platform/issues/265). The registry carries
+[#265](https://github.com/2listic/coral/issues/265). The registry carries
 node defaults in `configuration` and each CORAL node's child registry in
 `value.registry`. The Python profile specifies the implementations and launch
 settings.

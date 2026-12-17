@@ -1,9 +1,9 @@
 [submodule "coral"]
 	path = coral
-	url = git@github.com:2listic/coral.git
+	url = https://github.com/2listic/coral-cpp.git
 [submodule "coral-visualizer"]
 	path = coral-visualizer
-	url = git@github.com:2listic/coral-visualizer.git
+	url = https://github.com/2listic/coral-visualizer.git
 [submodule "coral-remote-server"]
 	path = coral-remote-server
-	url = git@github.com:2listic/coral-remote-server.git
+	url = https://github.com/2listic/coral-remote-server.git

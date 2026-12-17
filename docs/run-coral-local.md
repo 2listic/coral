@@ -18,10 +18,11 @@ sudo apt install libdeal.ii-dev
 
 ## Clone and build Coral
 
-Follow the instructions at https://github.com/2listic/coral, then build:
+From the Coral checkout, build the [Coral C++](https://github.com/2listic/coral-cpp) submodule:
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+cmake -S coral -B coral/build -DCMAKE_BUILD_TYPE=Release
+cmake --build coral/build -j4
 ```
 
 After the build you should have:

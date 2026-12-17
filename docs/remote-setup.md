@@ -31,11 +31,10 @@ into the container as `root` through the tunnel, but that risk is contained insi
 
 ## Step 1 — clone the repository on the remote machine
 
-Generate a personal access token on GitHub (Settings → Developer settings → Personal access tokens)
-with `repo` scope, then clone with it:
+Clone the public repository and its submodules.
 
 ```bash
-git clone --recursive https://<your-github-token>@github.com/2listic/dealiiX-platform.git
+git clone --recursive https://github.com/2listic/coral.git
 ```
 
 The `--recursive` flag is required to also fetch the `coral` and other submodules.
