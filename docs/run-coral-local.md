@@ -1,4 +1,4 @@
-# Run Coral Locally (no Docker, no SSH)
+# Run coral-cpp locally
 
 This approach runs the **local + coral** execution mode directly on your machine without Docker, SSH, or Slurm. Serial and single-host MPI runs are supported; MPI uses `mpirun`.
 
@@ -16,24 +16,25 @@ sudo apt update
 sudo apt install libdeal.ii-dev
 ```
 
-## Clone and build Coral
+## Build coral-cpp
 
-Follow the instructions at https://github.com/2listic/coral, then build:
+From the Coral checkout, build the [coral-cpp](https://github.com/2listic/coral-cpp) submodule:
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+cmake -S coral -B coral/build -DCMAKE_BUILD_TYPE=Release
+cmake --build coral/build -j4
 ```
 
 After the build you should have:
 
-- `coral/build/core/coral` — the Coral CLI binary
+- `coral/build/core/coral` — the coral-cpp CLI binary
 - `coral/build/backends/dealii/libcoral_backend_dealii.so` — the deal.II plugin
 
 ## Configure the app
 
 In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-Declare a local host with writable work and run directories and a CORAL target with the absolute binary and plugin paths from the build above. Place the delegated stage and open its child canvas.
+Declare a local host with writable work and run directories and a coral-cpp target with the absolute binary and plugin paths from the build above. Place the delegated stage and open its child canvas.
 
 ## Manual testing
 
