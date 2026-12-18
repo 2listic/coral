@@ -899,6 +899,9 @@ def describe_target(config, key, discovered):
         outputs.append(len(arguments))
         arguments.append({"name": "Parameter file", "port_id": "Output files", "type": FILE_PORT,
                           "connection_type": "output", "max_connections": 1})
+        inputs.append(len(arguments))
+        arguments.append({"port_id": "schema", "name": "JSON Schema", "type": FILE_PORT,
+                          "connection_type": "input", "min_connections": 0, "max_connections": 1})
     for side, indices in (("inputs", inputs), ("outputs", outputs)):
         for port in arguments_for(target.interface, side):
             indices.append(len(arguments))

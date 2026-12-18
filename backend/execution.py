@@ -38,7 +38,7 @@ from file_artifacts import (
 from json_values import read_json_value, selection_options
 from parameter_files import LITERAL_KINDS, stage_parameter_files
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
-from parameter_materialization import render_parameters, template_for
+from parameter_materialization import render_parameters, template_for, validate_resolved_parameter_schema
 from protocol import (
     DEFAULT_PARALLEL_STAGES,
     Error,
@@ -305,12 +305,14 @@ def materialize(stage, registry, occupied):
         return {}
     if stage.target.parameter_generator:
         filename = stage.target.parameter_file
-        if "template" in stage.file_arguments:
-            binding = stage.inputs[stage.file_arguments["template"]]
-            if binding.producer_qid:
-                return {}  # Its bytes become available after the producer finishes.
-            return {filename: render_parameters(stage, machine, binding.final_path(None, stage.target.directory))}
-        return {filename: render_parameters(stage, machine)}
+        sources = {}
+        for port, argument in (("template", "source"), ("schema", "schema_source")):
+            if port in stage.file_arguments:
+                binding = stage.inputs[stage.file_arguments[port]]
+                if binding.producer_qid:
+                    return {}  # Its bytes become available after the producer finishes.
+                sources[argument] = binding.final_path(None, stage.target.directory)
+        return {filename: render_parameters(stage, machine, **sources)}
     if stage.target.script_path:
         target = stage.target
         machine.call(["test", "-x", target.binary])
@@ -774,18 +776,27 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             value = state["port_values"][source_port] if source_port else state["output_value"]
             scalar_arguments[port] = scalar_text(value)
 
-        if target.parameter_generator and "template" in stage.file_arguments:
-            path = input_paths(stage, run.name)[stage.file_arguments["template"]]
-            artifacts = {target.parameter_file: render_parameters(stage, machine, path)}
+        schema_source = None
+        if target.parameter_generator:
+            paths = input_paths(stage, run.name)
+            sources = {argument: paths[stage.file_arguments[port]]
+                       for port, argument in (("template", "source"), ("schema", "schema_source"))
+                       if port in stage.file_arguments}
+            if sources:
+                artifacts = {target.parameter_file: render_parameters(stage, machine, **sources)}
+                schema_source = sources.get("schema_source")
         check_output_names(stage, artifacts)
         fingerprint = stage_fingerprint(
             stage, machine, input_hashes, artifacts, fingerprint_argv,
             previous_scalar, scalar_arguments, run_id=run.name, programs=replay_context["programs"],
         )
         record.update(fingerprint=fingerprint, replay_context=replay_context, input_hashes=input_hashes)
+        unresolved = artifacts
         artifacts, argv = resolve_references(
             stage, artifacts, stage_argv(stage, directory), run.name, scalar_arguments
         )
+        if schema_source and artifacts != unresolved:
+            validate_resolved_parameter_schema(stage, machine, schema_source, artifacts[target.parameter_file])
         record["argv"] = argv
         scalar_outputs = {name: port for name, port in target.interface.get("outputs", {}).items() if "from" in port}
         if any("stdout_json" in port["from"] for port in scalar_outputs.values()):
