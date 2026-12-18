@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.4.0",
   "type": "module",
-  "description": "DealiiX Platform",
+  "description": "Coral",
   "main": "dist-electron/electron/main.js",
   "author": "Dualistic",
   "build": {
@@ -13,7 +13,7 @@
       "target": "deb",
       "category": "Utility",
       "maintainer": "Dualistic",
-      "description": "DealiiX Platform"
+      "description": "Coral"
     }
   },
   "scripts": {

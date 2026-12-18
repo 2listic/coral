@@ -5,7 +5,7 @@ import { visit } from 'unist-util-visit'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const content = path.join(repository, 'site/src/content/docs')
-const github = 'https://github.com/2listic/dealiiX-platform'
+const github = 'https://github.com/2listic/coral'
 const guides = new Map([
   ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
   ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],

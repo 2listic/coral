@@ -3,7 +3,7 @@ import { canonicalTypeKey } from './canonicalTypeKey'
 import { isTypeCompatible } from '../types/nodeTypes'
 
 describe('Coral canonical_type_key parity', () => {
-  // From coral/core/tests/output_types.cc, CanonicalizesCompilerSpecificFunctionKeys.
+  // From coral-cpp/core/tests/output_types.cc, CanonicalizesCompilerSpecificFunctionKeys.
   const canonical =
     'std::function<void(dealii::ParameterAcceptor&,std::string&)>'
   it.each([
