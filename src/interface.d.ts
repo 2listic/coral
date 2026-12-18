@@ -1,6 +1,7 @@
 import type {
   BackendAssociation,
   RegistryDocument,
+  SavedWorkflow,
   WorkflowProfile,
   ExecutionReply,
   ExecutionRequest,
@@ -19,6 +20,11 @@ import type {
   SettingsDraft,
   SettingsTarget,
 } from './lib/types/settingsFile'
+import type {
+  LinkedWorkflowFile,
+  LinkedDocument,
+  WorkflowNode,
+} from '../protocol/linkedWorkflows'
 
 // Electron API types exposed over the context bridge
 export interface ElectronAPI {
@@ -51,6 +57,22 @@ export interface ElectronAPI {
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
     backendProfileFile(): Promise<string | undefined>
+    resolveLinks(
+      document: SavedWorkflow,
+      origin?: LocalWorkflowTarget
+    ): Promise<LinkedDocument>
+    insertLink(
+      document: SavedWorkflow,
+      origin: LocalWorkflowTarget,
+      source: LocalWorkflowSource,
+      embed: boolean
+    ): Promise<LinkedDocument>
+    saveLink(
+      link: LinkedWorkflowFile,
+      group: WorkflowNode,
+      registries: SavedWorkflow['registries'],
+      scope: string
+    ): Promise<LocalWorkflowSource>
     relativeFile(target: LocalWorkflowTarget, file: string): Promise<string>
     inspectProfile(
       association: BackendAssociation,
