@@ -1,4 +1,7 @@
 import type {
+  BackendAssociation,
+  RegistryDocument,
+  WorkflowProfile,
   ExecutionReply,
   ExecutionRequest,
   LocalWorkflowSource,
@@ -11,7 +14,11 @@ import type {
   FrontendPreferences,
   FrontendTheme,
 } from './lib/types/frontendSettings'
-import type { SettingsDraft, SettingsTarget } from './lib/types/settingsFile'
+import type {
+  BackendSettingsDocument,
+  SettingsDraft,
+  SettingsTarget,
+} from './lib/types/settingsFile'
 
 // Electron API types exposed over the context bridge
 export interface ElectronAPI {
@@ -43,6 +50,23 @@ export interface ElectronAPI {
     ): Promise<LocalWorkflowSource>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
+    defaultProfileFile(): Promise<string | undefined>
+    relativeFile(target: LocalWorkflowTarget, file: string): Promise<string>
+    inspectProfile(
+      association: BackendAssociation,
+      origin?: LocalWorkflowTarget,
+      locate?: boolean
+    ): Promise<WorkflowProfile | null>
+    configureProfileFile(
+      file: string,
+      configuration: ParameterTree,
+      digest: string,
+      target?: SettingsTarget
+    ): Promise<WorkflowProfile>
+    activateProfile(
+      document?: BackendSettingsDocument,
+      blocked?: boolean
+    ): Promise<RegistryDocument | null>
     exchange(
       request: ExecutionRequest,
       target?: SettingsTarget

@@ -9,6 +9,10 @@
       "$ref": "common.schema.json#/$defs/backendIdentity",
       "unevaluatedProperties": false
     },
+    "portable": {
+      "description": "Machine resources are obtained from the desktop backend profile.",
+      "const": true
+    },
     "configuration": {
       "description": "Root parameter tree, published by `describe` as `__backend.configuration`.",
       "$ref": "parameters.schema.json"

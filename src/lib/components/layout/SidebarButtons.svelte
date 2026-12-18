@@ -356,9 +356,10 @@
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
         await importGraphData(
-          workflowService.openDocument(JSON.parse(content)) as Parameters<
-            typeof importGraphData
-          >[0],
+          (await workflowService.openSavedDocument(
+            JSON.parse(content),
+            opened && { kind: 'local', source: opened.source }
+          )) as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -578,8 +579,11 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (downloadCopy = false) => {
-    if (savingGraph) return
+  const handleGraphSave = async (
+    downloadCopy = false,
+    includeProfile = false
+  ) => {
+    if (savingGraph) return false
     if (graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
       return
@@ -619,11 +623,22 @@
           generation !== graphStackState.generation ||
           graphStackState.canGoBack
         )
-          return
+          return false
+        const network = snapshotWorkflow()
+        const document = await workflowService.saveLocalDocument(
+          network,
+          target
+        )
         const source = await window.electron.workflow.saveLocal(
           target,
           JSON.stringify(
-            workflowService.saveDocument(snapshotWorkflow()),
+            downloadCopy
+              ? workflowService.savePortableDocument(
+                  network,
+                  includeProfile,
+                  document
+                )
+              : document,
             null,
             2
           ),
@@ -902,6 +917,13 @@
           onclick={() => handleGraphSave(true)}
           disabled={savingGraph}
         />
+        {#if workflowService.workflowProfileAvailable}
+          <SidebarGroupButtonItem
+            label="Export with backend configuration"
+            onclick={() => handleGraphSave(true, true)}
+            disabled={savingGraph}
+          />
+        {/if}
       {/snippet}
     </SidebarGroupButton>
   {/if}

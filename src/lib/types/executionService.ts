@@ -1,5 +1,6 @@
 import type { editorSource } from '../../../protocol/workflow.mjs'
 import type { BackendIdentity, InstanceFilePorts, Network } from './nodeTypes'
+import type { BackendSettingsDocument, SettingsTarget } from './settingsFile'
 import type { ParameterTree } from './parameterTypes'
 import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
 
@@ -11,7 +12,18 @@ export type WorkflowDocument = Pick<
 > &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
+export type BackendAssociation =
+  | { path: string; backend: SettingsTarget; digest: string }
+  | BackendSettingsDocument
+
+export type WorkflowProfile = {
+  document: BackendSettingsDocument
+  registry: RegistryDocument
+  file?: string
+}
+
 export type SavedWorkflow = {
+  backend_configuration?: BackendAssociation
   version: 1
   registry: string
   registries: Record<string, unknown>
@@ -41,6 +53,7 @@ export type RegistryDocument = Record<string, unknown> & {
     configuration_section_renames?: ConfigurationSectionRename[]
     configuration_digest: string
     configuration_file?: true
+    workflow_configuration?: true
     registry_digest: string
     workflow_locations?: WorkflowLocation[]
   }

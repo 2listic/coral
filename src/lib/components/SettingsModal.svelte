@@ -30,6 +30,7 @@
   let importedTarget: SettingsTarget | undefined
   let busy = $state(false)
   let error = $state('')
+  let destination = $state<'file' | 'workflow'>('file')
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -63,6 +64,7 @@
         parameters = configuration.parameters
         configurationSchema = configuration.schema
         backendRevision = configuration.digest
+        destination = workflowService.useWorkflowProfile ? 'workflow' : 'file'
       }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -99,14 +101,21 @@
         )
       } else {
         await canvasActivityState.track('Saving backend settings', () =>
-          workflowService.configure(draft, backendRevision, importedTarget)
+          workflowService.configure(
+            draft,
+            backendRevision,
+            importedTarget,
+            destination
+          )
         )
       }
       getModal(modalId)?.close()
       toastState.add({
         message:
           scope === 'backend'
-            ? 'Backend configuration saved'
+            ? destination === 'workflow'
+              ? 'Backend configuration attached. Save the workflow to keep it.'
+              : 'Backend configuration saved'
             : 'Frontend settings saved',
         type: 'success',
       })
@@ -163,6 +172,15 @@
             onEdit={() => {}}
           />
         </fieldset>
+        {#if scope === 'backend' && workflowService.workflowProfileAvailable}
+          <label>
+            Save configuration in
+            <select bind:value={destination} disabled={busy}>
+              <option value="file">Backend settings file</option>
+              <option value="workflow">This workflow</option>
+            </select>
+          </label>
+        {/if}
       </div>
     {/if}
     {#if error}
