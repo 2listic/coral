@@ -787,7 +787,11 @@ export function saveWorkflow(network, registry) {
           Object.keys(node.stage_inputs ?? {}).length
         )
           saved.inputs = { ...node.stage_inputs }
-        const metadata = pick(node.value, ['plugin', 'backend', 'linked_workflow'])
+        const metadata = pick(node.value, [
+          'plugin',
+          'backend',
+          'linked_workflow',
+        ])
         if (metadata.backend)
           metadata.backend = pick(metadata.backend, ['id', 'plugin'])
         if (Object.keys(metadata).length) saved.metadata = metadata

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { snapshotRootWorkflow } from "../../stores/graphNavigation.svelte"
+  import { snapshotRootWorkflow } from '../../stores/graphNavigation.svelte'
   import {
     getEdges,
     getEdgesSnapshot,
@@ -639,9 +639,13 @@
     downloadCopy = false,
     includeProfile = false,
     root = false,
-  }: { downloadCopy?: boolean; includeProfile?: boolean; root?: boolean } = {}) => {
+  }: {
+    downloadCopy?: boolean
+    includeProfile?: boolean
+    root?: boolean
+  } = {}) => {
     if (savingGraph) return false
-    if ((graphStackState.canGoBack && !root)) {
+    if (graphStackState.canGoBack && !root) {
       warnSavingFromSubnetwork()
       return false
     }
@@ -659,7 +663,7 @@
             location_id,
             configuration_digest,
             name,
-            (root ? snapshotRootWorkflow() : snapshotWorkflow()),
+            root ? snapshotRootWorkflow() : snapshotWorkflow(),
             revision
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
@@ -683,7 +687,7 @@
           (graphStackState.canGoBack && !root)
         )
           return false
-        const network = (root ? snapshotRootWorkflow() : snapshotWorkflow())
+        const network = root ? snapshotRootWorkflow() : snapshotWorkflow()
         const document = await workflowService.saveLocalDocument(
           network,
           target,
