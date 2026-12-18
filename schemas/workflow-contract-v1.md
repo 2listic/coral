@@ -159,6 +159,25 @@ leaves graphs using compatible ports executable.
 
 A node may advertise `path_source` to offer a path from an exposed configuration field. Clients use the declared path and preset when placing it.
 
+### Backend configuration association
+
+A workflow can carry `backend_configuration`. A file reference stores a path
+relative to the workflow file, the expected backend identity and the
+configuration digest published by discovery. An embedded profile uses the
+backend settings schema. Coral resolves the profile before using it, and
+requires a choice when an external profile is missing or its digest changed.
+Inspection leaves validation and submission disabled while the profile is
+unresolved. A workflow with no association uses the desktop backend profile.
+
+Services that advertise `workflow_configuration` accept an exchange envelope
+with the ordinary `request` and a `backend_profile`. The latter applies to that
+exchange. The `configure` operation writes to the selected configuration
+file. Backend Settings can also attach settings to the current workflow, where
+they become durable when the workflow is saved. In a portable Orchestrator
+profile, run directories, host settings, executable and plugin paths,
+environment variables, and parameter template paths come from the destination
+backend profile.
+
 ### Optional ports on a placed node
 
 New profiles use individually named File ports. A target may declare static ports, and an instance may add ports from a declared family. The aggregate File port is transitional. Readers may reject pre-freeze aggregate connections with the same diagnostic.

@@ -3,6 +3,9 @@
   "$id": "https://github.com/2listic/dealiiX-platform/schemas/execution-service.schema.json",
   "oneOf": [
     {
+      "$ref": "#/$defs/profiledRequest"
+    },
+    {
       "$ref": "#/$defs/request"
     },
     {
@@ -13,6 +16,15 @@
     }
   ],
   "$defs": {
+    "profiledRequest": {
+      "type": "object",
+      "properties": {
+        "request": { "$ref": "#/$defs/request" },
+        "backend_profile": { "$ref": "backend-settings.schema.json" }
+      },
+      "required": ["request", "backend_profile"],
+      "additionalProperties": false
+    },
     "nodePath": {
       "type": "array",
       "items": {

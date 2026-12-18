@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import {
   BrowserWindow,
   dialog,
@@ -14,7 +16,10 @@ import {
 } from '../../protocol/registryConfiguration.js'
 import {
   executionVersion,
+  type BackendAssociation,
   type ExecutionReply,
+  type LocalWorkflowTarget,
+  type WorkflowProfile,
   type ExecutionRequest,
   type RegistryDocument,
   type RegistryProgress,
@@ -27,6 +32,9 @@ import type {
 import { pickSettingsFile } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
 import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
+
+export const relativeFile = (file: unknown): file is string =>
+  typeof file === 'string' && /^(?![/\\]|[A-Za-z]:)[^\\\0]+$/.test(file)
 
 const terminal = new Set(['succeeded', 'failed', 'cancelled'])
 const mutations = new Set([
@@ -48,6 +56,8 @@ type BackendSession = {
   operations: NonNullable<RegistryDocument['__backend']['operations']>
   revision?: string
   configurationFile?: true
+  workflowConfiguration?: true
+  profile?: BackendSettingsDocument
   identity?: SettingsTarget
   watched: Set<string>
 }
@@ -66,12 +76,13 @@ const acceptRegistry = (
   const revision = `${id}:${configuration_digest}`
   const next =
     session.revision && session.revision !== revision
-      ? newSession(session.launch)
+      ? { ...newSession(session.launch), profile: session.profile }
       : session
   next.revision = revision
   next.identity = registry.__backend
   next.operations = operations ?? []
   next.configurationFile = registry.__backend.configuration_file
+  next.workflowConfiguration = registry.__backend.workflow_configuration
   return next
 }
 
@@ -123,6 +134,15 @@ export function registerWorkflowService(
   workflowDirectory: () => string | undefined
 ): BackendControl {
   let active = startup && newSession(startup)
+  let scoped: BackendSession | undefined
+  let inspectionOnly = false
+  let profileRevision = 0
+  const runSessions = new Map<string, BackendSession>()
+  const resetProfile = () => {
+    profileRevision++
+    scoped = undefined
+    inspectionOnly = false
+  }
   let switching = false
   let pendingMutations = 0
   ipcMain.handle('workflow:enabled', () => Boolean(active))
@@ -236,7 +256,8 @@ export function registerWorkflowService(
   const call = async (
     { command, configuration }: BackendLaunch,
     request: ExecutionRequest,
-    onProgress?: (_batch: RegistryProgress) => void
+    onProgress?: (_batch: RegistryProgress) => void,
+    profile?: BackendSettingsDocument
   ): Promise<ExecutionReply> => {
     const stdout = await new Promise<string>((resolve, reject) => {
       const child = execFile(
@@ -285,7 +306,11 @@ export function registerWorkflowService(
         })
       }
       child.stdin?.on('error', reject)
-      child.stdin?.end(JSON.stringify(request))
+      child.stdin?.end(
+        JSON.stringify(
+          profile ? { request, backend_profile: profile } : request
+        )
+      )
     })
     const document: unknown = JSON.parse(stdout)
     if (!responseSchema(document)) {
@@ -318,12 +343,207 @@ export function registerWorkflowService(
     return response
   }
 
+  const send = (
+    session: BackendSession,
+    request: ExecutionRequest,
+    progress?: (_batch: RegistryProgress) => void
+  ) => call(effectiveLaunch(session), request, progress, session.profile)
+
+  ipcMain.handle(
+    'workflow:relative-file',
+    (_event, target: LocalWorkflowTarget, file: string) => {
+      const path = relative(target.directory, file)
+      if (
+        !path ||
+        resolve(target.directory, path) ===
+          resolve(target.directory, target.fileName)
+      )
+        throw new Error('Choose a different file for this reference.')
+      return path.split('\\').join('/')
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:default-profile-file',
+    () =>
+      active?.launch.configuration ??
+      (active?.identity?.id === 'orchestrator'
+        ? join(
+            process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
+            'dealiix',
+            'orchestrator.json'
+          )
+        : undefined)
+  )
+
+  ipcMain.handle(
+    'workflow:inspect-profile',
+    async (
+      event,
+      association: BackendAssociation,
+      origin?: LocalWorkflowTarget,
+      locate = false
+    ): Promise<WorkflowProfile | null> => {
+      const base = active
+      if (!base?.workflowConfiguration || !base.identity)
+        throw new Error(
+          'The active backend does not support workflow configuration.'
+        )
+      let file: string | undefined
+      let document: unknown
+      if (locate) {
+        const selected = await pickSettingsFile(
+          event,
+          'Locate backend profile',
+          origin?.directory ?? workflowPickerDirectory()
+        )
+        if (!selected) return null
+        file = selected.file
+        document = selected.document
+      } else if ('path' in association) {
+        if (!origin)
+          throw new Error(
+            'A local workflow path is required to resolve the backend profile.'
+          )
+        if (!relativeFile(association.path))
+          throw new Error('Invalid backend profile path.')
+        file = resolve(origin.directory, association.path)
+        document = JSON.parse(await readFile(file, 'utf8'))
+      } else {
+        document = association
+      }
+      if (!isBackendSettings(document))
+        throw new Error('Invalid backend profile.')
+      requireSettingsTarget(association.backend, base.identity)
+      requireSettingsTarget(document.backend, base.identity)
+      const reply = await send(
+        { ...base, profile: document },
+        {
+          version: executionVersion,
+          operation: 'describe',
+        }
+      )
+      if (base !== active) throw new Error('The active backend has changed.')
+      if ('error' in reply) throw new Error(reply.error.message)
+      if (reply.operation !== 'describe')
+        throw new Error('Expected the backend registry.')
+      requireSettingsTarget(document.backend, reply.result.__backend)
+      return { document, registry: reply.result, file }
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:activate-profile',
+    async (_event, document: unknown, blocked: boolean) => {
+      if (switching || pendingMutations)
+        throw new Error('Wait for the current backend operation to finish.')
+      const base = active
+      const revision = ++profileRevision
+      if (
+        document !== undefined &&
+        (!base?.workflowConfiguration || !isBackendSettings(document))
+      )
+        throw new Error(
+          'The active backend does not support this workflow profile.'
+        )
+      const profile = isBackendSettings(document) ? document : undefined
+      const session =
+        base &&
+        (profile
+          ? {
+              ...newSession(base.launch),
+              configurationFile: base.configurationFile,
+              profile,
+            }
+          : base)
+      if (!session) {
+        resetProfile()
+        inspectionOnly = blocked
+        return null
+      }
+      const reply = await discover(session)
+      if (base !== active || revision !== profileRevision)
+        throw new Error(
+          'The backend configuration changed while opening the workflow.'
+        )
+      if ('error' in reply) throw new Error(reply.error.message)
+      if (reply.operation !== 'describe')
+        throw new Error('Expected the backend registry.')
+      if (profile)
+        requireSettingsTarget(profile.backend, reply.result.__backend)
+      const next = acceptRegistry(session, reply.result)
+      scoped = profile ? next : undefined
+      if (!profile) active = next
+      inspectionOnly = blocked
+      return reply.result
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:configure-profile-file',
+    async (
+      _event,
+      file: string,
+      configuration: unknown,
+      digest: string,
+      target?: SettingsTarget
+    ): Promise<WorkflowProfile> => {
+      const base = active
+      const previous = scoped
+      if (
+        !base?.workflowConfiguration ||
+        !base.configurationFile ||
+        !previous?.profile
+      )
+        throw new Error('Open the associated backend profile before saving it.')
+      if (switching || pendingMutations)
+        throw new Error('Wait for the current backend operation to finish.')
+      checkImportTarget(base, target)
+      const request = {
+        version: executionVersion,
+        operation: 'configure',
+        configuration,
+        configuration_digest: digest,
+      }
+      if (!requestSchema(request)) throw new Error('Invalid backend settings.')
+      pendingMutations++
+      try {
+        const reply = await call(
+          { ...base.launch, configuration: file },
+          request as ExecutionRequest
+        )
+        if ('error' in reply) throw new Error(reply.error.message)
+        if (
+          reply.operation !== 'configure' ||
+          !reply.result.__backend.configuration
+        )
+          throw new Error('Expected the saved backend registry.')
+        const document = {
+          backend: previous.profile.backend,
+          configuration: reply.result.__backend.configuration,
+        }
+        const next = acceptRegistry(
+          { ...previous, profile: document },
+          reply.result
+        )
+        scoped = next
+        return { file, registry: reply.result, document }
+      } finally {
+        pendingMutations--
+      }
+    }
+  )
+
   ipcMain.handle(
     'workflow:download-artifact',
     async (event, document: unknown) => {
       if (!requestSchema(document)) throw new Error('Invalid artifact request')
       const request = document as ExecutionRequest
-      const session = active
+      const session =
+        request.operation === 'artifact'
+          ? (runSessions.get(request.run_id) ?? scoped ?? active)
+          : undefined
+      const selectedProfile = profileRevision
       if (
         request.operation !== 'artifact' ||
         request.offset !== 0 ||
@@ -339,15 +559,18 @@ export function registerWorkflowService(
       await downloadArtifact(
         result.filePath,
         async (offset, revision) => {
-          if (active !== session)
+          if (selectedProfile !== profileRevision)
             throw new Error('Backend changed during download')
-          const reply = await call(effectiveLaunch(session), {
+          const reply = await send(session, {
             ...request,
             offset,
             artifact_revision: revision,
           })
           if ('error' in reply) throw new Error(reply.error.message)
-          if (active !== session || reply.operation !== 'artifact')
+          if (
+            selectedProfile !== profileRevision ||
+            reply.operation !== 'artifact'
+          )
             throw new Error('Artifact session changed')
           return reply.result
         },
@@ -365,8 +588,8 @@ export function registerWorkflowService(
       version: executionVersion,
       operation: 'describe',
     } as const
-    if (session.identity)
-      return call(effectiveLaunch(session), request, onProgress)
+    if (session.identity || session.profile)
+      return send(session, request, onProgress)
 
     const file = session.launch.configuration
     const reply = await call(
@@ -395,17 +618,20 @@ export function registerWorkflowService(
     if (!session.operations.includes('status') || watched.has(run_id)) return
     watched.add(run_id)
     const tick = async () => {
-      if (session !== active || !session.operations.includes('status')) {
+      if (
+        runSessions.get(run_id) !== session ||
+        !session.operations.includes('status')
+      ) {
         watched.delete(run_id)
         return
       }
       try {
-        const response = await call(effectiveLaunch(session), {
+        const response = await send(session, {
           version: executionVersion,
           operation: 'status',
           run_id,
         })
-        if (session !== active) return
+        if (runSessions.get(run_id) !== session) return
         for (const window of BrowserWindow.getAllWindows()) {
           window.webContents.send('workflow:status', response, run_id)
         }
@@ -420,7 +646,8 @@ export function registerWorkflowService(
       } catch {
         // A temporary transport failure leaves the run active on the backend.
       }
-      if (session === active) setTimeout(() => void tick(), 750).unref()
+      if (runSessions.get(run_id) === session)
+        setTimeout(() => void tick(), 750).unref()
     }
     setTimeout(() => void tick(), 250).unref()
   }
@@ -447,7 +674,23 @@ export function registerWorkflowService(
         operation: request.operation,
         error: { code, message },
       })
-      const session = active
+      const base = active
+      const overlay = scoped
+      const revision = profileRevision
+      const runSession =
+        'run_id' in request ? runSessions.get(request.run_id) : undefined
+      const session =
+        request.operation === 'configure'
+          ? base
+          : (runSession ?? overlay ?? base)
+      if (
+        inspectionOnly &&
+        (request.operation === 'validate' || request.operation === 'submit')
+      )
+        return errorReply(
+          'missing_workflow_profile',
+          'Select a compatible backend profile to run this workflow.'
+        )
       if (!session)
         return errorReply(
           'backend_unavailable',
@@ -479,22 +722,33 @@ export function registerWorkflowService(
         const onProgress =
           request.operation === 'describe'
             ? (batch: RegistryProgress) => {
-                if (session === active && !event.sender.isDestroyed())
+                if (
+                  base === active &&
+                  revision === profileRevision &&
+                  !event.sender.isDestroyed()
+                )
                   event.sender.send('workflow:registry-progress', batch)
               }
             : undefined
         const response =
           request.operation === 'describe'
             ? await discover(session, onProgress)
-            : await call(effectiveLaunch(session), request)
-        if (session !== active)
+            : await send(session, request)
+        if (
+          base !== active ||
+          overlay !== scoped ||
+          revision !== profileRevision
+        )
           return errorReply('backend_changed', 'The active backend has changed')
         if (
           'result' in response &&
           (response.operation === 'describe' ||
             response.operation === 'configure')
-        )
-          active = acceptRegistry(session, response.result)
+        ) {
+          const next = acceptRegistry(session, response.result)
+          if (session === scoped) scoped = next
+          else active = next
+        }
         if (
           'result' in response &&
           (response.operation === 'submit' ||
@@ -504,7 +758,8 @@ export function registerWorkflowService(
             response.operation === 'status') &&
           !terminal.has(response.result.state)
         ) {
-          if (active) watch(active, response.result.run_id)
+          runSessions.set(response.result.run_id, session)
+          watch(session, response.result.run_id)
         }
         return response
       } catch (error) {
@@ -544,6 +799,8 @@ export function registerWorkflowService(
           registry = reply.result
         }
         persist()
+        resetProfile()
+        runSessions.clear()
         active =
           candidate && registry
             ? acceptRegistry(candidate, registry)
