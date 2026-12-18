@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import {
   BrowserWindow,
@@ -362,18 +361,9 @@ export function registerWorkflowService(
     }
   )
 
-  ipcMain.handle(
-    'workflow:default-profile-file',
-    () =>
-      active?.launch.configuration ??
-      (active?.identity?.id === 'orchestrator'
-        ? join(
-            process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
-            'dealiix',
-            'orchestrator.json'
-          )
-        : undefined)
-  )
+  const backendProfileFile = () =>
+    active && effectiveLaunch(active).configuration
+  ipcMain.handle('workflow:backend-profile-file', backendProfileFile)
 
   ipcMain.handle(
     'workflow:inspect-profile',
@@ -475,61 +465,6 @@ export function registerWorkflowService(
       if (!profile) active = next
       inspectionOnly = blocked
       return reply.result
-    }
-  )
-
-  ipcMain.handle(
-    'workflow:configure-profile-file',
-    async (
-      _event,
-      file: string,
-      configuration: unknown,
-      digest: string,
-      target?: SettingsTarget
-    ): Promise<WorkflowProfile> => {
-      const base = active
-      const previous = scoped
-      if (
-        !base?.workflowConfiguration ||
-        !base.configurationFile ||
-        !previous?.profile
-      )
-        throw new Error('Open the associated backend profile before saving it.')
-      if (switching || pendingMutations)
-        throw new Error('Wait for the current backend operation to finish.')
-      checkImportTarget(base, target)
-      const request = {
-        version: executionVersion,
-        operation: 'configure',
-        configuration,
-        configuration_digest: digest,
-      }
-      if (!requestSchema(request)) throw new Error('Invalid backend settings.')
-      pendingMutations++
-      try {
-        const reply = await call(
-          { ...base.launch, configuration: file },
-          request as ExecutionRequest
-        )
-        if ('error' in reply) throw new Error(reply.error.message)
-        if (
-          reply.operation !== 'configure' ||
-          !reply.result.__backend.configuration
-        )
-          throw new Error('Expected the saved backend registry.')
-        const document = {
-          backend: previous.profile.backend,
-          configuration: reply.result.__backend.configuration,
-        }
-        const next = acceptRegistry(
-          { ...previous, profile: document },
-          reply.result
-        )
-        scoped = next
-        return { file, registry: reply.result, document }
-      } finally {
-        pendingMutations--
-      }
     }
   )
 
@@ -704,6 +639,11 @@ export function registerWorkflowService(
           'The active backend does not offer this operation'
         )
       if (request.operation === 'configure') {
+        if (!backendProfileFile())
+          return errorReply(
+            'workflow_profile_required',
+            'Save backend configuration in the active workflow.'
+          )
         try {
           checkImportTarget(session, target)
         } catch (error) {

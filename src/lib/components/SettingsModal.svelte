@@ -18,8 +18,15 @@
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
-  let { modalId, scope }: { modalId: string; scope: 'backend' | 'frontend' } =
-    $props()
+  let {
+    modalId,
+    scope,
+    onSaveWorkflow,
+  }: {
+    modalId: string
+    scope: 'backend' | 'frontend'
+    onSaveWorkflow?: () => Promise<boolean>
+  } = $props()
   const title = $derived(
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
@@ -30,7 +37,7 @@
   let importedTarget: SettingsTarget | undefined
   let busy = $state(false)
   let error = $state('')
-  let destination = $state<'file' | 'workflow'>('file')
+  let backendProfileFile = $state<string>()
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -64,7 +71,7 @@
         parameters = configuration.parameters
         configurationSchema = configuration.schema
         backendRevision = configuration.digest
-        destination = workflowService.useWorkflowProfile ? 'workflow' : 'file'
+        backendProfileFile = await window.electron.workflow.backendProfileFile()
       }
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -73,12 +80,13 @@
     }
   }
 
-  async function saveConfiguration() {
+  async function saveConfiguration(destination?: 'file' | 'workflow') {
     if (!parameters || busy) return
     busy = true
     error = ''
     try {
       const draft = $state.snapshot(parameters)
+      let workflowSaved = false
       if (scope === 'frontend') {
         if (
           frontendSettingsState.changesBackend(draft) &&
@@ -108,13 +116,17 @@
             destination
           )
         )
+        if (destination === 'workflow')
+          workflowSaved = (await onSaveWorkflow?.()) ?? false
       }
       getModal(modalId)?.close()
       toastState.add({
         message:
           scope === 'backend'
             ? destination === 'workflow'
-              ? 'Backend configuration attached. Save the workflow to keep it.'
+              ? workflowSaved
+                ? 'Backend settings saved with the workflow'
+                : 'Backend configuration attached. Save the workflow to keep it.'
               : 'Backend configuration saved'
             : 'Frontend settings saved',
         type: 'success',
@@ -172,15 +184,6 @@
             onEdit={() => {}}
           />
         </fieldset>
-        {#if scope === 'backend' && workflowService.workflowProfileAvailable}
-          <label>
-            Save configuration in
-            <select bind:value={destination} disabled={busy}>
-              <option value="file">Backend settings file</option>
-              <option value="workflow">This workflow</option>
-            </select>
-          </label>
-        {/if}
       </div>
     {/if}
     {#if error}
@@ -196,9 +199,28 @@
         <Button onclick={importConfiguration} disabled={busy}
           >Import from file</Button
         >
-        <Button variant="action" onclick={saveConfiguration} disabled={busy}
-          >Save</Button
-        >
+        {#if scope === 'frontend'}
+          <Button
+            variant="action"
+            onclick={() => saveConfiguration()}
+            disabled={busy}>Save</Button
+          >
+        {:else}
+          {#if backendProfileFile}
+            <Button
+              variant="action"
+              onclick={() => saveConfiguration('file')}
+              disabled={busy}>Save to backend settings</Button
+            >
+          {/if}
+          {#if workflowService.workflowProfileAvailable}
+            <Button
+              variant={backendProfileFile ? 'default' : 'action'}
+              onclick={() => saveConfiguration('workflow')}
+              disabled={busy}>Save to workflow</Button
+            >
+          {/if}
+        {/if}
       {/if}
     </div>
   </div>
