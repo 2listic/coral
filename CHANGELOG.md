@@ -92,6 +92,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 ### UI/UX
 
 - [#320](https://github.com/2listic/coral/pull/320) The dashboard offers unconnected primitive values and other configuration-bound inputs under Exposed inputs.
+- Show a brief confirmation describing the changes that MCP applied to the workflow canvas.
 
 - [#293](https://github.com/2listic/coral/pull/293) Save multiple named workflow dashboards with resizable panels. Follow an evolving PNG or CSV plot during a run with the local Electron mock.
 

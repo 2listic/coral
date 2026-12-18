@@ -243,6 +243,63 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       expect(document.workflow.nodes['0'].position).toEqual(position)
       expect(document.workflow.nodes['1'].position).not.toEqual(position)
       expect(document.workflow.nodes['2'].position).not.toEqual(position)
+
+      const page = await app.firstWindow()
+      await settings
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
+      await expect(settings).toBeHidden()
+      const notice = page
+        .locator('article[role=alert]')
+        .filter({ hasText: 'MCP:' })
+      const apply = {
+        document,
+        revision: current.structuredContent?.revision,
+      }
+      const applied = await platform.callTool({
+        name: 'apply_active_workflow',
+        arguments: apply,
+      })
+      expect(applied.isError).toBeFalsy()
+      await expect(notice).toContainText('MCP: Added 3 nodes')
+      await expect(notice).toHaveClass(/\bsuccess\b/)
+      await expect(notice).toBeVisible()
+      await expect(notice).toHaveCount(0, { timeout: 4000 })
+
+      const staleEdit = await platform.callTool({
+        name: 'apply_active_workflow',
+        arguments: apply,
+      })
+      expect(staleEdit.structuredContent?.error).toMatchObject({
+        code: 'workflow_conflict',
+      })
+      await expect(notice).toHaveCount(0)
+
+      const appliedDocument = applied.structuredContent?.document as {
+        workflow: { nodes: Record<string, { name?: string }> }
+      }
+      const currentEdit = {
+        document: appliedDocument,
+        revision: applied.structuredContent?.revision,
+      }
+      const unchanged = await platform.callTool({
+        name: 'apply_active_workflow',
+        arguments: currentEdit,
+      })
+      expect(unchanged.isError).toBeFalsy()
+      await expect(notice).toHaveCount(0)
+
+      appliedDocument.workflow.nodes['0'].name = 'Renamed stage'
+      const renamed = await platform.callTool({
+        name: 'apply_active_workflow',
+        arguments: {
+          ...currentEdit,
+          revision: unchanged.structuredContent?.revision,
+          summary: 'Renamed the existing stage',
+        },
+      })
+      expect(renamed.isError).toBeFalsy()
+      await expect(notice).toContainText('MCP: Renamed the existing stage')
       expect(document.workflow.nodes['1'].position).not.toEqual(
         document.workflow.nodes['2'].position
       )
