@@ -364,7 +364,7 @@ def structured_hosts(group):
     return hosts
 
 
-def profile_configuration(document):
+def profile_configuration(document, machine=None):
     check("backend-settings", document, "invalid_configuration")
     backend = document["backend"]
     if (
@@ -374,7 +374,27 @@ def profile_configuration(document):
         or backend.get("plugins")
     ):
         raise Error("incompatible_backend", "Settings target a different backend")
-    return configuration(document["configuration"])
+    tree = document["configuration"]
+    if document.get("portable"):
+        if machine is None:
+            raise Error("missing_machine_profile", "Select local backend resources for the portable workflow")
+        tree = {
+            **tree,
+            **{key: machine.tree[key] for key in ("runs_directory", "Hosts") if key in machine.tree},
+        }
+        for section, fields in {
+            "Executables": ("binary", "plugin", "environment"),
+            "Parameters": ("template",),
+        }.items():
+            configured = machine.tree.get(section, {})
+            tree[section] = {
+                name: ({**{key: value for key, value in entry.items() if key not in fields},
+                        **{key: configured.get(name, {})[key] for key in fields
+                           if key in configured.get(name, {})}}
+                       if isinstance(entry, dict) else entry)
+                for name, entry in tree.get(section, {}).items()
+            }
+    return configuration(tree)
 
 
 def configuration(tree):
@@ -708,6 +728,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration": config.tree,
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
+            "workflow_configuration": True,
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():

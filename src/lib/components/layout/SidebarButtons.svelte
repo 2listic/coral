@@ -415,7 +415,7 @@
         date_time_utc: new Date().toISOString(),
         workflow: { nodes: {}, edges: {} },
       }
-      workflowService.openDocument(blank)
+      await workflowService.openSavedDocument(blank)
       await importGraphFromProtocol(blank)
       currentProjectState.clear()
       graphOrigin = undefined
@@ -437,9 +437,10 @@
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
         await importGraphData(
-          workflowService.openDocument(JSON.parse(content)) as Parameters<
-            typeof importGraphData
-          >[0],
+          (await workflowService.openSavedDocument(
+            JSON.parse(content),
+            opened && { kind: 'local', source: opened.source }
+          )) as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -670,9 +671,10 @@
   onMount(() =>
     registerSavedWorkflowOpener(async (document, origin) => {
       await importGraphData(
-        workflowService.openDocument(document) as Parameters<
-          typeof importGraphData
-        >[0],
+        (await workflowService.openSavedDocument(
+          document,
+          origin
+        )) as Parameters<typeof importGraphData>[0],
         origin,
         false
       )
@@ -703,7 +705,8 @@
 
   const handleGraphSave = async (
     downloadCopy = false,
-    dashboards?: DashboardDocument
+    dashboards?: DashboardDocument,
+    includeProfile = false
   ) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack) {
@@ -746,10 +749,21 @@
           graphStackState.canGoBack
         )
           return false
+        const network = snapshotWorkflow(dashboards)
+        const document = await workflowService.saveLocalDocument(
+          network,
+          target
+        )
         const source = await window.electron.workflow.saveLocal(
           target,
           JSON.stringify(
-            workflowService.saveDocument(snapshotWorkflow(dashboards)),
+            downloadCopy
+              ? workflowService.savePortableDocument(
+                  network,
+                  includeProfile,
+                  document
+                )
+              : document,
             null,
             2
           ),
@@ -1054,6 +1068,13 @@
           onclick={() => handleGraphSave(true)}
           disabled={savingGraph}
         />
+        {#if workflowService.workflowProfileAvailable}
+          <SidebarGroupButtonItem
+            label="Export with backend configuration"
+            onclick={() => handleGraphSave(true, undefined, true)}
+            disabled={savingGraph}
+          />
+        {/if}
       {/snippet}
     </SidebarGroupButton>
   {/if}
