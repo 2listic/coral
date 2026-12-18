@@ -57,11 +57,19 @@ app.whenReady().then(async () => {
   const { registerFrontendSettings } = await import(
     './utils/frontendSettings.js'
   )
-  const { createWorkflowDesktop, serveWorkflowDesktop } = await import('./utils/workflowDesktopSession.js')
+  const { createWorkflowDesktop, serveWorkflowDesktop } = await import(
+    './utils/workflowDesktopSession.js'
+  )
   const { registerManagedMcp } = await import('./utils/managedMcp.js')
-  const dispatch = createWorkflowDesktop(() => mainWindow)
+  const dispatch = createWorkflowDesktop(
+    () => mainWindow,
+    () => frontendSettings.workflowPickerDirectory()
+  )
   const configureMcp = registerManagedMcp(app.getAppPath(), dispatch)
-  registerFrontendSettings(app.getAppPath(), configureMcp)
+  const frontendSettings = registerFrontendSettings(
+    app.getAppPath(),
+    configureMcp
+  )
   createWindow()
 
   const socket = process.env.DEALIIX_MCP_SOCKET

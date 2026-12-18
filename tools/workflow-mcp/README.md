@@ -13,6 +13,7 @@ The Platform MCP uses the same canonical workflow document and [codec](../../pro
 | Manage nested graphs                                 | `add_workflow_group`, `set_group_ports`, and the editing tools' optional `path` of ancestor node IDs |
 | Preflight and run                                    | `validate_workflow`, `submit_workflow`, `inspect_workflow_run`, `control_workflow_run`               |
 | Apply a live edit                                    | `get_active_workflow`, `apply_active_workflow`                                                       |
+| Find and open a saved workflow                       | `search_saved_workflows`, `open_saved_workflow`                                                      |
 
 The client holds the workflow JSON between calls and can save the returned document directly. Adding a delegated stage starts with an empty child graph. Populate it using the child registry and a workflow `path` that identifies the stage instance. Validation and submission pass both digests from discovery. Supply a stable `request_key` to submit and reuse it when retrying the same request. Run controls depend on the operations advertised by the selected service.
 
@@ -37,6 +38,8 @@ In the desktop app, open **Settings → Frontend Settings**, check **Enable MCP 
 **Start backend MCP automatically** searches for a descriptor beside the selected backend's entry point or executable. If the backend publishes one, its endpoint appears in the same panel and is included in the copied configuration. Set **Backend MCP command** to a JSON array starting with an absolute executable path to choose a different stdio MCP. The Platform endpoint stays available when the backend MCP is missing or fails to start.
 
 Open the root canvas and close any open parameter editor. Read the canvas with `get_active_workflow`. Pass its `document` through the editing tools, then call `apply_active_workflow` with the edited document and the original `revision`. The update appears immediately and can be undone in the editor. If the canvas changed in the meantime, the desktop returns `workflow_conflict`. Fetch a fresh snapshot and reapply the intended changes. The Unix socket demo exercises the same editor connection with an isolated Electron session. The managed HTTP endpoint is exercised by `e2e/mcp-settings.spec.ts`.
+
+Use `search_saved_workflows` to search the local **Workflow directory** and configured backend collections by filename or node labels. `open_saved_workflow` accepts a description or a reference from search. An ambiguous description returns candidates and leaves the canvas in place. Opening uses the active backend profile and the same graph import path as the desktop.
 
 ```sh
 node tools/workflow-mcp/desktop-demo.mjs

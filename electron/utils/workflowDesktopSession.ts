@@ -5,6 +5,10 @@ import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, isAbsolute, join } from 'node:path'
 import Ajv2020 from 'ajv/dist/2020.js'
+import {
+  listCatalogWorkflows,
+  readCatalogWorkflow,
+} from './localWorkflowFiles.js'
 
 const operations = new Set([
   'describe',
@@ -18,10 +22,15 @@ const operations = new Set([
   'pause',
   'resume',
   'replay',
+  'list_workflows',
+  'read_workflow',
 ])
 const limit = 32 * 1024 * 1024
 
-export function createWorkflowDesktop(window: () => BrowserWindow | null) {
+export function createWorkflowDesktop(
+  window: () => BrowserWindow | null,
+  workflowDirectory: () => string | undefined
+) {
   const channel = 'workflow:desktop-session'
   const pending = new Map<
     string,
@@ -31,8 +40,37 @@ export function createWorkflowDesktop(window: () => BrowserWindow | null) {
     const call = pending.get(id)
     if (call?.sender === event.sender.id) call.reply(value)
   })
-  return (command: unknown): Promise<unknown> =>
-    new Promise((resolve) => {
+  return async (command: {
+    action?: string
+    name?: unknown
+  }): Promise<unknown> => {
+    if (
+      command.action === 'list_saved_local' ||
+      command.action === 'read_saved_local'
+    ) {
+      try {
+        const directory = workflowDirectory()
+        if (command.action === 'list_saved_local')
+          return {
+            result: {
+              entries: directory ? await listCatalogWorkflows(directory) : [],
+            },
+          }
+        if (!directory || typeof command.name !== 'string')
+          throw new Error(
+            'Choose a workflow from the local workflow directory.'
+          )
+        return { result: await readCatalogWorkflow(directory, command.name) }
+      } catch (error) {
+        return {
+          error: {
+            code: 'workflow_storage_error',
+            message: error instanceof Error ? error.message : String(error),
+          },
+        }
+      }
+    }
+    return new Promise((resolve) => {
       const target = window()?.webContents
       const unavailable = (message: string) => ({
         error: { code: 'desktop_unavailable', message },
@@ -59,12 +97,13 @@ export function createWorkflowDesktop(window: () => BrowserWindow | null) {
         finish(unavailable('The editor was closed'))
       }
     })
+  }
 }
 
 export function serveWorkflowDesktop(
   path: string,
   appPath: string,
-  dispatch: (command: unknown) => Promise<unknown>
+  dispatch: (command: { action?: string; name?: unknown }) => Promise<unknown>
 ) {
   const parent = lstatSync(dirname(path))
   if (
@@ -116,6 +155,9 @@ export function serveWorkflowDesktop(
       buffers = []
       const valid =
         command?.action === 'snapshot' ||
+        command?.action === 'list_saved_local' ||
+        (command?.action === 'read_saved_local' &&
+          typeof command.name === 'string') ||
         (command?.action === 'open_dashboard' &&
           (command.view === undefined || typeof command.view === 'string') &&
           (command.run_id === undefined ||
@@ -128,6 +170,11 @@ export function serveWorkflowDesktop(
         (command?.action === 'apply' &&
           typeof command.revision === 'string' &&
           workflow(command.document)) ||
+        (command?.action === 'open_saved' &&
+          typeof command.revision === 'string' &&
+          workflow(command.document) &&
+          (command.origin?.kind === 'local' ||
+            command.origin?.kind === 'archive')) ||
         (command?.action === 'exchange' &&
           operations.has(command.request?.operation))
       if (!valid)
