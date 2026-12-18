@@ -23,9 +23,11 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
   const backend = info.outputPath('backend.cjs')
   const companion = info.outputPath('backend-mcp.cjs')
   const userData = info.outputPath('userdata')
+  const workflowDirectory = info.outputPath('workflows')
   const port = await localPort()
   const url = `http://127.0.0.1:${port}`
   await mkdir(dirname(backend), { recursive: true })
+  await mkdir(workflowDirectory, { recursive: true })
   await writeFile(
     backend,
     `require(${JSON.stringify(join(process.cwd(), 'test_files/protocol-mock/backend.cjs'))})`
@@ -87,6 +89,9 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       .getByRole('checkbox', { name: 'Enable MCP servers' })
       .press('Space')
     await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
+    await settings
+      .getByLabel('Workflow directory', { exact: true })
+      .fill(workflowDirectory)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
       settings.getByText('Platform MCP', { exact: false })
@@ -303,6 +308,61 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       expect(document.workflow.nodes['1'].position).not.toEqual(
         document.workflow.nodes['2'].position
       )
+
+      const savedGraph = first.structuredContent
+        ?.document as typeof appliedDocument
+      savedGraph.workflow.nodes['0'].name = '4C alveolar wall deformation'
+      const alveolarPath = join(workflowDirectory, 'lung-alveolar.network.json')
+      await writeFile(alveolarPath, JSON.stringify(savedGraph))
+      savedGraph.workflow.nodes['0'].name = 'Regional lung ventilation'
+      await writeFile(
+        join(workflowDirectory, 'lung-ventilation.network.json'),
+        JSON.stringify(savedGraph)
+      )
+      const ambiguous = await platform.callTool({
+        name: 'open_saved_workflow',
+        arguments: { query: 'lung' },
+      })
+      expect(ambiguous.structuredContent).toMatchObject({
+        status: 'choose_workflow',
+        matches: [
+          { reference: { name: 'lung-alveolar.network.json' } },
+          { reference: { name: 'lung-ventilation.network.json' } },
+        ],
+      })
+      await expect(
+        page.getByText('Renamed stage', { exact: true })
+      ).toBeVisible()
+
+      const found = await platform.callTool({
+        name: 'search_saved_workflows',
+        arguments: { query: 'alveolar wall' },
+      })
+      const matches = found.structuredContent?.matches as {
+        reference: unknown
+      }[]
+      expect(matches).toEqual([
+        {
+          collection: 'Local workflow directory',
+          reference: expect.objectContaining({
+            name: 'lung-alveolar.network.json',
+          }),
+        },
+      ])
+      const opened = await platform.callTool({
+        name: 'open_saved_workflow',
+        arguments: { reference: matches[0].reference },
+      })
+      expect(opened.structuredContent).toMatchObject({
+        status: 'opened',
+        name: 'lung-alveolar.network.json',
+      })
+      await expect(
+        page.getByText('4C alveolar wall deformation', { exact: true })
+      ).toBeVisible()
+      await expect(
+        notice.filter({ hasText: 'MCP: Opened lung-alveolar.network.json' })
+      ).toBeVisible()
     } finally {
       await Promise.all([platform.close(), admin.close()])
     }

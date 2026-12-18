@@ -1,7 +1,11 @@
 import { desktopDashboardSession } from '../dashboard/desktopSession'
 import { snapshotCanvasWorkflow } from '../graph/graphParser'
 import { summarizeWorkflowEdit } from '../graph/workflowEditSummary'
-import type { ExecutionRequest, SavedWorkflow } from '../types/executionService'
+import type {
+  ExecutionRequest,
+  SavedWorkflow,
+  SavedWorkflowOrigin,
+} from '../types/executionService'
 import { graphStackState } from './graphStack.svelte'
 import { getRegistryBackend } from './registryStore.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
@@ -23,10 +27,28 @@ type Command =
       revision: string
       summary?: string
     }
+  | {
+      action: 'open_saved'
+      document: SavedWorkflow
+      revision: string
+      origin: SavedWorkflowOrigin
+    }
   | { action: 'exchange'; request: ExecutionRequest }
 
 let fingerprint: string | undefined
 let revision: string
+type OpenSaved = (
+  document: SavedWorkflow,
+  origin: SavedWorkflowOrigin
+) => Promise<void>
+let openSaved: OpenSaved | undefined
+
+export function registerSavedWorkflowOpener(open: OpenSaved) {
+  openSaved = open
+  return () => {
+    if (openSaved === open) openSaved = undefined
+  }
+}
 
 function snapshot() {
   const document = workflowService.saveDocument(snapshotCanvasWorkflow())
@@ -35,6 +57,7 @@ function snapshot() {
     graphStackState.generation,
     backend?.id,
     backend?.registry_digest,
+    workflowService.configurationDigest,
     document,
   ])
   if (current !== fingerprint) {
@@ -110,6 +133,20 @@ export async function serveDesktopSession(value: unknown) {
             'The canvas changed. Read the current workflow before applying edits',
         },
       }
+    if (command.action === 'open_saved') {
+      if (!openSaved) throw new Error('The workflow editor is still loading')
+      await openSaved(command.document, command.origin)
+      const name =
+        command.origin.kind === 'local'
+          ? command.origin.source.fileName
+          : command.origin.source.name
+      toastState.add({
+        message: `MCP: Opened ${name.length > 92 ? name.slice(0, 91) + '…' : name}`,
+        type: 'success',
+        timeout: 2200,
+      })
+      return { result: { revision: snapshot().revision } }
+    }
     workflowService.applyDesktopDocument(command.document)
     const applied = snapshot()
     if (applied.revision !== current.revision) {

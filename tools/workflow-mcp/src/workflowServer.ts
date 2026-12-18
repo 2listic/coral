@@ -11,6 +11,7 @@ import {
 import type { Backend, JsonObject } from './backend.ts'
 import { tool } from './tool.ts'
 import { registerDashboardTools } from './dashboard.ts'
+import { registerSavedWorkflowTools } from './savedWorkflows.ts'
 import {
   addNode,
   appendWorkflowNode,
@@ -452,6 +453,7 @@ export function createWorkflowServer(
   )
 
   if (desktop) {
+    registerSavedWorkflowTools(server, backend, desktop)
     server.registerTool(
       'get_active_workflow',
       {

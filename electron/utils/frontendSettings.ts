@@ -286,5 +286,7 @@ export function registerFrontendSettings(
       Theme: { ...preferences.Theme, value },
     })
   )
-  return snapshot
+  return Object.assign(snapshot, {
+    workflowPickerDirectory: service.workflowPickerDirectory,
+  })
 }

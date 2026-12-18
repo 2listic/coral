@@ -69,7 +69,10 @@ app.whenReady().then(async () => {
     './utils/workflowDesktopSession.js'
   )
   const { registerManagedMcp } = await import('./utils/managedMcp.js')
-  const dispatch = createWorkflowDesktop(() => mainWindow)
+  const dispatch = createWorkflowDesktop(
+    () => mainWindow,
+    () => frontendSettings.workflowPickerDirectory()
+  )
   const configureMcp = registerManagedMcp(app.getAppPath(), dispatch)
   const frontendSettings = registerFrontendSettings(
     app.getAppPath(),
