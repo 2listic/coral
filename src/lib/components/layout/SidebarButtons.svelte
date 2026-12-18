@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { snapshotRootWorkflow } from "../../stores/graphNavigation.svelte"
+  import { snapshotRootWorkflow } from '../../stores/graphNavigation.svelte'
   import {
     getEdges,
     getEdgesSnapshot,
@@ -757,7 +757,7 @@
     root?: boolean
   } = {}) => {
     if (savingGraph) return false
-    if ((graphStackState.canGoBack && !root)) {
+    if (graphStackState.canGoBack && !root) {
       warnSavingFromSubnetwork()
       return false
     }
