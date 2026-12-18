@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest'
+import { canvasRegistry } from '../../../protocol/registry.mjs'
 import { parameterHandle } from '../graph/handleIds'
 import {
   NodeType,
   TypeField,
   type LeanNodes,
   type NetworkEdges,
+  type StandardNodeDefinition,
   type SubGraphNodeDefinition,
 } from '../types/nodeTypes'
 import { dashboardFields } from './dashboardFields'
@@ -184,4 +186,65 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
   ])
   groups[0].fields[0].leaf.value = 'severe'
   expect(parameter.value).toBe('severe')
+})
+
+it("offers an unconnected primitive's value port, without an exposure", () => {
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern_description: '[Integer]',
+  })
+  const registry = canvasRegistry({
+    __backend: { id: 'orchestrator' },
+    int: {
+      type: 'int',
+      node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
+      inputs: {
+        value: { name: 'value', type: 'int', configuration_path: ['value'] },
+      },
+      outputs: { self: { name: 'self', type: 'int' } },
+      value: '0',
+      configuration: { value: leaf('0'), output_value: leaf('{value}') },
+      configuration_exposable: true,
+    },
+  }) as Record<string, StandardNodeDefinition>
+  const first = leaf('5')
+  const network = {
+    workflow: {
+      nodes: {
+        0: {
+          type: 'int',
+          name: 'First int',
+          configuration: { value: first, output_value: leaf('{value}') },
+        },
+        1: {
+          type: 'int',
+          name: 'Second int',
+          configuration: { value: leaf('0'), output_value: leaf('{value}') },
+        },
+      },
+      edges: { 0: { source: 0, source_output: 0, target: 1, target_input: 0 } },
+    },
+  }
+  const findDefinition = (type: string) => registry[type]
+
+  expect(dashboardFields(network)).toEqual([])
+  const groups = dashboardFields(network, undefined, findDefinition)
+  expect(groups.map((group) => group.name)).toEqual(['First int'])
+  expect(groups[0].fields).toMatchObject([
+    {
+      key: 'input-0',
+      source: { node_path: ['0'], configuration_path: ['value'] },
+      label: 'value',
+      kind: 'integer',
+    },
+  ])
+  groups[0].fields[0].leaf.value = '7'
+  expect(first.value).toBe('7')
+
+  const placed = [{ node_path: ['0'], configuration_path: ['value'] }]
+  expect(
+    dashboardFields(network, placed, findDefinition)[0].fields
+  ).toHaveLength(1)
 })
