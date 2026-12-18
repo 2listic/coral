@@ -50,19 +50,13 @@ export interface ElectronAPI {
     ): Promise<LocalWorkflowSource>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
-    defaultProfileFile(): Promise<string | undefined>
+    backendProfileFile(): Promise<string | undefined>
     relativeFile(target: LocalWorkflowTarget, file: string): Promise<string>
     inspectProfile(
       association: BackendAssociation,
       origin?: LocalWorkflowTarget,
       locate?: boolean
     ): Promise<WorkflowProfile | null>
-    configureProfileFile(
-      file: string,
-      configuration: ParameterTree,
-      digest: string,
-      target?: SettingsTarget
-    ): Promise<WorkflowProfile>
     activateProfile(
       document?: BackendSettingsDocument,
       blocked?: boolean

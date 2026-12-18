@@ -579,20 +579,20 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (
+  const handleGraphSave = async ({
     downloadCopy = false,
-    includeProfile = false
-  ) => {
+    includeProfile = false,
+  }: { downloadCopy?: boolean; includeProfile?: boolean } = {}) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
-      return
+      return false
     }
     const generation = graphStackState.generation
     const origin = downloadCopy ? undefined : activeOrigin
     savingGraph = true
     try {
-      await canvasActivityState.track('Saving workflow', async () => {
+      return await canvasActivityState.track('Saving workflow', async () => {
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -605,7 +605,7 @@
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
           toastState.add({ message: `Graph saved as ${source.name}` })
-          return
+          return true
         }
         let target: LocalWorkflowTarget | undefined = origin && {
           directory: origin.source.directory,
@@ -649,6 +649,7 @@
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
+        return true
       })
     } catch (error) {
       console.error('Failed to save graph:', error)
@@ -657,6 +658,7 @@
           error instanceof Error ? error.message : 'Failed to save graph',
         type: 'error',
       })
+      return false
     } finally {
       savingGraph = false
     }
@@ -914,13 +916,14 @@
         {/if}
         <SidebarGroupButtonItem
           label="Download Graph"
-          onclick={() => handleGraphSave(true)}
+          onclick={() => handleGraphSave({ downloadCopy: true })}
           disabled={savingGraph}
         />
         {#if workflowService.workflowProfileAvailable}
           <SidebarGroupButtonItem
             label="Export with backend configuration"
-            onclick={() => handleGraphSave(true, true)}
+            onclick={() =>
+              handleGraphSave({ downloadCopy: true, includeProfile: true })}
             disabled={savingGraph}
           />
         {/if}
@@ -962,6 +965,7 @@
     bind:this={backendSettings}
     modalId="settings-modal"
     scope="backend"
+    onSaveWorkflow={() => handleGraphSave()}
   />
   <Settings
     bind:this={frontendSettings}
