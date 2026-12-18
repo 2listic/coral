@@ -39,6 +39,9 @@ export type WorkflowSource = WorkflowEntry & {
 }
 export type LocalWorkflowTarget = { directory: string; fileName: string }
 export type LocalWorkflowSource = LocalWorkflowTarget & { revision: string }
+export type SavedWorkflowOrigin =
+  | { kind: 'local'; source: LocalWorkflowSource }
+  | { kind: 'archive'; source: WorkflowSource }
 type ArchiveRequest = Pick<
   WorkflowSource,
   'location_id' | 'configuration_digest'

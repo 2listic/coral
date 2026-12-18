@@ -254,10 +254,6 @@ export const workflowService = {
     }
   },
 
-  get useWorkflowProfile() {
-    return Boolean(association && 'configuration' in association)
-  },
-
   get workflowProfileAvailable() {
     return Boolean(registry?.__backend.workflow_configuration)
   },
@@ -626,11 +622,17 @@ export const workflowService = {
     configuration: ParameterTree,
     configuration_digest: string,
     target?: SettingsTarget,
-    destination: 'file' | 'workflow' = 'file'
+    destination?: 'file' | 'workflow'
   ) {
     assertConfiguration(configuration, registry?.__backend.configuration_schema)
     const header = registry?.__backend
-    if (destination === 'workflow') {
+    if (configuration_digest !== header?.configuration_digest)
+      throw new WorkflowRequestError({
+        code: 'stale_configuration',
+        message: 'Backend settings changed. Reload them before saving.',
+      })
+    const file = await window.electron.workflow.backendProfileFile()
+    if (!file || destination === 'workflow') {
       if (!header?.workflow_configuration)
         throw new Error('Workflow profiles are unavailable.')
       const { id, plugin, version, plugins } = header
@@ -649,23 +651,7 @@ export const workflowService = {
       attachedProfile = { document, registry: next }
       profileBlocked = false
       acceptRegistry(next)
-      return
-    }
-    if (attachedProfile?.file && association && 'path' in association) {
-      const result = await window.electron.workflow.configureProfileFile(
-        attachedProfile.file,
-        configuration,
-        configuration_digest,
-        target
-      )
-      attachedProfile = result
-      association = {
-        ...association,
-        digest: result.registry.__backend.configuration_digest,
-      }
-      profileBlocked = false
-      acceptRegistry(result.registry)
-      return
+      return next
     }
     if (association) {
       const next = await window.electron.workflow.activateProfile()
@@ -682,28 +668,26 @@ export const workflowService = {
       attachedProfile = undefined
       profileBlocked = false
       if (reply.result.__backend.workflow_configuration) {
-        const file = await window.electron.workflow.defaultProfileFile()
-        if (file) {
-          const {
+        const {
+          id,
+          plugin,
+          version,
+          plugins,
+          configuration: saved,
+        } = reply.result.__backend
+        const document: BackendSettingsDocument = {
+          backend: {
             id,
-            plugin,
-            version,
-            plugins,
-            configuration: saved,
-          } = reply.result.__backend
-          const document: BackendSettingsDocument = {
-            backend: {
-              id,
-              ...(plugin && { plugin }),
-              ...(version && { version }),
-              ...(plugins && { plugins }),
-            },
-            configuration: saved ?? configuration,
-          }
-          attachedProfile = { document, registry: reply.result, file }
+            ...(plugin && { plugin }),
+            ...(version && { version }),
+            ...(plugins && { plugins }),
+          },
+          configuration: saved ?? configuration,
         }
+        attachedProfile = { document, registry: reply.result, file }
       }
       acceptRegistry(reply.result)
+      return reply.result
     } catch (error) {
       if (association) {
         const next = await window.electron.workflow.activateProfile(

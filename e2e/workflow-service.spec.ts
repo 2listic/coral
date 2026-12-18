@@ -169,7 +169,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       .getByRole('checkbox', { name: 'Enabled', exact: true })
       .press('Space')
     await backendSettings
-      .getByRole('button', { name: 'Save', exact: true })
+      .getByRole('button', { name: 'Save to backend settings', exact: true })
       .click()
     await expect(page.getByText('Backend configuration saved')).toBeVisible()
     await expect(backendSettings).toBeHidden()
@@ -549,7 +549,7 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(label).toHaveValue('Before')
     expect(await readFile(profile, 'utf8')).toEqual(initial)
     const save = backendSettings.getByRole('button', {
-      name: 'Save',
+      name: 'Save to backend settings',
       exact: true,
     })
     await label.fill('Rejected by schema')

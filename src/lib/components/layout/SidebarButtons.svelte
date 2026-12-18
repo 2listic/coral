@@ -689,11 +689,15 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (
+  const handleGraphSave = async ({
     downloadCopy = false,
-    dashboards?: DashboardDocument,
-    includeProfile = false
-  ) => {
+    dashboards,
+    includeProfile = false,
+  }: {
+    downloadCopy?: boolean
+    dashboards?: DashboardDocument
+    includeProfile?: boolean
+  } = {}) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
@@ -1051,13 +1055,14 @@
         {/if}
         <SidebarGroupButtonItem
           label="Download Graph"
-          onclick={() => handleGraphSave(true)}
+          onclick={() => handleGraphSave({ downloadCopy: true })}
           disabled={savingGraph}
         />
         {#if workflowService.workflowProfileAvailable}
           <SidebarGroupButtonItem
             label="Export with backend configuration"
-            onclick={() => handleGraphSave(true, undefined, true)}
+            onclick={() =>
+              handleGraphSave({ downloadCopy: true, includeProfile: true })}
             disabled={savingGraph}
           />
         {/if}
@@ -1117,6 +1122,7 @@
     bind:this={backendSettings}
     modalId="settings-modal"
     scope="backend"
+    onSaveWorkflow={() => handleGraphSave()}
   />
   <Settings
     bind:this={frontendSettings}
@@ -1177,7 +1183,7 @@
     beforerun={prepareWorkflowRun}
     onsave={async (layout) => {
       const generation = graphStackState.generation
-      const saved = await handleGraphSave(false, layout)
+      const saved = await handleGraphSave({ dashboards: layout })
       if (saved && generation === graphStackState.generation) {
         rememberWorkflowMetadata(snapshotWorkflow(layout))
       }

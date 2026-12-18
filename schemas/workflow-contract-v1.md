@@ -171,9 +171,11 @@ unresolved. A workflow with no association uses the desktop backend profile.
 
 Services that advertise `workflow_configuration` accept an exchange envelope
 with the ordinary `request` and a `backend_profile`. The latter applies to that
-exchange. The `configure` operation writes to the selected configuration
-file. Backend Settings can also attach settings to the current workflow, where
-they become durable when the workflow is saved. In a portable Orchestrator
+exchange. In Coral, **Save to backend settings** writes to the file selected
+in Frontend Settings. **Save to workflow** embeds the configuration in the
+open workflow and saves that workflow. An empty file setting leaves
+**Save to workflow** as the available destination on services that support
+workflow configuration. In a portable Orchestrator
 profile, run directories, host settings, executable and plugin paths,
 environment variables, and parameter template paths come from the destination
 backend profile.
