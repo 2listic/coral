@@ -1,4 +1,11 @@
 import { pendingSubmit } from './pendingSubmit'
+import { linkedWorkflows } from './linkedWorkflows.svelte'
+import { snapshotRootWorkflow } from './graphNavigation.svelte'
+import {
+  asLinkedDocument,
+  compactWorkflow,
+  hasWorkflowLinks,
+} from '../../../protocol/linkedWorkflows'
 import { chooseAction, confirmAction } from './confirmation.svelte'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
@@ -21,6 +28,12 @@ import { setEdges, setNodes, updateLastNodeId } from './nodes.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
 import { canvasActivityState } from './canvasActivity.svelte'
 import { canvasRunState } from './canvasRun.svelte'
+import {
+  edgesFromProtocolToFlow,
+  nodesFromProtocolToFlow,
+  rememberWorkflowMetadata,
+  validateGraphData,
+} from '../graph/graphParser'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
   isSubGraphNodeDefinition,
@@ -126,6 +139,7 @@ export const workflowService = {
     document: WireWorkflow,
     origin?: SavedWorkflowOrigin
   ) {
+    await linkedWorkflows.sync()
     const saved =
       'registries' in document ? document.backend_configuration : undefined
     const base = origin?.kind === 'local' ? origin.source : undefined
@@ -200,7 +214,20 @@ export const workflowService = {
         updated = true
         if (next) acceptRegistry(next)
       }
+      if (
+        'registries' in document &&
+        hasWorkflowLinks(asLinkedDocument(document).workflow)
+      )
+        document = await window.electron.workflow.resolveLinks(
+          document,
+          base && { directory: base.directory, fileName: base.fileName }
+        )
       const network = await migrateGraph(document)
+      if (
+        'registries' in document &&
+        hasWorkflowLinks(asLinkedDocument(document).workflow)
+      )
+        validateLinkedNetwork(network)
       if (useDesktop && saved) {
         const { id, plugin, version, plugins } = saved.backend
         const effective = registry?.__backend
@@ -252,7 +279,8 @@ export const workflowService = {
 
   async saveLocalDocument(
     network: WorkflowDocument,
-    target: LocalWorkflowTarget
+    target: LocalWorkflowTarget,
+    retainLinks = true
   ) {
     const document = workflowService.saveDocument(network)
     if (attachedProfile?.file) {
@@ -265,7 +293,7 @@ export const workflowService = {
         digest: attachedProfile.registry.__backend.configuration_digest,
       }
     }
-    return document
+    return retainLinks ? linkedWorkflows.forSave(document, target) : document
   },
 
   savePortableDocument(
@@ -273,7 +301,10 @@ export const workflowService = {
     includeProfile = true,
     saved?: SavedWorkflow
   ) {
-    const document = saved ?? workflowService.saveDocument(network)
+    const document = asLinkedDocument(
+      saved ?? workflowService.saveDocument(network)
+    )
+    document.workflow = compactWorkflow(document.workflow, () => undefined)
     if (!includeProfile) return document
     if (attachedProfile)
       document.backend_configuration = portableProfile(attachedProfile.document)
@@ -321,6 +352,40 @@ export const workflowService = {
     setServiceRegistry(definitions)
     openSource = document
     return { ...network, [editorSource]: document }
+  },
+  validateLinkedDocument(document: SavedWorkflow) {
+    const definitions = editorDefinitions(
+      document,
+      registry ?? bundledEditorRegistry()
+    )
+    const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    // Parent wiring is checked against the new groups before replacing the canvas.
+    validateLinkedNetwork(network)
+  },
+
+  applyDesktopDocument(document: SavedWorkflow, checkpoint = true) {
+    const definitions = editorDefinitions(
+      document,
+      registry ?? bundledEditorRegistry()
+    )
+    const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    const nodes = nodesFromProtocolToFlow(
+      network.workflow.nodes,
+      (type) => definitions[type] as StandardNodeDefinition
+    )
+    const edges = edgesFromProtocolToFlow(network.workflow.edges)
+    if (checkpoint) graphHistoryState.checkpoint()
+    setServiceRegistry(definitions)
+    openSource = document
+    setNodes(nodes)
+    setEdges(edges)
+    updateLastNodeId()
+    rememberWorkflowMetadata({
+      ...network,
+      [editorSource]: document,
+    } as Network)
   },
   get paletteLoading() {
     return paletteLoading
@@ -406,14 +471,19 @@ export const workflowService = {
     network: WorkflowDocument,
     expected_revision: string | null
   ): Promise<WorkflowSource> {
+    if (linkedWorkflows.hasLinks) {
+      await linkedWorkflows.sync()
+      network = { ...snapshotRootWorkflow(), extensions: network.extensions }
+    }
     const reply = await exchange({
       operation: 'write_workflow',
       location_id,
       configuration_digest,
       workflow_name,
-      network: association
-        ? workflowService.savePortableDocument(network)
-        : workflowService.saveDocument(network),
+      network:
+        association || linkedWorkflows.hasLinks
+          ? workflowService.savePortableDocument(network, Boolean(association))
+          : workflowService.saveDocument(network),
       expected_revision,
     })
     if (reply.operation !== 'write_workflow')
@@ -685,7 +755,9 @@ export const workflowService = {
     const reply = await exchange({
       operation: 'status',
       run_id,
-      network: workflowService.saveDocument(network),
+      network: await linkedWorkflows.forExecution(
+        workflowService.saveDocument(network)
+      ),
     })
     if (reply.operation !== 'status') throw new Error('Expected the run status')
     return record(reply.result)
@@ -839,6 +911,16 @@ async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
   return workflowService.openDocument(reply.result.network)
 }
 
+function validateLinkedNetwork(network: WorkflowDocument) {
+  function check(graph: Pick<Network, 'workflow'>) {
+    const [, invalid] = validateGraphData(graph as Network)
+    if (invalid.length) throw new Error(invalid[0].error)
+    for (const node of Object.values(graph.workflow.nodes))
+      if (isSubGraphNodeDefinition(node)) check(node.value)
+  }
+  check(network)
+}
+
 async function graphRequest(
   operation: 'validate' | 'submit',
   network: WorkflowDocument,
@@ -851,7 +933,13 @@ async function graphRequest(
       'Select a backend that supports workflow validation or execution'
     )
   const { configuration_digest, registry_digest } = registry.__backend
-  const saved = workflowService.saveDocument(network)
+  if (linkedWorkflows.hasLinks) {
+    await linkedWorkflows.sync()
+    network = { ...snapshotRootWorkflow(), extensions: network.extensions }
+  }
+  const saved = await linkedWorkflows.forExecution(
+    workflowService.saveDocument(network)
+  )
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
   const attempt = await pendingSubmit(registry.__backend.id, args, consent)
