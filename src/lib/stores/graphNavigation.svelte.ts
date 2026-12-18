@@ -26,6 +26,11 @@ import {
 } from '../graph/groupExposure'
 import { isNetworkCanvasNode } from '../graph/networkNodeCanvas'
 import {
+  enterStageInputs,
+  remapStageEdges,
+  stageInterface,
+} from '../graph/stageInputs'
+import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
   parseGraphWithQualifiedIds,
@@ -114,8 +119,19 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       networkNodeData.value.workflow.edges
     )
     const explicitGroup = Boolean(networkNodeData.group_bindings)
-    const lockedGroupPorts: NonNullable<GraphContext['lockedGroupPorts']> = {}
-    if (explicitGroup) {
+    const forwardsConfigurationInputs = !!(
+      backendNode && networkNodeData.workflow_inputs
+    )
+    let lockedGroupPorts: NonNullable<GraphContext['lockedGroupPorts']> = {}
+    if (forwardsConfigurationInputs) {
+      const stage = enterStageInputs(
+        nextNodes,
+        targetNode,
+        graphStackState.getTopContext()?.current.edges ?? []
+      )
+      nextNodes = stage.nodes
+      lockedGroupPorts = stage.locked
+    } else if (explicitGroup) {
       const [inputs, outputs] = internalGroupHandles(nextNodes, networkNodeData)
       for (const [direction, handles, prefix] of [
         ['inputs', inputs, 'input'],
@@ -159,9 +175,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       originalName: targetNode.data.name,
       parentNodeId: nodeId,
       usesRegistryPorts: backendNode,
-      forwardsConfigurationInputs: !!(
-        backendNode && networkNodeData.workflow_inputs
-      ),
+      forwardsConfigurationInputs,
       explicitGroup,
       lockedGroupPorts,
       registry,
@@ -204,6 +218,10 @@ export function snapshotRootWorkflow() {
         )
       : createNetworkNodeDefinition(child.label, nodes, edges)
     const parentEdges = parent.current.edges
+    const stage = child.forwardsConfigurationInputs
+      ? stageInterface(owner.data, nodes, edges)
+      : undefined
+    if (stage) remapStageEdges(parentEdges, owner.id, owner.data, stage)
     if (child.explicitGroup) {
       for (const edge of parentEdges) {
         for (const [side, direction, prefix] of [
@@ -231,7 +249,11 @@ export function snapshotRootWorkflow() {
         ...owner.data,
         name: child.label,
         ...(child.usesRegistryPorts
-          ? {}
+          ? stage && {
+              arguments: stage.arguments,
+              inputs: stage.inputs,
+              stage_inputs: stage.stage_inputs,
+            }
           : {
               arguments: updated.arguments,
               inputs: updated.inputs,
@@ -351,11 +373,19 @@ export const loadParentGraph = async (): Promise<void> => {
           )
         )
       : createNetworkNodeDefinition(...child)
+    const stage =
+      ownsWorkflow && currentContext.forwardsConfigurationInputs
+        ? stageInterface(
+            owner.data,
+            currentContext.current.nodes,
+            currentContext.current.edges
+          )
+        : undefined
     if (ownsWorkflow) {
       updatedNetworkNode.type = owner.data.type
       if (currentContext.usesRegistryPorts) {
-        updatedNetworkNode.arguments = owner.data.arguments
-        updatedNetworkNode.inputs = owner.data.inputs
+        updatedNetworkNode.arguments = stage?.arguments ?? owner.data.arguments
+        updatedNetworkNode.inputs = stage?.inputs ?? owner.data.inputs
         updatedNetworkNode.outputs = owner.data.outputs
       }
       updatedNetworkNode.value = {
@@ -407,6 +437,7 @@ export const loadParentGraph = async (): Promise<void> => {
             group_bindings: updatedNetworkNode.group_bindings,
             group_ports: updatedNetworkNode.group_ports,
           }),
+          ...(stage && { stage_inputs: stage.stage_inputs }),
         },
       }
     })
@@ -421,6 +452,8 @@ export const loadParentGraph = async (): Promise<void> => {
     // Remove edges that became stale because the subnetwork interface changed
     // (out-of-bounds handle indices or type mismatches after boundary rebuild).
     let restoredEdges = cloneEdges(parentContext.current.edges)
+    if (stage && isNetworkCanvasNode(owner))
+      remapStageEdges(restoredEdges, owner.id, owner.data, stage)
     if (currentContext.explicitGroup && isNetworkCanvasNode(owner)) {
       for (const { direction, port } of Object.values(
         currentContext.lockedGroupPorts ?? {}

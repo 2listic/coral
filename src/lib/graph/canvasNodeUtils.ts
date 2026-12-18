@@ -1,4 +1,3 @@
-import { inheritedParameters } from '../parameters/configurationPreview'
 import { preservesConfiguration } from '../parameters/configurationSchema'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
@@ -29,11 +28,7 @@ import {
   primitiveConfiguration,
 } from '../parameters/primitiveConfiguration'
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
-import {
-  handleIdToIndex,
-  parameterHandle,
-  parameterHandlePath,
-} from './handleIds'
+import { handleIdToIndex, parameterHandlePath } from './handleIds'
 import {
   configurationInputPath,
   isConfigurationInput,
@@ -615,38 +610,6 @@ export const acceptsConnectionSource = (
   )
 }
 
-function compatibleFilePaths(
-  availableNodes: NodeDefinitions[]
-): CompatibleNodeOption[] {
-  return availableNodes.flatMap((definition) => {
-    if (
-      !('path_source' in definition) ||
-      !definition.path_source ||
-      !definition.configuration
-    )
-      return []
-    const { path, configuration: preset } = definition.path_source
-    const configuration = inheritedParameters(
-      definition.configuration,
-      preset ?? {}
-    )
-    if (!parameterAtPath(configuration, path)) return []
-    return [
-      {
-        nodeDefinition: {
-          ...definition,
-          configuration,
-          configuration_exposures: {
-            exposures: [{ path, type: 'string', input: false, output: true }],
-          },
-        },
-        handleId: parameterHandle('output', path),
-        argumentName: path[path.length - 1],
-      },
-    ]
-  })
-}
-
 function connectionParameterPath(data: NodeDefinitions, handle: string) {
   const exposed = parameterHandlePath(handle)
   if (exposed) return exposed.path
@@ -835,19 +798,9 @@ export const resolveConnectionAndCompatibleNodes = (
     }
   }
   const nodeType = data.type
-  const parameter = parameterHandlePath(connectStartParams.handleId)
-  const targetIsParameterInput =
-    connectStartParams.handleType === 'target' &&
-    parameter?.direction === 'input'
   const targetIsConfigurationInput =
     connectStartParams.handleType === 'target' &&
     configurationInputPath(data, connectStartParams.handleId) !== undefined
-  const suggestedName =
-    targetIsParameterInput &&
-    data.workflow_inputs &&
-    parameter.path[0] === '$workflow'
-      ? formatSuggestedNodeName(parameter.path.at(-1) ?? '')
-      : undefined
   const compatibleOptions =
     connectStartParams.handleType === 'source'
       ? findCompatibleTargetNodesAsOptions(
@@ -868,15 +821,6 @@ export const resolveConnectionAndCompatibleNodes = (
           isConfigurationInput(data, connectStartParams.handleId)
         ) // 'target'
 
-  if (
-    targetIsParameterInput &&
-    data.workflow_inputs &&
-    parameter.path[0] === '$workflow' &&
-    connectionTypes.includes('std::string')
-  ) {
-    compatibleOptions.push(...compatibleFilePaths(availableNodes))
-  }
-
   return {
     connectionType,
     connectionName,
@@ -895,7 +839,6 @@ export const resolveConnectionAndCompatibleNodes = (
           parameterValue
         )
       ),
-    ...(suggestedName && { suggestedName }),
   }
 }
 

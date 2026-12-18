@@ -7,14 +7,14 @@
     groupPortKey,
     setGroupExposure,
   } from '../../graph/groupExposure'
-  import { edgeHandle, parameterHandlePath } from '../../graph/handleIds'
+  import { edgeHandle } from '../../graph/handleIds'
   import { isShareableGroupOutput, portId } from '../../graph/networkNode'
   import { getEdges, getNodes, setNodes } from '../../stores/nodes.svelte'
   import {
     graphHistoryState,
     graphStackState,
   } from '../../stores/graphStack.svelte'
-  import { isForwardedConfigurationInput } from '../../parameters/parameterNodeCanvas'
+  import { configurationInputPath } from '../../parameters/parameterPorts'
   import type { NodeDefinitions } from '../../types/nodeTypes'
 
   let {
@@ -47,8 +47,18 @@
       (edge) => edge[type] === nodeId && edgeHandle(edge, type) === id
     ).length
   )
+  // Inside a CORAL stage only inputs bound to a configuration value can become stage inputs.
+  const stageInput = $derived(
+    Boolean(
+      context?.forwardsConfigurationInputs &&
+        type === 'target' &&
+        nodeData &&
+        configurationInputPath(nodeData, id) !== undefined
+    )
+  )
+  const togglable = $derived(Boolean(context?.explicitGroup) || stageInput)
   const blockedByInternalEdge = $derived(
-    context?.explicitGroup &&
+    togglable &&
       nodeData &&
       (type === 'source'
         ? !isShareableGroupOutput(nodeData, id, used)
@@ -61,32 +71,17 @@
         ? 'This port has no remaining capacity for an external connection.'
         : undefined
   )
-  const forwarded = $derived(
-    Boolean(node && isForwardedConfigurationInput(node, id))
-  )
-  const forwardedOnParent = $derived(
-    parameterHandlePath(id)?.path[0] === '$workflow' &&
-      Boolean(
-        nodeData && 'workflow_inputs' in nodeData && nodeData.workflow_inputs
-      )
-  )
   const exposed = $derived(
-    forwarded ||
-      forwardedOnParent ||
-      Boolean(
-        node &&
-          !blockedByInternalEdge &&
-          getGroupExposure(node, id) !== undefined
-      )
+    Boolean(
+      node && !blockedByInternalEdge && getGroupExposure(node, id) !== undefined
+    )
   )
   const showExposure = $derived(
-    context?.explicitGroup ||
-      forwardedOnParent ||
-      graphStackState.forwardsConfigurationInputs()
+    Boolean(context?.explicitGroup || context?.forwardsConfigurationInputs)
   )
 
   function toggle(event: MouseEvent | KeyboardEvent) {
-    if (!context?.explicitGroup) return
+    if (!togglable) return
     event.stopPropagation()
     event.preventDefault()
     if (!node || !nodeData || !stableId || reason) return
@@ -112,19 +107,11 @@
   ]}
   title={showExposure
     ? [
-        forwardedOnParent
-          ? 'Exposed from child workflow'
-          : exposed
-            ? 'Exposed on parent'
-            : 'Internal port',
+        exposed ? 'Exposed on parent' : 'Internal port',
         `ID: ${stableId ?? id}`,
         `Type: ${portType}`,
         tooltip,
-        forwarded
-          ? 'Change exposure in the node configuration.'
-          : context?.explicitGroup
-            ? (reason ?? 'Double-click to change exposure.')
-            : undefined,
+        togglable ? (reason ?? 'Double-click to change exposure.') : undefined,
       ]
         .filter(Boolean)
         .join('\n')
@@ -132,7 +119,7 @@
   aria-label={showExposure
     ? `${exposed ? 'Exposed' : 'Internal'} port ${stableId ?? id}, ${portType}`
     : undefined}
-  tabindex={context?.explicitGroup ? 0 : undefined}
+  tabindex={togglable ? 0 : undefined}
   ondblclick={toggle}
   onkeydown={(event) => {
     if (event.key === 'Enter' || event.key === ' ') toggle(event)
