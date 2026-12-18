@@ -170,7 +170,7 @@
       data.node_type === NodeType.PRIMITIVE
   )
   let literalType = $derived(
-    scalar
+    scalar && data.type !== Type.UNSIGNED_INT
       ? {
           boolean: Type.BOOLEAN,
           integer: Type.INT,
@@ -569,10 +569,9 @@
       case Type.UNSIGNED_INT:
       case Type.UNSIGNED:
         return (
-          !isNaN(numValue) &&
-          Number.isInteger(numValue) &&
+          /^[+-]?\d+$/.test(safeValue) &&
           numValue >= 0 &&
-          safeValue.trim() !== ''
+          numValue <= 4294967295
         )
       case Type.INT:
         return (
