@@ -1,7 +1,7 @@
 # Remote setup guide
 
 How to connect the DealiiX Electron app (running locally) to a real remote machine
-that runs the CORAL + Slurm containers.
+that runs the coral-cpp and Slurm containers.
 
 ## Architecture
 
@@ -13,7 +13,7 @@ Local machine
   │   to container:22                      └─ container coral-ssh-slurm
   │                                             sshd on :22 (mapped to host :2222)
   │                                             Slurm (slurmctld + slurmd)
-  │                                             CORAL binary at /app/build/core/coral
+  │                                             coral-cpp binary at /app/build/core/coral-cpp
   │
   ├─ HTTP → localhost:8008 ──────→ coral-visualizer container
   └─ HTTP → localhost:8080 ──────→ coral-remote-server container (optional)
@@ -31,11 +31,10 @@ into the container as `root` through the tunnel, but that risk is contained insi
 
 ## Step 1 — clone the repository on the remote machine
 
-Generate a personal access token on GitHub (Settings → Developer settings → Personal access tokens)
-with `repo` scope, then clone with it:
+Clone the public repository and its submodules.
 
 ```bash
-git clone --recursive https://<your-github-token>@github.com/2listic/dealiiX-platform.git
+git clone --recursive https://github.com/2listic/coral.git
 ```
 
 The `--recursive` flag is required to also fetch the `coral` and other submodules.
@@ -89,7 +88,7 @@ files and will report permission errors in edit mode.
 docker compose up -d --build
 ```
 
-## Step 6 — build CORAL inside the container
+## Step 6 — build coral-cpp inside the container
 
 This takes several minutes the first time:
 
@@ -117,7 +116,7 @@ Open Settings → Execution Mode → Remote. Through the tunnel the ports match 
 | Username          | `root`                                                  |
 | SSH key path      | `~/.ssh/id_ed25519` (your local private key)            |
 | Working directory | `/app/shared-data`                                      |
-| Coral binary path | `/app/build/core/coral`                                 |
+| Coral binary path | `/app/build/core/coral-cpp`                                 |
 | Coral plugin path | `/app/build/backends/dealii/libcoral_backend_dealii.so` |
 
 Click **Save & Sync Execution** to verify the connection.
@@ -132,7 +131,7 @@ ssh -p 2222 root@localhost 'echo hello'
 ssh -p 2222 root@localhost 'sinfo'
 
 # CORAL binary exists
-ssh -p 2222 root@localhost '/app/build/core/coral --help'
+ssh -p 2222 root@localhost '/app/build/core/coral-cpp --help'
 
 # Visualizer is reachable
 curl http://localhost:8008

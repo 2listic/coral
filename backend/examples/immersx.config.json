@@ -61,8 +61,8 @@
           "documentation": ""
         },
         "binary": {
-          "value": "/opt/coral/bin/Release/coral",
-          "default_value": "/opt/coral/bin/Release/coral",
+          "value": "/opt/coral/bin/Release/coral-cpp",
+          "default_value": "/opt/coral/bin/Release/coral-cpp",
           "pattern": "[Anything]",
           "pattern_description": "[Anything]",
           "documentation": ""

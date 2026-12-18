@@ -5,7 +5,7 @@
  */
 
 /** Author string stamped on every export produced by this app. */
-export const AUTHOR = 'dealiix-platform'
+export const AUTHOR = 'Coral'
 
 /** Protocol version of the exported JSON envelope. */
 export const PROTOCOL_VERSION = 1
