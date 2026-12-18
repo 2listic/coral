@@ -443,6 +443,8 @@ export type SubGraphNodeDefinition = {
   configuration_exposable?: boolean
   file_references?: FileReferenceTemplates
   workflow_inputs?: boolean
+  /** A CORAL stage's inputs bound to child inputs, by label; each label is also an input argument. */
+  stage_inputs?: Record<string, GroupEndpoint>
   hidden?: boolean
   value: Network
   name: string
@@ -455,10 +457,9 @@ export type SubGraphNodeDefinition = {
 
 export type GroupPortDirection = 'inputs' | 'outputs'
 
-export type GroupBindings = Record<
-  GroupPortDirection,
-  { node: string; port: string }[]
->
+export type GroupEndpoint = { node: string; port: string }
+
+export type GroupBindings = Record<GroupPortDirection, GroupEndpoint[]>
 
 /**
  * Union of all node definition types that can be placed on the canvas —

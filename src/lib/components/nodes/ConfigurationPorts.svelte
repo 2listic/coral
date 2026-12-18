@@ -19,18 +19,14 @@
     isOverloadNodeDefinition(data) ? [] : nodeParameterExposures(data)
   )
   let sections = $derived(groupExposuresBySection(exposures))
-  const displayPath = (path: string[]) =>
-    'workflow_inputs' in data && data.workflow_inputs && path[0] === '$workflow'
-      ? [`Child node ${path[1]}`, ...path.slice(2)]
-      : path
 </script>
 
 {#each sections as group (JSON.stringify(group.section))}
   {#if group.section.length > 0}
-    <div class="section">{parameterPathLabel(displayPath(group.section))}</div>
+    <div class="section">{parameterPathLabel(group.section)}</div>
   {/if}
   {#each group.exposures as exposure (JSON.stringify(exposure.path))}
-    <div class="row" title={parameterPathLabel(displayPath(exposure.path))}>
+    <div class="row" title={parameterPathLabel(exposure.path)}>
       {#if exposure.input}
         <GroupPortHandle
           nodeId={id}

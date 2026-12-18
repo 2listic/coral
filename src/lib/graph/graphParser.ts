@@ -216,9 +216,11 @@ const validationNodeData = (
       return node
     }
     const definition = getNodeData(node.type)
+    const instance = withInstanceFilePorts(definition, node)
     return {
-      ...withInstanceFilePorts(definition, node),
+      ...instance,
       ...node,
+      ...withStageArguments(instance, node),
       workflow_inputs: definition.workflow_inputs,
     }
   }
@@ -346,8 +348,7 @@ const mergeNodeData = (
         ...definition,
         ...protocolNode,
         name: protocolNode.name ?? definition.name ?? protocolNode.type,
-        arguments: definition.arguments,
-        inputs: definition.inputs,
+        ...withStageArguments(definition, protocolNode),
         outputs: definition.outputs,
       }
     }
@@ -633,6 +634,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         name: data.name,
         ...(data.group_ports && { group_ports: data.group_ports }),
         ...(data.group_bindings && { group_bindings: data.group_bindings }),
+        ...(data.stage_inputs && { stage_inputs: data.stage_inputs }),
         ...(data.file_inputs && { file_inputs: data.file_inputs }),
         ...(data.file_outputs && { file_outputs: data.file_outputs }),
         arguments: data.arguments,
@@ -781,4 +783,29 @@ export const parseGraphWithQualifiedIds = (
   if (importedGeneration === graphStackState.generation)
     Object.assign(network, importedMetadata)
   return addQualifiedIds(network)
+}
+
+// ── Private helpers ──
+
+/**
+ * Appends a stage's input arguments, one per label in `stage_inputs`, after the registry ones.
+ * @param definition - The stage's registry definition.
+ * @param node - The protocol node, whose arguments include its stage inputs.
+ * @returns The arguments and input indices the canvas draws.
+ */
+function withStageArguments(
+  definition: StandardNodeDefinition,
+  node: SubGraphNodeDefinition
+): Pick<StandardNodeDefinition, 'arguments' | 'inputs'> {
+  const labels = node.stage_inputs ?? {}
+  const extra = (node.arguments ?? []).filter(
+    (arg) => arg.port_id !== undefined && arg.port_id in labels
+  )
+  return {
+    arguments: [...definition.arguments, ...extra],
+    inputs: [
+      ...definition.inputs,
+      ...extra.map((_, i) => definition.arguments.length + i),
+    ],
+  }
 }

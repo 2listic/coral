@@ -39,29 +39,7 @@ import {
 import { edgeHandle, parameterHandlePath } from '../graph/handleIds'
 import { portId } from '../graph/networkNode'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
-import {
-  configurationInputPath,
-  findParameterExposure,
-  parameterExposureForHandle,
-} from './parameterPorts'
-
-/** Whether this configuration input is visible on the delegated stage. */
-export function isForwardedConfigurationInput(
-  node: Node,
-  handle: string
-): boolean {
-  return (
-    graphStackState.forwardsConfigurationInputs() &&
-    !!parameterExposureForHandle(
-      node.data as StandardNodeDefinition,
-      handle,
-      'input'
-    ) &&
-    !getEdges().some(
-      (edge) => edge.target === node.id && edge.targetHandle === handle
-    )
-  )
-}
+import { configurationInputPath, findParameterExposure } from './parameterPorts'
 
 /**
  * Returns the handle of a primitive's `value` input.
@@ -106,13 +84,11 @@ export function primitiveValueSource(
     }
   }
   const context = graphStackState.getTopContext()
-  const exposed =
-    isForwardedConfigurationInput(node, handle) ||
-    Boolean(
-      context?.explicitGroup &&
-        (context.lockedGroupPorts?.[groupPortKey(node, handle)] ||
-          getGroupExposure(node, handle) !== undefined)
-    )
+  const exposed = Boolean(
+    (context?.explicitGroup || context?.forwardsConfigurationInputs) &&
+      (context.lockedGroupPorts?.[groupPortKey(node, handle)] ||
+        getGroupExposure(node, handle) !== undefined)
+  )
   return exposed ? { handle, source: 'the parent canvas' } : undefined
 }
 

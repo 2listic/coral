@@ -108,8 +108,11 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     const openChild = () => parent.getByTitle('Open subnetwork').click()
     const back = () =>
       page.getByRole('button', { name: 'Back', exact: true }).click()
-    const forwarded = parameterHandle('input', ['$workflow', '0', 'Time step'])
-    const parentInput = parent.locator(`[data-handleid="${forwarded}"]`)
+    const timeStep = parameterHandle('input', ['Time step'])
+    const parentInput = parent
+      .locator('.input-port')
+      .filter({ hasText: 'Time step' })
+      .locator('.svelte-flow__handle')
     await expect(parentInput).toHaveCount(0)
     await openChild()
     const configure = page.getByRole('button', {
@@ -128,8 +131,13 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       await configure.click()
       await expect(step).toHaveValue(value)
     }
+    // Expose creates the port on the node; a double-click forwards it to the stage.
     await page.getByTitle('Expose Time step as a graph input').click()
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page
+      .getByRole('group', { name: 'Application request', exact: true })
+      .locator(`[data-handleid="${timeStep}"]`)
+      .dblclick()
     await back()
     await expect(parent.getByText('Time step', { exact: true })).toBeVisible()
     await expect(parentInput).toBeVisible()
@@ -140,12 +148,10 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await openChild()
     await back()
     await expect(edges).toHaveCount(1)
-    const actions = page.getByRole('complementary', {
-      name: 'Workflow actions',
-    })
-    const fileMenu = actions.getByTitle('Import / Export', { exact: true })
+    const fileMenu = page.getByTitle('Import / Export', { exact: true })
+    const menu = page.getByRole('menu')
     await fileMenu.click()
-    await actions.getByRole('button', { name: 'Save', exact: true }).click()
+    await menu.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
       page.getByText('Graph saved in', { exact: false })
     ).toBeVisible()
@@ -154,14 +160,12 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     const [edge] = Object.values(saved.workflow.edges) as {
       target: { node: string; port: string }
     }[]
-    expect(stage.inputs[edge.target.port]).toEqual({
-      node: '0',
-      port: parameterHandle('input', ['Time step']),
-    })
+    expect(edge.target.port).toBe('Time step')
+    expect(stage.inputs['Time step']).toEqual({ node: '0', port: timeStep })
     const loaded = page.getByText('New graph was loaded', { exact: true })
     await expect(loaded).toBeHidden()
     await fileMenu.click()
-    await actions
+    await menu
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
     await expect(loaded).toBeVisible()
