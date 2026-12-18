@@ -120,7 +120,23 @@ test('restores pan and zoom independently for each visited graph', async ({
   await assertView(outerView)
   await openGroup('Inner group', 'Grandchild action')
   await assertView(innerView)
+
+  await canvas.getByRole('button', { name: /Mini Map/ }).dblclick()
+  await expect
+    .poll(async () => {
+      const [frame, child] = await Promise.all([
+        canvas.boundingBox(),
+        node('Grandchild action').boundingBox(),
+      ])
+      if (!frame || !child) return Infinity
+      return Math.hypot(
+        child.x + child.width / 2 - (frame.x + frame.width / 2),
+        child.y + child.height / 2 - (frame.y + frame.height / 2)
+      )
+    })
+    .toBeLessThan(2)
   await back('Child action')
+  await assertView(outerView)
   await back('Root action')
   await assertView(rootView)
 
@@ -205,4 +221,6 @@ test('fits a wide imported workflow and allows zooming out further', async ({
   )
   await page.mouse.wheel(0, 1000)
   await expect.poll(zoom).toBeLessThan(fitted)
+  await canvas.getByRole('button', { name: /Mini Map/ }).dblclick()
+  await expect.poll(zoom).toBeCloseTo(fitted, 4)
 })
