@@ -17,7 +17,19 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       backend: { id: 'independent' },
       workflow: {
         nodes: {
-          0: { type: 'bool', value: 'true', position: { x: 50, y: 70 } },
+          0: {
+            type: 'bool',
+            configuration: {
+              value: {
+                value: 'true',
+                default_value: 'false',
+                documentation: '',
+                pattern: '[Bool]',
+                pattern_description: '[Bool]',
+              },
+            },
+            position: { x: 50, y: 70 },
+          },
           1: {
             type: 'independent::Check',
             position: { x: 350, y: 70 },
@@ -55,8 +67,6 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
           configuration: {
             value: { value: 'false', default_value: 'false', documentation: '',
               pattern: '[Bool]', pattern_description: '[Bool]' },
-            output_value: { value: '{value}', default_value: '{value}', documentation: '',
-              pattern: '[Anything]', pattern_description: '[Anything]' },
           },
         },
         'independent::Check': { type: 'independent::Check', node_type: 'void_function',
@@ -70,7 +80,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       }
     } else if (operation === 'submit') {
       const { nodes, edges } = request.network.workflow
-      if (nodes['0'].name !== 'Enable check' || nodes['0'].value !== 'false' ||
+      if (nodes['0'].name !== 'Enable check' || nodes['0'].configuration?.value !== 'false' ||
           Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
         throw Error('Expected the updated bool wired to the boolean input')
       }
@@ -107,14 +117,14 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       sidebar.getByTestId('sidebar-node').filter({ hasText: 'bool' })
     ).toBeVisible()
     await choose('Import / Export', 'Import Graph')
-    const option = page.getByRole('group', { name: 'bool', exact: true })
-    const checked = option.getByRole('checkbox', { name: 'Toggle bool' })
+    const option = page.getByRole('group', { name: 'Bool', exact: true })
+    const checked = option.getByRole('checkbox', { name: 'Toggle Bool' })
     await expect(checked).toBeChecked()
     // A primitive's value is edited on its port: with no other setting, it has no configuration.
     await expect(
-      option.getByRole('button', { name: 'Configure bool' })
+      option.getByRole('button', { name: 'Configure Bool' })
     ).toHaveCount(0)
-    await option.getByTitle('Toggle bool').click()
+    await option.getByTitle('Toggle Bool').click()
     await expect(checked).not.toBeChecked()
     await choose('Layout', 'Undo')
     await expect(checked).toBeChecked()
