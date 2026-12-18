@@ -78,5 +78,15 @@
     "spec": "run-actions",
     "test": "the Run menu uses the root backend operations and their diagnostics",
     "firstSteps": true
+  },
+  {
+    "id": "add-a-new-node",
+    "area": "Workflow editor",
+    "section": "Canvas",
+    "title": "Add a new node",
+    "description": "Add a new node",
+    "spec": "add-a-new-node",
+    "test": "Add a new node",
+    "firstSteps": false
   }
 ]

@@ -190,8 +190,13 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
             .getByText(vtkPath.split('/').at(-1)!, { exact: true })
             .first()
         ).toBeVisible({ timeout: 15_000 })
+        // The pipeline is populated before the first image arrives from VTK.
+        const renderedFrame = view.locator('canvas + img[src^="blob:"]')
+        await expect(renderedFrame).toBeVisible()
+        await renderedFrame.evaluate((image: HTMLImageElement) =>
+          image.decode()
+        )
         await view.getByRole('button', { name: /reset camera/i }).click()
-        await expect(view.locator('canvas').first()).toBeVisible()
         await viewerClip.step(
           view,
           'The dataset is available in the Coral Visualizer pipeline.',

@@ -1,7 +1,6 @@
 import { tutorial } from './tutorials/capture'
 import path from 'path'
 import { test, expect } from './fixtures'
-import { connectHandles } from './helpers'
 
 const TWO_NODES_FIXTURE = path.resolve('e2e/fixtures/two-nodes-no-edges.json')
 
@@ -28,11 +27,12 @@ test('connecting an output handle to a compatible input handle creates an edge',
     await page.mouse.wheel(0, 300)
   }
   await clip.frameNodes(canvas, nodes.first(), nodes.last())
-  await clip.step(page, 'Start at the output port.', { target: sourceHandle })
-  await clip.step(page, 'Drag to the compatible input port.', {
-    target: targetHandle,
-  })
-  await connectHandles(page, sourceHandle, targetHandle)
+  await clip.connectPorts(
+    page,
+    'Drag from the output port to the input port.',
+    sourceHandle,
+    targetHandle
+  )
 
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
   await clip.step(page, 'The line shows the connection.')

@@ -1,7 +1,6 @@
 import { tutorial } from './tutorials/capture'
 import path from 'path'
 import { test, expect } from './fixtures'
-import { connectHandles } from './helpers'
 
 const TWO_NODES_FIXTURE = path.resolve('e2e/fixtures/two-nodes-no-edges.json')
 
@@ -144,10 +143,11 @@ test('exposes only declared group ports and preserves the parent edge while edit
   await clip.step(page, 'The port is available on the group node.', {
     target: group,
   })
-  await clip.finish()
-
-  await group.getByTitle('Open subnetwork').click()
+  await open.click()
   await expect(free).toHaveClass(/group-port-exposed/)
+  await clip.step(page, 'Double-click again to remove the exposure.', {
+    target: free,
+  })
   await free.dblclick()
   await expect(free).toHaveClass(/group-port-internal/)
   await free.dblclick()
@@ -155,19 +155,24 @@ test('exposes only declared group ports and preserves the parent edge while edit
     name: 'Internal source',
     exact: true,
   })
-  await connectHandles(
+  await clip.connectPorts(
     page,
+    'Drag from the internal source to connect the port inside the group.',
     internalSource.locator('.svelte-flow__handle.source'),
     free
   )
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
   await expect(free).toHaveClass(/group-port-internal/)
   await expect(free).toHaveAttribute('title', /no remaining capacity/)
+  await clip.step(page, 'The connected input has no capacity left to expose.', {
+    target: free,
+  })
   await free.dblclick()
   await expect(free).toHaveClass(/group-port-internal/)
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(1)
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+  await clip.finish()
 })
 
 test('creates an empty group, enters it and builds a nested group there', async ({
