@@ -1,6 +1,6 @@
-# Run Coral in Docker (Remote mode with Slurm + SSH)
+# Run coral-cpp in Docker (Remote mode with Slurm + SSH)
 
-This approach simulates a remote HPC cluster using Docker containers: one container runs Coral with a Slurm scheduler and an SSH server, another runs the Coral visualizer. Use this to test the **remote + coral** execution mode without real cluster access.
+This approach simulates a remote HPC cluster using Docker containers: one container runs coral-cpp with a Slurm scheduler and an SSH server, another runs the Coral visualizer. Use this to test the **remote + coral** execution mode without real cluster access.
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ Then:
 docker compose up -d
 ```
 
-To rebuild images (e.g. after updating the `coral` submodule or changing `Dockerfile.coral`):
+To rebuild images (e.g. after updating the `coral-cpp` submodule or changing `Dockerfile.coral`):
 
 ```bash
 docker compose up -d --build
@@ -52,7 +52,7 @@ chmod a+w containers/shared-data
 This only needs to be done once. Without it the visualizer will fail to save
 files and will report permission errors in edit mode.
 
-## Build Coral inside the container
+## Build coral-cpp inside the container
 
 Connect via SSH:
 
@@ -77,7 +77,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
 
 In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
 
-Declare the container as an SSH host in the Python profile. Set its work and run directories on that host and point the CORAL target to the binary and plugin built in the container.
+Declare the container as an SSH host in the Python profile. Set its work and run directories on that host and point the coral-cpp target to the binary and plugin built in the container.
 
 ## Shared data folder
 
@@ -86,7 +86,7 @@ Declare the container as an SSH host in the Python profile. Set its work and run
 - `coral-ssh-slurm` at `/app/shared-data/`
 - `coral-visualizer` at `/deploy/data/`
 
-Graph files written by the app and output files (`.vtk`, Slurm logs) produced by CORAL are all accessible here. You can inspect them locally or from inside the container:
+Graph files written by the app and output files (`.vtk`, Slurm logs) produced by coral-cpp are all accessible here. You can inspect them locally or from inside the container:
 
 ```bash
 docker exec -it coral-ssh-slurm cat /app/shared-data/graph.json
@@ -98,13 +98,13 @@ docker exec -it coral-ssh-slurm cat /app/shared-data/graph.json
 
 ```bash
 cd /app
-./build/core/coral --plugin ./build/backends/dealii/libcoral_backend_dealii.so register --registry-path shared-data/registry.json
+./build/core/coral-cpp --plugin ./build/backends/dealii/libcoral_backend_dealii.so register --registry-path shared-data/registry.json
 ```
 
 ### Run a graph directly
 
 ```bash
-/app/build/core/coral --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json --touch-dir node-execution-status
+/app/build/core/coral-cpp --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json --touch-dir node-execution-status
 ```
 
 ### Read a file from outside the container
@@ -120,10 +120,10 @@ srun whoami
 sbatch --wrap="echo Hello from \$(hostname)" --output=hello.out
 ```
 
-### Test Slurm + Coral together
+### Test Slurm and coral-cpp together
 
 ```bash
-sbatch --wrap="/app/build/core/coral --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json"
+sbatch --wrap="/app/build/core/coral-cpp --plugin /app/build/backends/dealii/libcoral_backend_dealii.so run /app/shared-data/graph.json"
 ```
 
 ### Inspect a Slurm job (e.g. job id 2)

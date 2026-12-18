@@ -1,6 +1,6 @@
-# dealii-X Platform
+# Coral
 
-[Read the documentation](https://2listic.github.io/dealiiX-platform/) for installation, execution guides, the workflow contract, and the CORAL components.
+[Read the documentation](https://2listic.github.io/coral/) for installation, execution guides, the workflow contract, and the CORAL components.
 
 A workflow editor builds a graph from the root backend’s registry. The registry
 declares the available nodes, their ports and their editable parameters. The
@@ -14,11 +14,18 @@ run and its results. CORAL and standalone programs run behind that service.
 
 ### Cloning the repository
 
-When cloning for the first time use `--recursive` flag to get also the Coral submodule  
-`git clone --recursive git@github.com:2listic/dealiiX-platform.git`
+Clone Coral with its C++ runtime, visualizer, and remote server submodules.
 
-Or if you already cloned the repo, use  
-`git submodule update --init --recursive`
+```bash
+git clone --recurse-submodules https://github.com/2listic/coral.git
+```
+
+For an existing checkout, pull the updated `.gitmodules`, then synchronize and fetch the submodules.
+
+```bash
+git submodule sync --recursive
+git submodule update --init --recursive
+```
 
 ### Install all the dependencies
 
