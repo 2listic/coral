@@ -97,7 +97,7 @@ An explicit descriptor takes precedence over native pattern hints. The backend v
 
 ### Gear and capabilities
 
-The editor offers a gear when the definition supplies instance port families or a `configuration` template and opens a delegated workflow using its embedded registry. The optional boolean capabilities default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` forwards child inputs, `supports_run_when` offers a stage execution condition, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
+The editor offers a gear when the definition supplies instance port families or a `configuration` template and opens a delegated workflow using its embedded registry. The optional boolean capabilities default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` allows a delegated stage to expose child inputs, `supports_run_when` offers a stage execution condition, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
 
 A backend offers only the authoring features its definitions declare, and a client offers each one only where it is declared. The following are optional: a `dynamic_ports` family with `binding: "name"` (saved as `instance_ports`), the `path` and `alias` File bindings (saved as `file_inputs` and `file_outputs`), a registry-declared `parameter_resource`, configuration previews, and the `resolve_files`, `read_parameters` and `write_parameters` operations. Each nonempty list in `instance_ports` requires a declared name family in its direction. An empty list is equivalent to an omitted direction.
 
@@ -138,12 +138,12 @@ When this operation is unavailable the desktop supports ordinary string editing
 and explicit parameter overrides.
 
 A primitive may declare a typed `configuration.value` and a string
-`configuration.output_value`. An exposed `value` input takes precedence
-over the local value when connected. The backend evaluates the expression
+`configuration.output_value`. A connected `value` input takes precedence
+over the local value. The backend evaluates the expression
 before scheduling and returns the input and result as typed JSON scalars
-in the node's `input_value` and `output_value` status fields. Clients leave
-connected input fields blank until their backend reports a value for the
-current workflow. Expression references are restricted to the effective
+in the node's `input_value` and `output_value` status fields. A client never
+presents a value for a connected input that its backend has not reported for
+the current workflow. It may identify the connected source instead. Expression references are restricted to the effective
 input and the effective configuration of the node connected to it.
 
 Discovery and parameter-resource reads expose the same editor hints for the same field. A backend may offer `read_parameters` and `write_parameters`. The client sends an opaque `resource_id`, the owning `target_type` and the configuration revision. Reading returns a JSON [parameter tree](parameters.schema.json) and an opaque revision. Writing sends the edited tree and its expected revision. A stale write fails and leaves the current resource intact. A node definition may declare `parameter_resource: {target_type, resource_id}`. Pass both fields verbatim; the visible node and the resource owner can have different types. For a saved literal explicitly marked with `parameter_bindings`, its value is the resource ID and the nearest enclosing delegated stage is its owner. Transparent groups preserve that ownership. Clients use the same node configuration entry point for inline values and declared resources. A filename extension carries no editing semantics.
@@ -191,9 +191,11 @@ signatures so a client can open a workflow offline.
 
 Each nonempty direction uses one representation matching its family. An alias identifies a role by `id`, a path names a relative file, and a named port records its declared wire type. A member ID is unique within its direction, including retained static ports.
 
-Instance parameter exposures identify a source and parameter path. A group
-binds its external ports to immediate child endpoints. A delegated stage
-declares the registry scope of its embedded workflow.
+Instance parameter exposures identify a source and parameter path. A group,
+and a delegated stage that allows it, binds its external inputs to immediate
+child endpoints; a group also binds its outputs. A connection to a child input
+the stage does not bind is invalid. A delegated stage declares the registry
+scope of its embedded workflow.
 
 A backend that supports sharing an unlimited output can resolve an external
 group binding to a child output already used inside the group. Apply any
@@ -244,17 +246,16 @@ The saved workflow stays intact. The backend applies its configured execution po
 
 ### Elementary values
 
-An elementary node can expose one input at the configuration path
-`["value"]`. The port accepts the type advertised by that node, including
-native elementary types such as `std::vector<double>`. The configuration leaf
-is the default when the input is unconnected. The ordinary output retains its
-registered type. The editor enables this exposure when creating an elementary
-node and keeps the exposure on the saved node instance.
+An elementary node declares a `value` input port with
+`configuration_path: ["value"]`. The port accepts the type advertised by that
+node, including native elementary types such as `std::vector<double>`. An
+input with a `configuration_path` is optional: its configuration leaf is the
+value when the input is unconnected. The ordinary output retains its
+registered type.
 
-An output marked `runtime_value` becomes available when its stage succeeds.
-A primitive connected to it is scheduled after that value has been produced. Preflight leaves those values unresolved. Run status reports
-the result in `output_value` and the connected primitive's input in
-`input_value`.
+A connection into an input with a `configuration_path` MUST come from a literal, a configuration output or an output marked `runtime_value`. A configuration output is an output with a `configuration_path` or a virtual parameter output. Validate and submit reject any other source.
+
+An output marked `runtime_value` becomes available when its stage succeeds. The backend MUST make it available before an input connected to it is consumed; how it schedules and materializes the value is the backend's choice. Preflight leaves those values unresolved. Run status reports the produced value in the producer's `port_values` and the connected primitive's input in `input_value`.
 
 ## Validate and submit
 

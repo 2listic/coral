@@ -384,7 +384,9 @@ test('evaluates typed primitive literals before submitting any stages', (t) => {
     assert.equal(definition.node_type, 'elementary_constructor')
     assert.equal(definition.value, fallback)
     assert.equal(definition.arguments, undefined)
-    assert.deepEqual(definition.inputs, {})
+    assert.deepEqual(definition.inputs, {
+      value: { name: 'value', type, configuration_path: ['value'] },
+    })
     assert.deepEqual(definition.outputs, { self: { name: 'self', type } })
     assert.equal(definition.configuration, undefined)
   }
@@ -708,6 +710,179 @@ test('forwards a typed parent input to a CORAL parameter file', (t) => {
     target_handle: handle('input', 'Greeting'),
   }
   client.rejection('validate', { network, ...rev }, 'invalid_edge')
+})
+
+function savedWorkflow(registry, nodes, edges) {
+  const signature = (definitions, type) => ({
+    inputs: definitions[type].inputs,
+    outputs: definitions[type].outputs,
+  })
+  const child = registry['mock::Child'].value.registry
+  return {
+    version: 1,
+    registry: 'mock',
+    registries: {
+      mock: Object.fromEntries(
+        ['int', 'std::string', 'mock::Executable', 'mock::Child'].map(
+          (type) => [type, signature(registry, type)]
+        )
+      ),
+      coral: { 'std::string': signature(child, 'std::string') },
+    },
+    workflow: { nodes, edges },
+  }
+}
+
+const savedEdge = (source, target, port) => ({
+  source: { node: source, port: 'self' },
+  target: { node: target, port },
+})
+
+test('an edge into a primitive value port replaces its literal', (t) => {
+  const client = fixture(t)
+  const registry = client.result('describe')
+  const rev = revision(registry)
+  const network = savedWorkflow(
+    registry,
+    {
+      0: { kind: 'registered', type: 'std::string', value: 'from source' },
+      1: { kind: 'registered', type: 'std::string', value: 'local' },
+      2: {
+        kind: 'registered',
+        type: 'mock::Executable',
+        configuration: { log_message: 'unbound' },
+        configuration_exposures: exposure('log_message', 'input'),
+      },
+    },
+    {
+      0: savedEdge('0', '1', 'value'),
+      1: savedEdge('1', '2', handle('input', 'log_message')),
+    }
+  )
+  validates('workflow-v1', network)
+  const checked = client.result('validate', { network, ...rev })
+  assert.equal(checked.nodes[1].input_value, 'from source')
+  assert.equal(checked.nodes[0].input_value, undefined)
+  const run = client.result('submit', { network, ...rev }).run_id
+  assert.equal(complete(client, run).state, 'succeeded')
+  assert.equal(client.result('logs', { run_id: run }).logs[2], 'from source')
+
+  const typed = savedWorkflow(
+    registry,
+    {
+      0: { kind: 'registered', type: 'int', value: '4' },
+      1: { kind: 'registered', type: 'int', value: '2' },
+    },
+    { 0: savedEdge('0', '1', 'value') }
+  )
+  assert.equal(
+    client.result('validate', { network: typed, ...rev }).nodes[1].input_value,
+    4
+  )
+  typed.workflow.nodes[0] = { kind: 'registered', type: 'std::string' }
+  client.rejection('validate', { network: typed, ...rev }, 'invalid_edge')
+})
+
+test('a saved value exposure on a primitive is dropped and its handle rejected', (t) => {
+  const client = fixture(t)
+  const registry = client.result('describe')
+  const rev = revision(registry)
+  const network = savedWorkflow(
+    registry,
+    {
+      0: { kind: 'registered', type: 'int', value: '4' },
+      1: {
+        kind: 'registered',
+        type: 'int',
+        value: '2',
+        configuration_exposures: exposure('value', 'input', 'int'),
+      },
+    },
+    {}
+  )
+  assert.equal(client.result('validate', { network, ...rev }).valid, true)
+  network.workflow.edges[0] = savedEdge('0', '1', handle('input', 'value'))
+  assert.match(
+    client.rejection('validate', { network, ...rev }, 'invalid_edge').message,
+    /Reconnect this edge to the primitive's value port/
+  )
+})
+
+test('a stage input forwards a parent value to the child input it binds', (t) => {
+  const client = fixture(t)
+  const registry = client.result('describe')
+  const rev = revision(registry)
+  const stage = (inputs, edges = {}) => ({
+    kind: 'delegated',
+    type: 'mock::Child',
+    registry: 'coral',
+    inputs,
+    workflow: {
+      nodes: {
+        4: {
+          kind: 'registered',
+          type: 'std::string',
+          value: 'demo-controls',
+          parameter_bindings: exposure('Greeting', 'input'),
+        },
+        5: { kind: 'registered', type: 'std::string', value: 'label' },
+      },
+      edges,
+    },
+  })
+  const greeting = { node: '4', port: handle('input', 'Greeting') }
+  const network = (inputs, port = 'greeting', edges) =>
+    savedWorkflow(
+      registry,
+      {
+        0: { kind: 'registered', type: 'std::string', value: 'from parent' },
+        1: stage(inputs, edges),
+      },
+      { 0: savedEdge('0', '1', port) }
+    )
+  const forwarded = network({ greeting, label: { node: '5', port: 'value' } })
+  validates('workflow-v1', forwarded)
+  assert.equal(
+    client.result('validate', { network: forwarded, ...rev }).valid,
+    true
+  )
+  const run = client.result('submit', { network: forwarded, ...rev }).run_id
+  assert.equal(complete(client, run).state, 'succeeded')
+  assert.equal(
+    client.result('logs', { run_id: run }).logs['1_4'],
+    'from parent'
+  )
+  const child = network({ label: { node: '5', port: 'value' } }, 'label')
+  assert.equal(
+    client.result('validate', { network: child, ...rev }).valid,
+    true
+  )
+
+  const rejected = (document, code, message) =>
+    assert.match(
+      client.rejection('validate', { network: document, ...rev }, code).message,
+      message
+    )
+  const unbound =
+    'parameter-input-' +
+    encodeURIComponent(JSON.stringify(['$workflow', '4', 'Greeting']))
+  rejected(
+    network({}, unbound),
+    'invalid_edge',
+    /bind the child input on the stage/
+  )
+  rejected(
+    network({ greeting, label: { node: '5', port: 'self' } }),
+    'invalid_edge',
+    /must bind a configuration input/
+  )
+  rejected(
+    network({ greeting }, 'greeting', {
+      0: savedEdge('5', '4', handle('input', 'Greeting')),
+    }),
+    'invalid_edge',
+    /connected inside the stage/
+  )
 })
 
 test('migrates untagged workflows and retains compatible tagged workflows', (t) => {

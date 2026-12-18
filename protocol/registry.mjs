@@ -88,6 +88,12 @@ export function publicRegistry(registry) {
           })
         )
       }
+      const value = primitiveValuePort(entry)
+      if (value) {
+        if (Object.hasOwn(node.inputs, 'value'))
+          throw new Error(`Duplicate inputs port on ${entry.type}: value`)
+        node.inputs.value = value
+      }
       if (entry.value?.registry)
         node.value = { registry: publicRegistry(entry.value.registry) }
       if (entry.selection_source) {
@@ -97,4 +103,21 @@ export function publicRegistry(registry) {
       return [key, node]
     })
   )
+}
+
+export const PRIMITIVE_NODE_TYPES = ['elementary_constructor', 'primitive']
+export const PRIMITIVE_VALUE_PATH = ['value']
+
+/**
+ * The `value` input a primitive publishes: its configuration leaf, replaced while connected.
+ * @param {object} definition native node definition
+ * @returns {object | undefined} the named port, or undefined when the definition is not a primitive
+ */
+export function primitiveValuePort(definition) {
+  if (!PRIMITIVE_NODE_TYPES.includes(definition.node_type)) return undefined
+  return {
+    name: 'value',
+    type: definition.output_type ?? definition.type,
+    configuration_path: [...PRIMITIVE_VALUE_PATH],
+  }
 }

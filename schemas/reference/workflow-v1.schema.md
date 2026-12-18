@@ -850,7 +850,7 @@ Specific value: `true`
 | **Type**     | `array of string` |
 | **Required** | No                |
 
-**Description:** Configuration leaf supplying or receiving the value at this endpoint.
+**Description:** Configuration leaf supplying or receiving the value at this endpoint. An input with a configuration path is optional: the leaf is its value while it is unconnected.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |
@@ -2550,7 +2550,42 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_id"></a>6.1.1.3.12. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > id</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_inputs"></a>6.1.1.3.12. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > inputs</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                                                                         |
+| **Required**              | No                                                                                                                               |
+| **Additional properties** | [Each additional property must conform to the schema](#workflow_nodes_additionalProperties_oneOf_i2_inputs_additionalProperties) |
+
+**Description:** Stage input ports bound to immediate child inputs. Requires workflow_inputs on the stage definition.
+
+<details>
+<summary>
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_inputs_additionalProperties"></a>6.1.1.3.12.1. Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > inputs > endpoint</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                                                                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                                                                                              |
+| **Required**              | No                                                                                                                                                    |
+| **Additional properties** | Not allowed                                                                                                                                           |
+| **Same definition as**    | [workflow_nodes_additionalProperties_oneOf_i1_inputs_additionalProperties](#workflow_nodes_additionalProperties_oneOf_i1_inputs_additionalProperties) |
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_id"></a>6.1.1.3.13. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > id</strong>  
 
 </summary>
 <blockquote>
@@ -2569,7 +2604,7 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_parameter_bindings"></a>6.1.1.3.13. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > parameter_bindings</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_parameter_bindings"></a>6.1.1.3.14. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > parameter_bindings</strong>  
 
 </summary>
 <blockquote>
@@ -2588,7 +2623,7 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_configuration_exposures"></a>6.1.1.3.14. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > configuration_exposures</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_configuration_exposures"></a>6.1.1.3.15. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > configuration_exposures</strong>  
 
 </summary>
 <blockquote>
@@ -2607,7 +2642,7 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_bases"></a>6.1.1.3.15. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_bases"></a>6.1.1.3.16. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases</strong>  
 
 </summary>
 <blockquote>
@@ -2629,7 +2664,7 @@ Specific value: `"delegated"`
 | ------------------------------------------------------------------------ | ----------- |
 | [bases items](#workflow_nodes_additionalProperties_oneOf_i2_bases_items) | -           |
 
-###### <a id="autogenerated_heading_32"></a>6.1.1.3.15.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases > bases items
+###### <a id="autogenerated_heading_32"></a>6.1.1.3.16.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases > bases items
 
 |              |          |
 | ------------ | -------- |
@@ -2645,7 +2680,7 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_metadata"></a>6.1.1.3.16. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > metadata</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_metadata"></a>6.1.1.3.17. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > metadata</strong>  
 
 </summary>
 <blockquote>
