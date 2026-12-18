@@ -70,7 +70,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       }
     } else if (operation === 'submit') {
       const { nodes, edges } = request.network.workflow
-      if (nodes['0'].name !== 'Enable check' || nodes['0'].value !== 'false' ||
+      if (nodes['0'].name !== 'Enable check' || nodes['0'].configuration?.value !== 'false' ||
           Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
         throw Error('Expected the updated bool wired to the boolean input')
       }
@@ -107,13 +107,13 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       sidebar.getByTestId('sidebar-node').filter({ hasText: 'bool' })
     ).toBeVisible()
     await choose('Import / Export', 'Import Graph')
-    const option = page.getByRole('group', { name: 'bool', exact: true })
-    const checked = option.getByRole('checkbox', { name: 'Toggle bool' })
+    const option = page.getByRole('group', { name: 'Bool', exact: true })
+    const checked = option.getByRole('checkbox', { name: 'Toggle Bool' })
     await expect(checked).toBeChecked()
-    await option.getByRole('button', { name: 'Configure bool' }).click()
+    await option.getByRole('button', { name: 'Configure Bool' }).click()
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(checked).toBeChecked()
-    await option.getByTitle('Toggle bool').click()
+    await option.getByTitle('Toggle Bool').click()
     await expect(checked).not.toBeChecked()
     await choose('Layout', 'Undo')
     await expect(checked).toBeChecked()
