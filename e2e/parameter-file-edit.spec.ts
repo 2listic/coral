@@ -99,9 +99,10 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       exact: true,
     })
     await expect(source.getByRole('textbox')).toHaveValue('0.004')
+    // A primitive's value is edited on its port: with no other setting, it has no configuration.
     await expect(
       source.getByRole('button', { name: 'Configure Time from orchestrator' })
-    ).toBeVisible()
+    ).toHaveCount(0)
     await expect(source.getByRole('textbox')).toBeEditable()
     const parent = page.getByRole('group', { name: 'ADAN56', exact: true })
     const openChild = () => parent.getByTitle('Open subnetwork').click()
