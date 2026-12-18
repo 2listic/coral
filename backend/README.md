@@ -304,6 +304,11 @@ For a custom profile, declare each generator explicitly.
 1. Optionally connect a File to **Template**. The connected file takes
    precedence over the registry entry's optional absolute `template` path.
    A template produced upstream becomes available when its producer succeeds.
+   The separate **JSON Schema** input accepts a Draft 2020-12 object schema for
+   a JSON or YAML output. Its declared properties and defaults populate the
+   same configuration editor. Template values and explicit overrides take
+   precedence over schema defaults. The backend validates the materialized
+   document against the schema before writing it.
 2. Open the generator's gear and edit the parameter tree. Saving records
    explicit overrides. Other fields inherit their values from the template
    on each execution. The backend reads PRM, JSON and YAML templates.
