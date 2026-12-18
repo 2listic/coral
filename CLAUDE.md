@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-DealiiX Platform is an Electron + Svelte 5 desktop application for building and executing computational graphs. It provides a visual node-based editor (using @xyflow/svelte) that discovers a workflow backend and its node registry. The Python reference service can delegate stages to CORAL or standalone executables.
+Coral is an Electron + Svelte 5 desktop application for building and executing computational graphs. It provides a visual node-based editor (using @xyflow/svelte) that discovers a workflow backend and its node registry. The Python reference service can delegate stages to CORAL or standalone executables.
 
 ## Code Conventions
 
@@ -52,11 +52,11 @@ Temporary files produced during a session — plans, drafts, issue breakdowns, s
 
 ## Documents for external readers
 
-In documents read outside the team (deliverables, EU reviewers, work-package partners), cite repository files by full GitHub URL, e.g. `https://github.com/2listic/dealiiX-platform/blob/main/docs/remote-setup.md`. In LaTeX wrap it in `\url{...}`.
+In documents read outside the team (deliverables, EU reviewers, work-package partners), cite repository files by full GitHub URL, e.g. `https://github.com/2listic/coral/blob/main/docs/remote-setup.md`. In LaTeX wrap it in `\url{...}`.
 
 ## Changelog
 
-Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touches user-visible behaviour or project structure. Add entries under the appropriate section heading (e.g. `### SSH communication`, `### UI/UX`, `### Electron-Backend`). Write in plain prose — concise, general, no specific file names unless essential for clarity. Do not reference internal implementation details or refactors that have no user-visible effect. Prefix each entry with a link to the PR that makes the change (`[#N](https://github.com/2listic/dealiiX-platform/pull/N)`), not the issue it closes; the PR links back to the issue.
+Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touches user-visible behaviour or project structure. Add entries under the appropriate section heading (e.g. `### SSH communication`, `### UI/UX`, `### Electron-Backend`). Write in plain prose — concise, general, no specific file names unless essential for clarity. Do not reference internal implementation details or refactors that have no user-visible effect. Prefix each entry with a link to the PR that makes the change (`[#N](https://github.com/2listic/coral/pull/N)`), not the issue it closes; the PR links back to the issue.
 
 ## Architecture
 
@@ -70,7 +70,7 @@ Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touche
 
 ### Submodules (separate repos)
 
-- `coral/` - C++ computational graph library using deal.II, builds `coral/build/core/coral` (CLI binary) and `coral/build/backends/dealii/libcoral_backend_dealii.so` (deal.II plugin)
+- `coral-cpp/` - C++ computational graph library using deal.II, builds `coral-cpp/build/core/coral-cpp` (CLI binary) and `coral-cpp/build/backends/dealii/libcoral_backend_dealii.so` (deal.II plugin)
 - `coral-remote-server/` - Go REST API server for project management and authentication
 - `coral-visualizer/` - Python Flask app for VTK file visualization
 

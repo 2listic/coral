@@ -8,7 +8,7 @@
 
 ### Documentation
 
-- Feature [#9](https://github.com/2listic/dealiiX-platform/pull/9)
+- Feature [#9](https://github.com/2listic/coral/pull/9)
 
 ### Canvas-graph
 

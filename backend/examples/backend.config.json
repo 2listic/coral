@@ -54,15 +54,15 @@
     "Executables": {
       "local": {
         "binary": {
-          "value": "/opt/coral/bin/coral",
-          "default_value": "/opt/coral/bin/coral",
+          "value": "/opt/coral/bin/Release/coral-cpp",
+          "default_value": "/opt/coral/bin/Release/coral-cpp",
           "pattern": "[FileName (Type: input)]",
           "pattern_description": "[FileName (Type: input)]",
           "documentation": "CORAL CLI executable."
         },
         "plugin": {
-          "value": "/opt/coral/lib/libcoral_backend_dealii.so",
-          "default_value": "/opt/coral/lib/libcoral_backend_dealii.so",
+          "value": "/opt/coral/lib/Release/libcoral_backend_dealii.so",
+          "default_value": "/opt/coral/lib/Release/libcoral_backend_dealii.so",
           "pattern": "[FileName (Type: input)]",
           "pattern_description": "[FileName (Type: input)]",
           "documentation": "CORAL plugin library."
