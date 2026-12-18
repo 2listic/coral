@@ -17,9 +17,10 @@ def primitive_scalar(text, kind, qid):
         return text
     if kind == "bool" and text in {"true", "false"}:
         return text == "true"
-    if kind == "int" and re.fullmatch(r"[+-]?[0-9]{1,10}", text):
+    if kind in {"int", "unsigned int"} and re.fullmatch(r"[+-]?[0-9]{1,10}", text):
         value = int(text)
-        if -(2**31) <= value < 2**31:
+        minimum, maximum = (0, 2**32) if kind == "unsigned int" else (-(2**31), 2**31)
+        if minimum <= value < maximum:
             return value
     if kind == "double" and re.fullmatch(
         r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text
@@ -35,10 +36,15 @@ def scalar_text(value):
 
 
 def configuration_scalar(parameter, qid):
+    from public_registry import editor_tree
+
     pattern = parameter.get("pattern_description", "")
     match = re.match(r"\[(Bool|Integer|Double)(?:\]|\s)", pattern)
     kinds = {"Bool": "bool", "Integer": "int", "Double": "double"}
-    return primitive_scalar(parameter["value"], kinds[match[1]] if match else "string", qid)
+    kind = kinds[match[1]] if match else "string"
+    if editor_tree({"field": parameter})["field"].get("editor", {}).get("port_type") == "unsigned int":
+        kind = "unsigned int"
+    return primitive_scalar(parameter["value"], kind, qid)
 
 
 def evaluate_expression(expression, value, kind, upstream_configuration, qid):

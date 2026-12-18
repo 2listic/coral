@@ -167,7 +167,10 @@ function parameterValues(tree, original = {}) {
 
 function primitiveTemplate(type, configuration, scalar) {
   return (
-    (scalar || ['int', 'double', 'bool', 'std::string'].includes(type)) &&
+    (scalar ||
+      ['int', 'unsigned int', 'double', 'bool', 'std::string'].includes(
+        type
+      )) &&
     typeof configuration?.value?.value === 'string' &&
     typeof configuration?.output_value?.value === 'string'
   )
