@@ -302,7 +302,7 @@ gets a new key.
 
 Discovery-only services implement `describe`. Execution services also
 provide `validate`, `submit` and `status` by run ID. Services advertise optional requests such as `configure`, `cancel` and `replay` individually.
-Run history and long polling are tracked in [#244](https://github.com/2listic/dealiiX-platform/issues/244). A client saves,
+Run history and long polling are tracked in [#244](https://github.com/2listic/coral/issues/244). A client saves,
 opens, validates and submits the same canonical workflow document.
 
 Use the run ID for status, logs, controls and outputs. A status snapshot
