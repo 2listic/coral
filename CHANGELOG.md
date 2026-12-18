@@ -24,6 +24,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
+- [#302](https://github.com/2listic/coral/pull/302) Save and reopen connections to exposed CORAL parameters using named stage inputs so the workflow service can validate and run them.
 - [#299](https://github.com/2listic/coral/pull/299) Derive omitted reusable network interfaces during import before validating their external connections.
 
 - [#277](https://github.com/2listic/coral/pull/277) Validate canvas connections against published port limits. Dragging a selection input onto the canvas creates a connected dropdown with the accepted choices.

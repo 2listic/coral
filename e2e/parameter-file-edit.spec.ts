@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { parameterHandle } from '../src/lib/graph/handleIds'
 
@@ -139,6 +139,32 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(edges).toHaveCount(1)
     await openChild()
     await back()
+    await expect(edges).toHaveCount(1)
+    const actions = page.getByRole('complementary', {
+      name: 'Workflow actions',
+    })
+    const fileMenu = actions.getByTitle('Import / Export', { exact: true })
+    await fileMenu.click()
+    await actions.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(
+      page.getByText('Graph saved in', { exact: false })
+    ).toBeVisible()
+    const saved = JSON.parse(await readFile(graph, 'utf8'))
+    const stage = saved.workflow.nodes['1']
+    const [edge] = Object.values(saved.workflow.edges) as {
+      target: { node: string; port: string }
+    }[]
+    expect(stage.inputs[edge.target.port]).toEqual({
+      node: '0',
+      port: parameterHandle('input', ['Time step']),
+    })
+    const loaded = page.getByText('New graph was loaded', { exact: true })
+    await expect(loaded).toBeHidden()
+    await fileMenu.click()
+    await actions
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(loaded).toBeVisible()
     await expect(edges).toHaveCount(1)
     await page.getByTitle('Run', { exact: true }).click()
     await page

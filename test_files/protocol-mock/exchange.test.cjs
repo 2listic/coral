@@ -738,6 +738,43 @@ const savedEdge = (source, target, port) => ({
   target: { node: target, port },
 })
 
+test('named stage inputs keep their bindings when reopened without a backend', async (t) => {
+  const { editorDefinitions, editorSource, openWorkflow, saveWorkflow } =
+    await import('../../protocol/workflow.mjs')
+  const registry = fixture(t).result('describe')
+  const greeting = { node: 'settings', port: handle('input', 'Greeting') }
+  const document = savedWorkflow(
+    registry,
+    {
+      0: { kind: 'registered', type: 'std::string', value: 'from parent' },
+      1: {
+        kind: 'delegated',
+        type: 'mock::Child',
+        registry: 'coral',
+        inputs: { greeting },
+        workflow: {
+          nodes: {
+            4: {
+              id: 'settings',
+              kind: 'registered',
+              type: 'std::string',
+              value: 'demo-controls',
+              parameter_bindings: exposure('Greeting', 'input'),
+            },
+          },
+          edges: {},
+        },
+      },
+    },
+    { 0: savedEdge('0', '1', 'greeting') }
+  )
+  const offline = editorDefinitions(document, { __backend: { id: 'bundled' } })
+  const { network } = openWorkflow(document, offline, true)
+  const saved = saveWorkflow({ ...network, [editorSource]: document }, offline)
+  assert.deepEqual(saved.workflow.nodes[1].inputs, { greeting })
+  assert.deepEqual(saved.workflow.edges, document.workflow.edges)
+})
+
 test('an edge into a primitive value port replaces its literal', (t) => {
   const client = fixture(t)
   const registry = client.result('describe')
