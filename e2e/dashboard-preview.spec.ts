@@ -22,6 +22,69 @@ async function expectFullWidthPanelAction(button: Locator) {
     .toBeLessThan(1)
 }
 
+test('returns directly from a dashboard to the workflow editor', async ({}, info) => {
+  const file = resolve('examples/workflows/dashboard-preview.json')
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        process.execPath,
+        resolve('test_files/dashboard-preview/backend.cjs'),
+        info.outputPath('runs'),
+      ]),
+    },
+  })
+  try {
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      })
+    }, file)
+    const page = await app.firstWindow()
+    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    const group = page.getByText('Circulation', { exact: true })
+    await expect(group).toBeVisible()
+
+    const actions = page.getByRole('complementary', {
+      name: 'Workflow actions',
+    })
+    const dashboard = page.getByRole('dialog', {
+      name: 'dashboard-preview.json',
+      exact: true,
+    })
+    for (const action of ['Open dashboard', 'Configure dashboard']) {
+      await actions.getByRole('button', { name: action, exact: true }).click()
+      if (action === 'Configure dashboard') {
+        await dashboard
+          .getByRole('button', { name: 'Open dashboard', exact: true })
+          .click()
+      }
+      await expect(
+        dashboard.getByRole('button', {
+          name: 'Back to dashboard editor',
+          exact: true,
+        })
+      ).toBeVisible()
+      await dashboard
+        .getByRole('button', { name: 'Back to workflow editor', exact: true })
+        .click()
+      await expect(dashboard).toBeHidden()
+      await expect(group).toBeVisible()
+    }
+  } finally {
+    await app.close()
+  }
+})
+
 test('opens artifact previews and controls inline MP4 playback', async ({}, info) => {
   const file = info.outputPath('artifact-previews.network.json')
   const workflow = JSON.parse(
