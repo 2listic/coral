@@ -64,6 +64,28 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke('workflow:save-default', name),
     importConfiguration: () =>
       ipcRenderer.invoke('workflow:import-configuration'),
+    resolveLinks: (document: unknown, origin?: unknown) =>
+      ipcRenderer.invoke('workflow:resolve-links', document, origin),
+    insertLink: (
+      document: unknown,
+      origin: unknown,
+      source: unknown,
+      embed: boolean
+    ) =>
+      ipcRenderer.invoke(
+        'workflow:insert-link',
+        document,
+        origin,
+        source,
+        embed
+      ),
+    saveLink: (
+      link: unknown,
+      group: unknown,
+      registries: unknown,
+      scope: string
+    ) =>
+      ipcRenderer.invoke('workflow:save-link', link, group, registries, scope),
     relativeFile: (target: unknown, file: string) =>
       ipcRenderer.invoke('workflow:relative-file', target, file),
     backendProfileFile: () =>

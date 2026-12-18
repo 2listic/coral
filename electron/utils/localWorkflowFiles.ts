@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import {
   chmod,
   lstat,
+  mkdir,
   mkdtemp,
   readFile,
   realpath,
@@ -61,7 +62,19 @@ export async function saveLocalWorkflow(
     throw new Error('This workflow is already being saved.')
   pendingSaves.add(file)
   let temporary: string | undefined
+  let locked = false
+  const lock = join(root, `.${fileName}.coral-lock`)
   try {
+    try {
+      await mkdir(lock)
+      locked = true
+    } catch (error) {
+      if (error.code === 'EEXIST')
+        throw new Error(
+          'This workflow is already being saved by another Coral instance.'
+        )
+      throw error
+    }
     const before = await lstat(file).catch((error) => {
       if (error.code !== 'ENOENT') throw error
     })
@@ -91,5 +104,6 @@ export async function saveLocalWorkflow(
     if (temporary)
       await rm(temporary, { recursive: true, force: true }).catch(() => {})
     pendingSaves.delete(file)
+    if (locked) await rm(lock, { recursive: true, force: true })
   }
 }

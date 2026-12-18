@@ -1,0 +1,112 @@
+import type {
+  LocalWorkflowSource,
+  SavedWorkflow,
+} from '../src/lib/types/executionService.js'
+
+export type Endpoint = { node: string; port: string }
+export type Ports = Record<string, Endpoint>
+export type LinkedWorkflowFile = {
+  source: LocalWorkflowSource
+  path: string
+  wrapper?: string
+}
+export type WorkflowNode = Record<string, unknown> & {
+  kind: string
+  id?: string
+  name?: string
+  type?: string
+  registry?: string
+  workflow?: WorkflowGraph
+  inputs?: Ports
+  outputs?: Ports
+  link?: { path: string }
+  metadata?: Record<string, unknown> & { linked_workflow?: LinkedWorkflowFile }
+}
+export type WorkflowGraph = {
+  nodes: Record<string, WorkflowNode>
+  edges: Record<string, { source: Endpoint; target: Endpoint }>
+}
+export type LinkedDocument = SavedWorkflow & {
+  workflow: WorkflowGraph
+  extensions?: Record<string, unknown>
+  required_features?: string[]
+}
+export const asLinkedDocument = (document: SavedWorkflow) =>
+  document as LinkedDocument
+
+export const relativeWorkflowPath = (path: unknown): path is string =>
+  typeof path === 'string' && /^(?![/\\]|[A-Za-z]:)[^\\\0]+$/.test(path)
+
+export function hasWorkflowLinks(graph: WorkflowGraph): boolean {
+  return Object.values(graph.nodes).some((node) =>
+    Boolean(
+      node.link ||
+        node.metadata?.linked_workflow ||
+        (node.workflow && hasWorkflowLinks(node.workflow))
+    )
+  )
+}
+
+export function linkInstances(graph: WorkflowGraph): WorkflowNode[] {
+  return Object.values(graph.nodes).flatMap((node) => [
+    ...(node.metadata?.linked_workflow ? [node] : []),
+    ...(node.workflow ? linkInstances(node.workflow) : []),
+  ])
+}
+
+export function linkSourceKey(source: LocalWorkflowSource) {
+  return JSON.stringify([source.directory, source.fileName])
+}
+
+export function compactWorkflow(
+  graph: WorkflowGraph,
+  reference: (link: LinkedWorkflowFile) => string | undefined
+): WorkflowGraph {
+  return {
+    ...graph,
+    nodes: Object.fromEntries(
+      Object.entries(graph.nodes).map(([id, node]) => {
+        const { metadata, workflow, ...body } = node
+        const { linked_workflow, ...rest } = metadata ?? {}
+        const path = linked_workflow && reference(linked_workflow)
+        return [
+          id,
+          {
+            ...body,
+            ...(Object.keys(rest).length && { metadata: rest }),
+            ...(path
+              ? { link: { path } }
+              : workflow && {
+                  workflow: compactWorkflow(workflow, reference),
+                }),
+          },
+        ]
+      })
+    ),
+  }
+}
+
+export function executionWorkflow(document: LinkedDocument): SavedWorkflow {
+  const links: { node_path: string[]; path: string; revision: string }[] = []
+  function collect(graph: WorkflowGraph, parent: string[]) {
+    for (const [key, node] of Object.entries(graph.nodes)) {
+      const node_path = [...parent, node.id ?? key]
+      const file = node.metadata?.linked_workflow
+      if (file)
+        links.push({
+          node_path,
+          path: file.path,
+          revision: file.source.revision,
+        })
+      if (node.workflow) collect(node.workflow, node_path)
+    }
+  }
+  collect(document.workflow, [])
+  return {
+    ...document,
+    workflow: compactWorkflow(document.workflow, () => undefined),
+    ...(links.length && {
+      extensions: { ...document.extensions, linked_workflow_revisions: links },
+    }),
+  }
+}
