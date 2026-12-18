@@ -1050,7 +1050,7 @@ def configure(request, path, *, use_defaults):
     return registry
 
 
-def dispatch(request, path, registry_progress=None):
+def dispatch(request, path, registry_progress=None, profile=None):
     operation = request["operation"]
     if operation not in OPERATIONS + WORKFLOW_OPERATIONS:
         raise Error("unsupported_operation", f"Unsupported operation: {operation}")
@@ -1059,8 +1059,13 @@ def dispatch(request, path, registry_progress=None):
         settings = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
         path = settings / "dealiix/orchestrator.json"
     if operation == "configure":
+        if profile is not None:
+            raise Error("invalid_request", "Use describe to validate a workflow profile")
         return public_registry(configure(request, path, use_defaults=use_defaults))
-    config = load_configuration(path, use_defaults=use_defaults)
+    machine = None
+    if profile is None or profile.get("portable"):
+        machine = load_configuration(path, use_defaults=use_defaults)
+    config = profile_configuration(profile, machine) if profile is not None else machine
     if operation == "resolve_files":
         from file_preview import resolve_files
         require_configuration(request, config)
@@ -1133,6 +1138,12 @@ def dispatch(request, path, registry_progress=None):
         require_configuration(request, config)
         registry = registry_for(config)
         document = request["network"]
+        association = document.get("backend_configuration")
+        if association is not None:
+            expected = (association["digest"] if "path" in association
+                        else configuration_digest(profile_configuration(association, machine or config)))
+            if association["backend"]["id"] != IDENTITY["id"] or expected != configuration_digest(config):
+                raise Error("workflow_profile_mismatch", "Resolve the backend configuration associated with this workflow")
         if "registries" not in document and request["registry_digest"] != registry["__backend"]["registry_digest"]:
             raise Error("stale_registry", "Refresh the active backend registry")
         prepared = preparation(document, config, registry, allow_partial=True)
@@ -1166,6 +1177,11 @@ def exchange(path):
             raise Error("invalid_request", f"Invalid JSON number {value}")
 
         request = json.load(sys.stdin, parse_constant=reject_constant)
+        profile = None
+        if isinstance(request, dict) and "backend_profile" in request:
+            check("execution-service#/$defs/profiledRequest", request, "invalid_request")
+            profile = request["backend_profile"]
+            request = request["request"]
         if isinstance(request, dict) and "version" in request and (
             isinstance(request["version"], bool) or request["version"] != VERSION
         ):
@@ -1178,7 +1194,7 @@ def exchange(path):
             and os.environ.get("DEALIIX_REGISTRY_PROGRESS") == "1"
             else None
         )
-        response["result"] = dispatch(request, path, progress)
+        response["result"] = dispatch(request, path, progress, profile)
         check("execution-service#/$defs/response", response, "invalid_response")
     except (Error, OSError, ValueError, RecursionError) as error:
         response.pop("result", None)
