@@ -60,6 +60,11 @@ test('a new workflow detaches from its source and offers to save before running'
 
     const canvas = page.getByTestId('flow-canvas')
     const nodes = canvas.locator('.svelte-flow__node')
+    const paletteToggle = page.getByRole('button', {
+      name: 'Switch between fixed and collapsible menu',
+    })
+    await paletteToggle.click()
+    await expect(paletteToggle).toHaveAttribute('aria-pressed', 'true')
     const selectWorkflowAction = async (name: string) => {
       await page
         .getByRole('button', { name: 'Import / Export', exact: true })
@@ -81,9 +86,8 @@ test('a new workflow detaches from its source and offers to save before running'
       await expect(nodes).toHaveCount(0)
     }
     const addSelection = async () => {
-      const sidebar = page.getByTestId('sidebar')
-      await sidebar.hover()
-      const selection = sidebar
+      const selection = page
+        .getByTestId('sidebar')
         .getByTestId('sidebar-node')
         .filter({ hasText: 'Selection' })
       await simulateDragToCanvas(page, selection)
@@ -144,6 +148,7 @@ test('a new workflow detaches from its source and offers to save before running'
     await newWorkflow()
     await addSelection()
     await page
+      .getByRole('complementary', { name: 'Workflow actions' })
       .getByRole('button', { name: 'Open dashboard', exact: true })
       .click()
     const dashboard = page.getByRole('dialog')

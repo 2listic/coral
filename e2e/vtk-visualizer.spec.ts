@@ -92,7 +92,12 @@ test('opens VTK datasets from configured File nodes and string literals', async 
       },
       { graph, visualizer, casePath }
     )
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    const sidebar = page.getByTestId('sidebar')
+    await sidebar.hover()
+    await expect(
+      sidebar.getByText('Model controls', { exact: true })
+    ).toBeVisible()
+    await page.getByTestId('flow-canvas').hover()
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
