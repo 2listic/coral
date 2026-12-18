@@ -103,6 +103,7 @@ function requireSettingsTarget(target: SettingsTarget, active: SettingsTarget) {
 
 type BackendControl = {
   importSettings(document: unknown): SettingsDraft
+  workflowPickerDirectory(): string | undefined
   switchBackend(
     backend: BackendLaunch | undefined,
     persist: () => void
@@ -516,6 +517,7 @@ export function registerWorkflowService(
   )
   return {
     importSettings,
+    workflowPickerDirectory,
     async switchBackend(backend, persist) {
       if (switching || pendingMutations)
         throw new Error('Wait for the current backend operation to finish')

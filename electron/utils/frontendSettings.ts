@@ -67,7 +67,7 @@ function backendLaunch(
 export function registerFrontendSettings(
   appPath: string,
   configureMcp: (preferences: FrontendPreferences, launch?: BackendLaunch) => Promise<void>
-): void {
+) {
   const path = join(app.getPath('userData'), 'frontend.config.json')
   const preset = store.get('settings')
   const previousTheme = store.get('colorMode')
@@ -262,4 +262,5 @@ export function registerFrontendSettings(
       Theme: { ...preferences.Theme, value },
     })
   )
+  return { workflowPickerDirectory: service.workflowPickerDirectory }
 }

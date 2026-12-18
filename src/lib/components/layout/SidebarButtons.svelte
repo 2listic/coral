@@ -20,11 +20,11 @@
   import WorkflowArchiveModal from './WorkflowArchiveModal.svelte'
   import { buildVtkVisualizerUrl } from '../../vtk/vtkVisualizerUrl'
   import type {
-    LocalWorkflowSource,
     LocalWorkflowTarget,
     RunArtifact,
-    WorkflowSource,
+    SavedWorkflowOrigin,
   } from '../../types/executionService'
+  import { registerSavedWorkflowOpener } from '../../stores/workflowDesktopSession'
   import LoginForm from '../LoginForm.svelte'
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
@@ -78,10 +78,10 @@
   let runActionPending = $state(false)
   let archiveModal = $state<ReturnType<typeof WorkflowArchiveModal>>()
   let archiveSaveGeneration: number | undefined
-  type GraphOrigin =
-    | { kind: 'local'; source: LocalWorkflowSource }
-    | { kind: 'archive'; source: WorkflowSource }
-  let graphOrigin = $state<{ origin: GraphOrigin; generation: number }>()
+  let graphOrigin = $state<{
+    origin: SavedWorkflowOrigin
+    generation: number
+  }>()
   const activeOrigin = $derived(
     graphOrigin?.generation === graphStackState.generation
       ? graphOrigin.origin
@@ -338,7 +338,8 @@
    */
   const importGraphData = async (
     importedGraph: Parameters<typeof importGraphFromProtocol>[0],
-    origin?: GraphOrigin
+    origin?: SavedWorkflowOrigin,
+    announce = true
   ) => {
     const { invalidEdges, registeredNetworkNodes } =
       await importGraphFromProtocol(importedGraph)
@@ -355,7 +356,7 @@
     if (origin) rememberGraphOrigin(origin)
     console.log('imported graph nodes', getNodes())
     console.log('imported graph edges', getEdges())
-    toastState.add({ message: 'New graph was loaded' })
+    if (announce) toastState.add({ message: 'New graph was loaded' })
     fitView({ maxZoom: 1, minZoom: 1 })
   }
 
@@ -610,6 +611,18 @@
       },
     })
   )
+  onMount(() =>
+    registerSavedWorkflowOpener(async (document, origin) => {
+      await importGraphData(
+        workflowService.openDocument(document) as Parameters<
+          typeof importGraphData
+        >[0],
+        origin,
+        false
+      )
+      await dashboard?.refreshWorkflow(snapshotCanvasWorkflow())
+    })
+  )
 
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
@@ -625,7 +638,7 @@
   }
 
   const rememberGraphOrigin = (
-    origin: GraphOrigin,
+    origin: SavedWorkflowOrigin,
     generation = graphStackState.generation
   ) => {
     if (generation === graphStackState.generation)
