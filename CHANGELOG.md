@@ -86,6 +86,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
+- [#302](https://github.com/2listic/coral/pull/302) Show a brief confirmation describing the changes that MCP applied to the workflow canvas.
 - [#302](https://github.com/2listic/coral/pull/302) Return directly to the workflow editor from an open dashboard.
 - [#293](https://github.com/2listic/coral/pull/293) Save multiple named workflow dashboards with resizable panels. Follow an evolving PNG or CSV plot during a run with the local Electron mock.
 
