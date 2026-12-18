@@ -25,6 +25,8 @@
     RunArtifactSource,
     SavedWorkflowOrigin,
   } from '../../types/executionService'
+  import { linkedWorkflows } from '../../stores/linkedWorkflows.svelte'
+  import { editorSource } from '../../../../protocol/workflow.mjs'
   import { registerSavedWorkflowOpener } from '../../stores/workflowDesktopSession'
   import LoginForm from '../LoginForm.svelte'
   import SaveProjectForm from '../SaveProjectForm.svelte'
@@ -386,6 +388,10 @@
     })
     currentProjectState.clear()
     if (origin) rememberGraphOrigin(origin)
+    linkedWorkflows.adopt(
+      origin?.kind === 'local' ? origin.source : undefined,
+      importedGraph[editorSource]
+    )
     console.log('imported graph nodes', getNodes())
     console.log('imported graph edges', getEdges())
     if (announce) toastState.add({ message: 'New graph was loaded' })
@@ -682,6 +688,55 @@
     })
   )
 
+  onMount(() => {
+    const timer = setInterval(() => void linkedWorkflows.poll(), 900)
+    return () => clearInterval(timer)
+  })
+
+  const insertWorkflow = (embed: boolean) =>
+    runAction(async () => {
+      if (graphStackState.canGoBack) {
+        warnSavingFromSubnetwork()
+        return
+      }
+      const generation = graphStackState.generation
+      const source = await window.electron.workflow.openWorkflow()
+      if (!source || generation !== graphStackState.generation) return
+      const target = () =>
+        activeOrigin?.kind === 'local' ? activeOrigin.source : undefined
+      if (!embed && !target()) {
+        if (activeOrigin?.kind === 'archive')
+          throw new Error(
+            'Save a local copy of the parent workflow before linking a file.'
+          )
+        if (!(await handleGraphSave())) return
+      }
+      if (
+        generation !== graphStackState.generation ||
+        graphStackState.canGoBack
+      )
+        return
+      await linkedWorkflows.insert(source.source, target(), embed)
+      toastState.add({
+        message: embed ? 'Embedded workflow copy' : 'Linked workflow file',
+        type: 'success',
+      })
+    })
+
+  const reloadLinkedWorkflows = () =>
+    runAction(async () => {
+      if (
+        !(await confirmAction({
+          title: 'Reload linked workflows?',
+          message:
+            'Unsaved edits to linked files will be replaced by their saved contents.',
+          confirmText: 'Reload linked files',
+        }))
+      )
+        return
+      await linkedWorkflows.sync(true)
+    })
+
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
@@ -718,6 +773,8 @@
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
+        if (!downloadCopy || !linkedWorkflows.diagnostic)
+          await linkedWorkflows.sync()
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -752,7 +809,8 @@
         const network = snapshotWorkflow(dashboards)
         const document = await workflowService.saveLocalDocument(
           network,
-          target
+          target,
+          !downloadCopy
         )
         const source = await window.electron.workflow.saveLocal(
           target,
@@ -769,8 +827,9 @@
           ),
           origin?.source.revision
         )
-        if (!downloadCopy)
+        if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
+        }
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
@@ -1046,6 +1105,20 @@
           disabled={runActionPending || savingGraph}
         />
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
+        <SidebarGroupButtonItem
+          label="Link from file"
+          onclick={() => insertWorkflow(false)}
+        />
+        <SidebarGroupButtonItem
+          label="Embed a copy"
+          onclick={() => insertWorkflow(true)}
+        />
+        {#if linkedWorkflows.hasLinks}
+          <SidebarGroupButtonItem
+            label="Reload linked files"
+            onclick={reloadLinkedWorkflows}
+          />
+        {/if}
         <SidebarGroupButtonItem
           label="Import Remote Graph"
           onclick={() => showWorkflowArchive('open')}

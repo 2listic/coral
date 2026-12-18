@@ -178,6 +178,23 @@ profile, run directories, host settings, executable and plugin paths,
 environment variables, and parameter template paths come from the destination
 backend profile.
 
+### Linked subnetworks
+
+A transparent group can carry `link.path` in place of its `workflow`. Resolve
+the relative path against the file containing the group. A linked file with a
+single transparent group exports that group's public ports. A plain workflow
+file exposes an empty interface. Parent placement and edges belong to the
+parent document. Port IDs identify the connections on either kind of group.
+
+The editor reads each referenced document before opening the graph and writes
+the referenced file atomically with an expected revision after local edits.
+When the on-disk revision changes the editor refreshes the link or reports a
+conflict if it has overlapping edits. The execution client expands all links
+before validation or submission and records their node paths and revisions in
+`extensions.linked_workflow_revisions` in the resolved snapshot. Export can
+embed linked graphs. A saved parent with links stores their paths and public
+bindings in place of the expanded graphs.
+
 ### Optional ports on a placed node
 
 New profiles use individually named File ports. A target may declare static ports, and an instance may add ports from a declared family. The aggregate File port is transitional. Readers may reject pre-freeze aggregate connections with the same diagnostic.

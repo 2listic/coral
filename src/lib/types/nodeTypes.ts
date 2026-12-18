@@ -487,6 +487,7 @@ export type Network = {
   [editorSource]?: SavedWorkflow
   /** Scope used to edit a delegated workflow from its saved signatures. */
   editor_scope?: string
+  linked_workflow?: import('../../../protocol/linkedWorkflows').LinkedWorkflowFile
   extensions?: Record<string, unknown>
   required_features?: string[]
   author: string

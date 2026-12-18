@@ -1,4 +1,10 @@
 import { desktopDashboardSession } from '../dashboard/desktopSession'
+import {
+  asLinkedDocument,
+  compactWorkflow,
+  hasWorkflowLinks,
+} from '../../../protocol/linkedWorkflows'
+import { linkedWorkflows } from './linkedWorkflows.svelte'
 import { snapshotCanvasWorkflow } from '../graph/graphParser'
 import { summarizeWorkflowEdit } from '../graph/workflowEditSummary'
 import type {
@@ -51,7 +57,13 @@ export function registerSavedWorkflowOpener(open: OpenSaved) {
 }
 
 function snapshot() {
-  const document = workflowService.saveDocument(snapshotCanvasWorkflow())
+  const authored = asLinkedDocument(
+    workflowService.saveDocument(snapshotCanvasWorkflow())
+  )
+  const document = {
+    ...authored,
+    workflow: compactWorkflow(authored.workflow, () => undefined),
+  }
   const backend = getRegistryBackend()
   const current = JSON.stringify([
     graphStackState.generation,
@@ -107,6 +119,7 @@ export async function serveDesktopSession(value: unknown) {
           message: 'Return to the root canvas and close the parameter editor',
         },
       }
+    await linkedWorkflows.sync()
     const current = snapshot()
     if (command.action === 'snapshot') return { result: current }
     const session = desktopDashboardSession()
@@ -147,7 +160,11 @@ export async function serveDesktopSession(value: unknown) {
       })
       return { result: { revision: snapshot().revision } }
     }
-    workflowService.applyDesktopDocument(command.document)
+    const document = linkedWorkflows.bindActiveLinks(command.document)
+    if (hasWorkflowLinks(asLinkedDocument(document).workflow))
+      workflowService.validateLinkedDocument(document)
+    workflowService.applyDesktopDocument(document)
+    await linkedWorkflows.sync()
     const applied = snapshot()
     if (applied.revision !== current.revision) {
       const summary = command.summary?.replace(/\s+/gu, ' ').trim()

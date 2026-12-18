@@ -299,6 +299,12 @@
           "required": ["x", "y"],
           "additionalProperties": false
         },
+        "link": {
+          "type": "object",
+          "properties": { "path": { "$ref": "#/$defs/relativeFile" } },
+          "required": ["path"],
+          "additionalProperties": false
+        },
         "workflow": {
           "$ref": "#/$defs/graph"
         },
@@ -346,7 +352,8 @@
           "minLength": 1
         }
       },
-      "required": ["kind", "workflow", "inputs", "outputs"],
+      "required": ["kind", "inputs", "outputs"],
+      "oneOf": [{ "required": ["workflow"] }, { "required": ["link"] }],
       "additionalProperties": false
     },
     "delegatedStage": {

@@ -19,10 +19,12 @@ import {
   type BackendAssociation,
   type ExecutionReply,
   type LocalWorkflowTarget,
+  type LocalWorkflowSource,
   type WorkflowProfile,
   type ExecutionRequest,
   type RegistryDocument,
   type RegistryProgress,
+  type SavedWorkflow,
 } from '../../src/lib/types/executionService.js'
 import type {
   BackendSettingsDocument,
@@ -32,9 +34,16 @@ import type {
 import { pickSettingsFile } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
 import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
-
-export const relativeFile = (file: unknown): file is string =>
-  typeof file === 'string' && /^(?![/\\]|[A-Za-z]:)[^\\\0]+$/.test(file)
+import {
+  createWorkflowLink,
+  resolveWorkflowLinks,
+  saveLinkedWorkflow,
+} from './linkedWorkflows.js'
+import {
+  relativeWorkflowPath,
+  type LinkedWorkflowFile,
+  type WorkflowNode,
+} from '../../protocol/linkedWorkflows.js'
 
 const terminal = new Set(['succeeded', 'failed', 'cancelled'])
 const mutations = new Set([
@@ -153,6 +162,7 @@ export function registerWorkflowService(
   const schemaDirectory = join(appPath, 'schemas')
   let serviceId: string | undefined
   let backendSettingsId: string | undefined
+  let workflowId: string | undefined
   for (const file of readdirSync(schemaDirectory)) {
     if (!file.endsWith('.schema.json')) continue
     const schema = JSON.parse(readFileSync(join(schemaDirectory, file), 'utf8'))
@@ -160,6 +170,7 @@ export function registerWorkflowService(
     configurationAjv.addSchema(schema)
     if (file === 'execution-service.schema.json') serviceId = schema.$id
     if (file === 'backend-settings.schema.json') backendSettingsId = schema.$id
+    if (file === 'workflow-v1.schema.json') workflowId = schema.$id
   }
   if (!serviceId || !backendSettingsId)
     throw new Error('Missing workflow or settings schemas')
@@ -253,6 +264,44 @@ export function registerWorkflowService(
     if (session !== active) return null
     return canceled || !filePaths[0] ? null : readLocalWorkflow(filePaths[0])
   })
+
+  const workflowSchema = workflowId
+    ? ajv.getSchema<SavedWorkflow>(workflowId)
+    : undefined
+  if (!workflowSchema) throw new Error('Missing workflow schema')
+  const checkDocument = (document: unknown): SavedWorkflow => {
+    if (!workflowSchema(document))
+      throw new Error(
+        `Invalid saved workflow: ${ajv.errorsText(workflowSchema.errors, { separator: '; ' })}`
+      )
+    return document as SavedWorkflow
+  }
+
+  ipcMain.handle(
+    'workflow:resolve-links',
+    (_event, document: SavedWorkflow, origin?: LocalWorkflowTarget) =>
+      resolveWorkflowLinks(document, origin, checkDocument)
+  )
+  ipcMain.handle(
+    'workflow:insert-link',
+    (
+      _event,
+      document: SavedWorkflow,
+      origin: LocalWorkflowTarget,
+      source: LocalWorkflowSource,
+      embed: boolean
+    ) => createWorkflowLink(document, origin, source, embed, checkDocument)
+  )
+  ipcMain.handle(
+    'workflow:save-link',
+    (
+      _event,
+      link: LinkedWorkflowFile,
+      group: WorkflowNode,
+      registries: SavedWorkflow['registries'],
+      scope: string
+    ) => saveLinkedWorkflow(link, group, registries, scope, checkDocument)
+  )
 
   const call = async (
     { command, configuration }: BackendLaunch,
@@ -406,7 +455,7 @@ export function registerWorkflowService(
           throw new Error(
             'A local workflow path is required to resolve the backend profile.'
           )
-        if (!relativeFile(association.path))
+        if (!relativeWorkflowPath(association.path))
           throw new Error('Invalid backend profile path.')
         file = resolve(origin.directory, association.path)
         document = JSON.parse(await readFile(file, 'utf8'))
