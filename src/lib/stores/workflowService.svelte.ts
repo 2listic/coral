@@ -12,6 +12,7 @@ import { inheritedParameters } from '../parameters/configurationPreview'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   editorDefinitions,
+  editorScopes,
   editorSource,
   openWorkflow,
   saveWorkflow,
@@ -220,17 +221,14 @@ export const workflowService = {
       if (
         'registries' in document &&
         hasWorkflowLinks(asLinkedDocument(document).workflow)
-      )
+      ) {
         document = await window.electron.workflow.resolveLinks(
           document,
           base && { directory: base.directory, fileName: base.fileName }
         )
+        workflowService.validateLinkedDocument(document)
+      }
       const network = await migrateGraph(document)
-      if (
-        'registries' in document &&
-        hasWorkflowLinks(asLinkedDocument(document).workflow)
-      )
-        validateLinkedNetwork(network)
       if (useDesktop && saved) {
         const { id, plugin, version, plugins } = saved.backend
         const effective = registry?.__backend
@@ -368,7 +366,7 @@ export const workflowService = {
     const { network } = openWorkflow(document, definitions, true)
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Parent wiring is checked against the new groups before replacing the canvas.
-    validateLinkedNetwork(network)
+    validateLinkedNetwork(network, definitions)
   },
 
   applyDesktopDocument(document: SavedWorkflow, checkpoint = true) {
@@ -1033,14 +1031,34 @@ async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
   return workflowService.openDocument(reply.result.network)
 }
 
-function validateLinkedNetwork(network: WorkflowDocument) {
-  function check(graph: Pick<Network, 'workflow'>) {
-    const [, invalid] = validateGraphData(graph as Network)
-    if (invalid.length) throw new Error(invalid[0].error)
-    for (const node of Object.values(graph.workflow.nodes))
-      if (isSubGraphNodeDefinition(node)) check(node.value)
+function validateLinkedNetwork(
+  network: WorkflowDocument,
+  definitions: Record<string, unknown> & {
+    [editorScopes]?: Map<string, Record<string, unknown>>
   }
-  check(network)
+) {
+  function check(
+    graph: Pick<Network, 'workflow'>,
+    scope: Record<string, unknown>
+  ) {
+    const [, invalid] = validateGraphData(graph, (type) => {
+      if (!Object.hasOwn(scope, type))
+        throw new Error(
+          `Node type '${type}' was not found in the workflow registry.`
+        )
+      return scope[type] as StandardNodeDefinition
+    })
+    if (invalid.length) throw new Error(invalid[0].error)
+    for (const node of Object.values(graph.workflow.nodes)) {
+      if (!isSubGraphNodeDefinition(node)) continue
+      const childScope = node.value.editor_scope
+      check(
+        node.value,
+        (childScope && definitions[editorScopes]?.get(childScope)) || scope
+      )
+    }
+  }
+  check(network, definitions)
 }
 
 async function graphRequest(
