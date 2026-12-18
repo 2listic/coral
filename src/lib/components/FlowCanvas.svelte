@@ -472,7 +472,9 @@
     bind:nodes={getNodes, setNodes}
     bind:edges={getEdges, setEdges}
     {nodeTypes}
+    minZoom={0.05}
     fitView={!initialViewport}
+    fitViewOptions={{ maxZoom: 1 }}
     initialViewport={initialViewport ?? undefined}
     {isValidConnection}
     oninit={saveViewport}

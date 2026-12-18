@@ -142,3 +142,67 @@ test('restores pan and zoom independently for each visited graph', async ({
   await assertView(replacementView)
   expect(await view()).not.toEqual(outerView)
 })
+
+test('fits a wide imported workflow and allows zooming out further', async ({
+  page,
+}) => {
+  const stage = { kind: 'registered', type: 'example::Operation' }
+  await page.getByTestId('import-graph-input').setInputFiles({
+    name: 'wide-workflow.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 1,
+        registry: 'example',
+        registries: {
+          example: { 'example::Operation': { inputs: {}, outputs: {} } },
+        },
+        workflow: {
+          nodes: {
+            0: { ...stage, name: 'West end', position: { x: 0, y: 0 } },
+            1: { ...stage, name: 'East end', position: { x: 5000, y: 0 } },
+          },
+          edges: {},
+        },
+      })
+    ),
+  })
+
+  const canvas = page.getByTestId('flow-canvas')
+  const west = canvas.getByRole('group', { name: 'West end', exact: true })
+  const east = canvas.getByRole('group', { name: 'East end', exact: true })
+  const viewport = canvas.locator('.svelte-flow__viewport')
+  const zoom = () =>
+    viewport.evaluate(
+      (element) => new DOMMatrixReadOnly(getComputedStyle(element).transform).a
+    )
+
+  await expect(west).toHaveCount(1)
+  await expect(east).toHaveCount(1)
+  await expect.poll(zoom).toBeLessThan(0.5)
+  await expect
+    .poll(async () => {
+      const [frame, left, right] = await Promise.all([
+        canvas.boundingBox(),
+        west.boundingBox(),
+        east.boundingBox(),
+      ])
+      return (
+        frame &&
+        left &&
+        right &&
+        left.x >= frame.x &&
+        right.x + right.width <= frame.x + frame.width
+      )
+    })
+    .toBe(true)
+
+  const fitted = await zoom()
+  const bounds = (await canvas.boundingBox())!
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2
+  )
+  await page.mouse.wheel(0, 1000)
+  await expect.poll(zoom).toBeLessThan(fitted)
+})
