@@ -24,6 +24,7 @@
     position,
     portType,
     className,
+    tooltip,
   }: {
     nodeId: string
     id: string
@@ -31,6 +32,7 @@
     position: Position
     portType: string
     className?: string
+    tooltip?: string
   } = $props()
 
   const context = $derived(graphStackState.getTopContext())
@@ -117,6 +119,7 @@
             : 'Internal port',
         `ID: ${stableId ?? id}`,
         `Type: ${portType}`,
+        tooltip,
         forwarded
           ? 'Change exposure in the node configuration.'
           : context?.explicitGroup
@@ -125,7 +128,7 @@
       ]
         .filter(Boolean)
         .join('\n')
-    : undefined}
+    : tooltip}
   aria-label={showExposure
     ? `${exposed ? 'Exposed' : 'Internal'} port ${stableId ?? id}, ${portType}`
     : undefined}

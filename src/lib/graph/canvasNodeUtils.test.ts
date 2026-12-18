@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import defaultRegistry from '../data/defaultNodes.json'
 import defaultNetworkNodes from '../data/defaultNetworkNodes.json'
+import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
 import {
   ConnectionType,
   isOverloadNodeDefinition,
@@ -36,6 +37,10 @@ import {
 import { parameterHandle } from './handleIds'
 
 const registry = defaultRegistry as unknown as RegisteredNodes
+// The bundled registry as the store serves it, with each primitive's `value` port.
+const published = canvasRegistry(
+  publicRegistry({ ...defaultRegistry, __backend: { id: 'coral' } })
+) as unknown as RegisteredNodes
 const networkNodes = defaultNetworkNodes as unknown as RegisteredSubGraphNodes
 
 /** A bundled registry entry without its registry metadata, for tests that set their own labels. */
@@ -913,34 +918,27 @@ describe('canvasNodeUtils', () => {
   })
 
   it.each([
-    ['std::string', 'string', 'file.vtk'],
-    ['unsigned long long', 'unsigned long long', '0'],
-    ['std::vector<double>', 'std::vector<double>', '[]'],
-    ['bool', 'bool', 'false'],
-  ])(
-    'creates %s with a typed value input and an editable default',
-    (type, exposedType, value) => {
-      const definition = {
-        type,
-        value,
-        node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
-        arguments: [],
-        inputs: [],
-        outputs: [-1],
-      } as StandardNodeDefinition
-      const node = createCanvasNode(definition, { x: 0, y: 0 })
-      expect(node.data.configuration).toMatchObject({ value: { value } })
-      expect(node.data.configuration_exposures).toEqual({
-        exposures: [
-          { path: ['value'], type: exposedType, input: true, output: false },
-        ],
-      })
-      expect(definition.configuration).toBeUndefined()
-    }
-  )
+    ['std::string', 'file.vtk'],
+    ['unsigned long long', '0'],
+    ['std::vector<double>', '[]'],
+    ['bool', 'false'],
+  ])('creates %s with an editable default and no exposure', (type, value) => {
+    const definition = {
+      type,
+      value,
+      node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
+      arguments: [],
+      inputs: [],
+      outputs: [-1],
+    } as StandardNodeDefinition
+    const node = createCanvasNode(definition, { x: 0, y: 0 })
+    expect(node.data.configuration).toMatchObject({ value: { value } })
+    expect(node.data.configuration_exposures).toBeUndefined()
+    expect(definition.configuration).toBeUndefined()
+  })
 
   it('offers another int and connects to its value port when dragging from an int', () => {
-    const integer = registry.int
+    const integer = published.int
     const source = createCanvasNode(integer, { x: 0, y: 0 })
     const start = {
       nodeId: source.id,
@@ -949,11 +947,11 @@ describe('canvasNodeUtils', () => {
     } as const
     const resolved = resolveConnectionAndCompatibleNodes(start, source, [
       integer,
-      registry.bool,
+      published.bool,
     ])
-    const valueHandle = parameterHandle('input', ['value'])
+    const valueHandle = 'input-0'
 
-    expect(resolved?.compatibleOptions).toEqual([
+    expect(resolved?.compatibleOptions).toMatchObject([
       { nodeDefinition: integer, handleId: valueHandle, argumentName: 'value' },
     ])
     const target = createCanvasNode(
@@ -969,7 +967,7 @@ describe('canvasNodeUtils', () => {
   })
 
   it('initializes a new int with the current source value', () => {
-    const integer = registry.int
+    const integer = published.int
     const source = createCanvasNode({ ...integer, value: '5' }, { x: 0, y: 0 })
     const resolved = resolveConnectionAndCompatibleNodes(
       { nodeId: source.id, handleId: 'output-0', handleType: 'source' },

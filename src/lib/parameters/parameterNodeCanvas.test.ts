@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import type { Argument, ParameterExposure } from '../types/nodeTypes'
 import { parameterHandle } from '../graph/handleIds'
+import { groupPortKey } from '../graph/groupExposure'
 
 let nodes: Node[] = []
 let edges: Edge[] = []
+let topContext: object | undefined
 const checkpoint = vi.fn()
 const clearConnectionCache = vi.fn()
 
@@ -20,13 +22,18 @@ vi.mock('../stores/nodes.svelte', () => ({
 }))
 vi.mock('../stores/graphStack.svelte', () => ({
   graphHistoryState: { checkpoint: () => checkpoint() },
-  graphStackState: { getTopContext: () => undefined },
+  graphStackState: {
+    getTopContext: () => topContext,
+    forwardsConfigurationInputs: () => false,
+  },
 }))
 vi.mock('../graph/connectionsValidation', () => ({
   clearConnectionCache: () => clearConnectionCache(),
 }))
 
 const {
+  primitiveValueHandle,
+  primitiveValueSource,
   saveSelectionValue,
   saveNodeConfiguration,
   setNodeParameterExposures,
@@ -302,4 +309,84 @@ it('keeps connected files bound to their paths when two ordered inputs swap posi
     ['mox.json', 'input-1'],
     ['large.json', 'input-0'],
   ])
+})
+
+describe('primitive value source', () => {
+  // An int primitive whose `value` input is its first input; node 2 feeds it.
+  const primitive: Node = {
+    id: '1',
+    position: { x: 0, y: 0 },
+    data: {
+      type: 'int',
+      node_type: 'primitive',
+      arguments: [
+        { name: 'self', type: 'int', connection_type: 'output' },
+        {
+          name: 'value',
+          type: 'int',
+          connection_type: 'input',
+          configuration_path: ['value'],
+        },
+      ],
+      inputs: [1],
+      outputs: [0],
+    },
+  }
+  const source: Node = {
+    id: '2',
+    position: { x: 0, y: 0 },
+    data: {
+      type: 'int',
+      name: 'Refinement',
+      arguments: [],
+      inputs: [],
+      outputs: [-1],
+    },
+  }
+  const valueEdge: Edge = {
+    id: 'value',
+    source: '2',
+    sourceHandle: 'output-0',
+    target: '1',
+    targetHandle: 'input-0',
+  }
+
+  beforeEach(() => {
+    nodes = [primitive, source]
+    edges = []
+    topContext = undefined
+  })
+
+  it('finds the input bound to the value leaf of a primitive only', () => {
+    expect(primitiveValueHandle(primitive.data as never)).toBe('input-0')
+    expect(
+      primitiveValueHandle({
+        ...primitive.data,
+        node_type: 'function',
+      } as never)
+    ).toBeUndefined()
+  })
+
+  it('names the node connected to the value input', () => {
+    edges = [valueEdge]
+    expect(primitiveValueSource('1')).toEqual({
+      handle: 'input-0',
+      source: 'Refinement',
+    })
+  })
+
+  it('reports nothing for an unconnected value input', () => {
+    expect(primitiveValueSource('1')).toBeUndefined()
+  })
+
+  it('names the parent canvas for a value locked on an explicit group', () => {
+    topContext = {
+      explicitGroup: true,
+      lockedGroupPorts: { [groupPortKey(primitive, 'input-0')]: 'external' },
+    }
+    expect(primitiveValueSource('1')).toEqual({
+      handle: 'input-0',
+      source: 'the parent canvas',
+    })
+  })
 })

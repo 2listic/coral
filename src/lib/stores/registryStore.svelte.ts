@@ -1,4 +1,5 @@
 import { editorScopes } from '../../../protocol/workflow.mjs'
+import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
 import {
   type BackendIdentity,
   type RegisteredNodes,
@@ -42,7 +43,7 @@ const sortRegistry = (nodes: RegisteredNodes): RegisteredNodes => {
 type Registry = { nodes: RegisteredNodes; backend?: BackendIdentity }
 
 // The bundled nodes remain available for graph editing before a backend is configured.
-const bundledRegistry: Registry = { nodes: sortRegistry(defaultNodes) }
+const bundledRegistry: Registry = { nodes: sortRegistry(bundledCanvasNodes()) }
 let rootRegistry = $state<Registry>()
 
 const persistStoreValue = async (key: string, value: unknown) => {
@@ -249,6 +250,18 @@ export const isNodeInNetworkNodes = (name: string): boolean => {
 }
 
 // ── Private helpers ──
+
+// The bundled nodes take the shape of a published registry, so primitives get
+// their `value` port; without type_matching they keep the lenient native matching.
+function bundledCanvasNodes(): RegisteredNodes {
+  // eslint-disable-next-line no-unused-vars
+  const { __backend, ...nodes } = canvasRegistry(
+    publicRegistry({ ...defaultNodes, __backend: { id: 'coral' } })
+  )
+  for (const node of Object.values(nodes) as StandardNodeDefinition[])
+    delete node.type_matching
+  return nodes as RegisteredNodes
+}
 
 // Canonical type key → the first active-registry key with that form, as Coral picks it.
 const canonicalRegistryKeys = $derived.by(() => {

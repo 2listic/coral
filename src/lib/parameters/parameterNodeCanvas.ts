@@ -1,4 +1,8 @@
 import { instanceFileName } from '../../../protocol/dynamicPorts.mjs'
+import {
+  PRIMITIVE_NODE_TYPES,
+  PRIMITIVE_VALUE_PATH,
+} from '../../../protocol/registry.mjs'
 /**
  * Canvas edits for a node's configuration values and parameter ports.
  *
@@ -21,6 +25,7 @@ import type { SelectionValue } from './selectionValue'
 import {
   acceptsSelection,
   createCustomEdge,
+  returnNodeName,
   selectionDomain,
 } from '../graph/canvasNodeUtils'
 import { clearConnectionCache } from '../graph/connectionsValidation'
@@ -31,14 +36,11 @@ import {
   instanceFilePortKey,
   setGroupExposure,
 } from '../graph/groupExposure'
-import {
-  edgeHandle,
-  parameterHandle,
-  parameterHandlePath,
-} from '../graph/handleIds'
+import { edgeHandle, parameterHandlePath } from '../graph/handleIds'
 import { portId } from '../graph/networkNode'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
 import {
+  configurationInputPath,
   findParameterExposure,
   parameterExposureForHandle,
 } from './parameterPorts'
@@ -61,25 +63,57 @@ export function isForwardedConfigurationInput(
   )
 }
 
-export function primitiveInputReadOnly(id: string): boolean {
-  const handle = parameterHandle('input', ['value'])
-  if (
-    getEdges().some(
-      (edge) => edge.target === id && edge.targetHandle === handle
+/**
+ * Returns the handle of a primitive's `value` input.
+ * @param data - Node definition.
+ * @returns The `input-<n>` handle whose argument is bound to the `value` leaf, or undefined when the node is not a primitive or has no such input.
+ */
+export function primitiveValueHandle(
+  data: NodeDefinitions
+): string | undefined {
+  if (!PRIMITIVE_NODE_TYPES.includes(data.node_type)) return undefined
+  const index = data.inputs.findIndex((_, i) => {
+    const path = configurationInputPath(data, `input-${i}`)
+    return (
+      path?.length === PRIMITIVE_VALUE_PATH.length &&
+      path.every((key, k) => key === PRIMITIVE_VALUE_PATH[k])
     )
-  )
-    return true
+  })
+  return index === -1 ? undefined : `input-${index}`
+}
+
+/**
+ * Returns what feeds a primitive's `value` input on the current graph level.
+ * @param id - Id of the primitive node.
+ * @returns The input's handle and a label for its source: the source node's name for an edge, or "the parent canvas" for a value exposed there; undefined when nothing feeds it or the node has no `value` input.
+ */
+export function primitiveValueSource(
+  id: string
+): { handle: string; source: string } | undefined {
   const node = getNodes().find((item) => item.id === id)
-  if (!node) return false
+  const handle = node && primitiveValueHandle(node.data as NodeDefinitions)
+  if (!node || !handle) return undefined
+  const edge = getEdges().find(
+    (item) => item.target === id && item.targetHandle === handle
+  )
+  if (edge) {
+    const source = getNodes().find((item) => item.id === edge.source)
+    return {
+      handle,
+      source: source
+        ? returnNodeName(source.data as NodeDefinitions)
+        : edge.source,
+    }
+  }
   const context = graphStackState.getTopContext()
-  return (
+  const exposed =
     isForwardedConfigurationInput(node, handle) ||
     Boolean(
       context?.explicitGroup &&
         (context.lockedGroupPorts?.[groupPortKey(node, handle)] ||
           getGroupExposure(node, handle) !== undefined)
     )
-  )
+  return exposed ? { handle, source: 'the parent canvas' } : undefined
 }
 
 /**

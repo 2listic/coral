@@ -231,7 +231,85 @@ describe('isValidConnection', () => {
   it('accepts a family output into an ordinary input of the same type', () => {
     expect(connect('family', 'consumer', 'input-0')).toBe(true)
   })
+
+  it('accepts a literal into a primitive value port and rejects a computed output', () => {
+    nodes.push(
+      canvasNode('primitive', primitive({ value: leaf('2') })),
+      canvasNode('norm', {
+        ...doubleFunction('norm', 'double'),
+        is_valid: true,
+      })
+    )
+    expect(connect('literal', 'primitive', 'input-0')).toBe(true)
+    expect(connect('norm', 'primitive', 'input-0')).toBe(false)
+  })
+
+  it('accepts a runtime value only into a primitive value port with output_value', () => {
+    nodes.push(
+      canvasNode('stage', {
+        type: 'stage',
+        arguments: [
+          {
+            connection_type: ConnectionType.OUTPUT,
+            name: 'result',
+            type: Type.DOUBLE,
+            runtime_value: true,
+          },
+        ],
+        inputs: [],
+        outputs: [0],
+        node_type: NodeType.FUNCTION,
+        is_valid: true,
+      }),
+      canvasNode(
+        'evaluated',
+        primitive({ value: leaf('2'), output_value: leaf('{value}') })
+      ),
+      canvasNode('plain', primitive({ value: leaf('2') }))
+    )
+    expect(connect('stage', 'evaluated', 'input-0')).toBe(true)
+    expect(connect('stage', 'plain', 'input-0')).toBe(false)
+    expect(connect('stage', 'consumer', 'input-0')).toBe(false)
+  })
 })
+
+/** A configuration leaf holding `value`. */
+function leaf(value: string) {
+  return {
+    value,
+    default_value: value,
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+    documentation: '',
+  }
+}
+
+/** A `double` primitive as a service publishes it: a `value` input bound to its configuration. */
+function primitive(
+  configuration: StandardNodeDefinition['configuration']
+): StandardNodeDefinition {
+  return {
+    type: Type.DOUBLE,
+    arguments: [
+      {
+        connection_type: ConnectionType.INPUT,
+        name: 'value',
+        type: Type.DOUBLE,
+        configuration_path: ['value'],
+      },
+      {
+        connection_type: ConnectionType.OUTPUT,
+        name: 'self',
+        type: Type.DOUBLE,
+      },
+    ],
+    inputs: [0],
+    outputs: [1],
+    configuration,
+    node_type: NodeType.PRIMITIVE,
+    is_valid: true,
+  }
+}
 
 describe('declared port limits', () => {
   it('accepts multiple declarations on a stage input and a single producer on a file', () => {

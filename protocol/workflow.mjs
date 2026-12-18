@@ -131,9 +131,10 @@ function stageInputHandles(saved, definition, childDefinitions, location) {
 
 // Saved workflows reach a stage's child inputs and a primitive's value only
 // through their declared ports.
-function rejectFormerInput(node, definition, port, location) {
+function rejectFormerInput(node, definition, port, location, editor) {
   const path = parameterHandlePath(port, 'input')
-  if (node.kind === 'delegated' && path?.[0] === '$workflow')
+  // The editor still addresses stage inputs through $workflow handles.
+  if (!editor && node.kind === 'delegated' && path?.[0] === '$workflow')
     error(
       'Unknown stage input ' + port + ': bind the child input on the stage',
       'invalid_edge',
@@ -714,6 +715,7 @@ export function saveWorkflow(network, registry) {
         type: node.type,
         ...pick(node, instanceFields),
       }
+      if (!child && primitiveValuePort(current)) withoutValueExposure(saved)
       for (const direction of ['inputs', 'outputs']) {
         const field = `file_${direction}`
         const family = current.dynamic_ports?.[direction]
@@ -748,7 +750,7 @@ export function saveWorkflow(network, registry) {
           configuration,
           previous?.configuration
         )
-      } else if (node.configuration_exposures) {
+      } else if (saved.configuration_exposures) {
         saved.configuration = {}
       }
       if (node.stable_id !== undefined) saved.id = node.stable_id
@@ -938,7 +940,7 @@ export function openWorkflow(document, registry, editor = false) {
       const node = { type, ...pick(saved, instanceFields), ...fileShape }
       if (editor) delete node.instance_ports
       // The declared `value` port replaces the exposure older editors saved for it.
-      if (!editor && saved.kind === 'registered' && primitiveValuePort(def))
+      if (saved.kind === 'registered' && primitiveValuePort(def))
         withoutValueExposure(node)
       if (!editor && Object.keys(fileShape).length) {
         Object.assign(node, pick(def, ['arguments', 'inputs', 'outputs']))
@@ -1084,8 +1086,14 @@ export function openWorkflow(document, registry, editor = false) {
           continue
         }
         if (port.startsWith('parameter-' + direction.slice(0, -1) + '-')) {
-          if (!editor && direction === 'inputs')
-            rejectFormerInput(graph.nodes[key], interfaces[key], port, location)
+          if (direction === 'inputs')
+            rejectFormerInput(
+              graph.nodes[key],
+              interfaces[key],
+              port,
+              location,
+              editor
+            )
           decoded[side + '_handle'] = port
           continue
         }
