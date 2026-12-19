@@ -31,7 +31,7 @@ import {
 import { clearConnectionCache } from '../graph/connectionsValidation'
 import {
   getGroupExposure,
-  groupPortKey,
+  groupPortLock,
   instanceFilePort,
   instanceFilePortKey,
   setGroupExposure,
@@ -86,7 +86,7 @@ export function primitiveValueSource(
   const context = graphStackState.getTopContext()
   const exposed = Boolean(
     (context?.explicitGroup || context?.forwardsConfigurationInputs) &&
-      (context.lockedGroupPorts?.[groupPortKey(node, handle)] ||
+      (groupPortLock(context.lockedGroupPorts, node, handle) ||
         getGroupExposure(node, handle) !== undefined)
   )
   return exposed ? { handle, source: 'the parent canvas' } : undefined
@@ -178,9 +178,11 @@ export function checkSelectionConnections(
       )
   }
   if (
-    graphStackState.getTopContext()?.lockedGroupPorts?.[
-      groupPortKey(node, handle)
-    ] &&
+    groupPortLock(
+      graphStackState.getTopContext()?.lockedGroupPorts,
+      node,
+      handle
+    ) &&
     !compatible(previous)
   )
     throw new Error(
@@ -242,9 +244,11 @@ export function filePortRemovalImpact(
   const side = direction === 'inputs' ? 'target' : 'source'
   return {
     locked: Boolean(
-      graphStackState.getTopContext()?.lockedGroupPorts?.[
-        groupPortKey(node, handle)
-      ]
+      groupPortLock(
+        graphStackState.getTopContext()?.lockedGroupPorts,
+        node,
+        handle
+      )
     ),
     connections: getEdges().filter(
       (edge) => edge[side] === nodeId && edgeHandle(edge, side) === handle

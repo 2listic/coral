@@ -51,6 +51,24 @@ const exposureKey = (data: NodeDefinitions, handle: string) => {
 export const groupPortKey = (node: Node, handle: string) =>
   `${node.id}::${exposureKey(node.data as NodeDefinitions, handle)}`
 
+/**
+ * Returns the lock on a handle of the open group level, if it still applies.
+ *
+ * @param locks - The open level's `lockedGroupPorts`.
+ * @param node - The node owning the handle.
+ * @param handle - The handle id.
+ * @returns The lock, or undefined when there is none or the handle no longer carries its exposure.
+ */
+export function groupPortLock<Lock extends { port: string }>(
+  locks: Record<string, Lock> | undefined,
+  node: Node,
+  handle: string
+): Lock | undefined {
+  const lock = locks?.[groupPortKey(node, handle)]
+  // A locked handle always carries the mark of its port; without it the key belongs to a removed node whose id was reused.
+  return lock && getGroupExposure(node, handle) === lock.port ? lock : undefined
+}
+
 export function getGroupExposure(node: Node, handle: string) {
   return (node as ExposedNode).data.group_exposure?.[
     exposureKey(node.data as NodeDefinitions, handle)

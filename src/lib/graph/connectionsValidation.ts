@@ -40,7 +40,7 @@ import {
   isConfigurationInput,
 } from '../parameters/parameterPorts'
 import { graphStackState } from '../stores/graphStack.svelte'
-import { connectionPorts, groupPortKey, groupPortUses } from './groupExposure'
+import { connectionPorts, groupPortLock, groupPortUses } from './groupExposure'
 import { isShareableGroupOutput } from './networkNode'
 
 let connectionCache = new Map<string, boolean>()
@@ -51,7 +51,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     locked &&
     connectionPorts(connection).some(([id, handle]) => {
       const node = getNodes().find((item) => item.id === id)
-      const reservation = node && locked[groupPortKey(node, handle)]
+      const reservation = node && groupPortLock(locked, node, handle)
       return (
         node &&
         reservation &&
