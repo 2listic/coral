@@ -18,6 +18,7 @@
     LocalWorkflowSource,
     LocalWorkflowTarget,
     RunArtifact,
+    RunArtifactSource,
     WorkflowSource,
   } from '../../types/executionService'
   import LoginForm from '../LoginForm.svelte'
@@ -52,9 +53,12 @@
   } from '../../stores/workflowService.svelte'
 
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
+  import ArtifactPreview from '../ArtifactPreview.svelte'
+  import { artifactPreviewKind } from '../../dashboard/artifactPreview'
   import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
 
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
+  let artifactPreview: ReturnType<typeof ArtifactPreview>
   let dashboardLayout:
     | { generation: number; layout: DashboardDocument }
     | undefined
@@ -239,33 +243,60 @@
     })
 
   const artifactAction = (artifact: RunArtifact) => {
+    if (
+      workflowService.operations.includes('artifact') &&
+      artifactPreviewKind(artifact)
+    )
+      return 'Preview file'
+    if (!artifact.viewer_url && !(hasVisualizer && artifact.view_path)) return
     if (artifact.media_type === 'application/vnd.vtk') return 'Open VTK dataset'
     if (artifact.media_type === 'application/vnd.paraview.state+xml')
       return 'Restore ParaView scene'
     return artifact.viewer_url ? 'Open in viewer' : undefined
   }
 
-  const accessOutput = (artifact: RunArtifact) =>
-    runAction(async () => {
-      if (artifact.viewer_url) {
-        const viewer = new URL(artifact.viewer_url)
-        if (
-          !['http:', 'https:'].includes(viewer.protocol) ||
-          viewer.username ||
-          viewer.password
-        )
-          throw new Error('Invalid artifact viewer URL')
-        await openNewWindow(viewer.href)
-        return
-      }
-      if (!artifact.view_path) return
-      await openNewWindow(
-        buildVtkVisualizerUrl(
-          frontendSettingsState.visualizerUrl,
-          artifact.view_path,
-          'open'
-        )
+  async function openOutput(
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource,
+    cachedMedia?: Blob
+  ) {
+    if (
+      workflowService.operations.includes('artifact') &&
+      artifactPreviewKind(artifact)
+    )
+      return artifactPreview.open(artifact, runId, source, cachedMedia)
+    if (artifact.viewer_url) {
+      const viewer = new URL(artifact.viewer_url)
+      if (
+        !['http:', 'https:'].includes(viewer.protocol) ||
+        viewer.username ||
+        viewer.password
       )
+        throw new Error('Invalid artifact viewer URL')
+      return openNewWindow(viewer.href)
+    }
+    if (!artifact.view_path || !frontendSettingsState.visualizerUrl)
+      throw new Error(
+        'Configure the VTK visualizer or publish a viewer URL for this artifact'
+      )
+    return openNewWindow(
+      buildVtkVisualizerUrl(
+        frontendSettingsState.visualizerUrl,
+        artifact.view_path,
+        'open'
+      )
+    )
+  }
+
+  const accessOutput = (
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource,
+    cachedMedia?: Blob
+  ) =>
+    runAction(async () => {
+      await openOutput(artifact, runId, source, cachedMedia)
     })
 
   const cancelLatestRun = () =>
@@ -1002,13 +1033,17 @@
     <h3>Node {path?.join(' → ') ?? key}</h3>
     <ul class="run-outputs">
       {#each files as artifact (artifact.name)}
+        {@const label = artifactAction(artifact)}
         <li>
           <span>{artifact.name}</span>
-          {#if artifact.viewer_url || (hasVisualizer && artifact.view_path)}
-            {@const label = artifactAction(artifact)}
-            {#if label}
-              <button onclick={() => accessOutput(artifact)}>{label}</button>
-            {/if}
+          {#if label}
+            <button
+              onclick={() =>
+                accessOutput(artifact, outputsRunId, {
+                  name: artifact.name,
+                  ...(path ? { node_path: path } : { qualified_id: key }),
+                })}>{label}</button
+            >
           {/if}
           {#if workflowService.operations.includes('artifact')}
             <button
@@ -1034,6 +1069,8 @@
   {/each}
   <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
 </Modal>
+
+<ArtifactPreview bind:this={artifactPreview} />
 
 {#key graphStackState.generation}
   <WorkflowDashboard

@@ -64,7 +64,12 @@
   }: {
     graphActions: Snippet<[boolean]>
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
-    onopen: (_artifact: RunArtifact) => void
+    onopen: (
+      _artifact: RunArtifact,
+      _runId: string,
+      _source: ArtifactSource,
+      _cachedMedia?: Blob
+    ) => void
   } = $props()
 
   let dialog: HTMLDialogElement
@@ -87,8 +92,11 @@
   type LayoutEntry = { layout: DashboardDocument; trail: string[] }
   let history = $state.raw<History<LayoutEntry>>({ past: [], future: [] })
   type ItemKind = DashboardItem['kind']
-  type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
-  type GenericItem = Exclude<ItemKind, 'image' | 'csv_plot' | 'dashboard_link'>
+  type FileDisplay = 'open_artifact' | 'image' | 'video' | 'csv_plot'
+  type GenericItem = Exclude<
+    ItemKind,
+    'image' | 'video' | 'csv_plot' | 'dashboard_link'
+  >
   type PaletteTool =
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
@@ -272,6 +280,7 @@
   function displayForFile(name = '') {
     if (/\.(png|jpe?g|gif|webp)$/i.test(name)) return 'image'
     if (/\.csv$/i.test(name)) return 'csv_plot'
+    if (/\.mp4$/i.test(name)) return 'video'
   }
 
   function toolLabel(tool: PaletteTool) {
@@ -295,7 +304,11 @@
       return config.views[item.view_id]?.name ?? 'Unavailable dashboard'
     if (item.kind === 'open_artifact')
       return artifactNames.get(artifactKey(item.source)) ?? item.source.name
-    if (item.kind === 'image' || item.kind === 'csv_plot')
+    if (
+      item.kind === 'image' ||
+      item.kind === 'video' ||
+      item.kind === 'csv_plot'
+    )
       return item.source.name
     return genericLabels[item.kind]
   }
@@ -783,7 +796,14 @@
           return
         case 'file':
           insertItem(
-            { id, kind: 'open_artifact', source: tool.source },
+            {
+              id,
+              kind:
+                displayForFile(tool.source.name) === 'video'
+                  ? 'video'
+                  : 'open_artifact',
+              source: tool.source,
+            },
             destination
           )
           return
@@ -839,7 +859,7 @@
     csvX = item.kind === 'csv_plot' ? item.x_column : ''
     csvY = item.kind === 'csv_plot' ? item.y_columns.join(', ') : ''
     fileDisplay =
-      item.kind === 'image' || item.kind === 'csv_plot'
+      item.kind === 'image' || item.kind === 'video' || item.kind === 'csv_plot'
         ? item.kind
         : 'open_artifact'
     artifactIndex =
@@ -1263,6 +1283,9 @@
                   <option value="open_artifact">Result button</option>
                   {#if previewDisplay === 'image' || fileDisplay === 'image'}
                     <option value="image">Image preview</option>
+                  {/if}
+                  {#if previewDisplay === 'video' || fileDisplay === 'video'}
+                    <option value="video">Video preview</option>
                   {/if}
                   {#if previewDisplay === 'csv_plot' || fileDisplay === 'csv_plot'}
                     <option value="csv_plot">CSV plot</option>
@@ -1736,7 +1759,7 @@
                     >
                       {item.text}
                     </p>
-                  {:else if shown && (item.kind === 'image' || item.kind === 'open_artifact')}
+                  {:else if shown && (item.kind === 'image' || item.kind === 'video' || item.kind === 'open_artifact')}
                     {#key runId}
                       <DashboardArtifact
                         source={item.source}
@@ -1744,7 +1767,9 @@
                         {active}
                         fullWidth={!editing}
                         label={itemLabel(item)}
-                        mode={item.kind === 'image' ? 'image' : 'open'}
+                        mode={item.kind === 'open_artifact'
+                          ? 'open'
+                          : item.kind}
                         {onopen}
                       />
                     {/key}
