@@ -67,7 +67,8 @@
     parameterAtPath,
   } from '../../parameters/parameterPorts'
   import {
-    primitiveInputReadOnly,
+    primitiveValueHandle,
+    primitiveValueSource,
     saveNodeConfiguration,
   } from '../../parameters/parameterNodeCanvas'
   import {
@@ -181,9 +182,12 @@
   let isBooleanLiteral = $derived(isLiteral && literalType === Type.BOOLEAN)
   let primitive = $derived(primitiveConfiguration(data))
   let elementary = $derived(elementaryValueConfiguration(data))
-  let connectedPrimitive = $derived(
-    Boolean(elementary && primitiveInputReadOnly(id))
+  // The primitive's `value` port, drawn with its literal field inline.
+  let valueHandle = $derived(
+    elementary ? primitiveValueHandle(data) : undefined
   )
+  let valueSource = $derived(valueHandle ? primitiveValueSource(id) : undefined)
+  let connectedPrimitive = $derived(Boolean(valueSource))
   let hasLegacyParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
       (isLiteral &&
@@ -370,6 +374,19 @@
         )
       : undefined
   )
+  // A connected field names its source until a run of this revision reports the value.
+  const connectedValue = $derived(
+    valueSource &&
+      (primitiveValues?.input_value === undefined
+        ? {
+            text: `from ${valueSource.source}`,
+            tooltip: `Value from ${valueSource.source}; shown here after the next run`,
+          }
+        : {
+            text: String(primitiveValues.input_value),
+            tooltip: `Value from ${valueSource.source}, as of the last run`,
+          })
+  )
   const runStatusLabel = $derived(
     runStatus &&
       (runStatus.error
@@ -385,18 +402,24 @@
 
   let editNodeModalId = $derived(`edit-node-${id}`)
   let configuration = $derived(
-    elementary?.configuration ??
-      ('dynamic_ports' in data && data.dynamic_ports
-        ? (data.configuration ?? {})
-        : undefined) ??
-      (!isBooleanLiteral &&
-      !(isLiteral && hasLegacyParameterResource) &&
-      'configuration' in data &&
-      (hasNodeConfiguration(data.type) ||
-        ('configuration_exposures' in data &&
-          Boolean(data.configuration_exposures)))
-        ? data.configuration
-        : undefined)
+    elementary
+      ? // A primitive's `value` is edited on its port, so the gear opens only for its other settings.
+        Object.keys(elementary.configuration).some(
+          (key) => key !== 'value' && key !== '__extra'
+        )
+        ? elementary.configuration
+        : undefined
+      : (('dynamic_ports' in data && data.dynamic_ports
+          ? (data.configuration ?? {})
+          : undefined) ??
+          (!isBooleanLiteral &&
+          !(isLiteral && hasLegacyParameterResource) &&
+          'configuration' in data &&
+          (hasNodeConfiguration(data.type) ||
+            ('configuration_exposures' in data &&
+              Boolean(data.configuration_exposures)))
+            ? data.configuration
+            : undefined))
   )
   let configurationUnavailable = $derived(
     !configuration && hasLegacyParameterResource
@@ -527,7 +550,6 @@
       {
         nodeId: id,
         configurationExposable:
-          Boolean(elementary) ||
           ('configuration_exposable' in data &&
             data.configuration_exposable === true) ||
           ('configuration_exposures' in data &&
@@ -794,6 +816,7 @@
       {/each}
 
       {#each data.inputs as i, index (index)}
+        {@const isValueInput = valueHandle === `input-${index}`}
         <div
           class="port-label input-port"
           style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
@@ -807,14 +830,19 @@
             className={isPassthroughArgument(i)
               ? 'passthrough-handle'
               : undefined}
+            tooltip={isValueInput ? connectedValue?.tooltip : undefined}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label" title={groupInputLabels[index]?.title}>
               {groupInputLabels[index]?.label ?? data.arguments[i].name}
             </div>
-            {#each inputPortTypes(i, index) as portType (portType)}
-              <div class="input-type">{displayTypeName(portType)}</div>
-            {/each}
+            {#if isValueInput}
+              {@render literalField()}
+            {:else}
+              {#each inputPortTypes(i, index) as portType (portType)}
+                <div class="input-type">{displayTypeName(portType)}</div>
+              {/each}
+            {/if}
           {/if}
         </div>
       {/each}
@@ -904,14 +932,15 @@
 
   <ConfigurationPorts {id} {data} />
 
-  <!-- Elementary constructor / primitive literal input fields -->
-  {#if isLiteral}
+  <!-- Literal input field: in the `value` port row, or below the ports for a node without one -->
+  {#snippet literalField()}
     <div class="value-row" class:nodrag={isBooleanLiteral}>
-      {#if connectedPrimitive}
+      {#if connectedValue}
         <input
           type="text"
           aria-label={`Input value for ${nodeDisplayName}`}
-          value={primitiveValues?.input_value ?? ''}
+          title={connectedValue.tooltip}
+          value={connectedValue.text}
           disabled
         />
       {:else if isBooleanLiteral}
@@ -951,6 +980,12 @@
         />
       {/if}
     </div>
+  {/snippet}
+
+  {#if isLiteral}
+    {#if !valueHandle}
+      {@render literalField()}
+    {/if}
     {#if fileReferences?.choices.length}
       <select
         class="nodrag"
@@ -1190,6 +1225,21 @@
     min-width: 0;
   }
 
+  /* In the `value` port row the field is as wide as its content, so it sets
+     neither its column's width nor, through the equal columns, the node's. */
+  .input-port .value-row {
+    margin-top: 0.25rem;
+  }
+
+  .input-port .value-row input[type='text'] {
+    flex: 0 1 auto;
+    width: auto;
+    field-sizing: content;
+    min-width: 8ch;
+    max-width: 12rem;
+    padding: 0.25rem 0.5rem;
+  }
+
   input.vtk-file-input {
     background-color: var(--button-vtk-bg, #287f8f);
     border-color: var(--button-vtk-bg, #287f8f);
@@ -1212,6 +1262,12 @@
       minmax(min-content, 1fr);
     grid-template-rows: repeat(var(--port-row-count), minmax(3.5rem, auto));
     column-gap: 2vh;
+  }
+
+  /* Without a passthrough guide the empty middle column still has a gap on
+     each side; together they make one 0.75rem gap. */
+  .port-columns:not(:has(.passthrough-guide)) {
+    column-gap: 0.375rem;
   }
 
   /* Literals have handles but no port labels */

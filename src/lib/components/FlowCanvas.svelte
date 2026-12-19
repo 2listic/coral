@@ -416,7 +416,7 @@
         option.handleId
       )
       addEdge(edge)
-      if (graphStackState.getTopContext()?.explicitGroup)
+      if (marksBoundaryPorts())
         setNodes(clearConnectedExposures(getNodes(), edge, getEdges()))
       clearConnectionCache()
 
@@ -431,6 +431,14 @@
         type: 'error',
       })
     }
+  }
+
+  // Explicit groups and CORAL stages mark ports exposed to the parent; a connection inside clears the mark.
+  const marksBoundaryPorts = () => {
+    const context = graphStackState.getTopContext()
+    return Boolean(
+      context?.explicitGroup || context?.forwardsConfigurationInputs
+    )
   }
 
   const getClientPosition = (event: MouseEvent | TouchEvent) => {
@@ -476,7 +484,7 @@
       return connection
     }}
     onconnect={(connection) => {
-      if (graphStackState.getTopContext()?.explicitGroup)
+      if (marksBoundaryPorts())
         setNodes(clearConnectedExposures(getNodes(), connection, getEdges()))
       clearConnectionCache()
       connectStartParams = null

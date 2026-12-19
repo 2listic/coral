@@ -1,10 +1,8 @@
 """Resolve the boundary ports of editor groups in orchestrator workflows."""
 
-import json
 from collections import Counter
-from urllib.parse import quote
 
-from parameter_files import LITERAL_TYPES, parameter_handle_path, workflow_input_ports
+from parameter_files import LITERAL_TYPES, parameter_handle, parameter_handle_path, workflow_input_ports
 from protocol import Error, IDENTITY
 
 GROUP_TYPES = {"coral::Network", "network::coral"}
@@ -88,9 +86,7 @@ def node_ports(node, registry):
         for item in exposures:
             if not item[direction]:
                 continue
-            path = json.dumps(item["path"], ensure_ascii=False, separators=(",", ":"))
-            handle = quote(path, safe="-_.!~*'()")
-            yield side, side + "_handle", f"parameter-{direction}-{handle}", {
+            yield side, side + "_handle", parameter_handle(item["path"], direction), {
                 "name": " / ".join(item["path"]) or "parameter",
                 "type": "selection" if item["type"] == "selection" else LITERAL_TYPES.get(item["type"], item["type"]),
                 **({"choices": item["choices"]} if "choices" in item else {}),

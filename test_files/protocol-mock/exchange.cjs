@@ -352,6 +352,10 @@ function advance(run, now) {
         node.output_value = factor * node.input_value + offset
         node.port_values = { Result: node.output_value }
       }
+      if (Object.hasOwn(plan.runtimeInputs ?? {}, active)) {
+        node.input_value = status.nodes[plan.runtimeInputs[active]].output_value
+        node.output_value = node.input_value
+      }
       if (
         status.source_run_id &&
         configuration.run_policy?.value === 'if_missing'

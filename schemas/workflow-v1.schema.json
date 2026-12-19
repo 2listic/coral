@@ -375,6 +375,16 @@
         "workflow": {
           "$ref": "#/$defs/graph"
         },
+        "inputs": {
+          "type": "object",
+          "description": "Stage input ports bound to immediate child inputs. Requires workflow_inputs on the stage definition.",
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/endpoint"
+          }
+        },
         "id": {
           "type": "string",
           "minLength": 1

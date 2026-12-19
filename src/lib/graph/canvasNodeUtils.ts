@@ -1,4 +1,3 @@
-import { inheritedParameters } from '../parameters/configurationPreview'
 import { preservesConfiguration } from '../parameters/configurationSchema'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
@@ -29,13 +28,9 @@ import {
   primitiveConfiguration,
 } from '../parameters/primitiveConfiguration'
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
+import { handleIdToIndex, parameterHandlePath } from './handleIds'
 import {
-  handleIdToIndex,
-  parameterHandle,
-  parameterHandlePath,
-} from './handleIds'
-import {
-  findParameterExposure,
+  configurationInputPath,
   isConfigurationInput,
   parameterAtPath,
   parameterExposureForHandle,
@@ -242,16 +237,8 @@ const cloneNodeDefinition = (
 function newElementaryValue(node: NodeDefinitions) {
   const elementary = elementaryValueConfiguration(node)
   if (!elementary) return
-  const configurationExposures =
-    'configuration_exposures' in node ? node.configuration_exposures : undefined
-  return {
-    configuration: elementary.configuration,
-    configuration_exposures: configurationExposures ?? {
-      exposures: [
-        { path: ['value'], type: elementary.type, input: true, output: false },
-      ],
-    },
-  }
+  // The `value` input is the definition's own port, so no exposure is added.
+  return { configuration: elementary.configuration }
 }
 
 /**
@@ -358,7 +345,7 @@ export const getOutputTypeAndName = (
  * Finds all available nodes that accept `sourceType` on any input handle.
  * @param availableNodes - All available node definitions to search.
  * @param sourceType - Output type to match against.
- * @param excludedNodeType - Node type to skip (usually the source node itself).
+ * @param excludedNodeType - Node type to skip (usually the source node itself), except at inputs with a `configuration_path`.
  * @returns List of `CompatibleNodeOption` entries, one per matching input handle for concrete nodes and one per overload family.
  */
 export const findCompatibleTargetNodesAsOptions = (
@@ -370,13 +357,18 @@ export const findCompatibleTargetNodesAsOptions = (
   const sourceTypes = Array.isArray(sourceType) ? sourceType : [sourceType]
   for (const nodeDefinition of availableNodes) {
     if (nodeDefinition.node_type === NodeType.ABSTRACT) continue
-    if (nodeDefinition.type === excludedNodeType) continue
     for (
       let handleIndex = 0;
       handleIndex < nodeDefinition.inputs.length;
       handleIndex++
     ) {
       const argument = resolveInputArgument(nodeDefinition, handleIndex)
+      // A new instance of the source's type can still take its value.
+      if (
+        nodeDefinition.type === excludedNodeType &&
+        !argument?.configuration_path
+      )
+        continue
       const inputTypes = overloadInputTypes(nodeDefinition, handleIndex)
       if (!argument && !inputTypes.length) continue
       if (
@@ -576,79 +568,46 @@ export const findCompatibleSourceNodesAsOptions = (
   return options
 }
 
-function compatibleValueInputs(
-  availableNodes: NodeDefinitions[],
-  source: NodeDefinitions,
-  sourceHandle: string,
-  sourceTypes: string[]
-): CompatibleNodeOption[] {
-  const argument =
-    source.arguments[source.outputs[handleIdToIndex(sourceHandle)]]
-  const runtime = argument?.runtime_value === true
-  const configured = Boolean(
-    parameterExposureForHandle(
-      source as StandardNodeDefinition,
-      sourceHandle,
-      'output'
-    ) || argument?.configuration_path
+/**
+ * Whether a target input can take its value from a source output, given when the value is known.
+ * An input bound to a configuration leaf is resolved before the run: it takes a literal, a parameter
+ * or configuration output or a Selection, and a primitive's `value` also takes a runtime value.
+ * A runtime value goes only there or to an input declaring `runtime_input`.
+ * @param source - Source node definition and output handle.
+ * @param target - Target node definition and input handle.
+ * @param isSubnetworkParameterOutput - Whether the source stands for a parameter output inside a subnetwork; called only when needed.
+ * @returns False when the source cannot supply the input.
+ */
+export const acceptsConnectionSource = (
+  source: { data: NodeDefinitions; handle: string },
+  target: { data: NodeDefinitions; handle: string },
+  isSubnetworkParameterOutput: () => boolean = () => false
+): boolean => {
+  const output =
+    source.data.arguments?.[
+      source.data.outputs?.[handleIdToIndex(source.handle)] ?? -1
+    ]
+  const targetArgument =
+    target.data.arguments?.[
+      target.data.inputs?.[handleIdToIndex(target.handle)] ?? -1
+    ]
+  const targetPath = configurationInputPath(target.data, target.handle)
+  const runtime = output?.runtime_value === true
+  const runtimeTarget =
+    runtime &&
+    targetPath?.length === 1 &&
+    targetPath[0] === 'value' &&
+    Boolean(primitiveConfiguration(target.data))
+  if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
+  if (!targetPath || runtimeTarget) return true
+  return Boolean(
+    parameterHandlePath(source.handle) ||
+      output?.configuration_path ||
+      selectionDomain(source.data, source.handle) ||
+      source.data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
+      source.data.node_type === NodeType.PRIMITIVE ||
+      isSubnetworkParameterOutput()
   )
-  if (!runtime && !configured && !elementaryValueConfiguration(source))
-    return []
-
-  // This is a new instance, so it can have the same type as the source.
-  return availableNodes.flatMap((nodeDefinition) => {
-    const elementary = newElementaryValue(nodeDefinition)
-    if (!elementary) return []
-    const input = findParameterExposure(
-      elementary.configuration_exposures.exposures,
-      ['value']
-    )
-    if (
-      !input?.input ||
-      !sourceTypes.includes(parameterPortCoralType(input.type))
-    )
-      return []
-    if (runtime && !primitiveConfiguration(nodeDefinition)) return []
-    return [
-      {
-        nodeDefinition,
-        handleId: parameterHandle('input', input.path),
-        argumentName: 'value',
-      },
-    ]
-  })
-}
-
-function compatibleFilePaths(
-  availableNodes: NodeDefinitions[]
-): CompatibleNodeOption[] {
-  return availableNodes.flatMap((definition) => {
-    if (
-      !('path_source' in definition) ||
-      !definition.path_source ||
-      !definition.configuration
-    )
-      return []
-    const { path, configuration: preset } = definition.path_source
-    const configuration = inheritedParameters(
-      definition.configuration,
-      preset ?? {}
-    )
-    if (!parameterAtPath(configuration, path)) return []
-    return [
-      {
-        nodeDefinition: {
-          ...definition,
-          configuration,
-          configuration_exposures: {
-            exposures: [{ path, type: 'string', input: false, output: true }],
-          },
-        },
-        handleId: parameterHandle('output', path),
-        argumentName: path[path.length - 1],
-      },
-    ]
-  })
 }
 
 function connectionParameterPath(data: NodeDefinitions, handle: string) {
@@ -656,7 +615,10 @@ function connectionParameterPath(data: NodeDefinitions, handle: string) {
   if (exposed) return exposed.path
   const direction = handle.startsWith('output-') ? 'outputs' : 'inputs'
   const index = data[direction]?.[handleIdToIndex(handle)]
-  return index === SELF && elementaryValueConfiguration(data)
+  // A primitive's output, `-1` or its published `self` argument, carries its value.
+  return index !== undefined &&
+    direction === 'outputs' &&
+    elementaryValueConfiguration(data)
     ? ['value']
     : index === undefined
       ? undefined
@@ -836,47 +798,28 @@ export const resolveConnectionAndCompatibleNodes = (
     }
   }
   const nodeType = data.type
-  const parameter = parameterHandlePath(connectStartParams.handleId)
-  const targetIsParameterInput =
+  const targetIsConfigurationInput =
     connectStartParams.handleType === 'target' &&
-    parameter?.direction === 'input'
-  const suggestedName =
-    targetIsParameterInput &&
-    data.workflow_inputs &&
-    parameter.path[0] === '$workflow'
-      ? formatSuggestedNodeName(parameter.path.at(-1) ?? '')
-      : undefined
+    configurationInputPath(data, connectStartParams.handleId) !== undefined
   const compatibleOptions =
     connectStartParams.handleType === 'source'
-      ? [
-          ...findCompatibleTargetNodesAsOptions(
-            availableNodes,
-            connectionTypes,
-            nodeType
-          ),
-          ...compatibleValueInputs(
-            availableNodes,
-            data,
-            connectStartParams.handleId,
-            connectionTypes
-          ),
-        ]
+      ? findCompatibleTargetNodesAsOptions(
+          availableNodes,
+          connectionTypes,
+          nodeType
+        ).filter((option) =>
+          acceptsConnectionSource(
+            { data, handle: connectStartParams.handleId },
+            { data: option.nodeDefinition, handle: option.handleId }
+          )
+        )
       : findCompatibleSourceNodesAsOptions(
           availableNodes,
           connectionTypes,
-          targetIsParameterInput ? undefined : nodeType,
-          targetIsParameterInput,
+          targetIsConfigurationInput ? undefined : nodeType,
+          targetIsConfigurationInput,
           isConfigurationInput(data, connectStartParams.handleId)
         ) // 'target'
-
-  if (
-    targetIsParameterInput &&
-    data.workflow_inputs &&
-    parameter.path[0] === '$workflow' &&
-    connectionTypes.includes('std::string')
-  ) {
-    compatibleOptions.push(...compatibleFilePaths(availableNodes))
-  }
 
   return {
     connectionType,
@@ -896,7 +839,6 @@ export const resolveConnectionAndCompatibleNodes = (
           parameterValue
         )
       ),
-    ...(suggestedName && { suggestedName }),
   }
 }
 

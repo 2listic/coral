@@ -12,6 +12,7 @@ import {
   getEdgesSnapshot,
 } from '../stores/nodes.svelte'
 import {
+  acceptsConnectionSource,
   acceptsSelection,
   selectionDomain,
   getInputTypeAndName,
@@ -34,8 +35,10 @@ import {
 } from '../stores/registryStore.svelte'
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
-import { isConfigurationInput } from '../parameters/parameterPorts'
-import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
+import {
+  configurationInputPath,
+  isConfigurationInput,
+} from '../parameters/parameterPorts'
 import { graphStackState } from '../stores/graphStack.svelte'
 import { connectionPorts, groupPortKey, groupPortUses } from './groupExposure'
 import { isShareableGroupOutput } from './networkNode'
@@ -110,45 +113,18 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   const accepted = selectionDomain(targetNode.data, targetHandle)
   const offered = selectionDomain(sourceNode.data, sourceHandle)
   if (accepted && !acceptsSelection(offered, accepted)) return false
-  const targetParameter = parameterHandlePath(targetHandle)
-  const sourceParameter = parameterHandlePath(sourceHandle)
   const outputArgument =
     sourceNode.data.arguments?.[
       sourceNode.data.outputs?.[handleIdToIndex(sourceHandle)] ?? -1
     ]
-  const runtime = outputArgument?.runtime_value === true
-  const runtimeTarget =
-    runtime &&
-    targetParameter?.direction === 'input' &&
-    targetParameter.path.length === 1 &&
-    targetParameter.path[0] === 'value' &&
-    primitiveConfiguration(targetNode.data)
-  const targetArgument =
-    targetNode.data.arguments?.[
-      targetNode.data.inputs?.[handleIdToIndex(targetHandle)] ?? -1
-    ]
-  if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
   if (
-    outputArgument?.configuration_path &&
-    targetParameter?.direction !== 'input'
-  ) {
-    connectionCache.set(cacheKey, false)
-    return false
-  }
-
-  // Exposed parameter inputs are evaluated before execution. A computed
-  // backend/subnetwork output cannot provide their value at that point; only
-  // a scalar literal or another parameter-file output, possibly through
-  // subnetwork boundaries, is frontend-resolvable.
-  if (
-    targetParameter?.direction === 'input' &&
-    !sourceParameter &&
-    !outputArgument?.configuration_path &&
-    !runtimeTarget &&
-    !offered &&
-    sourceNode.data.node_type !== NodeType.ELEMENTARY_CONSTRUCTOR &&
-    sourceNode.data.node_type !== NodeType.PRIMITIVE &&
-    !isCanvasSubnetworkParameterOutput(sourceNode, sourceHandle)
+    (outputArgument?.configuration_path &&
+      configurationInputPath(targetNode.data, targetHandle) === undefined) ||
+    !acceptsConnectionSource(
+      { data: sourceNode.data, handle: sourceHandle },
+      { data: targetNode.data, handle: targetHandle },
+      () => isCanvasSubnetworkParameterOutput(sourceNode, sourceHandle)
+    )
   ) {
     connectionCache.set(cacheKey, false)
     return false

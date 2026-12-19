@@ -169,10 +169,6 @@ export const graphStackState = {
   },
 
   /** Returns the parent (second from top) context, or undefined if it doesn't exist. */
-  forwardsConfigurationInputs(): boolean {
-    return graphStack.some((context) => context.forwardsConfigurationInputs)
-  },
-
   getParentContext(levelsUp = 1): GraphContext | undefined {
     return graphStack.at(-1 - levelsUp)
   },
