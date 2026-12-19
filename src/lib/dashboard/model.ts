@@ -1,4 +1,4 @@
-import Ajv2020 from 'ajv/dist/2020'
+import Ajv2020 from 'ajv/dist/2020.js'
 import schema from '../../../schemas/dashboard-v1.schema.json'
 import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
 import {
@@ -15,6 +15,7 @@ import { dashboardInputControlsError, validGridPosition } from './layout'
 export { canLinkDashboard, dashboardKey, validGridPosition } from './layout'
 
 export type ArtifactSource = { node_path: string[]; name: string }
+export type DashboardValueSource = { node_path: string[]; port: string }
 export type GridPosition = { x: number; y: number; w: number; h: number }
 export type DashboardTextStyle = {
   font_size?: number
@@ -44,6 +45,7 @@ export type DashboardItem = { id: string; label?: string } & (
   | InputControl
   | { kind: 'text'; text: string; style?: DashboardTextStyle }
   | { kind: 'dashboard_link'; view_id: string }
+  | { kind: 'value'; source: DashboardValueSource }
   | { kind: 'image' | 'open_artifact'; source: ArtifactSource }
   | {
       kind: 'csv_plot'
@@ -82,7 +84,6 @@ export function readDashboards(value: unknown): DashboardDocument {
     )
   )
     return structuredClone(value)
-
   const panels: DashboardPanel[] = [
     {
       id: 'inputs',
