@@ -27,13 +27,21 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            site/package-lock.json
+            package-lock.json
 
       - name: Install documentation dependencies
         run: npm ci --prefix site
 
       - name: Build documentation
         run: npm run build --prefix site
+
+      - name: Install browser demo dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build browser demo
+        run: node node_modules/vite/bin/vite.js build --outDir site/dist/demo
 
       - name: Upload the Pages artifact
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

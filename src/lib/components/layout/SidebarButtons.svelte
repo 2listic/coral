@@ -448,11 +448,17 @@
           ? await window.electron.workflow.readLocal(path)
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
+        const document = JSON.parse(content)
+        const workflow = desktop
+          ? await workflowService.openSavedDocument(
+              document,
+              opened && { kind: 'local', source: opened.source }
+            )
+          : await workflowService.openBrowserDocument(document)
         await importGraphData(
-          (await workflowService.openSavedDocument(
-            JSON.parse(content),
-            opened && { kind: 'local', source: opened.source }
-          )) as Parameters<typeof importGraphData>[0],
+          workflow as Parameters<
+            typeof importGraphData
+          >[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -754,7 +760,7 @@
   const handleGraphSave = async ({
     downloadCopy = false,
     dashboards,
-    includeProfile = false,
+    includeProfile,
     root = false,
   }: {
     downloadCopy?: boolean
@@ -777,6 +783,20 @@
           network.extensions = { ...network.extensions, [dashboardKey]: dashboards }
         if (!downloadCopy || !linkedWorkflows.diagnostic)
           await linkedWorkflows.sync()
+        if (!desktop) {
+          const data = workflowService.saveBrowserDocument(network, includeProfile ?? true)
+          const url = URL.createObjectURL(
+            new Blob([JSON.stringify(data, null, 2)], {
+              type: 'application/json',
+            })
+          )
+          const link = globalThis.document.createElement('a')
+          link.href = url
+          link.download = `${currentProjectState.name || 'graph'}.json`
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+          return true
+        }
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -819,7 +839,7 @@
             downloadCopy
               ? workflowService.savePortableDocument(
                   network,
-                  includeProfile,
+                  includeProfile ?? false,
                   document
                 )
               : document,
@@ -1128,7 +1148,7 @@
         <SidebarGroupButtonItem
           label="Save"
           onclick={() => handleGraphSave()}
-          disabled={!desktop || savingGraph}
+          disabled={savingGraph}
         />
         {#if canSaveArchive}
           <SidebarGroupButtonItem
@@ -1140,13 +1160,19 @@
         <SidebarGroupButtonItem
           label="Download Graph"
           onclick={() => handleGraphSave({ downloadCopy: true })}
-          disabled={!desktop || savingGraph}
+          disabled={savingGraph}
         />
-        {#if workflowService.workflowProfileAvailable}
+        {#if desktop && workflowService.workflowProfileAvailable}
           <SidebarGroupButtonItem
             label="Export with backend configuration"
             onclick={() =>
               handleGraphSave({ downloadCopy: true, includeProfile: true })}
+            disabled={savingGraph}
+          />
+        {:else if !desktop && workflowService.workflowProfileAvailable}
+          <SidebarGroupButtonItem
+            label="Download Graph without backend configuration"
+            onclick={() => handleGraphSave({ downloadCopy: true, includeProfile: false })}
             disabled={savingGraph}
           />
         {/if}
@@ -1169,11 +1195,11 @@
       <SettingsIcon width="30px" height="30px" />
     {/snippet}
     {#snippet items()}
+      <SidebarGroupButtonItem
+        label="Frontend Settings"
+        onclick={() => frontendSettings?.open()}
+      />
       {#if desktop}
-        <SidebarGroupButtonItem
-          label="Frontend Settings"
-          onclick={() => frontendSettings?.open()}
-        />
         <SidebarGroupButtonItem
           label="Backend Settings"
           disabled={!workflowService.operations.includes('configure')}
@@ -1216,14 +1242,23 @@
       scope="backend"
       onSaveWorkflow={() => handleGraphSave({ root: true })}
     />
-    <Settings
-      bind:this={frontendSettings}
-      modalId="frontend-settings-modal"
-      scope="frontend"
-    />
   {:else}
-    <BrowserBackendSettings bind:this={browserBackendSettings} />
+    <BrowserBackendSettings
+      bind:this={browserBackendSettings}
+      onConfigure={() => backendSettings?.open()}
+    />
+    <Settings
+      bind:this={backendSettings}
+      modalId="browser-executables-settings-modal"
+      scope="backend"
+      onSaveWorkflow={() => handleGraphSave({ downloadCopy: true })}
+    />
   {/if}
+  <Settings
+    bind:this={frontendSettings}
+    modalId="frontend-settings-modal"
+    scope="frontend"
+  />
 </EditorActions>
 
 <Modal id={outputsModalId} size="lg">

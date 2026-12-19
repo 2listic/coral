@@ -1,9 +1,12 @@
+import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
 import type {
   FrontendSettingsSave,
   FrontendSettingsSnapshot,
   FrontendTheme,
 } from '../types/frontendSettings'
 import type { ParameterTree } from '../types/parameterTypes'
+import { assertConfiguration } from '../parameters/configurationSchema'
+import { sharedFrontendDefaults } from '../parameters/frontendPreferenceDefaults'
 import { workflowService } from './workflowService.svelte'
 import { auth } from './auth.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
@@ -11,11 +14,49 @@ import { toastState } from './toastsStore.svelte'
 import { workflowAssistant } from './workflowAssistant.svelte'
 
 let configuration = $state<FrontendSettingsSnapshot['configuration']>()
-let browserTheme = $state<FrontendTheme>('auto')
+const browserDefaults = sharedFrontendDefaults()
+const browserStorageKey = 'coral.frontend-settings'
+export const browserFrontendSettingsSchema = {
+  ...frontendSettingsSchema,
+  properties: Object.fromEntries(
+    Object.entries(frontendSettingsSchema.properties).filter(([key]) =>
+      Object.hasOwn(browserDefaults, key)
+    )
+  ),
+  required: Object.keys(browserDefaults),
+  additionalProperties: false,
+}
+let browserConfiguration =
+  $state<ReturnType<typeof sharedFrontendDefaults>>(browserDefaults)
+
+function applyBrowserSettings(draft: ParameterTree) {
+  assertConfiguration(draft, browserFrontendSettingsSchema)
+  const interval = draft['Preview refresh interval']
+  const value = typeof interval === 'object' && interval?.value
+  if (
+    typeof value !== 'string' ||
+    !/^\d+$/.test(value) ||
+    Number(value) < 100 ||
+    Number(value) > 60_000
+  )
+    throw new Error(
+      'Preview refresh interval must be 100 to 60000 milliseconds.'
+    )
+  browserConfiguration = draft as typeof browserConfiguration
+  toastState.useFrontendDurations(browserConfiguration)
+}
 
 async function load() {
   const bridge = globalThis.window?.electron?.frontendSettings
-  if (!bridge) return
+  if (!bridge) {
+    try {
+      const saved = globalThis.window?.localStorage.getItem(browserStorageKey)
+      if (saved) applyBrowserSettings(JSON.parse(saved))
+    } catch {
+      // The defaults still work when storage is unavailable or invalid.
+    }
+    return
+  }
   const saved = await bridge.get()
   configuration = saved.configuration
   if (saved.warning) toastState.add({ message: saved.warning, type: 'error' })
@@ -41,13 +82,19 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
 
 export const frontendSettingsState = {
   get activityAnimation() {
-    return configuration?.['Activity animation']?.value ?? 'pulse'
+    return configuration
+      ? (configuration['Activity animation']?.value ?? 'pulse')
+      : browserConfiguration['Activity animation'].value
   },
   get previewRefreshMs() {
-    return Number(configuration?.['Preview refresh interval']?.value ?? '1000')
+    return Number(
+      configuration
+        ? (configuration['Preview refresh interval']?.value ?? '1000')
+        : browserConfiguration['Preview refresh interval'].value
+    )
   },
   get theme() {
-    return configuration?.Theme.value ?? browserTheme
+    return configuration?.Theme.value ?? browserConfiguration.Theme.value
   },
   get visualizerUrl() {
     return configuration?.['VTK visualizer URL'].value ?? ''
@@ -57,8 +104,7 @@ export const frontendSettingsState = {
   },
   async getConfiguration() {
     const bridge = window.electron?.frontendSettings
-    if (!bridge)
-      throw new Error('Frontend Settings are available in the desktop app.')
+    if (!bridge) return $state.snapshot(browserConfiguration)
     return (await bridge.get()).configuration
   },
   changesBackend(draft: ParameterTree) {
@@ -83,13 +129,25 @@ export const frontendSettingsState = {
     )
   },
   async save(draft: ParameterTree) {
-    const saved = await window.electron.frontendSettings.save(draft)
-    await applySavedSettings(saved)
+    const bridge = window.electron?.frontendSettings
+    if (bridge) {
+      await applySavedSettings(await bridge.save(draft))
+      return
+    }
+    applyBrowserSettings(draft)
+    try {
+      window.localStorage.setItem(browserStorageKey, JSON.stringify(draft))
+    } catch {
+      // Preferences remain active for this page when storage is disabled.
+    }
   },
   async setTheme(theme: FrontendTheme) {
     const bridge = window.electron?.frontendSettings
     if (!bridge) {
-      browserTheme = theme
+      await frontendSettingsState.save({
+        ...$state.snapshot(browserConfiguration),
+        Theme: { ...browserDefaults.Theme, value: theme },
+      })
       return
     }
     await applySavedSettings(await bridge.setTheme(theme))

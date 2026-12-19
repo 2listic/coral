@@ -104,6 +104,8 @@ let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
 let browserExchange: BrowserExchange | undefined
 
+let browserProfile = $state<BackendSettingsDocument>()
+
 function portableProfile(
   document: BackendSettingsDocument
 ): BackendSettingsDocument {
@@ -127,17 +129,62 @@ function portableProfile(
 }
 
 export const workflowService = {
+  async openBrowserDocument(document: WireWorkflow) {
+    const profile = 'registries' in document ? document.backend_configuration : undefined
+    if (profile && 'path' in profile)
+      throw new Error('Export the workflow with its embedded backend configuration before opening it in the browser.')
+    const previous = registry
+    const next = profile || browserProfile ? await describeBrowserProfile(profile) : undefined
+    if (next) acceptRegistry(next)
+    try {
+      const network = workflowService.openDocument(document)
+      browserProfile = profile
+      return network
+    } catch (error) {
+      if (previous && next) acceptRegistry(previous, previous)
+      throw error
+    }
+  },
+  async saveBrowserProfile(configuration: ParameterTree, digest: string) {
+    const header = registry?.__backend
+    if (!workflowService.workflowProfileAvailable || !header)
+      throw new Error('Workflow profiles are unavailable.')
+    if (digest !== header.configuration_digest)
+      throw new Error('Backend settings changed. Reload them before saving.')
+    assertConfiguration(configuration, header.configuration_schema)
+    const { id, version, plugin, plugins } = header
+    const profile: BackendSettingsDocument = {
+      backend: {
+        id,
+        ...(version && { version }),
+        ...(plugin && { plugin }),
+        ...(plugins && { plugins }),
+      },
+      configuration,
+    }
+    const next = await describeBrowserProfile(profile)
+    acceptRegistry(next)
+    browserProfile = profile
+  },
+  saveBrowserDocument(network: WorkflowDocument, includeProfile: boolean) {
+    const saved = workflowService.saveDocument(network)
+    if (!includeProfile) delete saved.backend_configuration
+    else if (browserProfile)
+      saved.backend_configuration = portableProfile(browserProfile)
+    return saved
+  },
   saveDocument(network: WorkflowDocument) {
     const source = network[editorSource]
     const live =
       registry ?? (source ? bundledEditorRegistry() : editorRegistry())
     const definitions = source ? editorDefinitions(source, live) : live
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    const profile = browserExchange ? browserProfile : association
     // Saved signatures can include nested metadata from the reactive registry.
     return JSON.parse(
       JSON.stringify({
         ...saveWorkflow(network, definitions),
-        ...(association && { backend_configuration: association }),
+                ...(profile && { backend_configuration: profile }),
       })
     ) as SavedWorkflow
   },
@@ -635,6 +682,7 @@ export const workflowService = {
       association = undefined
       attachedProfile = undefined
       profileBlocked = false
+      browserProfile = undefined
       paletteLoading = false
       runs = {}
       unavailableStatus = {}
@@ -929,6 +977,22 @@ export function obsolete(message: string): void {
 
 // ── Private helpers ──
 
+async function describeBrowserProfile(profile?: BackendSettingsDocument) {
+  const transport = browserExchange
+  if (!transport || (profile && !workflowService.workflowProfileAvailable))
+    throw new Error('The active backend does not support workflow profiles.')
+  const reply = await transport(
+    { version: executionVersion, operation: 'describe' },
+    profile
+  )
+  if (transport !== browserExchange)
+    throw new Error('The browser backend changed.')
+  if ('error' in reply) throw new WorkflowRequestError(reply.error)
+  if (reply.operation !== 'describe')
+    throw new Error('Expected the backend registry')
+  return reply.result
+}
+
 function acceptRegistry(
   document: RegistryDocument,
   canvas = canvasRegistry(document)
@@ -1104,7 +1168,7 @@ async function exchange(
     const transport = browserExchange
     const message = { ...request, version: executionVersion }
     const reply = transport
-      ? await transport(message)
+      ? await transport(message, browserProfile)
       : await window.electron.workflow.exchange(message, target)
     if (transport !== browserExchange)
       throw new Error('The browser backend changed.')

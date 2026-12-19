@@ -8,7 +8,10 @@ import type {
   FrontendSettingsSnapshot,
   FrontendSettingsSave,
 } from '../../src/lib/types/frontendSettings.js'
-import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
+import {
+  frontendPreference as leaf,
+  sharedFrontendDefaults,
+} from '../../src/lib/parameters/frontendPreferenceDefaults.js'
 import store from './storage.js'
 import { desktopMcpSettings } from './managedMcp.js'
 import { pickSettingsFile } from './settingsFiles.js'
@@ -16,18 +19,6 @@ import {
   registerWorkflowService,
   type BackendLaunch,
 } from './workflowService.js'
-
-const leaf = (
-  value: string,
-  documentation: string,
-  pattern = '[Anything]'
-): ParameterLeaf => ({
-  value,
-  default_value: value,
-  documentation,
-  pattern,
-  pattern_description: pattern,
-})
 
 function backendLaunch(
   commandValue: string,
@@ -112,30 +103,11 @@ export function registerFrontendSettings(
       '',
       'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
     ),
-    'Preview refresh interval': leaf(
-      '1000',
-      'Milliseconds between checks for a new revision of a visible dashboard preview.',
-      '[Integer range 100...60000]'
+    ...sharedFrontendDefaults(
+      previousTheme === 'light' || previousTheme === 'dark'
+        ? previousTheme
+        : 'auto'
     ),
-    'Activity animation': {
-      ...leaf(
-        'pulse',
-        'Animation for running nodes and palette discovery.',
-        '[Selection pulse|spin ]'
-      ),
-      value: 'pulse',
-    },
-    Theme: {
-      ...leaf(
-        'auto',
-        'Follow the system appearance with auto.',
-        '[Selection auto|light|dark ]'
-      ),
-      value:
-        previousTheme === 'light' || previousTheme === 'dark'
-          ? previousTheme
-          : 'auto',
-    },
     'VTK visualizer URL': leaf(
       preset?.urlVisualizer ?? '',
       'HTTP(S) endpoint for the VTK visualizer.'

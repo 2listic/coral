@@ -381,6 +381,21 @@
     return selections
   }
 
+  function schemaReadOnlyFields(path: string[]) {
+    const root = configurationSchema
+    return new Set(
+      root === undefined
+        ? []
+        : configurationEntryRules(root, path)
+            .filter(
+              ({ name, schema }) =>
+                name &&
+                configurationEntryHints(root, schema).hint.readOnly === true
+            )
+            .map(({ name }) => name)
+    )
+  }
+
   function createLeaf(
     type: SettingType,
     value: string,
@@ -871,6 +886,7 @@
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
       {@const schemaOptions = schemaSelections(path)}
+      {@const schemaReadOnly = schemaReadOnlyFields(path)}
       {@const canAdd =
         !readOnly && configurationSchema === undefined && isOpenSection(path)}
       <!-- Leaves before sections, as deal.II writes parameter files: a section's
@@ -900,7 +916,8 @@
           !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
           {@const exposure = exposureAt([...path, key])}
-          {@const inputLocked = readOnly || Boolean(exposure?.input)}
+          {@const inputLocked =
+            readOnly || schemaReadOnly.has(key) || Boolean(exposure?.input)}
           {@const inputType =
             schemaOptions[key] ||
             isSelectionParameter(val) ||
