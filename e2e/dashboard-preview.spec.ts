@@ -39,13 +39,13 @@ test('returns directly from a dashboard to the workflow editor', async ({}, info
     },
   })
   try {
+    const page = await app.firstWindow()
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
         filePaths: [path],
       })
     }, file)
-    const page = await app.firstWindow()
     await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
     await page.getByTitle('Import / Export', { exact: true }).click()
     await page
