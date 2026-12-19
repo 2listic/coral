@@ -22,10 +22,26 @@ async function localPort() {
 test('frontend settings start, expose, restore and stop desktop MCP servers', async ({}, info) => {
   const backend = info.outputPath('backend.cjs')
   const companion = info.outputPath('backend-mcp.cjs')
+  const profile = info.outputPath('mock.json')
   const userData = info.outputPath('userdata')
   const port = await localPort()
   const url = `http://127.0.0.1:${port}`
   await mkdir(dirname(backend), { recursive: true })
+  await writeFile(
+    profile,
+    JSON.stringify({
+      backend: { id: 'mock' },
+      configuration: {
+        Greeting: {
+          value: 'hello',
+          default_value: 'hello',
+          documentation: '',
+          pattern: '[Anything]',
+          pattern_description: '[Anything]',
+        },
+      },
+    })
+  )
   await writeFile(
     backend,
     `require(${JSON.stringify(join(process.cwd(), 'test_files/protocol-mock/backend.cjs'))})`
@@ -56,6 +72,7 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         ELECTRON_USERDATA: userData,
         XDG_CONFIG_HOME: info.outputPath('config'),
         XDG_STATE_HOME: info.outputPath('state'),
+        DEALIIX_CONFIGURATION: profile,
         DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
       },
     })
@@ -139,9 +156,11 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
           definition: {},
         },
       })
-      expect(registration.structuredContent?.result).toMatchObject({
-        entry_path: ['Desktop registration'],
-        registry_refreshed: true,
+      expect(registration.structuredContent).toMatchObject({
+        result: {
+          entry_path: ['Desktop registration'],
+          registry_refreshed: true,
+        },
       })
       const refreshed = await platform.callTool({
         name: 'describe_service',
