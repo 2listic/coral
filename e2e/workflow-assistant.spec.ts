@@ -313,8 +313,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
 
       const open = (action: 'Open' | 'Configure') =>
         page
-          .getByRole('complementary', { name: 'Workflow actions' })
-          .getByRole('button', { name: `${action} dashboard`, exact: true })
+          .getByRole('navigation', { name: 'Editor views' })
+          .getByRole('button', {
+            name: action === 'Open' ? 'Dashboard' : 'Dashboard editor',
+            exact: true,
+          })
           .click()
       const dashboard = page.getByRole('dialog', {
         name: 'dashboard-mock.json',
@@ -333,11 +336,13 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         .getByRole('button', { name: 'AI Assistant', exact: true })
         .dragTo(dashboard.locator('[data-panel="inputs"]'))
       await expect(dashboard.getByTestId('workflow-assistant')).toBeVisible()
-      await dashboard.getByRole('button', { name: 'Save dashboard' }).click()
+      await dashboard
+        .getByRole('navigation', { name: 'Editor views' })
+        .getByRole('button', { name: 'Graph editor', exact: true })
+        .click()
       await expect
         .poll(() => readFile(file, 'utf8'))
         .toContain('"ai_assistant"')
-      await page.keyboard.press('Escape')
       await expect(assistant).toBeVisible()
       await open('Open')
       await expect(
