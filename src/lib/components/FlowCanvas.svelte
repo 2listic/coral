@@ -4,7 +4,9 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
+
+  let { viewBreadcrumb }: { viewBreadcrumb: Snippet } = $props()
   import {
     SvelteFlow,
     Background,
@@ -504,22 +506,14 @@
     {onnodedragstop}
     {onbeforedelete}
   >
-    <Panel position="bottom-left">
-      <EditorNavigation label="Workflow navigation">
-        <button
-          class="nav-button"
-          onclick={() => openCreateSelectionNetworkModal('empty')}
-          >Add empty group</button
-        >
-        {#if graphStackState.canGoBack}
-          <button class="nav-button" onclick={() => loadParentGraph()}>
-            Back
-          </button>
-        {/if}
+    <Panel position="bottom-left" style="max-width: calc(100% - 30px)">
+      <EditorNavigation label="Editor views">
+        {@render viewBreadcrumb()}
+        <span aria-hidden="true">/</span>
         <div class="graph-breadcrumbs">
           {#if graphStackState.canGoBack}
             <span>{graphStackState.breadcrumbs.slice(0, -1).join(' / ')}</span>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
           {/if}
           {#if isEditingBreadcrumb}
             <input
@@ -552,6 +546,19 @@
             {/if}
           {/if}
         </div>
+        <button
+          class="editor-navigation-button"
+          onclick={() => openCreateSelectionNetworkModal('empty')}
+          >Add empty group</button
+        >
+        {#if graphStackState.canGoBack}
+          <button
+            class="editor-navigation-button"
+            onclick={() => loadParentGraph()}
+          >
+            Back
+          </button>
+        {/if}
       </EditorNavigation>
     </Panel>
     {#if hasMultiSelection}
@@ -612,14 +619,6 @@
     position: relative;
     width: 100%;
     height: 100%;
-  }
-
-  .nav-button {
-    border: 1px solid var(--ternary-color);
-    border-radius: 62rem;
-    padding: 0.2rem 0.75rem;
-    background: var(--secondary-color);
-    cursor: pointer;
   }
 
   .graph-breadcrumbs {

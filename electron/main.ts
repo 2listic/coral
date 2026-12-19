@@ -24,7 +24,14 @@ function createWindow() {
   const windowWidth = process.env.E2E_TEST ? 1280 : Math.round(width * 0.8)
   const windowHeight = process.env.E2E_TEST ? 800 : Math.round(height * 0.8)
 
+  const backgroundTest =
+    process.platform === 'darwin' &&
+    process.env.E2E_TEST === '1' &&
+    process.env.DEALIIX_E2E_BACKGROUND === '1'
+  if (backgroundTest) app.setActivationPolicy('accessory')
   mainWindow = new BrowserWindow({
+    show: !backgroundTest,
+    focusable: !backgroundTest,
     width: windowWidth,
     height: windowHeight,
     icon: path.join(appPath, 'electron/assets/coral-orange.png'),
@@ -33,6 +40,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
+      backgroundThrottling: !backgroundTest,
     },
   })
 
