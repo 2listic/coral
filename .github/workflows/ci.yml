@@ -12,6 +12,7 @@ on:
       - codex/workflow-protocol-mock
       - experiment/python-reference-contract
       - python-contract-desktop
+      - codex/coral-demo-dashboard-integration
   workflow_dispatch:
 
 jobs:
