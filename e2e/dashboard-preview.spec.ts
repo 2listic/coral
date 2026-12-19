@@ -294,15 +294,12 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await editPanel(1, 'Run', '1')
     await editPanel(1, 'Simulation preview', '2')
 
-    await panelTile.dragTo(grid, { targetPosition: { x: 24, y: 360 } })
+    await panelTile.dragTo(grid, { targetPosition: { x: 24, y: 24 } })
     await expect(panels).toHaveCount(3)
-    await panelNamed('Panel 3')
-      .getByRole('button', { name: 'Delete panel', exact: true })
-      .click()
-    await expect(panels).toHaveCount(2)
 
     const runPanel = panelNamed('Run')
     const previewPanel = panelNamed('Simulation preview')
+    const textPanel = panelNamed('Panel 3')
     const panelActions = runPanel.getByRole('group', { name: 'Panel actions' })
     const handleBox = await runPanel
       .getByRole('heading', { name: 'Run', exact: true })
@@ -384,11 +381,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     ).toBeVisible()
     await drop('Local preview writer · pressure.csv', previewPanel)
 
-    await palette
-      .getByRole('button', { name: 'Text', exact: true })
-      .dragTo(grid, {
-        targetPosition: { x: 24, y: 360 },
-      })
+    await drop('Text', textPanel)
     await dashboard
       .getByRole('textbox', { name: 'Text', exact: true })
       .fill('Local mock')
@@ -403,6 +396,9 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await dashboard.getByRole('checkbox', { name: 'Bold', exact: true }).check()
     await add.click()
     await expect(panels).toHaveCount(3)
+    await expect(
+      textPanel.getByText('Local mock', { exact: true })
+    ).toBeVisible()
     await drop('Execution on the left', runPanel)
     await runPanel
       .getByRole('button', { name: 'Execution on the left', exact: true })
