@@ -93,6 +93,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 - [#320](https://github.com/2listic/coral/pull/320) The dashboard offers unconnected primitive values and other configuration-bound inputs under Exposed inputs.
 
+- [#302](https://github.com/2listic/coral/pull/302) Return directly to the workflow editor from an open dashboard.
 - [#293](https://github.com/2listic/coral/pull/293) Save multiple named workflow dashboards with resizable panels. Follow an evolving PNG or CSV plot during a run with the local Electron mock.
 
 - [#290](https://github.com/2listic/coral/pull/290) Open a prepared workflow in the dashboard, change its exposed configuration inputs for one run and follow its status.
