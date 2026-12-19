@@ -8,8 +8,12 @@
   import { getAvailableNodes } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import type { Network } from '../types/nodeTypes'
+  import { browserMock } from './browserMock'
   import {
-    browserMock,
+    browserMockExamples,
+    type BrowserMockExample,
+  } from './browserMockExamples'
+  import {
     defaultLocalPythonPort,
     isLocalPythonPort,
     isLocalBrowser,
@@ -31,6 +35,7 @@
   const { fitView } = useSvelteFlow()
   let pendingHandoff: { token: string; port: number } | undefined
   let active = $state<Backend>('mock')
+  let mockExample = $state<BrowserMockExample>('starter')
   let selection = $state<Backend>('mock')
   let activeEndpoint = ''
   let activeLocalPort = defaultLocalPythonPort
@@ -53,9 +58,12 @@
 
   async function activate(
     backend: Backend,
-    address = '',
-    credential = '',
-    pagesPairing = false
+    {
+      address = '',
+      credential = '',
+      pagesPairing = false,
+      demo = mockExample,
+    } = {}
   ) {
     const { exchange, example } =
       backend === 'remote'
@@ -66,15 +74,21 @@
               port ?? defaultLocalPythonPort,
               pagesPairing
             )
-          : browserMock()
+          : browserMock(demo)
     await workflowService.useBrowserBackend(exchange)
     active = backend
+    if (backend === 'mock') mockExample = demo
     activeEndpoint = backend === 'remote' ? address : ''
     if (backend === 'local') activeLocalPort = port ?? defaultLocalPythonPort
     const available = getAvailableNodes()
     if (
-      Object.values(example.workflow.nodes).every((node) =>
-        available.some(({ type }) => type === node.type)
+      backend === 'mock' ||
+      Object.values(example.workflow.nodes).every(
+        (node) =>
+          node &&
+          typeof node === 'object' &&
+          'type' in node &&
+          available.some(({ type }) => type === node.type)
       )
     ) {
       await importGraphFromProtocol(
@@ -85,6 +99,17 @@
     }
   }
 
+  export async function loadExample(demo: BrowserMockExample) {
+    if (busy) return
+    busy = true
+    try {
+      await activate('mock', { demo })
+    } finally {
+      busy = false
+      openHandoff()
+    }
+  }
+
   async function apply() {
     const backend = pairing ? 'local' : selection
     const credential = token.trim()
@@ -92,7 +117,11 @@
     busy = true
     error = ''
     try {
-      await activate(backend, endpoint.trim(), credential, pairing)
+      await activate(backend, {
+        address: endpoint.trim(),
+        credential,
+        pagesPairing: pairing,
+      })
       getModal(modalId)?.close()
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
@@ -186,7 +215,11 @@
     }}
   >
     <h2>Backend Settings</h2>
-    <p>{labels[active]} is active.</p>
+    <p>
+      {active === 'mock' && mockExample === 'immersx'
+        ? browserMockExamples.immersx
+        : labels[active]} is active.
+    </p>
     {#if pairing}
       <p>Your browser may ask for permission to access loopback.</p>
     {:else}

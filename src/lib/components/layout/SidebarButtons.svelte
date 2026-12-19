@@ -32,6 +32,10 @@
   import { auth } from '../../stores/auth.svelte'
   import Settings from '../SettingsModal.svelte'
   import BrowserBackendSettings from '../../demo/BrowserBackendSettings.svelte'
+  import {
+    browserMockExamples,
+    type BrowserMockExample,
+  } from '../../demo/browserMockExamples'
   import ProjectsList from '../ProjectsList.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
   import { graphHistoryState } from '../../stores/graphStack.svelte'
@@ -229,6 +233,22 @@
       return obsolete('This backend does not offer workflow submission.')
     return handleGraphAction('submit')
   }
+
+  const loadDemoExample = (example: BrowserMockExample) =>
+    runAction(async () => {
+      if (
+        getNodes().length &&
+        !(await confirmAction({
+          title: 'Load demo example?',
+          message:
+            'Loading an example replaces the current graph and selects its demo backend.',
+          confirmText: 'Load example',
+          cancelText: 'Keep current graph',
+        }))
+      )
+        return
+      await browserBackendSettings?.loadExample(example)
+    })
 
   const reconnectToRun = () =>
     runAction(async () => {
@@ -862,6 +882,22 @@
   </SidebarGroupButton>
 
   {#if !isParameterEditorOpen}
+    {#if !desktop}
+      <SidebarGroupButton title="Examples" {disabled}>
+        {#snippet icon()}
+          <CubeIcon width="30px" height="30px" />
+        {/snippet}
+        {#snippet items()}
+          {#each Object.keys(browserMockExamples) as example}
+            <SidebarGroupButtonItem
+              label={browserMockExamples[example as BrowserMockExample]}
+              onclick={() => loadDemoExample(example as BrowserMockExample)}
+              disabled={runActionPending}
+            />
+          {/each}
+        {/snippet}
+      </SidebarGroupButton>
+    {/if}
     <SidebarGroupButton title="Run" {disabled}>
       {#snippet icon()}
         <ExecuteIcon width="30px" height="30px" />
@@ -870,7 +906,8 @@
         <SidebarGroupButtonItem
           label="Run new job"
           onclick={handleExecution}
-          disabled={runActionPending}
+          disabled={runActionPending ||
+            (!desktop && !workflowService.operations.includes('submit'))}
         />
         {#if workflowService.operations.includes('validate')}
           <SidebarGroupButtonItem

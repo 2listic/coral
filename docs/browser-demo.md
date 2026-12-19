@@ -14,6 +14,27 @@ the browser mock. Open **Run → Validate graph**, then **Run → Run new job**.
 The run table updates automatically. Use **Refresh state of submitted jobs**
 to retry after a status error.
 
+## Browser examples
+
+Use **Examples** to load a different graph. **Starter task** is the smallest
+mock workflow. **Sample analysis (simulated)** branches a sample stream, compares
+its raw and filtered means, and counts the filtered samples. Open the **Filter
+and summarize** subnetwork to edit its nodes, or change **Threshold** in the
+outer graph. The mock checks connections and reports synthetic per-node run
+states in dependency order.
+
+**ImmersX Poisson 2D (validation only)** uses the [Poisson example distributed
+with ImmersX](https://github.com/luca-heltai/immersx/blob/df42fa98b3afff8b1eb7f903c2ebdea3c3323003/coral/examples/poisson_2d.json).
+The definitions were exported by `coral -p libcoral_backend_immersx_2.so register`
+from `ghcr.io/luca-heltai/immersx@sha256:0eccf835b7560a014d43b5798fd3efb47e63381340e621c187b665b4ff1bf3b1`,
+whose revision matches the example. The browser fixture adapts the
+native port indices to Coral v1 named endpoints and uses the parameter
+initializer signature exported by the Linux build. The graph retains its 11
+nodes and 10 connections. **Validate graph** checks port types, connections,
+required inputs, and cycles. Loading the parameter file, checking numerical
+settings, and solving require the native plugin. The fixture is distributed
+under the [ImmersX license](../public/third-party/ImmersX-LICENSE.md).
+
 ## Run the Python backend in Docker
 
 Once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
