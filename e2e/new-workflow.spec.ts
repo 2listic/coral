@@ -44,13 +44,6 @@ test('a new workflow detaches from its source and offers to save before running'
   })
   try {
     const page = await app.firstWindow()
-    await page.evaluate(async (workflowDirectory) => {
-      const { configuration } = await window.electron.frontendSettings.get()
-      await window.electron.frontendSettings.save({
-        ...configuration,
-        'Workflow directory': workflowDirectory,
-      })
-    }, setting(directory))
     await app.evaluate(({ dialog }, original) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,
@@ -60,6 +53,23 @@ test('a new workflow detaches from its source and offers to save before running'
 
     const canvas = page.getByTestId('flow-canvas')
     const nodes = canvas.locator('.svelte-flow__node')
+    const paletteToggle = page.getByRole('button', {
+      name: 'Switch between fixed and collapsible menu',
+    })
+    await paletteToggle.click()
+    await expect(paletteToggle).toHaveAttribute('aria-pressed', 'true')
+    const selection = page
+      .getByTestId('sidebar')
+      .getByTestId('sidebar-node')
+      .filter({ hasText: 'Selection' })
+    await expect(selection).toBeVisible({ timeout: 15_000 })
+    await page.evaluate(async (workflowDirectory) => {
+      const { configuration } = await window.electron.frontendSettings.get()
+      await window.electron.frontendSettings.save({
+        ...configuration,
+        'Workflow directory': workflowDirectory,
+      })
+    }, setting(directory))
     const selectWorkflowAction = async (name: string) => {
       await page
         .getByRole('button', { name: 'Import / Export', exact: true })
@@ -81,11 +91,6 @@ test('a new workflow detaches from its source and offers to save before running'
       await expect(nodes).toHaveCount(0)
     }
     const addSelection = async () => {
-      const sidebar = page.getByTestId('sidebar')
-      await sidebar.hover()
-      const selection = sidebar
-        .getByTestId('sidebar-node')
-        .filter({ hasText: 'Selection' })
       await simulateDragToCanvas(page, selection)
       await expect(nodes).toHaveCount(1)
     }
@@ -144,6 +149,7 @@ test('a new workflow detaches from its source and offers to save before running'
     await newWorkflow()
     await addSelection()
     await page
+      .getByRole('complementary', { name: 'Workflow actions' })
       .getByRole('button', { name: 'Open dashboard', exact: true })
       .click()
     const dashboard = page.getByRole('dialog')
