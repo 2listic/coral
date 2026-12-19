@@ -24,6 +24,7 @@ type Output =
       label: string
       nodeName: string
     }
+  | { kind: 'file_input'; nodePath: string[]; label: string; optional: boolean }
 
 const fileNode = (node: Node) =>
   ORCHESTRATOR_FILE_NODES.has(node.type) ||
@@ -165,7 +166,16 @@ export function dashboardOutputSections(
               ]
             : []
         }
-        return []
+        return field(node, 'input_file') === 'true'
+          ? [
+              {
+                kind: 'file_input',
+                nodePath,
+                label,
+                optional: field(node, 'optional') === 'true',
+              },
+            ]
+          : []
       }
       // Executable outputs declared directly on a stage can also be
       // forwarded without an intervening File node.
