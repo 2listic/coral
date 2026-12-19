@@ -12,6 +12,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Backend
 
+- [#319](https://github.com/2listic/coral/pull/319) Primitives publish a `value` input port and delegated stages accept named inputs bound to their child inputs, in both reference services.
+
 - [#280](https://github.com/2listic/coral/pull/280) When publishing encounters an existing permanent output, the error names the File and destination and explains the available run and overwrite policies.
 
 - Discovery publishes named ports and both reference services enforce selection domain compatibility. The Python workflow service publishes port connection limits and exposes exclusive execution on stages that enable it in the backend profile.
@@ -24,7 +26,9 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
-- [#302](https://github.com/2listic/coral/pull/302) Save and reopen connections to exposed CORAL parameters using named stage inputs so the workflow service can validate and run them.
+- [#319](https://github.com/2listic/coral/pull/319) A primitive's value is an input port with an inline field, editable until it is connected; while connected it shows its source, then the value received after a run.
+- [#319](https://github.com/2listic/coral/pull/319) Inside a CORAL stage, a double-click on an unconnected configuration port makes it an input of the stage, saved under its parameter or node name.
+- [#319](https://github.com/2listic/coral/pull/319) Save and reopen connections to exposed CORAL parameters using named stage inputs so the workflow service can validate and run them.
 - [#299](https://github.com/2listic/coral/pull/299) Derive omitted reusable network interfaces during import before validating their external connections.
 
 - [#277](https://github.com/2listic/coral/pull/277) Validate canvas connections against published port limits. Dragging a selection input onto the canvas creates a connected dropdown with the accepted choices.
