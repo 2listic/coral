@@ -68,13 +68,13 @@ test('returns directly from a dashboard to the workflow editor', async ({}, info
           .getByRole('button', { name: 'Open dashboard', exact: true })
           .click()
       }
-      await expect(
-        dashboard.getByRole('button', {
-          name: 'Back to dashboard editor',
-          exact: true,
-        })
-      ).toBeVisible()
-      await dashboard
+      const breadcrumb = dashboard.getByRole('navigation', {
+        name: 'Dashboard breadcrumb',
+      })
+      await expect(breadcrumb).toHaveText(
+        /Back to workflow editor\s*\/\s*Back to dashboard editor\s*\//
+      )
+      await breadcrumb
         .getByRole('button', { name: 'Back to workflow editor', exact: true })
         .click()
       await expect(dashboard).toBeHidden()

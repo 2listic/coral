@@ -1432,11 +1432,12 @@
     <footer class="dashboard-breadcrumbs">
       <EditorNavigation label="Dashboard breadcrumb">
         {#if !editing}
-          <button type="button" onclick={toggleMode}
-            >Back to dashboard editor</button
-          >
           <button type="button" onclick={() => dialog.close()} disabled={saving}
             >Back to workflow editor</button
+          >
+          <span aria-hidden="true">/</span>
+          <button type="button" onclick={toggleMode}
+            >Back to dashboard editor</button
           >
           <span aria-hidden="true">/</span>
         {/if}
