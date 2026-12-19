@@ -570,6 +570,15 @@
     return () => clearInterval(timer)
   })
 
+  const localLinkParent = async () => {
+    if (activeOrigin?.kind === 'archive')
+      throw new Error(
+        'Save a local copy of the parent workflow before linking a file.'
+      )
+    if (!activeOrigin && !(await handleGraphSave())) return
+    return activeOrigin?.kind === 'local' ? activeOrigin.source : undefined
+  }
+
   const insertWorkflow = (embed: boolean) =>
     runAction(async () => {
       if (graphStackState.canGoBack) {
@@ -579,23 +588,79 @@
       const generation = graphStackState.generation
       const source = await window.electron.workflow.openWorkflow()
       if (!source || generation !== graphStackState.generation) return
-      const target = () =>
+      let parent =
         activeOrigin?.kind === 'local' ? activeOrigin.source : undefined
-      if (!embed && !target()) {
-        if (activeOrigin?.kind === 'archive')
-          throw new Error(
-            'Save a local copy of the parent workflow before linking a file.'
-          )
-        if (!(await handleGraphSave())) return
-      }
+      if (!embed && !parent) parent = await localLinkParent()
       if (
+        (!embed && !parent) ||
         generation !== graphStackState.generation ||
         graphStackState.canGoBack
       )
         return
-      await linkedWorkflows.insert(source.source, target(), embed)
+      await linkedWorkflows.insert(source.source, parent, embed)
       toastState.add({
         message: embed ? 'Embedded workflow copy' : 'Linked workflow file',
+        type: 'success',
+      })
+    })
+
+  const newLinkedWorkflow = () =>
+    runAction(async () => {
+      if (graphStackState.canGoBack) {
+        warnSavingFromSubnetwork()
+        return
+      }
+      const generation = graphStackState.generation
+      const parent = await localLinkParent()
+      if (
+        !parent ||
+        generation !== graphStackState.generation ||
+        graphStackState.canGoBack
+      )
+        return
+      const defaultPath = await window.electron.workflow.saveDefault(
+        'new-linked-workflow.network.json'
+      )
+      const target: LocalWorkflowTarget | null = await window.electron.invoke(
+        'pick-save-path',
+        { defaultPath, title: 'Save new linked workflow' }
+      )
+      if (
+        !target ||
+        generation !== graphStackState.generation ||
+        graphStackState.canGoBack
+      )
+        return
+
+      const { registry } = workflowService.saveDocument(snapshotWorkflow())
+      const document = {
+        version: 1,
+        registry,
+        registries: { [registry]: {} },
+        workflow: { nodes: {}, edges: {} },
+      }
+      const source = await window.electron.workflow.saveLocal(
+        target,
+        JSON.stringify(document, null, 2),
+        null
+      )
+      try {
+        if (
+          generation !== graphStackState.generation ||
+          graphStackState.canGoBack
+        )
+          throw new Error('The active workflow changed.')
+        await linkedWorkflows.insert(source, parent, false)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(
+          `${source.fileName} was saved. ${message} Use Link from file to attach it.`
+        )
+      }
+      await tick()
+      await fitView({ maxZoom: 1 })
+      toastState.add({
+        message: 'Created and linked a new workflow',
         type: 'success',
       })
     })
@@ -962,6 +1027,13 @@
       {/snippet}
       {#snippet items()}
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
+        <SidebarGroupButtonItem
+          label="New linked workflow"
+          onclick={newLinkedWorkflow}
+          disabled={runActionPending ||
+            savingGraph ||
+            graphStackState.canGoBack}
+        />
         <SidebarGroupButtonItem
           label="Link from file"
           onclick={() => insertWorkflow(false)}
