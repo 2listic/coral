@@ -144,14 +144,22 @@ export function isPagesDemo({ origin, pathname }: Location) {
   return origin === 'https://2listic.github.io' && pathname === '/coral/demo/'
 }
 
-export function localPython(token: string, pagesPairing = false) {
+export const defaultLocalPythonPort = 8765
+
+export function isLocalPythonPort(port: number) {
+  return Number.isInteger(port) && port >= 1 && port <= 65535
+}
+
+export function localPython(token: string, port: number, pagesPairing = false) {
   if (
     pagesPairing
       ? !isPagesDemo(window.location)
       : !isLocalBrowser(window.location)
   )
     throw new Error('Open the demo using the local connector’s link.')
-  return pythonBackend('http://127.0.0.1:8765/exchange', token, pagesPairing)
+  if (!isLocalPythonPort(port))
+    throw new Error('Enter a port between 1 and 65535.')
+  return pythonBackend(`http://127.0.0.1:${port}/exchange`, token, pagesPairing)
 }
 
 export function remotePython(endpoint: string, token: string) {
@@ -193,7 +201,7 @@ function pythonBackend(endpoint: string, token: string, pagesPairing = false) {
         (cause instanceof TypeError || cause?.name === 'TimeoutError')
       )
         throw new Error(
-          'Could not reach Local Python. Check that Docker is running with port 8765 mapped and allow loopback access in your browser’s site settings.'
+          'Could not reach Local Python. Check the connector’s port and allow loopback access in your browser’s site settings.'
         )
       throw cause
     })

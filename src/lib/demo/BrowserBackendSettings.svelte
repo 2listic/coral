@@ -10,6 +10,8 @@
   import type { Network } from '../types/nodeTypes'
   import {
     browserMock,
+    defaultLocalPythonPort,
+    isLocalPythonPort,
     isLocalBrowser,
     isPagesDemo,
     localPython,
@@ -27,11 +29,13 @@
   const allowLocal = isLocalBrowser(window.location)
   const allowPairing = isPagesDemo(window.location)
   const { fitView } = useSvelteFlow()
-  let pendingHandoff = ''
+  let pendingHandoff: { token: string; port: number } | undefined
   let active = $state<Backend>('mock')
   let selection = $state<Backend>('mock')
   let activeEndpoint = ''
+  let activeLocalPort = defaultLocalPythonPort
   let endpoint = $state('')
+  let port = $state<number | undefined>()
   let token = $state('')
   let pairing = $state(false)
   let busy = $state(true)
@@ -41,6 +45,8 @@
     if (busy) return
     selection = active === 'local' && !allowLocal ? 'mock' : active
     endpoint = activeEndpoint
+    port =
+      activeLocalPort === defaultLocalPythonPort ? undefined : activeLocalPort
     error = ''
     getModal(modalId)?.open()
   }
@@ -55,11 +61,16 @@
       backend === 'remote'
         ? remotePython(address, credential)
         : backend === 'local'
-          ? localPython(credential, pagesPairing)
+          ? localPython(
+              credential,
+              port ?? defaultLocalPythonPort,
+              pagesPairing
+            )
           : browserMock()
     await workflowService.useBrowserBackend(exchange)
     active = backend
     activeEndpoint = backend === 'remote' ? address : ''
+    if (backend === 'local') activeLocalPort = port ?? defaultLocalPythonPort
     const available = getAvailableNodes()
     if (
       Object.values(example.workflow.nodes).every((node) =>
@@ -111,25 +122,39 @@
     const url = new SvelteURL(window.location.href)
     const fragment = new SvelteURLSearchParams(url.hash.slice(1))
     const tokens = fragment.getAll('coral-demo-token')
-    if (tokens.length) {
+    const ports = fragment.getAll('coral-demo-port')
+    if (tokens.length || ports.length) {
       fragment.delete('coral-demo-token')
+      fragment.delete('coral-demo-port')
       url.hash = fragment.toString()
       window.history.replaceState(window.history.state, '', url)
     }
     const handoff = tokens.length === 1 ? tokens[0].trim() : ''
-    if (handoff && (allowLocal || allowPairing)) pendingHandoff = handoff
+    const handoffPort =
+      ports.length === 0
+        ? defaultLocalPythonPort
+        : ports.length === 1 && /^\d{1,5}$/.test(ports[0])
+          ? Number(ports[0])
+          : NaN
+    if (
+      handoff &&
+      isLocalPythonPort(handoffPort) &&
+      (allowLocal || allowPairing)
+    )
+      pendingHandoff = { token: handoff, port: handoffPort }
     if (!busy) openHandoff()
   }
 
   function openHandoff() {
     if (!pendingHandoff) return
+    port = pendingHandoff.port
     if (allowLocal) {
       selection = 'local'
-      token = pendingHandoff
+      token = pendingHandoff.token
     } else {
-      startPairing(pendingHandoff)
+      startPairing(pendingHandoff.token)
     }
-    pendingHandoff = ''
+    pendingHandoff = undefined
     getModal(modalId)?.open()
   }
 
@@ -163,11 +188,7 @@
     <h2>Backend Settings</h2>
     <p>{labels[active]} is active.</p>
     {#if pairing}
-      <p>
-        Connect to the Python backend on this computer at <code
-          >127.0.0.1:8765</code
-        >. Your browser may ask for permission to access loopback.
-      </p>
+      <p>Your browser may ask for permission to access loopback.</p>
     {:else}
       <label for="browser-backend">Backend</label>
       <select
@@ -193,6 +214,19 @@
           disabled={busy}
         />
       {/if}
+    {/if}
+    {#if pairing || selection === 'local'}
+      <label for="browser-backend-port">Port on 127.0.0.1</label>
+      <input
+        id="browser-backend-port"
+        type="number"
+        min="1"
+        max="65535"
+        placeholder={String(defaultLocalPythonPort)}
+        bind:value={port}
+        oninput={() => (token = '')}
+        disabled={busy}
+      />
     {/if}
     {#if pairing || selection !== 'mock'}
       <label for="browser-backend-token">Session token</label>

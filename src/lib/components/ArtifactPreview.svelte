@@ -6,8 +6,6 @@
     artifactPreviewKind,
   } from '../dashboard/artifactPreview'
   import {
-    copyRunArtifactSource,
-    executionVersion,
     type RunArtifact,
     type RunArtifactSource,
   } from '../types/executionService'
@@ -87,14 +85,11 @@
     if (!current || downloading) return
     downloading = true
     try {
-      await window.electron.workflow.downloadArtifact({
-        version: executionVersion,
-        operation: 'artifact',
-        run_id: current.runId,
-        offset: 0,
-        artifact_revision: current.artifact.artifact_revision,
-        ...copyRunArtifactSource(current.source),
-      })
+      await workflowService.downloadArtifact(
+        current.runId,
+        current.source,
+        current.artifact.artifact_revision
+      )
     } catch (reason) {
       if (current === file)
         error = reason instanceof Error ? reason.message : String(reason)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { ArtifactSource } from '../dashboard/model'
-  import { executionVersion, type RunArtifact } from '../types/executionService'
+  import type { RunArtifact } from '../types/executionService'
   import { workflowService } from '../stores/workflowService.svelte'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
   import { readCsvPlot, type PlotSeries } from '../dashboard/csvPlot'
@@ -212,15 +212,11 @@
     error = ''
     downloading = true
     try {
-      await window.electron.workflow.downloadArtifact({
-        version: executionVersion,
-        operation: 'artifact',
-        run_id: runId,
-        name: source.name,
-        node_path: [...source.node_path],
-        offset: 0,
-        artifact_revision: artifact.artifact_revision,
-      })
+      await workflowService.downloadArtifact(
+        runId,
+        source,
+        artifact.artifact_revision
+      )
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
     } finally {
