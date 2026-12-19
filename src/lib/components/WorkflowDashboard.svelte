@@ -177,6 +177,7 @@
   let saving = $state(false)
   let pending = $state(false)
   let error = $state('')
+  const fileService = window.electron?.workflow
   let fileOverrides = $state<Record<string, string>>({})
   let fileStatuses = $state<Record<string, DashboardInputFileStatus>>({})
   let fileBusy = $state(false)
@@ -497,7 +498,7 @@
   }
 
   $effect(() => {
-    if (!shown) return
+    if (!shown || !fileService) return
     const request = inputFiles.flatMap(({ nodePath }) => {
       const file = inputFile(nodePath)
       return file ? [{ key: JSON.stringify(nodePath), file }] : []
@@ -508,7 +509,7 @@
         async ({ key, file }) =>
           [
             key,
-            await window.electron.workflow
+            await fileService
               .inputFileStatus(file)
               .catch(() => 'unavailable' as const),
           ] as const
@@ -523,8 +524,8 @@
 
   async function chooseInputFile(path: string[]) {
     const file = inputFile(path)
-    if (!file) return false
-    const selected = await window.electron.workflow.chooseInputFile(file)
+    if (!file || !fileService) return false
+    const selected = await fileService.chooseInputFile(file)
     if (selected === null) return false
     fileOverrides[JSON.stringify(path)] = selected
     return true
@@ -536,8 +537,8 @@
     error = ''
     try {
       const file = inputFile(path)
-      if (!file) return
-      if (action === 'open') await window.electron.workflow.openInputFile(file)
+      if (!file || !fileService) return
+      if (action === 'open') await fileService.openInputFile(file)
       else await chooseInputFile(path)
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
@@ -1401,10 +1402,15 @@
     error = ''
     try {
       if (!(await beforerun()) || !shown) return
+      if (!fileService) {
+        const result = await workflowService.submit(workflow)
+        selectRun(result.run_id)
+        return
+      }
       for (const { nodePath, optional } of inputFiles) {
         const file = inputFile(nodePath)
         if (optional || !file) continue
-        const status = await window.electron.workflow.inputFileStatus(file)
+        const status = await fileService.inputFileStatus(file)
         if (
           status !== 'unavailable' &&
           (!file.path || status === 'missing') &&
@@ -2096,7 +2102,9 @@
                           >{file?.label ?? itemLabel(item)}</strong
                         >{/if}
                       {#if file?.path}<p>{file.path}</p>{/if}
-                      {#if status === 'available'}
+                      {#if !fileService}
+                        <p>File selection is available in Coral Desktop. The Python backend checks the configured input path.</p>
+                      {:else if status === 'available'}
                         <Button
                           disabled={pending || fileBusy}
                           onclick={() =>
@@ -2104,7 +2112,7 @@
                           >Open file</Button
                         >
                       {/if}
-                      <Button
+                      {#if fileService}<Button
                         disabled={pending ||
                           fileBusy ||
                           status === 'unavailable'}
@@ -2115,6 +2123,7 @@
                           ? 'Replace file'
                           : 'Select a file before running'}
                       </Button>
+                      {/if}
                       {#if status === 'unavailable'}<p>
                           File selection requires a local backend directory.
                         </p>{/if}

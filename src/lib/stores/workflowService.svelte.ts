@@ -148,6 +148,8 @@ export const workflowService = {
   async openBrowserDocument(document: WireWorkflow) {
     const profile =
       'registries' in document ? document.backend_configuration : undefined
+    if ('registries' in document && hasWorkflowLinks(asLinkedDocument(document).workflow))
+      throw new Error('Export the workflow with its linked subnetworks embedded before opening it in the browser.')
     if (profile && 'path' in profile)
       throw new Error(
         'Export the workflow with its embedded backend configuration before opening it in the browser.'

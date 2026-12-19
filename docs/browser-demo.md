@@ -183,3 +183,16 @@ results, open the viewer link advertised by the backend, or set a visualizer
 URL when the backend lists a path under the viewer's shared data directory.
 With `coral-visualizer:v0.3.0`, the link can open the viewer while leaving its
 default dataset selected. Check the pipeline for the requested filename.
+
+## Dashboard playback and authoring
+
+Open **Dashboard** or **Configure dashboard** to edit and play a workflow dashboard.
+The dashboard editor has its own Undo and Redo history. Returning to the workflow
+keeps valid dashboard edits in the current document. Download the graph to keep
+those edits across browser sessions.
+
+Chrome can preview text, images and MP4 artifacts when the connected backend
+provides them. To reuse a dashboard from a nested workflow in the browser, import
+a workflow with the child embedded. Use Coral Desktop to link external workflows
+or to choose and stage local input files. In the browser, Python validates the
+configured input when you run.

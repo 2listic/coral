@@ -448,7 +448,7 @@
         date_time_utc: new Date().toISOString(),
         workflow: { nodes: {}, edges: {} },
       }
-      if (desktop) workflowService.openDocument(blank)
+      if (desktop) await workflowService.openSavedDocument(blank)
       else await workflowService.openBrowserDocument(blank)
       await importGraphFromProtocol(blank)
       currentProjectState.clear()
@@ -798,11 +798,11 @@
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
-        const network = root ? snapshotRootWorkflow() : snapshotWorkflow()
-        if (dashboards)
-          network.extensions = { ...network.extensions, [dashboardKey]: dashboards }
-        if (!downloadCopy || !linkedWorkflows.diagnostic)
+        if (desktop && (!downloadCopy || !linkedWorkflows.diagnostic))
           await linkedWorkflows.sync()
+        const network = root ? snapshotRootWorkflow() : snapshotWorkflow(dashboards)
+        if (root && dashboards)
+          network.extensions = { ...network.extensions, [dashboardKey]: dashboards }
         if (!desktop) {
           const data = workflowService.saveBrowserDocument(network, includeProfile ?? true)
           downloadBrowserFile(
@@ -1159,19 +1159,21 @@
           disabled={runActionPending || savingGraph}
         />
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
-        <SidebarGroupButtonItem
-          label="Link from file"
-          onclick={() => insertWorkflow(false)}
-        />
-        <SidebarGroupButtonItem
-          label="Embed a copy"
-          onclick={() => insertWorkflow(true)}
-        />
-        {#if linkedWorkflows.hasLinks}
+        {#if desktop}
           <SidebarGroupButtonItem
-            label="Reload linked files"
-            onclick={reloadLinkedWorkflows}
+            label="Link from file"
+            onclick={() => insertWorkflow(false)}
           />
+          <SidebarGroupButtonItem
+            label="Embed a copy"
+            onclick={() => insertWorkflow(true)}
+          />
+          {#if linkedWorkflows.hasLinks}
+            <SidebarGroupButtonItem
+              label="Reload linked files"
+              onclick={reloadLinkedWorkflows}
+            />
+          {/if}
         {/if}
         <SidebarGroupButtonItem
           label="Import Remote Graph"
