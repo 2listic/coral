@@ -23,9 +23,11 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
   const backend = info.outputPath('backend.cjs')
   const companion = info.outputPath('backend-mcp.cjs')
   const userData = info.outputPath('userdata')
+  const workflowDirectory = info.outputPath('workflows')
   const port = await localPort()
   const url = `http://127.0.0.1:${port}`
   await mkdir(dirname(backend), { recursive: true })
+  await mkdir(workflowDirectory, { recursive: true })
   await writeFile(
     backend,
     `require(${JSON.stringify(join(process.cwd(), 'test_files/protocol-mock/backend.cjs'))})`
@@ -87,6 +89,9 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       .getByRole('checkbox', { name: 'Enable MCP servers' })
       .press('Space')
     await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
+    await settings
+      .getByLabel('Workflow directory', { exact: true })
+      .fill(workflowDirectory)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
       settings.getByText('Platform MCP', { exact: false })
@@ -246,6 +251,97 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       expect(document.workflow.nodes['1'].position).not.toEqual(
         document.workflow.nodes['2'].position
       )
+
+      await settings
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
+      await expect(settings).toBeHidden()
+      const page = await app.firstWindow()
+      const applied = await platform.callTool({
+        name: 'apply_active_workflow',
+        arguments: {
+          document: first.structuredContent?.document,
+          revision: current.structuredContent?.revision,
+        },
+      })
+      expect(applied.isError).toBeFalsy()
+      await expect(
+        page.getByText('Existing stage', { exact: true })
+      ).toBeVisible()
+
+      const savedGraph = first.structuredContent?.document as {
+        workflow: { nodes: Record<string, { name?: string }> }
+      }
+      savedGraph.workflow.nodes['0'].name = 'Adaptive mesh refinement'
+      const refinementPath = join(
+        workflowDirectory,
+        'mesh-refinement.network.json'
+      )
+      await writeFile(refinementPath, JSON.stringify(savedGraph))
+      savedGraph.workflow.nodes['0'].name = 'Parallel mesh partitioning'
+      await writeFile(
+        join(workflowDirectory, 'mesh-partitioning.network.json'),
+        JSON.stringify(savedGraph)
+      )
+      const ambiguous = await platform.callTool({
+        name: 'open_saved_workflow',
+        arguments: { query: 'mesh' },
+      })
+      expect(ambiguous.structuredContent).toMatchObject({
+        status: 'choose_workflow',
+        matches: [
+          { reference: { name: 'mesh-partitioning.network.json' } },
+          { reference: { name: 'mesh-refinement.network.json' } },
+        ],
+      })
+      await expect(
+        page.getByText('Existing stage', { exact: true })
+      ).toBeVisible()
+
+      const found = await platform.callTool({
+        name: 'search_saved_workflows',
+        arguments: { query: 'adaptive refinement' },
+      })
+      const matches = found.structuredContent?.matches as {
+        reference: unknown
+      }[]
+      expect(matches).toEqual([
+        {
+          collection: 'Local workflow directory',
+          reference: expect.objectContaining({
+            name: 'mesh-refinement.network.json',
+          }),
+        },
+      ])
+      const originalFile = await readFile(refinementPath, 'utf8')
+      await writeFile(refinementPath, originalFile + '\n')
+      const staleFile = await platform.callTool({
+        name: 'open_saved_workflow',
+        arguments: { reference: matches[0].reference },
+      })
+      expect(staleFile.structuredContent?.error).toMatchObject({
+        code: 'workflow_conflict',
+      })
+      await expect(
+        page.getByText('Existing stage', { exact: true })
+      ).toBeVisible()
+      await writeFile(refinementPath, originalFile)
+      const opened = await platform.callTool({
+        name: 'open_saved_workflow',
+        arguments: { reference: matches[0].reference },
+      })
+      expect(opened.structuredContent).toMatchObject({
+        status: 'opened',
+        name: 'mesh-refinement.network.json',
+      })
+      await expect(
+        page.getByText('Adaptive mesh refinement', { exact: true })
+      ).toBeVisible()
+      await expect(
+        page.getByText('MCP: Opened mesh-refinement.network.json', {
+          exact: true,
+        })
+      ).toBeVisible()
     } finally {
       await Promise.all([platform.close(), admin.close()])
     }

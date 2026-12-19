@@ -193,6 +193,10 @@ export const workflowService = {
       : undefined
   },
 
+  get configurationDigest() {
+    return registry?.__backend.configuration_digest
+  },
+
   async listWorkflows(location_id: string, configuration_digest: string) {
     const reply = await exchange({
       operation: 'list_workflows',
