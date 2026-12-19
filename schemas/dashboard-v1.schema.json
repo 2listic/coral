@@ -146,6 +146,9 @@
           "$ref": "#/$defs/dashboard_link"
         },
         {
+          "$ref": "#/$defs/ai_assistant"
+        },
+        {
           "$ref": "#/$defs/slider"
         },
         {
@@ -332,6 +335,22 @@
         },
         "kind": {
           "const": "stages"
+        }
+      },
+      "required": ["id", "kind"],
+      "additionalProperties": false
+    },
+    "ai_assistant": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "label": {
+          "$ref": "#/$defs/identifier"
+        },
+        "kind": {
+          "const": "ai_assistant"
         }
       },
       "required": ["id", "kind"],

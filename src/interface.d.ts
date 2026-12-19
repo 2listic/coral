@@ -12,6 +12,7 @@ import type {
   RegistryProgress,
 } from './lib/types/executionService'
 import type {
+  DesktopMcpStatus,
   FrontendSettingsSave,
   FrontendSettingsSnapshot,
   FrontendPreferences,
@@ -27,19 +28,26 @@ import type {
   LinkedDocument,
   WorkflowNode,
 } from '../protocol/linkedWorkflows'
+import type { WorkflowAssistantAPI } from './lib/types/workflowAssistant'
 
 // Electron API types exposed over the context bridge
 export interface ElectronAPI {
+  assistant?: WorkflowAssistantAPI
   importSettingsFile(): Promise<
     (SettingsDraft & { scope: 'frontend' | 'backend' }) | null
   >
   frontendSettings: {
     get(): Promise<FrontendSettingsSnapshot>
+    mcpStatus(): Promise<DesktopMcpStatus>
+    copyMcpConfiguration(): Promise<void>
     importConfiguration(): Promise<FrontendPreferences | null>
     save(configuration: ParameterTree): Promise<FrontendSettingsSave>
     setTheme(theme: FrontendTheme): Promise<FrontendSettingsSave>
   }
   workflow: {
+    serveDesktopSession?(
+      handler: (command: unknown) => Promise<unknown>
+    ): () => void
     enabled(): Promise<boolean>
     downloadArtifact(
       request: Extract<ExecutionRequest, { operation: 'artifact' }>

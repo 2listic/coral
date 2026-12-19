@@ -78,6 +78,7 @@ export function importSubnetworkDashboard(
       return { ...item, destination: remap(item.destination) }
     if (item.kind === 'file_input')
       return { ...item, source: remap(item.source) }
+    if (item.kind === 'value') return { ...item, source: remap(item.source) }
     if ('source' in item) return { ...item, source: remap(item.source) }
     return item
   }

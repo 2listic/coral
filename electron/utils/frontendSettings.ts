@@ -10,6 +10,7 @@ import type {
 } from '../../src/lib/types/frontendSettings.js'
 import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
 import store from './storage.js'
+import { desktopMcpSettings } from './managedMcp.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import {
   registerWorkflowService,
@@ -63,7 +64,13 @@ function backendLaunch(
 }
 
 /** Loads the private desktop preferences before the root backend and window start. */
-export function registerFrontendSettings(appPath: string): void {
+export function registerFrontendSettings(
+  appPath: string,
+  configureMcp: (
+    preferences: FrontendPreferences,
+    launch?: BackendLaunch
+  ) => Promise<void>
+) {
   const path = join(app.getPath('userData'), 'frontend.config.json')
   const preset = store.get('settings')
   const previousTheme = store.get('colorMode')
@@ -75,6 +82,31 @@ export function registerFrontendSettings(appPath: string): void {
     'Backend configuration file': leaf(
       process.env.DEALIIX_CONFIGURATION ?? '',
       'Optional absolute file path. Used if the backend advertises configuration-file support.'
+    ),
+    'Enable MCP servers': {
+      ...leaf(
+        'false',
+        'Allow local MCP clients to edit and run workflows through the desktop.',
+        '[Bool]'
+      ),
+      value: 'false',
+    },
+    'Start backend MCP automatically': {
+      ...leaf(
+        'true',
+        "Start the selected backend's MCP server when its descriptor or command is available.",
+        '[Bool]'
+      ),
+      value: 'true',
+    },
+    'MCP port': leaf(
+      '38123',
+      'Local port shared by the Platform and backend MCP endpoints.',
+      '[Integer range 1...65535 (inclusive)]'
+    ),
+    'Backend MCP command': leaf(
+      '',
+      'Optional JSON array of executable and arguments. Blank discovers a server from the selected backend.'
     ),
     'Workflow directory': leaf(
       '',
@@ -111,6 +143,10 @@ export function registerFrontendSettings(appPath: string): void {
     'Project server URL': leaf(
       preset?.urlRemoteServer ?? '',
       'HTTP(S) endpoint for login and shared projects.'
+    ),
+    'Pi profile directory': leaf(
+      '',
+      'Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.'
     ),
   }
   const ajv = new Ajv2020({ strictTypes: false })
@@ -151,6 +187,10 @@ export function registerFrontendSettings(appPath: string): void {
       (!isAbsolute(workflowDirectory) || workflowDirectory.includes('\0'))
     )
       throw new Error('Workflow directory must be an absolute local path.')
+    const piProfile = document['Pi profile directory']?.value
+    if (piProfile && (!isAbsolute(piProfile) || piProfile.includes('\0')))
+      throw new Error('Pi profile directory must be an absolute local path.')
+    desktopMcpSettings(document)
     return backendLaunch(
       document['Backend command'].value,
       document['Backend configuration file'].value
@@ -183,6 +223,7 @@ export function registerFrontendSettings(appPath: string): void {
     nativeTheme.themeSource = theme === 'auto' ? 'system' : theme
   }
   applyTheme()
+  void configureMcp(preferences, active)
   const snapshot = (): FrontendSettingsSnapshot => ({
     configuration: preferences,
     warning,
@@ -207,6 +248,7 @@ export function registerFrontendSettings(appPath: string): void {
     preferences = updated
     warning = undefined
     applyTheme()
+    await configureMcp(preferences, active)
     return { ...snapshot(), registry, backendChanged }
   }
 
@@ -244,4 +286,5 @@ export function registerFrontendSettings(appPath: string): void {
       Theme: { ...preferences.Theme, value },
     })
   )
+  return snapshot
 }

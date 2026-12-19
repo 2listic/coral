@@ -29,6 +29,12 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
   const workflow = JSON.parse(
     await readFile(resolve('examples/workflows/dashboard-preview.json'), 'utf8')
   )
+  const circulation = workflow.workflow.nodes['0']
+  circulation.outputs.report = { node: 'solver', port: 'report' }
+  circulation.workflow.nodes['0'].file_outputs.push({
+    path: 'report.txt',
+    port_id: 'report',
+  })
   workflow.extensions = {
     'dealiix.dashboard.v1': {
       version: 1,
@@ -351,6 +357,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect(removeMovedItem).toHaveCount(0)
 
     await drop('Run stages', runPanel)
+    await drop('Local preview writer · report.txt', runPanel)
     const display = dashboard.getByRole('combobox', {
       name: 'Display',
       exact: true,
@@ -543,6 +550,13 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
             { kind: 'run_controls' },
             { kind: 'run_status' },
             { kind: 'stages' },
+            {
+              kind: 'open_artifact',
+              source: {
+                node_path: ['circulation', 'solver'],
+                name: 'report.txt',
+              },
+            },
             { kind: 'dashboard_link', view_id: child },
           ],
         },
@@ -661,11 +675,37 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await app.evaluate(({ dialog }, filePath) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })
     }, download)
-    const result = dashboard.getByRole('button', {
+    const textPreview = page.getByRole('dialog', {
+      name: 'Text result preview',
+    })
+    await runPanel
+      .getByRole('button', { name: 'Local preview writer', exact: true })
+      .click()
+    await expect(
+      textPreview.getByRole('heading', { name: 'report.txt' })
+    ).toBeVisible()
+    await expect(
+      textPreview.getByTestId('text-artifact-content')
+    ).toContainText('Output <literal>')
+    await expect(
+      textPreview.getByText('Showing the first 128 KiB.')
+    ).toBeVisible()
+    await expect(textPreview.locator('literal')).toHaveCount(0)
+    await textPreview
+      .getByRole('button', { name: 'Close', exact: true })
+      .click()
+    await expect(textPreview).toBeHidden()
+    const result = previewPanel.getByRole('button', {
       name: 'Local preview writer',
       exact: true,
     })
     await result.click()
+    await expect(
+      textPreview.getByRole('heading', { name: 'pressure.csv' })
+    ).toBeVisible()
+    await textPreview
+      .getByRole('button', { name: 'Download', exact: true })
+      .click()
     await expect
       .poll(() => readFile(download, 'utf8').catch(() => ''))
       .toBe(csv)

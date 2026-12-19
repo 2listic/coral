@@ -57,8 +57,35 @@ app.whenReady().then(async () => {
   const { registerFrontendSettings } = await import(
     './utils/frontendSettings.js'
   )
-  registerFrontendSettings(app.getAppPath())
+  const { createWorkflowDesktop, serveWorkflowDesktop } = await import(
+    './utils/workflowDesktopSession.js'
+  )
+  const { registerManagedMcp } = await import('./utils/managedMcp.js')
+  const dispatch = createWorkflowDesktop(() => mainWindow)
+  const configureMcp = registerManagedMcp(app.getAppPath(), dispatch)
+  const frontendSettings = registerFrontendSettings(
+    app.getAppPath(),
+    configureMcp
+  )
+  const { registerWorkflowAssistant } = await import(
+    './utils/workflowAssistant.js'
+  )
+  registerWorkflowAssistant(
+    () => mainWindow,
+    dispatch,
+    () => frontendSettings().configuration['Pi profile directory']?.value
+  )
   createWindow()
+
+  const socket = process.env.DEALIIX_MCP_SOCKET
+  if (socket) {
+    try {
+      const session = serveWorkflowDesktop(socket, app.getAppPath(), dispatch)
+      app.once('before-quit', () => session.close())
+    } catch (error) {
+      console.error('Cannot open workflow MCP session:', error)
+    }
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

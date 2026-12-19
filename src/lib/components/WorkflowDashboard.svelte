@@ -67,16 +67,26 @@
   import OpenGroupButton from './layout/OpenGroupButton.svelte'
   import EditIcon from './icons/EditIcon.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
+  import ConfirmationModal from './layout/ConfirmationModal.svelte'
   import PaletteTile from './layout/PaletteTile.svelte'
   import DashboardArtifact from './DashboardArtifact.svelte'
   import DashboardRunStages from './DashboardRunStages.svelte'
+  import WorkflowAssistant from './WorkflowAssistant.svelte'
 
   let {
     onsave,
     onopen,
+    onvisibilitychange,
+    beforerun,
   }: {
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
-    onopen: (_artifact: RunArtifact) => void
+    onopen: (
+      _artifact: RunArtifact,
+      _runId: string,
+      _source: ArtifactSource
+    ) => void
+    onvisibilitychange: (_visible: boolean) => void
+    beforerun: () => Promise<boolean>
   } = $props()
 
   let dialog: HTMLDialogElement
@@ -92,6 +102,7 @@
   let workflow = $state.raw<WorkflowDocument>()
   let title = $state('')
   let config = $state(readDashboards(undefined))
+  const confirmationModalId = 'dashboard-confirm-action'
   let viewId = $state('')
   type ItemKind = DashboardItem['kind']
   type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
@@ -302,6 +313,7 @@
     run_controls: 'Run controls',
     run_status: 'Run status',
     stages: 'Run stages',
+    ai_assistant: 'AI Assistant',
     text: 'Text',
     open_artifact: 'Open result',
   }
@@ -548,6 +560,7 @@
     endDrag()
     error = ''
     shown = true
+    onvisibilitychange(true)
     await tick()
     if (!dialog.open) dialog.showModal()
     initializeGrid()
@@ -653,11 +666,15 @@
   }
 
   function close() {
+    getModal(confirmationModalId)?.close()
     destroyGrid()
     shown = false
+    onvisibilitychange(false)
   }
 
-  onDestroy(destroyGrid)
+  onDestroy(() => {
+    if (shown) close()
+  })
 
   $effect(() => {
     grid?.setStatic(!editing || narrow)
@@ -991,6 +1008,7 @@
         case 'run_controls':
         case 'run_status':
         case 'stages':
+        case 'ai_assistant':
           insertItem({ id, kind: tool.kind }, destination)
           return
       }
@@ -1274,6 +1292,7 @@
     pending = true
     error = ''
     try {
+      if (!(await beforerun()) || !shown) return
       for (const { nodePath, optional } of inputFiles) {
         const file = inputFile(nodePath)
         if (optional || !file) continue
@@ -1366,7 +1385,7 @@
   bind:this={dialog}
   onclose={close}
   oncancel={(event) => {
-    const modal = [settingsModalId, editModalId]
+    const modal = [confirmationModalId, settingsModalId, editModalId]
       .map(getModal)
       .find((entry) => entry?.isVisible())
     if (modal) {
@@ -1689,6 +1708,9 @@
       </form>
     {/if}
   </Modal>
+  {#if shown}
+    <ConfirmationModal modalId={confirmationModalId} />
+  {/if}
 </dialog>
 
 {#snippet paletteTile(
@@ -1918,7 +1940,7 @@
               >
                 {#if editing && item.kind !== 'dashboard_link'}
                   <div class="item-tools">
-                    {#if item.kind !== 'stages' || panel.label !== itemLabel(item)}
+                    {#if item.kind !== 'ai_assistant' && (item.kind !== 'stages' || panel.label !== itemLabel(item))}
                       <span>{itemLabel(item)}</span>
                     {/if}
                     {@render itemActions(panel, item)}
@@ -2042,6 +2064,8 @@
                         viewTrail.includes(item.view_id)}
                       onclick={() => navigate(item.view_id)}
                     />
+                  {:else if shown && item.kind === 'ai_assistant'}
+                    <WorkflowAssistant label={itemLabel(item)} />
                   {:else if item.kind === 'text'}
                     <p
                       class="dashboard-text"

@@ -6,11 +6,13 @@
     testid,
     showLabels = true,
     children,
+    footer,
   }: {
     label?: string
     testid?: string
     showLabels?: boolean
     children: Snippet
+    footer?: Snippet
   } = $props()
 </script>
 
@@ -18,6 +20,7 @@
   <div class="tiles" style:overflow-y={showLabels ? 'auto' : 'hidden'}>
     {@render children()}
   </div>
+  {@render footer?.()}
 </aside>
 
 <style>

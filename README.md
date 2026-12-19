@@ -48,6 +48,26 @@ git submodule update --init --recursive
 
 A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
 
+### Try the desktop AI Assistant
+
+Run `npm run build && npm run package` to build the app with Pi included.
+**AI Assistant** uses your Pi profile for providers, credentials and model
+selection. Run `/login` and `/model` in Pi to set up the profile. For an
+eligible ChatGPT plan, choose **Sign in with ChatGPT** under `/login openai`.
+
+**Frontend Settings → Pi profile directory** can point to a different
+directory. A blank entry follows Pi’s default, including `PI_CODING_AGENT_DIR`.
+Use **Reload Pi profile** after changing the setup in Pi. The settings panel
+shows the active model.
+
+Select an execution backend to ask about the current graph or propose adding
+and connecting registered nodes. The assistant shows validated proposals for
+review and the editor can undo applied changes. The workflow context used by
+the assistant is sent to the configured model provider.
+
+On a dashboard, drag **AI Assistant** from the dashboard palette into the
+desired page and save. The widget uses the same desktop chat session.
+
 ## Backend JSON protocol
 
 The [protocol v1 reference](schemas/README.md) documents the registry, canonical saved
@@ -57,6 +77,11 @@ It includes JSON Schemas and examples for backend authors.
 ### Use the workflow service in the desktop editor
 
 See the [desktop workflow service guide](docs/workflow-service.md) for backend selection, workflow files, configuration ports, and run controls.
+
+Check **Enable MCP servers** in **Frontend Settings** and save to start the
+Platform MCP and discover the selected backend’s MCP. Use **Copy Codex
+configuration** to connect a local client. The desktop restores the servers
+when it starts. [MCP settings and backend discovery](tools/workflow-mcp/README.md#connect-to-a-live-desktop-session)
 
 ## Linting and Formatting
 

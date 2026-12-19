@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import coralLogo from '../electron/assets/coral-orange.png'
   import { SvelteFlowProvider } from '@xyflow/svelte'
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
@@ -19,11 +19,14 @@
   import { canvasRunState } from './lib/stores/canvasRun.svelte'
   import NodeParametersView from './lib/components/NodeParametersView.svelte'
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
+  import { serveDesktopSession } from './lib/stores/workflowDesktopSession'
   import { workflowService } from './lib/stores/workflowService.svelte'
+  import { workflowAssistant } from './lib/stores/workflowAssistant.svelte'
 
   const canvasSearchScope = $derived(
     JSON.stringify([graphStackState.generation, graphStackState.path])
   )
+  let dashboardOpen = $state(false)
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
     canvasActivityState.label ??
@@ -33,6 +36,9 @@
   )
 
   onMount(() => {
+    const stopAssistant = workflowAssistant.initialize()
+    const stopDesktop =
+      window.electron?.workflow?.serveDesktopSession?.(serveDesktopSession)
     let closed = false
     let unsubscribe: (() => void) | undefined
     void workflowService.initialize().then((dispose) => {
@@ -42,7 +48,13 @@
     return () => {
       closed = true
       unsubscribe?.()
+      stopDesktop?.()
+      stopAssistant?.()
     }
+  })
+
+  $effect(() => {
+    if (graphStackState.generation) untrack(() => workflowAssistant.reset())
   })
 
   // Undo: Ctrl/Cmd+Z — Redo: Ctrl/Cmd+Shift+Z or Ctrl+Y
@@ -74,15 +86,15 @@
   <SvelteFlowProvider>
     <EditorLayout>
       {#snippet palette(expanded)}
-        <Sidebar showNodeNames={expanded} />
+        <Sidebar showNodeNames={expanded} showAssistant={!dashboardOpen} />
       {/snippet}
       {#snippet actions()}
-        <SidebarButtons />
+        <SidebarButtons bind:dashboardOpen />
       {/snippet}
       <div class="main-content">
         <JobsTable>
           {#snippet belowTable()}
-            {#if !parameterNodeEditorState.isOpen}
+            {#if !dashboardOpen && !parameterNodeEditorState.isOpen}
               {#key canvasSearchScope}
                 <CanvasSearch />
               {/key}
@@ -104,8 +116,9 @@
     </EditorLayout>
   </SvelteFlowProvider>
   <NodeParametersView />
-  <!-- Last, so the dialog stacks above any modal that asks for confirmation -->
-  <ConfirmationModal />
+  {#if !dashboardOpen}
+    <ConfirmationModal />
+  {/if}
 </main>
 
 <style>

@@ -13,6 +13,28 @@
       "description": "Optional absolute path passed as `CONFIG_FILE` when discovery declares `configuration_file`.",
       "$ref": "../parameters.schema.json#/$defs/leaf"
     },
+    "Enable MCP servers": {
+      "allOf": [
+        {
+          "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+        },
+        { "properties": { "value": { "enum": ["true", "false"] } } }
+      ]
+    },
+    "Start backend MCP automatically": {
+      "allOf": [
+        {
+          "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+        },
+        { "properties": { "value": { "enum": ["true", "false"] } } }
+      ]
+    },
+    "MCP port": {
+      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+    },
+    "Backend MCP command": {
+      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
+    },
     "Workflow directory": {
       "description": "Optional directory initially shown by the native workflow file pickers.",
       "$ref": "../parameters.schema.json#/$defs/leaf"
@@ -43,6 +65,10 @@
     },
     "Project server URL": {
       "$ref": "../parameters.schema.json#/$defs/leaf"
+    },
+    "Pi profile directory": {
+      "description": "Optional absolute path to the Pi agent profile used by AI Assistant. Blank uses Pi's default profile.",
+      "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
     }
   },
   "required": [

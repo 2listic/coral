@@ -158,13 +158,6 @@ export function rememberWorkflowMetadata(graph: Network | QualifiedNetwork) {
   importedGeneration = graphStackState.generation
 }
 
-export function snapshotCanvasWorkflow() {
-  return {
-    ...parseGraphWithQualifiedIds(getNodesSnapshot(), getEdgesSnapshot()),
-    version: 1 as const,
-  }
-}
-
 /** Derive implicit boundaries bottom-up on reusable networks only. Explicit groups own their ports. */
 function deriveMissingInterfaces(nodes: LeanNodes): LeanNodes {
   const resolved = { ...nodes }
@@ -803,6 +796,14 @@ export const parseGraphWithQualifiedIds = (
   if (importedGeneration === graphStackState.generation)
     Object.assign(network, importedMetadata)
   return addQualifiedIds(network)
+}
+
+/** Snapshot the workflow that is currently displayed on the canvas. */
+export function snapshotCanvasWorkflow() {
+  return {
+    ...parseGraphWithQualifiedIds(getNodesSnapshot(), getEdgesSnapshot()),
+    version: 1 as const,
+  }
 }
 
 // ── Private helpers ──

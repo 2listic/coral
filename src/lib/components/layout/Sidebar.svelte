@@ -1,4 +1,6 @@
 <script lang="ts">
+  import WorkflowAssistant from '../WorkflowAssistant.svelte'
+  import { sideBarState } from '../../stores/sidebar.svelte'
   import {
     getAvailableNodes,
     getStoredNetworkNodes,
@@ -25,7 +27,10 @@
   import EditorPalette from './EditorPalette.svelte'
   import PaletteTile from './PaletteTile.svelte'
 
-  let { showNodeNames }: { showNodeNames: boolean } = $props()
+  let {
+    showNodeNames,
+    showAssistant,
+  }: { showNodeNames: boolean; showAssistant: boolean } = $props()
 
   const availableNodes = $derived(getAvailableNodes())
   const storedNetworkNodes = $derived(getStoredNetworkNodes())
@@ -85,6 +90,14 @@
 </script>
 
 <EditorPalette testid="sidebar" showLabels={showNodeNames}>
+  {#snippet footer()}
+    {#if showAssistant}
+      <WorkflowAssistant
+        expanded={showNodeNames}
+        togglePalette={sideBarState.toggle}
+      />
+    {/if}
+  {/snippet}
   {#if storedNetworkNodes && storedNetworkNodes.length > 0}
     {#each storedNetworkNodes as Array<SubGraphNodeDefinition> as node (node)}
       <PaletteTile
