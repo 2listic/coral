@@ -150,6 +150,9 @@
         },
         {
           "$ref": "#/$defs/toggle"
+        },
+        {
+          "$ref": "#/$defs/value"
         }
       ]
     },
@@ -170,6 +173,29 @@
           "items": { "$ref": "#/$defs/identifier" }
         }
       }
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "label": { "$ref": "#/$defs/identifier" },
+        "kind": { "const": "value" },
+        "source": {
+          "type": "object",
+          "properties": {
+            "node_path": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/identifier" }
+            },
+            "port": { "$ref": "#/$defs/identifier" }
+          },
+          "required": ["node_path", "port"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "kind", "source"],
+      "additionalProperties": false
     },
     "slider": {
       "type": "object",
