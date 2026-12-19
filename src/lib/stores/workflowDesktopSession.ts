@@ -1,9 +1,11 @@
 import { desktopDashboardSession } from '../dashboard/desktopSession'
 import { snapshotCanvasWorkflow } from '../graph/graphParser'
+import { summarizeWorkflowEdit } from '../graph/workflowEditSummary'
 import type { ExecutionRequest, SavedWorkflow } from '../types/executionService'
 import { graphStackState } from './graphStack.svelte'
 import { getRegistryBackend } from './registryStore.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
+import { toastState } from './toastsStore.svelte'
 import { workflowService } from './workflowService.svelte'
 
 type Command =
@@ -15,7 +17,12 @@ type Command =
       node_path: string[]
       name: string
     }
-  | { action: 'apply'; document: SavedWorkflow; revision: string }
+  | {
+      action: 'apply'
+      document: SavedWorkflow
+      revision: string
+      summary?: string
+    }
   | { action: 'exchange'; request: ExecutionRequest }
 
 let fingerprint: string | undefined
@@ -102,6 +109,18 @@ export async function serveDesktopSession(value: unknown) {
       }
     workflowService.applyDesktopDocument(command.document)
     const applied = snapshot()
+    if (applied.revision !== current.revision) {
+      const summary = command.summary?.replace(/\s+/gu, ' ').trim()
+      const description =
+        summary || summarizeWorkflowEdit(current.document, applied.document)
+      const shortDescription =
+        description.length > 100 ? `${description.slice(0, 99)}…` : description
+      toastState.add({
+        message: `MCP: ${shortDescription}`,
+        type: 'success',
+        timeout: 2200,
+      })
+    }
     await session.refresh(snapshotCanvasWorkflow())
     return { result: applied }
   } catch (error) {

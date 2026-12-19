@@ -472,6 +472,12 @@ export function createWorkflowServer(
         inputSchema: z.object({
           document: documentInput,
           revision: identifier,
+          summary: z
+            .string()
+            .optional()
+            .describe(
+              'Short description of the canvas edit to show in the desktop notification.'
+            ),
         }),
         annotations: {
           readOnlyHint: false,
@@ -479,13 +485,14 @@ export function createWorkflowServer(
           openWorldHint: false,
         },
       },
-      ({ document, revision }) =>
+      ({ document, revision, summary }) =>
         tool(
           async () =>
             (await desktop({
               action: 'apply',
               document: checkWorkflow(document),
               revision,
+              summary,
             })) as JsonObject
         )
     )

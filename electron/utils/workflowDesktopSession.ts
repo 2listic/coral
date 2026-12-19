@@ -127,6 +127,8 @@ export function serveWorkflowDesktop(
           command.node_path.every((id: unknown) => typeof id === 'string')) ||
         (command?.action === 'apply' &&
           typeof command.revision === 'string' &&
+          (command.summary === undefined ||
+            typeof command.summary === 'string') &&
           workflow(command.document)) ||
         (command?.action === 'exchange' &&
           operations.has(command.request?.operation))
