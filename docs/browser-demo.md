@@ -23,17 +23,29 @@ and summarize** subnetwork to edit its nodes, or change **Threshold** in the
 outer graph. The mock checks connections and reports synthetic per-node run
 states in dependency order.
 
-**ImmersX Poisson 2D (validation only)** uses the [Poisson example distributed
-with ImmersX](https://github.com/luca-heltai/immersx/blob/df42fa98b3afff8b1eb7f903c2ebdea3c3323003/coral/examples/poisson_2d.json).
+**ImmersX Coupled Poisson (validation only)** uses the [coupled Poisson example
+distributed with ImmersX](https://github.com/luca-heltai/immersx/blob/df42fa98b3afff8b1eb7f903c2ebdea3c3323003/coral/examples/coupled_poisson_2d.json).
 The definitions were exported by `coral -p libcoral_backend_immersx_2.so register`
 from `ghcr.io/luca-heltai/immersx@sha256:0eccf835b7560a014d43b5798fd3efb47e63381340e621c187b665b4ff1bf3b1`,
 whose revision matches the example. The browser fixture adapts the
-native port indices to Coral v1 named endpoints and uses the parameter
-initializer signature exported by the Linux build. The graph retains its 11
-nodes and 10 connections. **Validate graph** checks port types, connections,
-required inputs, and cycles. Loading the parameter file, checking numerical
-settings, and solving require the native plugin. The fixture is distributed
-under the [ImmersX license](../public/third-party/ImmersX-LICENSE.md).
+native port indices to Coral v1 named endpoints and resolves compiler-specific
+type spellings against the exported registry. Its 61 nodes and 81 connections
+are arranged in seven subnetworks with named boundary ports:
+
+- **Parameter initialization** supplies both problems, the multiplier space,
+  the linear adapter, and VTK output.
+- **Bulk Poisson (2D)** and **Embedded Poisson (1D in 2D)** each assemble their
+  problem and expose its finite-element space.
+- **Multiplier space and field** builds the space and scalar field for continuity.
+- **Coupling and continuity constraint** registers the two problems and attaches
+  the constraint to the shared linear adapter.
+- **Coupled solve and residual check** solves the shared state and checks the residual.
+- **VTK output** connects the bulk, embedded, and multiplier fields to their writers.
+
+**Validate graph** checks port types, required inputs, and cycles across the
+subnetwork boundaries. Loading the parameter file, checking numerical settings,
+and solving require the native plugin. The fixture is distributed under the
+[ImmersX license](../public/third-party/ImmersX-LICENSE.md).
 
 ## Run the Python backend in Docker
 

@@ -253,6 +253,45 @@ const validationNodeData = (
   }
 }
 
+/** A group can expose a pass-through fed by a concrete type inside the group. */
+export function groupOutputTypeCandidates(
+  data: NodeDefinitions,
+  outputHandle: number,
+  definitionFor = getNodeData
+): string[] {
+  if (!isSubGraphNodeDefinition(data)) return []
+  const endpoint = data.group_bindings?.outputs[outputHandle]
+  if (!endpoint) return []
+  const { nodes, edges } = data.value.workflow
+  const entries = Object.entries(nodes)
+  const binding = entries.find(
+    ([id, node]) => (node.stable_id ?? id) === endpoint.node
+  )
+  if (!binding) return []
+
+  const definitions = Object.fromEntries(
+    entries.map(([id, node]) => [id, validationNodeData(node, definitionFor)])
+  )
+  const [id] = binding
+  const child = definitions[id]
+  const index = child.outputs.findIndex((argument, position) => {
+    const portId = isSubGraphNodeDefinition(child)
+      ? child.group_ports?.outputs[position]
+      : undefined
+    const port = child.arguments[argument]
+    return (
+      (portId ??
+        (argument === SELF
+          ? 'self'
+          : (port?.port_id ?? port?.name ?? `arg-${argument}`))) ===
+      endpoint.port
+    )
+  })
+  return index < 0
+    ? []
+    : protocolOutputTypeCandidates(edges, definitions, id, index, definitionFor)
+}
+
 /**
  * Resolves all types that can leave a protocol output, following the concrete
  * source of a pass-through argument when that source is already connected.
@@ -260,8 +299,9 @@ const validationNodeData = (
 const protocolOutputTypeCandidates = (
   edges: NetworkEdges,
   nodeDataById: Record<string, StandardNodeDefinition | SubGraphNodeDefinition>,
-  nodeId: number,
+  nodeId: string | number,
   outputHandle: number,
+  definitionFor: typeof getNodeData,
   resolving = new Set<string>()
 ): string[] => {
   const data = nodeDataById[String(nodeId)]
@@ -281,7 +321,9 @@ const protocolOutputTypeCandidates = (
     if (argument?.connection_type === ConnectionType.PASSTHROUGH) {
       const inputHandle = data.inputs?.indexOf(outputIndex) ?? -1
       const upstream = Object.values(edges).find(
-        (edge) => edge.target === nodeId && edge.target_input === inputHandle
+        (edge) =>
+          String(edge.target) === String(nodeId) &&
+          edge.target_input === inputHandle
       )
       if (upstream?.source_output != null) {
         upstreamTypes = protocolOutputTypeCandidates(
@@ -289,13 +331,19 @@ const protocolOutputTypeCandidates = (
           nodeDataById,
           upstream.source,
           upstream.source_output,
+          definitionFor,
           new Set(resolving).add(key)
         )
       }
     }
   }
 
-  return resolveOutputTypeCandidates(data, outputHandle, upstreamTypes)
+  return [
+    ...new Set([
+      ...resolveOutputTypeCandidates(data, outputHandle, upstreamTypes),
+      ...groupOutputTypeCandidates(data, outputHandle, definitionFor),
+    ]),
+  ]
 }
 
 /**
@@ -533,7 +581,8 @@ export const validateGraphData = (
             edges,
             nodeDataById,
             edge.source,
-            edge.source_output
+            edge.source_output,
+            definitionFor
           )
     const sourceOutputType = sourceOutputTypes[0] ?? null
     if (sourceOutputType == null) {

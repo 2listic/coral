@@ -1,5 +1,14 @@
+import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { canvasRegistry } from '../../../protocol/registry.mjs'
+import {
+  flattenGroups,
+  openWorkflow,
+  saveWorkflow,
+} from '../../../protocol/workflow.mjs'
+import { validateGraphData } from '../graph/graphParser'
 import type { SavedWorkflow } from '../types/executionService'
+import type { StandardNodeDefinition } from '../types/nodeTypes'
 import { browserMock } from './browserMock'
 import type { BrowserMockExample } from './browserMockExamples'
 
@@ -106,24 +115,66 @@ describe('browser demo workflows', () => {
     })
   })
 
-  it('validates the native ImmersX port mapping and provides no execution operation', async () => {
+  it('preserves the native coupled Poisson graph through seven transparent groups', async () => {
     const { registry, validate, submit, document } = await fixture('immersx')
     expect(registry.__backend.operations).toEqual(['describe', 'validate'])
-    expect(Object.keys(document.workflow.nodes)).toHaveLength(11)
-    expect(Object.keys(document.workflow.edges)).toHaveLength(10)
+    expect(Object.values(document.workflow.nodes)).toHaveLength(7)
+    const definitions = canvasRegistry(registry)
+    const { network: editor } = openWorkflow(document, definitions, true)
+    const [, dropped] = validateGraphData(
+      editor,
+      (type) => definitions[type] as StandardNodeDefinition
+    )
+    expect(dropped).toEqual([])
+    const { network, paths } = openWorkflow(
+      saveWorkflow(editor, definitions),
+      definitions
+    )
+    const flat = flattenGroups(network.workflow, definitions)
+    const originalId = (id: string | number) => paths[id].at(-1)!
+    const nodes = Object.entries(flat.nodes)
+      .map(([id, node]) => [originalId(id), node.type])
+      .sort(([a], [b]) => Number(a) - Number(b))
+    const edges = Object.values(flat.edges)
+      .map(({ source, source_output, target, target_input }) => [
+        originalId(source),
+        source_output,
+        originalId(target),
+        target_input,
+      ])
+      .sort()
+    expect(nodes).toHaveLength(61)
+    expect(edges).toHaveLength(81)
+    // The fingerprint is from the ungrouped upstream graph after resolving its
+    // compiler-specific type spellings, using original node IDs and port indices.
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify({ nodes, edges }))
+        .digest('hex')
+    ).toBe('c38c3068958d563e42019e626153c8e7e94e296233635f52ac6aa8dcbd724250')
     await expect(validate(document)).resolves.toMatchObject({
       result: { valid: true },
     })
     await expect(submit(document)).resolves.toMatchObject({
       error: { code: 'unsupported_operation' },
     })
-    delete document.workflow.edges['2']
-    await expect(validate(document)).resolves.toMatchObject({
+  })
+
+  it('rejects missing and mistyped connections across ImmersX subnetwork boundaries', async () => {
+    const { validate, document } = await fixture('immersx')
+    const missing = structuredClone(document)
+    delete missing.workflow.edges['14']
+    await expect(validate(missing)).resolves.toMatchObject({
       error: {
-        message: expect.stringMatching(
-          /Missing required input.*parameter_file/
-        ),
+        message: expect.stringMatching(/Missing required input.*parameters/),
       },
+    })
+    document.workflow.edges['29'] = {
+      source: { node: '1', port: 'Bulk problem' },
+      target: { node: '4', port: 'Embedded problem' },
+    }
+    await expect(validate(document)).resolves.toMatchObject({
+      error: { message: expect.stringMatching(/type mismatch/i) },
     })
   })
 })
