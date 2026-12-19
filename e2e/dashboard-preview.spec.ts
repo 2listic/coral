@@ -22,8 +22,33 @@ async function expectFullWidthPanelAction(button: Locator) {
     .toBeLessThan(1)
 }
 
-test('returns directly from a dashboard to the workflow editor', async ({}, info) => {
-  const file = resolve('examples/workflows/dashboard-preview.json')
+test('returns from a dashboard and saves edits when navigating back', async ({}, info) => {
+  const file = info.outputPath('dashboard-preview.json')
+  await mkdir(dirname(file), { recursive: true })
+  const workflow = JSON.parse(
+    await readFile(resolve('examples/workflows/dashboard-preview.json'), 'utf8')
+  )
+  workflow.extensions = {
+    'dealiix.dashboard.v1': {
+      version: 1,
+      default_view: 'main',
+      views: {
+        main: {
+          name: 'Summary',
+          panels: [
+            {
+              id: 'links',
+              items: [
+                { id: 'details', kind: 'dashboard_link', view_id: 'details' },
+              ],
+            },
+          ],
+        },
+        details: { name: 'Details', panels: [] },
+      },
+    },
+  }
+  await writeFile(file, JSON.stringify(workflow))
   const app = await electron.launch({
     args: [process.cwd(), '--no-sandbox'],
     env: {
@@ -80,6 +105,103 @@ test('returns directly from a dashboard to the workflow editor', async ({}, info
       await expect(dashboard).toBeHidden()
       await expect(group).toBeVisible()
     }
+
+    await actions
+      .getByRole('button', { name: 'Configure dashboard', exact: true })
+      .click()
+    const back = dashboard.getByRole('button', {
+      name: 'Back to editor',
+      exact: true,
+    })
+    const undo = dashboard.getByRole('button', { name: 'Undo', exact: true })
+    const redo = dashboard.getByRole('button', { name: 'Redo', exact: true })
+    const currentView = dashboard.locator('[aria-current="page"]')
+    const savedViews = async () =>
+      JSON.parse(await readFile(file, 'utf8')).extensions[
+        'dealiix.dashboard.v1'
+      ].views
+    const rename = async (name: string) => {
+      await dashboard.getByRole('button', { name: 'Rename dashboard' }).click()
+      await dashboard
+        .getByRole('textbox', { name: 'Dashboard name' })
+        .fill(name)
+      await dashboard.getByRole('button', { name: 'Save name' }).click()
+    }
+
+    await dashboard
+      .getByRole('button', { name: 'Details', exact: true })
+      .click()
+    await rename('Saved details')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(currentView).toHaveText('Details')
+    await redo.click()
+    await expect(currentView).toHaveText('Saved details')
+    await expect(
+      dashboard.getByRole('button', { name: 'Save dashboard' })
+    ).toHaveCount(0)
+    expect((await savedViews()).details.name).toBe('Details')
+    await dashboard
+      .getByRole('button', { name: 'Summary', exact: true })
+      .click()
+    await expect
+      .poll(async () => (await savedViews()).details.name)
+      .toBe('Saved details')
+
+    await dashboard
+      .getByRole('complementary', { name: 'Dashboard palette' })
+      .getByRole('button', { name: 'Panel', exact: true })
+      .click()
+    await back.click()
+    await expect(dashboard.getByRole('alert')).toContainText(
+      'add an item to every panel'
+    )
+    expect((await savedViews()).main.panels).toHaveLength(1)
+    const panels = dashboard.locator('[data-panel]')
+    await undo.click()
+    await expect(panels).toHaveCount(1)
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(panels).toHaveCount(2)
+    await undo.click()
+
+    await dashboard
+      .getByRole('complementary', { name: 'Dashboard palette' })
+      .getByRole('button', { name: 'Empty dashboard', exact: true })
+      .click()
+    await dashboard
+      .getByRole('button', { name: 'Add item', exact: true })
+      .click()
+    const emptyLink = panels.getByRole('button', {
+      name: 'Empty dashboard',
+      exact: true,
+    })
+    await expect(emptyLink).toBeVisible()
+    await undo.click()
+    await expect(emptyLink).toHaveCount(0)
+    await expect(dashboard.getByText('Unlinked dashboards')).toHaveCount(0)
+    await redo.click()
+    await expect(emptyLink).toBeVisible()
+    await undo.click()
+
+    await rename('Saved summary')
+    await expect(redo).toBeDisabled()
+    await dashboard
+      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .click()
+    expect((await savedViews()).main.name).toBe('Summary')
+    await dashboard
+      .getByRole('button', { name: 'Back to workflow editor', exact: true })
+      .click()
+    await expect(dashboard).toBeHidden()
+    expect((await savedViews()).main.name).toBe('Saved summary')
+
+    await actions
+      .getByRole('button', { name: 'Configure dashboard', exact: true })
+      .click()
+    await undo.click()
+    await expect(currentView).toHaveText('Summary')
+    await page.keyboard.press('Escape')
+    await expect(dashboard).toBeHidden()
+    expect((await savedViews()).main.name).toBe('Summary')
   } finally {
     await app.close()
   }
@@ -473,7 +595,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect
       .poll(async () => (await palette.boundingBox())?.width ?? 0)
       .toBeCloseTo(expandedWidth, 0)
-    await expect(rail.getByRole('button')).toHaveCount(3)
+    await expect(rail.getByRole('button')).toHaveCount(4)
     const buttons = await rail.getByRole('button').all()
     const boxes = await Promise.all(
       buttons.map((button) => button.boundingBox())
@@ -709,6 +831,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       'Empty dashboard'
     )
     await expect(panels).toHaveCount(0)
+    expect(await readFile(file, 'utf8')).toBe(original)
     await breadcrumbs
       .getByRole('button', { name: 'Live preview', exact: true })
       .click()
@@ -746,7 +869,6 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect(
       dashboard.getByRole('button', { name: 'Save dashboard' })
     ).toHaveCount(0)
-    expect(await readFile(file, 'utf8')).toBe(original)
 
     await breadcrumbs
       .getByRole('button', { name: 'Back to dashboard editor', exact: true })
@@ -758,20 +880,12 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await runPanel
       .getByRole('button', { name: 'Execution on the left', exact: true })
       .click()
-    await dashboard.getByRole('button', { name: 'Save dashboard' }).click()
-    await expect
-      .poll(
-        async () =>
-          JSON.parse(await readFile(file, 'utf8')).extensions[
-            'dealiix.dashboard.v1'
-          ].views.main.name
-      )
-      .toBe('Live preview')
     await expect(currentView).toHaveText('Execution on the left')
     await expect(rail).toBeVisible()
     await dashboard
       .getByRole('button', { name: 'Back to editor', exact: true })
       .click()
+    await expect(dashboard).toBeHidden()
 
     const saved = JSON.parse(await readFile(file, 'utf8')).extensions[
       'dealiix.dashboard.v1'

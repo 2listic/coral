@@ -204,16 +204,10 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       path: info.outputPath('gridstack-dashboard.png'),
       scale: 'css',
     })
-    await panel.getByRole('button', { name: 'Save dashboard' }).click()
-    await expect
-      .poll(() => readFile(file, 'utf8'))
-      .toContain('dealiix.dashboard.v1')
-    await expect(
-      panel.getByRole('complementary', { name: 'Dashboard actions' })
-    ).toBeVisible()
     await panel
       .getByRole('button', { name: 'Back to editor', exact: true })
       .click()
+    await expect(panel).toBeHidden()
     const saved = JSON.parse(await readFile(file, 'utf8')).extensions[
       'dealiix.dashboard.v1'
     ]

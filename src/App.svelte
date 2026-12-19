@@ -61,8 +61,13 @@
   // Skip when focus is inside a text field so normal editing shortcuts are unaffected.
   const handleKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey
-    // The node configuration modal covers the canvas; its history must not change underneath.
-    if (!mod || parameterNodeEditorState.isOpen) return
+    // A modal editor handles its own shortcuts, even if a completed edit moved focus to the body.
+    if (
+      !mod ||
+      parameterNodeEditorState.isOpen ||
+      document.querySelector('dialog[open][data-workflow-dashboard]')
+    )
+      return
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement

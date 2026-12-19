@@ -1263,11 +1263,11 @@
     beforerun={prepareWorkflowRun}
     onsave={async (layout) => {
       const generation = graphStackState.generation
-      const saved = await handleGraphSave({ dashboards: layout })
-      if (saved && generation === graphStackState.generation) {
-        rememberWorkflowMetadata(snapshotWorkflow(layout))
-      }
-      return saved
+      if (activeOrigin && !(await handleGraphSave({ dashboards: layout })))
+        return false
+      if (generation !== graphStackState.generation) return false
+      rememberWorkflowMetadata(snapshotWorkflow(layout))
+      return true
     }}
     onopen={accessOutput}
   />

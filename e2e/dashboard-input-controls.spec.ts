@@ -90,7 +90,10 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
     await expect(add).toBeDisabled()
     await settings.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-    await dashboard.getByRole('button', { name: 'Save dashboard' }).click()
+    await dashboard
+      .getByRole('button', { name: 'Back to editor', exact: true })
+      .click()
+    await expect(dashboard).toBeHidden()
     await expect
       .poll(async () => JSON.parse(await readFile(file, 'utf8')).extensions)
       .toBeDefined()
@@ -116,7 +119,8 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
       ])
     )
 
-    await dashboard
+    await page
+      .getByRole('complementary', { name: 'Workflow actions' })
       .getByRole('button', { name: 'Open dashboard', exact: true })
       .click()
     await expect(

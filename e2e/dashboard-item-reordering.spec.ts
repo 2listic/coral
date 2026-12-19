@@ -118,8 +118,9 @@ test('moves placed dashboard links and widgets and saves their new order', async
     await expect.poll(() => order(right)).toEqual(['run', 'artifact'])
 
     await dashboard
-      .getByRole('button', { name: 'Save dashboard', exact: true })
+      .getByRole('button', { name: 'Back to editor', exact: true })
       .click()
+    await expect(dashboard).toBeHidden()
     await expect
       .poll(async () => {
         const result = JSON.parse(await readFile(file, 'utf8'))
@@ -132,7 +133,8 @@ test('moves placed dashboard links and widgets and saves their new order', async
         [action, artifact],
       ])
 
-    await dashboard
+    await page
+      .getByRole('complementary', { name: 'Workflow actions' })
       .getByRole('button', { name: 'Open dashboard', exact: true })
       .click()
     await expect.poll(() => order(left)).toEqual(['details', 'note'])

@@ -6,6 +6,7 @@ import type {
 } from '../types/nodeTypes'
 import { currentProjectState } from './currentProjectStore.svelte.js'
 import { graphViewportState } from './graphViewport'
+import { recordHistory, stepHistory, type HistoryDirection } from './history'
 import {
   getEdgesSnapshot,
   getNodesSnapshot,
@@ -13,8 +14,6 @@ import {
   setNodes,
   updateLastNodeId,
 } from './nodes.svelte'
-
-const HISTORY_LIMIT = 50
 
 /** A point-in-time snapshot of the canvas, stored in the undo/redo stacks. */
 type HistoryEntry = { nodes: Node[]; edges: Edge[] }
@@ -89,13 +88,11 @@ const entriesEqual = (a: HistoryEntry, b: HistoryEntry): boolean =>
 
 /**
  * Appends an entry to the top context's past stack and clears future.
- * Caps the stack at HISTORY_LIMIT, dropping the oldest entry when exceeded.
  */
 const pushToPast = (entry: HistoryEntry): void => {
   const top = graphStack.at(-1)
   if (!top) return
-  const past = [...top.past, entry].slice(-HISTORY_LIMIT)
-  graphStack[graphStack.length - 1] = { ...top, past, future: [] }
+  graphStack[graphStack.length - 1] = { ...top, ...recordHistory(top, entry) }
 }
 
 /** Restores a history entry onto the live canvas. */
@@ -103,6 +100,18 @@ const applyEntry = (entry: HistoryEntry): void => {
   setNodes(entry.nodes)
   setEdges(entry.edges)
   updateLastNodeId()
+}
+
+function restoreCanvasHistory(direction: HistoryDirection) {
+  const top = graphStack.at(-1)
+  if (!top) return
+  const step = stepHistory(top, direction, () => {
+    graphRevision++
+    return snapshotCanvas()
+  })
+  if (!step) return
+  graphStack[graphStack.length - 1] = { ...top, ...step.history }
+  applyEntry(step.entry)
 }
 
 // ── Navigation state ──
@@ -323,17 +332,7 @@ export const graphHistoryState = {
    * No-op when the undo stack for the current navigation level is empty.
    */
   undo(): void {
-    const top = graphStack.at(-1)
-    if (!top || top.past.length === 0) return
-    const prev = top.past.at(-1)!
-    graphRevision++
-    const liveState = snapshotCanvas()
-    graphStack[graphStack.length - 1] = {
-      ...top,
-      past: top.past.slice(0, -1),
-      future: [...top.future, liveState],
-    }
-    applyEntry(prev)
+    restoreCanvasHistory('undo')
   },
 
   /**
@@ -341,17 +340,7 @@ export const graphHistoryState = {
    * No-op when the redo stack for the current navigation level is empty.
    */
   redo(): void {
-    const top = graphStack.at(-1)
-    if (!top || top.future.length === 0) return
-    const next = top.future.at(-1)!
-    graphRevision++
-    const liveState = snapshotCanvas()
-    graphStack[graphStack.length - 1] = {
-      ...top,
-      past: [...top.past, liveState],
-      future: top.future.slice(0, -1),
-    }
-    applyEntry(next)
+    restoreCanvasHistory('redo')
   },
 
   /**
