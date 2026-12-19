@@ -6,6 +6,7 @@ export type SettingsTarget = Pick<
   'id' | 'plugin' | 'version' | 'plugins'
 >
 export type BackendSettingsDocument = {
+  portable?: true
   backend: SettingsTarget
   configuration: ParameterTree
 }

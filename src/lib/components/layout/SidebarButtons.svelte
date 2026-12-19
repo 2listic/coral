@@ -356,9 +356,10 @@
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
         await importGraphData(
-          workflowService.openDocument(JSON.parse(content)) as Parameters<
-            typeof importGraphData
-          >[0],
+          (await workflowService.openSavedDocument(
+            JSON.parse(content),
+            opened && { kind: 'local', source: opened.source }
+          )) as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -578,17 +579,20 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (downloadCopy = false) => {
-    if (savingGraph) return
+  const handleGraphSave = async ({
+    downloadCopy = false,
+    includeProfile = false,
+  }: { downloadCopy?: boolean; includeProfile?: boolean } = {}) => {
+    if (savingGraph) return false
     if (graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
-      return
+      return false
     }
     const generation = graphStackState.generation
     const origin = downloadCopy ? undefined : activeOrigin
     savingGraph = true
     try {
-      await canvasActivityState.track('Saving workflow', async () => {
+      return await canvasActivityState.track('Saving workflow', async () => {
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -601,7 +605,7 @@
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
           toastState.add({ message: `Graph saved as ${source.name}` })
-          return
+          return true
         }
         let target: LocalWorkflowTarget | undefined = origin && {
           directory: origin.source.directory,
@@ -619,11 +623,22 @@
           generation !== graphStackState.generation ||
           graphStackState.canGoBack
         )
-          return
+          return false
+        const network = snapshotWorkflow()
+        const document = await workflowService.saveLocalDocument(
+          network,
+          target
+        )
         const source = await window.electron.workflow.saveLocal(
           target,
           JSON.stringify(
-            workflowService.saveDocument(snapshotWorkflow()),
+            downloadCopy
+              ? workflowService.savePortableDocument(
+                  network,
+                  includeProfile,
+                  document
+                )
+              : document,
             null,
             2
           ),
@@ -634,6 +649,7 @@
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
+        return true
       })
     } catch (error) {
       console.error('Failed to save graph:', error)
@@ -642,6 +658,7 @@
           error instanceof Error ? error.message : 'Failed to save graph',
         type: 'error',
       })
+      return false
     } finally {
       savingGraph = false
     }
@@ -899,9 +916,17 @@
         {/if}
         <SidebarGroupButtonItem
           label="Download Graph"
-          onclick={() => handleGraphSave(true)}
+          onclick={() => handleGraphSave({ downloadCopy: true })}
           disabled={savingGraph}
         />
+        {#if workflowService.workflowProfileAvailable}
+          <SidebarGroupButtonItem
+            label="Export with backend configuration"
+            onclick={() =>
+              handleGraphSave({ downloadCopy: true, includeProfile: true })}
+            disabled={savingGraph}
+          />
+        {/if}
       {/snippet}
     </SidebarGroupButton>
   {/if}
@@ -940,6 +965,7 @@
     bind:this={backendSettings}
     modalId="settings-modal"
     scope="backend"
+    onSaveWorkflow={() => handleGraphSave()}
   />
   <Settings
     bind:this={frontendSettings}
