@@ -15,7 +15,11 @@ hero:
       variant: minimal
 ---
 
+import { Image } from 'astro:assets'
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
+import euFunded from '../../assets/eu-funded.png'
+import eurohpc from '../../assets/eurohpc-ju.png'
+import dealiiX from '../../assets/dealii-x.png'
 
 ## Explore the documentation
 
@@ -33,3 +37,13 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 The [ImmersX tutorial stack](platform/guides/tutorial-stack/) brings the platform, the coral-cpp backend, Slurm, and the viewer together. Start with the two-dimensional Poisson example, change its mesh refinement parameter in the graph, and inspect the output.
 
 [See all components](components/) · [About the project](about/)
+
+## Acknowledgments
+
+Coral was developed as part of the [dealii-X Centre of Excellence](https://www.dealii-x.eu/). The EuroHPC Joint Undertaking supports dealii-X through the European Union’s Horizon Europe programme under [Grant Agreement No. 101172493](https://cordis.europa.eu/project/id/101172493), with top-up funding from Germany, Italy, France and Belgium.
+
+<div class="funding-logos">
+  <Image src={euFunded} width={280} densities={[1, 2]} alt="Funded by the European Union" />
+  <Image src={eurohpc} width={150} densities={[1, 2]} alt="EuroHPC Joint Undertaking" />
+  <Image src={dealiiX} width={128} densities={[1, 2]} alt="dealii-X" />
+</div>

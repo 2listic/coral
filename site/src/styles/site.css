@@ -20,3 +20,21 @@
 .sl-markdown-content .landing-grid {
   margin-block: 1rem 2.5rem;
 }
+
+.sl-markdown-content .funding-logos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  width: fit-content;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background-color: #1c2041;
+}
+
+.sl-markdown-content .funding-logos img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+}
