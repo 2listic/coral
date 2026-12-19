@@ -103,9 +103,10 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     const option = page.getByRole('group', { name: 'Option', exact: true })
     const checked = option.getByRole('checkbox', { name: 'Toggle Option' })
     await expect(checked).toBeChecked()
-    await option.getByRole('button', { name: 'Configure Option' }).click()
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await expect(checked).toBeChecked()
+    // A primitive's value is edited on its port: with no other setting, it has no configuration.
+    await expect(
+      option.getByRole('button', { name: 'Configure Option' })
+    ).toHaveCount(0)
     await option.getByTitle('Toggle Option').click()
     await expect(checked).not.toBeChecked()
     await choose('Layout', 'Undo')
