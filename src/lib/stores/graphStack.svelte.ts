@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte'
+import type { WorkflowProfile } from '../types/executionService'
 import type {
   BackendIdentity,
   GroupPortDirection,
@@ -38,6 +39,7 @@ export type GraphContext = {
     { direction: GroupPortDirection; port: string; reserved: number }
   >
   registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
+  linkedBackend?: WorkflowProfile | { error: string }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
    *  Not the live canvas state — use getNodesSnapshot()/getEdgesSnapshot() for that. */
