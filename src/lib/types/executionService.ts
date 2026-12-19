@@ -160,13 +160,9 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
   | ({
       operation: 'artifact'
       run_id: string
-      name: string
       offset: number
       artifact_revision?: string
-    } & (
-      | { node_path: string[]; qualified_id?: never }
-      | { qualified_id: string; node_path?: never }
-    ))
+    } & RunArtifactSource)
   | {
       operation: 'configure'
       configuration: ParameterTree
@@ -187,6 +183,21 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
       run_id: string
     }
 )
+
+export type RunArtifactSource = { name: string } & (
+  | { node_path: string[]; qualified_id?: never }
+  | { qualified_id: string; node_path?: never }
+)
+
+/** Copy the selector into plain data for Electron's structured clone. */
+export function copyRunArtifactSource(
+  source: RunArtifactSource
+): RunArtifactSource {
+  const { name, node_path, qualified_id } = source
+  return node_path
+    ? { name, node_path: [...node_path] }
+    : { name, qualified_id }
+}
 
 export type RunArtifact = {
   artifact_revision?: string

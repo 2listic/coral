@@ -9,7 +9,10 @@ import type {
 import { Backend, DiagnosticError } from './backend.ts'
 import type { Diagnostic, JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
-import { createAdministrationServer } from './administrationServer.ts'
+import {
+  createAdministrationServer,
+  registerConfigurationTools,
+} from './administrationServer.ts'
 import { companionClient, companionServer, findCompanion } from './companion.ts'
 
 type CompanionStatus = DesktopMcpStatus['backend']
@@ -17,11 +20,7 @@ type Dispatch = (request: JsonObject) => Promise<unknown>
 type Handler = ReturnType<typeof createMcpHandler>
 const maxRequestBodySize = 32 * 1024 * 1024
 
-export async function startManagedMcp(
-  port: number,
-  token: string,
-  dispatch: Dispatch
-) {
+export function desktopWorkflowMcp(dispatch: Dispatch) {
   const desktop = async (request: JsonObject) => {
     const reply = (await dispatch(request)) as {
       result?: unknown
@@ -33,10 +32,32 @@ export async function startManagedMcp(
   const backend = new Backend('', [], undefined, (request) =>
     desktop({ action: 'exchange', request })
   )
-  const platform = createMcpHandler(
-    () => createWorkflowServer(backend, desktop),
-    { maxRequestBodySize }
-  )
+  const createServer = () => createWorkflowServer(backend, desktop)
+  return {
+    backend,
+    createServer,
+    createAssistantServer: () => {
+      const server = createServer()
+      registerConfigurationTools(
+        server,
+        backend,
+        'describe_backend_configuration'
+      )
+      return server
+    },
+  }
+}
+
+export async function startManagedMcp(
+  port: number,
+  token: string,
+  dispatch: Dispatch
+) {
+  const { backend, createServer: createPlatformServer } =
+    desktopWorkflowMcp(dispatch)
+  const platform = createMcpHandler(createPlatformServer, {
+    maxRequestBodySize,
+  })
   const platformHandler = toNodeHandler(platform, { maxRequestBodySize })
   const root = `http://127.0.0.1:${port}`
   const backendUrl = root + '/backend/mcp'
