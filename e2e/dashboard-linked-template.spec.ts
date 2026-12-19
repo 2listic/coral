@@ -93,9 +93,8 @@ test('copies the dashboard of a linked workflow into the parent', async ({}, inf
     await tile.dragTo(editor.getByRole('region', { name: 'Dashboard grid' }), {
       targetPosition: { x: 24, y: 24 },
     })
-    await editor
-      .getByRole('button', { name: 'Save dashboard', exact: true })
-      .click()
+    await editor.getByRole('button', { name: 'Back to editor', exact: true }).click()
+    await expect(editor).toBeHidden()
     await expect
       .poll(async () => {
         const saved = JSON.parse(await readFile(parent, 'utf8'))

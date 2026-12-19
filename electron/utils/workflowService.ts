@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { shell } from 'electron'
 import {
@@ -451,13 +451,11 @@ export function registerWorkflowService(
 
   ipcMain.handle(
     'workflow:relative-file',
-    (_event, target: LocalWorkflowTarget, file: string) => {
-      const path = relative(target.directory, file)
-      if (
-        !path ||
-        resolve(target.directory, path) ===
-          resolve(target.directory, target.fileName)
-      )
+    async (_event, target: LocalWorkflowTarget, file: string) => {
+      const directory = await realpath(target.directory)
+      const reference = await realpath(file)
+      const path = relative(directory, reference)
+      if (!path || reference === resolve(directory, target.fileName))
         throw new Error('Choose a different file for this reference.')
       return path.split('\\').join('/')
     }
