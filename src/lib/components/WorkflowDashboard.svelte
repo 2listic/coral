@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, type Snippet } from 'svelte'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -30,6 +30,12 @@
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import {
+    recordHistory,
+    stepHistory,
+    type History,
+    type HistoryDirection,
+  } from '../stores/history'
+  import {
     dashboardFields,
     validSliderRange,
     type DashboardField,
@@ -40,12 +46,9 @@
   import Button from './layout/Button.svelte'
   import EditorLayout from './layout/EditorLayout.svelte'
   import EditorActions from './layout/EditorActions.svelte'
-  import EditorActionButton from './layout/EditorActionButton.svelte'
-  import BackIcon from './icons/BackIcon.svelte'
-  import DownloadIcon from './icons/DownloadIcon.svelte'
-  import OpenIcon from './icons/OpenIcon.svelte'
   import EditorPalette from './layout/EditorPalette.svelte'
   import EditorNavigation from './layout/EditorNavigation.svelte'
+  import EditorBreadcrumb from './layout/EditorBreadcrumb.svelte'
   import NodeActionButton from './layout/NodeActionButton.svelte'
   import OpenGroupButton from './layout/OpenGroupButton.svelte'
   import EditIcon from './icons/EditIcon.svelte'
@@ -57,7 +60,9 @@
   let {
     onsave,
     onopen,
+    graphActions,
   }: {
+    graphActions: Snippet<[boolean]>
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
     onopen: (_artifact: RunArtifact) => void
   } = $props()
@@ -67,6 +72,8 @@
   let canvas = $state<HTMLDivElement>()
   let canvasHeight = $state(0)
   let errorHeight = $state(0)
+  let breadcrumbHeight = $state(0)
+  const breadcrumbInset = 15
   const minimumCellHeight = 52
   let grid = $state.raw<GridStack | null>(null)
   let editing = $state(false)
@@ -75,7 +82,10 @@
   let workflow = $state.raw<WorkflowDocument>()
   let title = $state('')
   let config = $state(readDashboards(undefined))
+  let savedLayout = ''
   let viewId = $state('')
+  type LayoutEntry = { layout: DashboardDocument; trail: string[] }
+  let history = $state.raw<History<LayoutEntry>>({ past: [], future: [] })
   type ItemKind = DashboardItem['kind']
   type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
   type GenericItem = Exclude<ItemKind, 'image' | 'csv_plot' | 'dashboard_link'>
@@ -308,6 +318,7 @@
     title = label
     editing = configure
     config = next
+    resetLayoutHistory(next)
     viewId = initialView ?? config.default_view
     viewTrail =
       viewId === config.default_view ? [viewId] : [config.default_view, viewId]
@@ -322,11 +333,11 @@
   }
 
   export function draftOpen() {
-    return shown && editing
+    return shown && (editing || JSON.stringify(config) !== savedLayout)
   }
 
   export async function refreshWorkflow(source: WorkflowDocument) {
-    if (!shown || editing) return
+    if (!shown || draftOpen()) return
     const graph = JSON.stringify(source.workflow)
     if (graph !== sourceGraph) {
       sourceGraph = graph
@@ -336,6 +347,7 @@
     if (JSON.stringify(config) === JSON.stringify(next)) return
     await editGrid(() => {
       config = next
+      resetLayoutHistory(next)
       const path = viewTrail.filter((id) => Object.hasOwn(next.views, id))
       viewTrail = path.length ? path : [next.default_view]
       viewId = viewTrail[viewTrail.length - 1]
@@ -369,7 +381,13 @@
     const rows = grid.getRow()
     if (!rows) return
     grid.cellHeight(
-      Math.max(minimumCellHeight, (availableHeight - errorHeight) / rows)
+      Math.max(
+        minimumCellHeight,
+        (availableHeight -
+          errorHeight -
+          (editing ? breadcrumbHeight + breadcrumbInset : 0)) /
+          rows
+      )
     )
   }
 
@@ -411,6 +429,8 @@
         restoreReadingOrder()
       })
     )
+    grid?.on('dragstart resizestart', capturePositions)
+    grid?.on('dragstop resizestop', () => recordEdit(capturePositions))
     fitGridHeight()
     restoreReadingOrder()
   }
@@ -428,7 +448,7 @@
   onDestroy(destroyGrid)
 
   $effect(() => {
-    grid?.setStatic(!editing || narrow)
+    grid?.setStatic(!editing || narrow || saving)
   })
 
   $effect(() => {
@@ -455,6 +475,63 @@
     initializeGrid()
   }
 
+  function resetLayoutHistory(layout: DashboardDocument) {
+    const serialized = JSON.stringify(layout)
+    if (serialized === savedLayout) return
+    savedLayout = serialized
+    history = { past: [], future: [] }
+  }
+
+  function layoutEntry(): LayoutEntry {
+    return { layout: $state.snapshot(config), trail: [...viewTrail] }
+  }
+
+  function recordEdit(change: () => void) {
+    if (saving) return
+    const before = layoutEntry()
+    change()
+    if (JSON.stringify(before.layout) === JSON.stringify(config)) return
+    history = recordHistory(history, before)
+    error = ''
+  }
+
+  function editLayout(change: () => void) {
+    return editGrid(() => recordEdit(change))
+  }
+
+  function restoreLayout(direction: HistoryDirection) {
+    if (!editing || saving || placement || editDraft || nameDraft !== undefined)
+      return
+    const step = stepHistory(history, direction, () => {
+      capturePositions()
+      return layoutEntry()
+    })
+    if (!step) return
+    void editGrid(() => {
+      history = step.history
+      config = step.entry.layout
+      viewTrail = step.entry.trail
+      viewId = viewTrail[viewTrail.length - 1]
+      error = ''
+    })
+  }
+
+  function handleDashboardKeydown(event: KeyboardEvent) {
+    if (!shown || !dialog.open) return
+    event.stopPropagation()
+    if (!editing || event.altKey || !(event.metaKey || event.ctrlKey)) return
+    if (
+      event.target instanceof HTMLElement &&
+      (event.target.isContentEditable ||
+        event.target.closest('input, textarea, select'))
+    )
+      return
+    const key = event.key.toLowerCase()
+    if (key !== 'z' && key !== 'y') return
+    event.preventDefault()
+    restoreLayout(key === 'y' || event.shiftKey ? 'redo' : 'undo')
+  }
+
   const toggleMode = () =>
     editGrid(() => {
       editing = !editing
@@ -463,6 +540,8 @@
     })
 
   async function goToView(path: string[]) {
+    if (saving || (path.length < viewTrail.length && !(await saveChanges())))
+      return
     await editGrid(() => {
       viewTrail = path
       viewId = path[path.length - 1]
@@ -478,12 +557,6 @@
     void goToView([...viewTrail, id])
   }
 
-  function createView(template: DashboardTemplate) {
-    const id = crypto.randomUUID()
-    config.views[id] = templateDashboard(template)
-    return id
-  }
-
   async function renameView() {
     nameDraft = view.name
     await tick()
@@ -495,32 +568,27 @@
     event.preventDefault()
     const name = nameDraft?.trim()
     if (!name) return
-    view.name = name
+    recordEdit(() => (view.name = name))
     nameDraft = undefined
   }
 
-  function addPanel(position?: GridPosition, item?: DashboardItem) {
-    if (!view) return
-    const id = crypto.randomUUID()
-    const label = 'Panel ' + (view.panels.length + 1)
-    void editGrid(() => {
-      view.panels.push({ id, label, grid: position, items: item ? [item] : [] })
-    })
+  function newPanel(grid?: GridPosition, item?: DashboardItem): DashboardPanel {
+    return {
+      id: crypto.randomUUID(),
+      label: 'Panel ' + (view.panels.length + 1),
+      grid,
+      items: item ? [item] : [],
+    }
+  }
+
+  function addPanel(position?: GridPosition) {
+    void editLayout(() => view.panels.push(newPanel(position)))
   }
 
   function removePanel(panel: DashboardPanel) {
-    void editGrid(() => {
+    void editLayout(() => {
       view.panels = view.panels.filter((item) => item.id !== panel.id)
       if (placement?.panelId === panel.id) getModal(settingsModalId)?.close()
-    })
-  }
-
-  function movePanel(index: number, delta: number) {
-    void editGrid(() => {
-      const panels = [...view.panels]
-      const [panel] = panels.splice(index, 1)
-      panels.splice(index + delta, 0, panel)
-      view.panels = panels
     })
   }
 
@@ -642,7 +710,7 @@
         origin.id === destination.id && itemIndex < boundary
           ? boundary - 1
           : boundary
-      moveItem(origin, source.itemId, destination, position)
+      recordEdit(() => moveItem(origin, source.itemId, destination, position))
     } else if (source.tool.kind === 'panel') {
       addPanel(dropPosition(event))
     } else {
@@ -663,20 +731,31 @@
     ),
   ])
 
-  function insertItem(item: DashboardItem, destination: Placement) {
+  function insertItem(
+    item: DashboardItem,
+    destination: Placement,
+    addedViews?: DashboardDocument['views']
+  ) {
     const panel = view.panels.find(({ id }) => id === destination.panelId)
-    if (panel && destination.itemId) {
-      const index = panel.items.findIndex(({ id }) => id === destination.itemId)
-      if (index >= 0) panel.items[index] = item
-    } else if (panel) panel.items.push(item)
-    else addPanel(destination.grid, item)
+    const insert = () => {
+      if (addedViews) Object.assign(config.views, addedViews)
+      if (panel && destination.itemId) {
+        const index = panel.items.findIndex(
+          ({ id }) => id === destination.itemId
+        )
+        if (index >= 0) panel.items[index] = item
+      } else if (panel) panel.items.push(item)
+      else view.panels.push(newPanel(destination.grid, item))
+    }
+    if (panel) recordEdit(insert)
+    else void editLayout(insert)
     getModal(settingsModalId)?.close()
   }
 
   function beginPlacement(destination: Placement) {
     const { tool, choosePanel } = destination
     if (tool.kind === 'template' && !view.panels.length) {
-      void editGrid(() => {
+      void editLayout(() => {
         view.panels = templateDashboard(tool.template).panels
         error = ''
       })
@@ -688,12 +767,13 @@
 
     if (!choosePanel) {
       switch (tool.kind) {
-        case 'template':
-          insertItem(
-            { id, kind: 'dashboard_link', view_id: createView(tool.template) },
-            destination
-          )
+        case 'template': {
+          const view_id = crypto.randomUUID()
+          insertItem({ id, kind: 'dashboard_link', view_id }, destination, {
+            [view_id]: templateDashboard(tool.template),
+          })
           return
+        }
         case 'dashboard_link':
           if (canLinkDashboard(config.views, viewId, tool.viewId))
             insertItem(
@@ -882,7 +962,9 @@
   }
 
   function removeItem(panel: DashboardPanel, item: DashboardItem) {
-    panel.items = panel.items.filter(({ id }) => id !== item.id)
+    recordEdit(() => {
+      panel.items = panel.items.filter(({ id }) => id !== item.id)
+    })
   }
 
   function moveItem(
@@ -918,41 +1000,54 @@
 
   function saveEdit(event: SubmitEvent) {
     event.preventDefault()
-    if (!editDraft) return
-    const index = view.panels.findIndex(({ id }) => id === editDraft?.panelId)
+    const draft = editDraft
+    if (!draft) return
+    const index = view.panels.findIndex(({ id }) => id === draft.panelId)
     if (index < 0) return
     const panel = view.panels[index]
-    const label = editDraft.label.trim() || undefined
-    if (editDraft.kind === 'panel') {
-      panel.label = label
-      if (editDraft.order !== index) movePanel(index, editDraft.order - index)
+    const label = draft.label.trim() || undefined
+    if (draft.kind === 'panel') {
+      void editLayout(() => {
+        panel.label = label
+        if (draft.order !== index) {
+          const panels = [...view.panels]
+          panels.splice(index, 1)
+          panels.splice(draft.order, 0, panel)
+          view.panels = panels
+        }
+      })
     } else {
-      const itemId = editDraft.itemId
-      const item = panel.items.find(({ id }) => id === itemId)
+      const item = panel.items.find(({ id }) => id === draft.itemId)
       if (!item) return
-      item.label = label
-      const destinationId = editDraft.destinationId
-      const destination = view.panels.find(({ id }) => id === destinationId)
-      if (destination) moveItem(panel, itemId, destination, editDraft.order)
+      const destination = view.panels.find(
+        ({ id }) => id === draft.destinationId
+      )
+      recordEdit(() => {
+        item.label = label
+        if (destination) moveItem(panel, draft.itemId, destination, draft.order)
+      })
     }
     getModal(editModalId)?.close()
   }
 
-  async function save() {
-    if (saving) return
-    capturePositions()
+  async function saveChanges() {
+    if (saving) return false
+    if (editing) capturePositions()
+    const layout = $state.snapshot(config)
+    const serialized = JSON.stringify(layout)
+    if (serialized === savedLayout) return true
     if (
-      Object.values(config.views).some(
+      Object.values(layout.views).some(
         ({ name, panels }) =>
           !name.trim() || panels.some((panel) => !panel.items.length)
       )
     ) {
       error =
         'Name each dashboard and add an item to every panel before saving.'
-      return
+      return false
     }
     if (
-      Object.values(config.views).some(({ panels }) =>
+      Object.values(layout.views).some(({ panels }) =>
         panels.some(({ items }) =>
           items.some(
             (item) =>
@@ -963,15 +1058,27 @@
       )
     ) {
       error = 'Configure the X and Y columns for each CSV plot before saving.'
-      return
+      return false
     }
     error = ''
     saving = true
     try {
-      await onsave($state.snapshot(config))
+      if (!(await onsave(layout))) {
+        error = 'Could not save dashboard changes. Try again.'
+        return false
+      }
+      savedLayout = serialized
+      return true
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : String(reason)
+      return false
     } finally {
       saving = false
     }
+  }
+
+  async function closeToWorkflow() {
+    if (await saveChanges()) dialog.close()
   }
 
   function selectRun(id: string) {
@@ -1026,20 +1133,22 @@
   }
 </script>
 
+<svelte:window onkeydown={handleDashboardKeydown} />
+
 <dialog
   bind:this={dialog}
+  data-workflow-dashboard
   onclose={close}
   oncancel={(event) => {
+    event.preventDefault()
     const modal = [settingsModalId, editModalId]
       .map(getModal)
       .find((entry) => entry?.isVisible())
-    if (modal) {
-      event.preventDefault()
-      modal.close()
-    } else if (saving) event.preventDefault()
+    if (modal) modal.close()
+    else void closeToWorkflow()
   }}
   aria-label={title}
-  onkeydown={(event) => event.stopPropagation()}
+  onkeydown={handleDashboardKeydown}
 >
   {#if editing}
     <EditorLayout>
@@ -1098,42 +1207,13 @@
       {/snippet}
       {#snippet actions()}
         <EditorActions label="Dashboard actions">
-          <EditorActionButton
-            title="Save dashboard"
-            label="Save"
-            onclick={save}
-            disabled={saving ||
-              Boolean(placement || editDraft) ||
-              nameDraft !== undefined}
-          >
-            {#snippet icon()}<DownloadIcon
-                width="30px"
-                height="30px"
-              />{/snippet}
-          </EditorActionButton>
-          <EditorActionButton
-            title="Open dashboard"
-            onclick={toggleMode}
-            disabled={saving}
-          >
-            {#snippet icon()}<OpenIcon width="30px" height="30px" />{/snippet}
-          </EditorActionButton>
-          <EditorActionButton
-            title="Back to editor"
-            label="Back to editor"
-            onclick={() => dialog.close()}
-            disabled={saving}
-          >
-            {#snippet icon()}<BackIcon width="30px" height="30px" />{/snippet}
-          </EditorActionButton>
+          {@render graphActions(true)}
         </EditorActions>
       {/snippet}
       {@render canvasContent()}
     </EditorLayout>
   {:else}
-    <div class="dashboard-player">
-      {@render canvasContent()}
-    </div>
+    {@render canvasContent()}
   {/if}
 
   <Modal id={settingsModalId} size="sm" onClose={() => (placement = undefined)}>
@@ -1371,11 +1451,17 @@
 {/snippet}
 
 {#snippet canvasContent()}
-  <div class="dashboard-workspace">
+  <div
+    class="dashboard-workspace"
+    class:editing
+    style:--breadcrumb-inset={breadcrumbInset + 'px'}
+  >
     <div
       class="dashboard-canvas"
+      class:editing
       bind:this={canvas}
       bind:clientHeight={canvasHeight}
+      style:--breadcrumb-height={breadcrumbHeight + 'px'}
     >
       <div bind:clientHeight={errorHeight}>
         {#if error}<p class="board" role="alert">{error}</p>{/if}
@@ -1388,14 +1474,15 @@
 
 {#snippet breadcrumbs()}
   {#if viewTrail.length}
-    <footer class="dashboard-breadcrumbs">
-      <EditorNavigation label="Dashboard breadcrumb">
-        {#if !editing}
-          <button type="button" onclick={toggleMode}
-            >Back to dashboard editor</button
-          >
-          <span aria-hidden="true">/</span>
-        {/if}
+    <footer class="dashboard-breadcrumbs" bind:clientHeight={breadcrumbHeight}>
+      <EditorNavigation label="Editor views">
+        <EditorBreadcrumb
+          current={editing ? 'dashboard-editor' : 'dashboard'}
+          disabled={saving}
+          navigate={(target) =>
+            target === 'graph-editor' ? closeToWorkflow() : toggleMode()}
+        />
+        <span aria-hidden="true">/</span>
         {#each viewTrail as id, index (id)}
           {#if index > 0}<span aria-hidden="true">/</span>{/if}
           {#if id === viewId}
@@ -1406,16 +1493,19 @@
                   bind:this={nameInput}
                   bind:value={nameDraft}
                   required
+                  disabled={saving}
                 />
-                <button type="submit" disabled={!nameDraft.trim()}
+                <button type="submit" disabled={saving || !nameDraft.trim()}
                   >Save name</button
                 >
-                <button type="button" onclick={() => (nameDraft = undefined)}
-                  >Cancel</button
+                <button
+                  type="button"
+                  disabled={saving}
+                  onclick={() => (nameDraft = undefined)}>Cancel</button
                 >
               </form>
             {:else}
-              <span aria-current="page">{config.views[id].name}</span>
+              <span aria-current="location">{config.views[id].name}</span>
               {#if editing}
                 <button
                   type="button"
@@ -1432,6 +1522,8 @@
           {:else}
             <button
               type="button"
+              class="editor-navigation-button"
+              disabled={saving}
               onclick={() => goToView(viewTrail.slice(0, index + 1))}
               >{config.views[id].name}</button
             >
@@ -1526,11 +1618,13 @@
                   <NodeActionButton
                     action="edit"
                     title="Edit panel"
+                    disabled={saving}
                     onclick={() => editPanel(panel, index)}
                   />
                   <NodeActionButton
                     action="delete"
                     title="Delete panel"
+                    disabled={saving}
                     onclick={() => removePanel(panel)}
                   />
                 </div>
@@ -1747,7 +1841,9 @@
 {/snippet}
 
 <style>
-  dialog {
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
     box-sizing: border-box;
     inset: 0;
     width: 100vw;
@@ -1761,10 +1857,6 @@
     color: var(--ternary-color);
     background: var(--surface-color);
   }
-  .dashboard-player {
-    position: relative;
-    height: 100%;
-  }
   .dashboard-workspace,
   .dashboard-canvas,
   form.board {
@@ -1772,20 +1864,29 @@
     flex-direction: column;
   }
   .dashboard-workspace {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+  .dashboard-workspace.editing {
     height: 100%;
   }
   .dashboard-canvas {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    /* Keep controls reachable when the breadcrumb overlaps them. */
+    padding-block-end: calc(var(--breadcrumb-height) + var(--breadcrumb-inset));
+    scroll-padding-block-end: calc(
+      var(--breadcrumb-height) + var(--breadcrumb-inset)
+    );
+  }
+  .dashboard-canvas.editing {
+    scrollbar-gutter: stable;
   }
   form.board {
     flex: 1 0 auto;
     width: 100%;
-  }
-  .dashboard-player .board {
-    max-width: 76rem;
-    margin-inline: auto;
   }
   .item-configuration {
     display: flex;
@@ -1836,12 +1937,20 @@
   }
 
   .dashboard-breadcrumbs {
-    align-self: flex-start;
-    flex: 0 0 auto;
-    margin: 0 0.75rem 0.75rem;
-    max-width: calc(100% - 1.5rem);
+    position: absolute;
+    z-index: 5;
+    inset-inline-start: var(--breadcrumb-inset);
+    inset-block-end: var(--breadcrumb-inset);
+    max-width: calc(100% - 2 * var(--breadcrumb-inset));
+    pointer-events: none;
   }
-  .dashboard-breadcrumbs button {
+
+  .dashboard-breadcrumbs :global(:is(button, input, select)) {
+    pointer-events: auto;
+  }
+
+  .breadcrumb-icon,
+  .rename-dashboard button {
     border: 1px solid var(--ternary-color);
     border-radius: 62rem;
     padding: 0.2rem 0.75rem;
@@ -1911,7 +2020,7 @@
     color: var(--ternary-color);
     opacity: 0.72;
   }
-  .dashboard-player .run-controls {
+  .run-controls {
     display: grid;
     gap: 0.4rem;
   }
