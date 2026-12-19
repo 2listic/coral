@@ -21,7 +21,11 @@ contextBridge.exposeInMainWorld('electron', {
     openWorkflow: () => ipcRenderer.invoke('workflow:open'),
     readLocal: (file: string) =>
       ipcRenderer.invoke('workflow:read-local', file),
-    saveLocal: (target: unknown, content: string, expectedRevision?: string) =>
+    saveLocal: (
+      target: unknown,
+      content: string,
+      expectedRevision?: string | null
+    ) =>
       ipcRenderer.invoke(
         'workflow:save-local',
         target,
