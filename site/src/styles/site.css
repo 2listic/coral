@@ -29,7 +29,7 @@
   margin-block-start: 2rem;
 }
 
-.funding-logos > div {
+.funding-logos > * {
   max-width: 100%;
   margin: 0;
 }
