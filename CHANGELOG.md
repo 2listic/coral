@@ -26,6 +26,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
+- [#358](https://github.com/2listic/coral/pull/358) Exploding a subnetwork inside a group keeps the ports it exposed to the group's parent, so the group keeps those ports and their connections.
 - [#319](https://github.com/2listic/coral/pull/319) A primitive's value is an input port with an inline field, editable until it is connected; while connected it shows its source, then the value received after a run.
 - [#319](https://github.com/2listic/coral/pull/319) Inside a CORAL stage, a double-click on an unconnected configuration port makes it an input of the stage, saved under its parameter or node name.
 - [#319](https://github.com/2listic/coral/pull/319) Save and reopen connections to exposed CORAL parameters using named stage inputs so the workflow service can validate and run them.
