@@ -22,14 +22,24 @@
 }
 
 .sl-markdown-content .funding-logos {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 1rem 1.5rem;
-  width: fit-content;
-  padding: 1rem;
-  border-radius: 0.5rem;
-  background-color: #1c2041;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  place-items: center;
+  gap: 1.5rem;
+  margin-block-start: 2rem;
+}
+
+.funding-logos > div {
+  max-width: 100%;
+  margin: 0;
+}
+
+.funding-logos > :first-child {
+  justify-self: start;
+}
+
+.funding-logos > :last-child {
+  justify-self: end;
 }
 
 .sl-markdown-content .funding-logos img {
@@ -37,4 +47,25 @@
   max-width: 100%;
   height: auto;
   margin: 0;
+}
+
+:root[data-theme='light'] .funding-logos .funding-logo-dark,
+:root:not([data-theme='light']) .funding-logos .funding-logo-light {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .sl-markdown-content .funding-logos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+
+  .funding-logos > :first-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+  }
+
+  .funding-logos > :last-child {
+    justify-self: center;
+  }
 }

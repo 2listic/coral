@@ -17,9 +17,12 @@ hero:
 
 import { Image } from 'astro:assets'
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
-import euFunded from '../../assets/eu-funded.png'
-import eurohpc from '../../assets/eurohpc-ju.png'
-import dealiiX from '../../assets/dealii-x.png'
+import euFundedLight from '../../assets/eu-funded-light.png'
+import euFundedDark from '../../assets/eu-funded-dark.png'
+import eurohpcLight from '../../assets/eurohpc-ju-light.png'
+import eurohpcDark from '../../assets/eurohpc-ju-dark.png'
+import dealiiXLight from '../../assets/dealii-x-light.png'
+import dealiiXDark from '../../assets/dealii-x-dark.png'
 
 ## Explore the documentation
 
@@ -43,7 +46,16 @@ The [ImmersX tutorial stack](platform/guides/tutorial-stack/) brings the platfor
 Coral was developed as part of the [dealii-X Centre of Excellence](https://www.dealii-x.eu/). The EuroHPC Joint Undertaking supports dealii-X through the European Union’s Horizon Europe programme under [Grant Agreement No. 101172493](https://cordis.europa.eu/project/id/101172493), with top-up funding from Germany, Italy, France and Belgium.
 
 <div class="funding-logos">
-  <Image src={euFunded} width={280} densities={[1, 2]} alt="Funded by the European Union" />
-  <Image src={eurohpc} width={150} densities={[1, 2]} alt="EuroHPC Joint Undertaking" />
-  <Image src={dealiiX} width={128} densities={[1, 2]} alt="dealii-X" />
+  <div>
+    <Image class="funding-logo-light" src={euFundedLight} width={280} densities={[1, 2]} alt="Funded by the European Union" />
+    <Image class="funding-logo-dark" src={euFundedDark} width={280} densities={[1, 2]} alt="Funded by the European Union" />
+  </div>
+  <div>
+    <Image class="funding-logo-light" src={eurohpcLight} width={200} densities={[1, 2]} alt="EuroHPC Joint Undertaking" />
+    <Image class="funding-logo-dark" src={eurohpcDark} width={200} densities={[1, 2]} alt="EuroHPC Joint Undertaking" />
+  </div>
+  <div>
+    <Image class="funding-logo-light" src={dealiiXLight} width={165} densities={[1, 2]} alt="dealii-X" />
+    <Image class="funding-logo-dark" src={dealiiXDark} width={165} densities={[1, 2]} alt="dealii-X" />
+  </div>
 </div>
