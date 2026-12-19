@@ -73,8 +73,7 @@ const validates = new Ajv2020().compile<DashboardDocument>(schema)
 const unique = (entries: { id: string }[]) =>
   new Set(entries.map(({ id }) => id)).size === entries.length
 
-/** Read a versioned dashboard or restore the original player and any saved prototype positions. */
-export function readDashboards(value: unknown): DashboardDocument {
+export function parseDashboards(value: unknown): DashboardDocument | undefined {
   if (
     validates(value) &&
     Object.hasOwn(value.views, value.default_view) &&
@@ -85,6 +84,12 @@ export function readDashboards(value: unknown): DashboardDocument {
     )
   )
     return structuredClone(value)
+}
+
+/** Read a versioned dashboard or restore the original player and any saved prototype positions. */
+export function readDashboards(value: unknown): DashboardDocument {
+  const parsed = parseDashboards(value)
+  if (parsed) return parsed
   const panels: DashboardPanel[] = [
     {
       id: 'inputs',
