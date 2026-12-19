@@ -33,6 +33,7 @@ import {
   type LeanNodes,
 } from '../types/nodeTypes'
 import type { SettingsTarget } from '../types/settingsFile'
+import type { BrowserExchange } from '../demo/browserTransport'
 import {
   copyRunArtifactSource,
   executionVersion,
@@ -81,6 +82,7 @@ let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
+let browserExchange: BrowserExchange | undefined
 
 export const workflowService = {
   saveDocument(network: WorkflowDocument) {
@@ -306,7 +308,7 @@ export const workflowService = {
 
   async initialize(): Promise<() => void> {
     const bridge = window.electron?.workflow
-    if (!bridge) return () => {}
+    if (!bridge) return watchBrowserRuns()
     enabled = await bridge.enabled()
     if (enabled) setServiceRegistry({})
     const unsubscribe = bridge.subscribe((reply, runId) => {
@@ -338,6 +340,18 @@ export const workflowService = {
       }
     }
     return unsubscribe
+  },
+
+  async useBrowserBackend(transport: BrowserExchange) {
+    const reply = await transport({
+      version: executionVersion,
+      operation: 'describe',
+    })
+    if ('error' in reply) throw new WorkflowRequestError(reply.error)
+    if (reply.operation !== 'describe')
+      throw new Error('Expected the backend registry')
+    browserExchange = transport
+    workflowService.adoptBackend(reply.result, true)
   },
 
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
@@ -431,7 +445,10 @@ export const workflowService = {
     network: WorkflowDocument,
     consent?: string
   ): Promise<RunStatus> {
+    const transport = browserExchange
     const reply = await graphRequest('submit', network, consent)
+    if (transport !== browserExchange)
+      throw new Error('The browser backend changed.')
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
     return record(reply.result)
@@ -526,7 +543,10 @@ export const workflowService = {
   },
 
   async followRun(run_id: string) {
+    const transport = browserExchange
     const reply = await exchange({ operation: 'status', run_id })
+    if (transport !== browserExchange)
+      throw new Error('The browser backend changed.')
     if (reply.operation !== 'status') throw new Error('Expected the run status')
     return record(reply.result)
   },
@@ -666,7 +686,10 @@ async function graphRequest(
   const saved = workflowService.saveDocument(network)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
+  const transport = browserExchange
   const attempt = await pendingSubmit(registry.__backend.id, args, consent)
+  if (transport !== browserExchange)
+    throw new Error('The browser backend changed.')
   try {
     const reply = await exchange({
       operation,
@@ -692,10 +715,13 @@ async function exchange(
   quiet = false
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
-    const reply = await window.electron.workflow.exchange(
-      { ...request, version: executionVersion },
-      target
-    )
+    const transport = browserExchange
+    const message = { ...request, version: executionVersion }
+    const reply = transport
+      ? await transport(message)
+      : await window.electron.workflow.exchange(message, target)
+    if (transport !== browserExchange)
+      throw new Error('The browser backend changed.')
     if ('error' in reply) throw new WorkflowRequestError(reply.error)
     return reply
   }
@@ -703,8 +729,46 @@ async function exchange(
   return label && !quiet ? canvasActivityState.track(label, send) : send()
 }
 
+function watchBrowserRuns() {
+  let active = true
+  let timer = setTimeout(poll, 1000)
+
+  async function poll() {
+    const transport = browserExchange
+    if (transport) {
+      const pending = Object.values(runs).filter(({ run_id }) =>
+        workflowService.isRunPending(run_id)
+      )
+      await Promise.all(
+        pending.map(async ({ run_id, revision }) => {
+          try {
+            await workflowService.followRun(run_id)
+          } catch (error) {
+            if (
+              active &&
+              transport === browserExchange &&
+              runs[run_id]?.revision === revision &&
+              workflowService.isRunPending(run_id)
+            ) {
+              unavailableStatus[run_id] = true
+              showError(error)
+            }
+          }
+        })
+      )
+    }
+    if (active) timer = setTimeout(poll, 1000)
+  }
+
+  return () => {
+    active = false
+    clearTimeout(timer)
+  }
+}
+
 function record(run: RunStatus): RunStatus {
   const previous = runs[run.run_id]
+  delete unavailableStatus[run.run_id]
   if (
     previous &&
     (run.revision <= previous.revision ||
@@ -713,7 +777,6 @@ function record(run: RunStatus): RunStatus {
   ) {
     return previous
   }
-  delete unavailableStatus[run.run_id]
   runs[run.run_id] = run
   return run
 }

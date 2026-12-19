@@ -23,6 +23,7 @@
   import { fade } from 'svelte/transition'
   import { toastState } from '../../stores/toastsStore.svelte'
   import { workflowService } from '../../stores/workflowService.svelte'
+  import BrowserDemo from '../../demo/BrowserDemo.svelte'
   import DualisticActivity from './DualisticActivity.svelte'
   import EditorPalette from './EditorPalette.svelte'
   import PaletteTile from './PaletteTile.svelte'
@@ -98,6 +99,9 @@
       />
     {/if}
   {/snippet}
+  {#if !window.electron}
+    <BrowserDemo visible={showNodeNames} />
+  {/if}
   {#if storedNetworkNodes && storedNetworkNodes.length > 0}
     {#each storedNetworkNodes as Array<SubGraphNodeDefinition> as node (node)}
       <PaletteTile
