@@ -2,32 +2,50 @@ import type { ParameterLeaf, ParameterTree } from '../types/parameterTypes'
 import {
   ConnectionType,
   Type,
-  isSubGraphNodeDefinition,
   type Argument,
   type NodeDefinitions,
-  type Network,
   type ParameterExposure,
   type ParameterFileMetadata,
   type ParameterPortType,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { parameterHandlePath } from '../graph/handleIds'
+import { handleIdToIndex, parameterHandlePath } from '../graph/handleIds'
 import { isParameterLeaf } from './parameterFileFormat'
 
-/** Configuration bindings use an exact scalar type declared by the backend. */
+/**
+ * Whether an input handle binds backend configuration, which takes an exact scalar type.
+ * @param data - Node definition owning the handle.
+ * @param handle - Target handle id.
+ * @returns True for an exposed parameter input or an input argument with a `configuration_path`.
+ */
 export const isConfigurationInput = (
   data: NodeDefinitions,
   handle: string | null | undefined
 ): boolean => {
   const port = parameterHandlePath(handle)
+  if (!port) return configurationInputPath(data, handle) !== undefined
   return (
-    port?.direction === 'input' &&
-    (('configuration_exposures' in data &&
-      Boolean(data.configuration_exposures)) ||
-      ('workflow_inputs' in data &&
-        Boolean(data.workflow_inputs) &&
-        port.path[0] === '$workflow'))
+    port.direction === 'input' &&
+    'configuration_exposures' in data &&
+    Boolean(data.configuration_exposures)
   )
+}
+
+/**
+ * Returns the configuration leaf an input handle stands for.
+ * @param data - Node definition owning the handle.
+ * @param handle - Target handle id.
+ * @returns The path of a parameter input handle, the `configuration_path` of the input argument at an ordinary handle, or undefined for an input bound to no leaf.
+ */
+export const configurationInputPath = (
+  data: NodeDefinitions,
+  handle: string | null | undefined
+): string[] | undefined => {
+  const port = parameterHandlePath(handle)
+  if (port) return port.direction === 'input' ? port.path : undefined
+  if (!handle?.startsWith('input-')) return undefined
+  return data.arguments?.[data.inputs?.[handleIdToIndex(handle)] ?? -1]
+    ?.configuration_path
 }
 
 /** Returns the frontend port type implied by a parameter template description. */
@@ -140,27 +158,26 @@ export const parameterExposureArgument = (
 })
 
 /**
- * Collects the node's file, configuration and embedded workflow ports.
+ * Collects the node's file and configuration ports.
  * @param data - Canvas node data enriched with its registry capabilities.
  * @returns Typed parameter ports with their stable handle paths.
  */
 export const nodeParameterExposures = (
-  data: Pick<
-    StandardNodeDefinition,
-    | 'parameter_bindings'
-    | 'configuration_exposures'
-    | 'workflow_inputs'
-    | 'value'
-  >
-): ParameterExposure[] => {
-  const exposures = normalizeParameterExposures(
-    (data.configuration_exposures ?? data.parameter_bindings)?.exposures
+  data:
+    | NodeDefinitions
+    | Pick<
+        StandardNodeDefinition,
+        'parameter_bindings' | 'configuration_exposures'
+      >
+): ParameterExposure[] =>
+  normalizeParameterExposures(
+    (
+      ('configuration_exposures' in data
+        ? data.configuration_exposures
+        : undefined) ??
+      ('parameter_bindings' in data ? data.parameter_bindings : undefined)
+    )?.exposures
   )
-  if (data.workflow_inputs && data.value?.workflow) {
-    exposures.push(...workflowParameterInputs(data.value as Network))
-  }
-  return exposures
-}
 
 /** Returns the virtual inputs of a parameter-file node in persisted order. */
 export const parameterInputExposures = (
@@ -209,41 +226,4 @@ export const parameterExposureForHandle = (
       ? parameterInputExposures(data)
       : parameterOutputExposures(data)
   return findParameterExposure(exposures, parsed.path) ?? null
-}
-
-// ── Private helpers ──
-
-function workflowParameterInputs(
-  network: Network,
-  prefix = ''
-): ParameterExposure[] {
-  const { nodes, edges } = network.workflow
-  const wired = new Set(
-    Object.values(edges).flatMap((edge) => {
-      const handle = parameterHandlePath(edge.target_handle)
-      return handle?.direction === 'input'
-        ? [JSON.stringify([String(edge.target), ...handle.path])]
-        : []
-    })
-  )
-  return Object.entries(nodes)
-    .sort(([a], [b]) => Number(a) - Number(b))
-    .flatMap(([key, node]) => {
-      const address = prefix + key
-      if (isSubGraphNodeDefinition(node)) {
-        return workflowParameterInputs(node.value, address + '_')
-      }
-      return normalizeParameterExposures(
-        (node.configuration_exposures ?? node.parameter_bindings)?.exposures
-      )
-        .filter(
-          (port) =>
-            port.input && !wired.has(JSON.stringify([key, ...port.path]))
-        )
-        .map((port) => ({
-          ...port,
-          output: false,
-          path: ['$workflow', address, ...port.path],
-        }))
-    })
 }

@@ -174,7 +174,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Configuration leaf supplying or receiving the value at this endpoint."
+          "description": "Configuration leaf supplying or receiving the value at this endpoint. An input with a configuration path is optional: the leaf is its value while it is unconnected."
         },
         "bases": {
           "$ref": "#/$defs/typeList"
