@@ -1,7 +1,6 @@
 import { tutorial } from './tutorials/capture'
 import path from 'path'
 import { test, expect } from './fixtures'
-import { simulateDragToCanvas } from './helpers'
 
 const EMPTY_GRAPH = path.resolve('e2e/fixtures/empty-graph.json')
 
@@ -19,10 +18,11 @@ test('dragging a node from sidebar creates it on the canvas', async ({
     page.locator('[data-testid="sidebar-node"]').first()
   ).toBeVisible()
   const tile = page.getByTestId('sidebar-node').first()
-  await clip.step(page, 'Drag a node from the Nodes panel to the canvas.', {
-    target: tile,
-  })
-  await simulateDragToCanvas(page, '[data-testid="sidebar-node"]')
+  await clip.dragNodeToCanvas(
+    page,
+    'Drag a node from the Nodes panel to the canvas.',
+    tile
+  )
 
   // @xyflow renders each canvas node inside a .svelte-flow__node wrapper
   const node = page.locator('.svelte-flow__node').first()

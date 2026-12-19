@@ -5,6 +5,20 @@ description: Record, review, and add a Playwright walkthrough to the documentati
 
 The [video tutorials](../../platform/tutorials/) use named screenshots from Playwright end-to-end tests. A capture can highlight the actual control and hold its caption for a few seconds. FFmpeg assembles the frames into a compact WebM. Ordinary Playwright runs exercise the same workflow without capturing frames.
 
+## Record from the command line
+
+From the repository root, with the dependencies installed, run:
+
+```sh
+./start_recording.sh "Backend setup" "Backend profiles" "Open Frontend Settings"
+```
+
+Perform the actions in the Electron test window. The recorder highlights supported controls on replay and records where nodes are dropped when you drag them from the Nodes panel to the canvas. To supply a caption for the next action, type it in the terminal and press Enter. Press **Alt+Shift+S** in Electron, or Enter on an empty line in the terminal, to finish.
+
+For a new title, the command writes an editable test under `e2e/`, adds it to the catalog, and runs it to generate the WebM. Review the locators and add assertions for the intended outcome. For an existing title, the command saves a draft under `test-results/tutorial-drafts/` for you to review and copy into the existing test.
+
+Use `--no-build` with a current desktop build and `--source-only` to skip automatic replay. For native dialogs and gestures that need an explicit fixture or helper, edit the generated test before replaying it.
+
 ## 1. Pick a test and an area
 
 Run the commands below from the platform repository root. You need Node.js 24, the root and site dependencies, and FFmpeg with VP9 and WebP support.
@@ -32,6 +46,8 @@ await expect(page.getByText('Finished', { exact: true })).toBeVisible()
 await clip.step(page, 'The action is complete.')
 await clip.finish()
 ```
+
+Use `clip.dragNodeToCanvas(page, caption, tile)` to show a node moving from the Nodes panel to the canvas. During capture it replays the pointer movement and records intermediate frames with a moving label. You can pass a fourth argument such as `{ x: 0.6, y: 0.4 }` to position the drop relative to the canvas.
 
 Use `clip.frameNodes(canvas, firstNode, secondNode)` when the viewer needs to see both nodes. Adjust the graph fixture or the camera before capturing the interaction. The check compares the full node rectangles with the canvas bounds.
 
