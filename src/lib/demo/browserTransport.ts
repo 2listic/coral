@@ -2,8 +2,6 @@ import network from '../../../backend/examples/network.json'
 import type {
   ExecutionReply,
   ExecutionRequest,
-  RegistryDocument,
-  RunStatus,
   SavedWorkflow,
 } from '../types/executionService'
 import type { BackendSettingsDocument } from '../types/settingsFile'
@@ -12,17 +10,6 @@ export type BrowserExchange = (
   request: ExecutionRequest,
   profile?: BackendSettingsDocument
 ) => Promise<ExecutionReply>
-
-const taskType = 'browser-demo::Task'
-const mockExample = {
-  version: 1,
-  registry: 'browser-demo',
-  registries: { 'browser-demo': { [taskType]: { inputs: {}, outputs: {} } } },
-  workflow: {
-    nodes: { '0': { kind: 'registered', type: taskType } },
-    edges: {},
-  },
-} satisfies SavedWorkflow
 
 // Keep the Parameters → LocalFile → CountLines chain from the backend example.
 const pythonExample = {
@@ -41,97 +28,6 @@ const pythonExample = {
     },
   },
 } satisfies SavedWorkflow
-
-export function browserMock() {
-  const runs = new Map<string, RunStatus>()
-  const registry: RegistryDocument = {
-    __backend: {
-      id: mockExample.registry,
-      operations: ['describe', 'validate', 'submit', 'status'],
-      configuration_digest: 'sha256:' + '0'.repeat(64),
-      registry_digest: 'sha256:' + '1'.repeat(64),
-    },
-    [taskType]: {
-      type: taskType,
-      display_name: 'Simulated task',
-      node_type: 'void_function',
-      inputs: {},
-      outputs: {},
-    },
-  }
-  const exchange: BrowserExchange = async (request, profile) => {
-    if (profile)
-      return {
-        version: request.version,
-        error: {
-          code: 'unsupported_operation',
-          message: 'The browser mock does not support backend profiles.',
-        },
-      }
-    const { version, operation } = request
-    switch (operation) {
-      case 'describe':
-        return { version, operation, result: registry }
-      case 'validate':
-      case 'submit': {
-        const workflow = request.network.workflow
-        const entries = Object.entries(workflow.nodes)
-        const [id, node] = entries[0] ?? []
-        if (
-          entries.length !== 1 ||
-          !node ||
-          (node as { type: string }).type !== taskType ||
-          Object.keys(workflow.edges).length > 0
-        ) {
-          return {
-            version,
-            operation,
-            error: {
-              code: 'invalid_workflow',
-              message:
-                'The browser mock accepts one simulated task and no edges.',
-            },
-          }
-        }
-        if (operation === 'validate')
-          return { version, operation, result: { valid: true } }
-        const run_id = 'run-' + crypto.randomUUID().replaceAll('-', '')
-        const result: RunStatus = {
-          run_id,
-          revision: 1,
-          state: 'queued',
-          nodes: {
-            [id]: { qualified_id: id, node_path: [id], state: 'queued' },
-          },
-        }
-        runs.set(run_id, {
-          ...result,
-          revision: 2,
-          state: 'succeeded',
-          nodes: { [id]: { ...result.nodes[id], state: 'succeeded' } },
-        })
-        return { version, operation, result }
-      }
-      case 'status': {
-        const result = runs.get(request.run_id)
-        return result
-          ? { version, operation, result }
-          : {
-              version,
-              operation,
-              error: { code: 'unknown_run', message: 'Unknown simulated run.' },
-            }
-      }
-      default:
-        return {
-          version,
-          operation,
-          error: { code: 'unsupported_operation', message: operation },
-        }
-    }
-  }
-  return { exchange, example: mockExample }
-}
 
 export function isLocalBrowser({ protocol, hostname }: Location) {
   return (
