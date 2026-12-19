@@ -95,7 +95,8 @@ test('copies the dashboard of a linked workflow into the parent', async ({}, inf
       targetPosition: { x: 24, y: 24 },
     })
     await editor
-      .getByRole('button', { name: 'Save dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
       .click()
     await expect
       .poll(async () => {
