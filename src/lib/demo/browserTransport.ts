@@ -1,0 +1,150 @@
+import network from '../../../backend/examples/network.json'
+import type {
+  ExecutionReply,
+  ExecutionRequest,
+  RegistryDocument,
+  RunStatus,
+  SavedWorkflow,
+} from '../types/executionService'
+
+export type BrowserExchange = (
+  request: ExecutionRequest
+) => Promise<ExecutionReply>
+
+const taskType = 'browser-demo::Task'
+const mockExample = {
+  version: 1,
+  registry: 'browser-demo',
+  registries: { 'browser-demo': { [taskType]: { inputs: {}, outputs: {} } } },
+  workflow: {
+    nodes: { '0': { kind: 'registered', type: taskType } },
+    edges: {},
+  },
+} satisfies SavedWorkflow
+
+// Keep the Parameters → LocalFile → CountLines chain from the backend example.
+const pythonExample = {
+  version: 1,
+  registry: network.registry,
+  registries: { orchestrator: network.registries.orchestrator },
+  workflow: {
+    nodes: {
+      '1': { ...network.workflow.nodes['1'], position: { x: 0, y: 0 } },
+      '2': { ...network.workflow.nodes['2'], position: { x: 280, y: 0 } },
+      '3': { ...network.workflow.nodes['3'], position: { x: 560, y: 0 } },
+    },
+    edges: {
+      '1': network.workflow.edges['1'],
+      '2': network.workflow.edges['2'],
+    },
+  },
+} satisfies SavedWorkflow
+
+export function browserMock() {
+  const runs = new Map<string, RunStatus>()
+  const registry: RegistryDocument = {
+    __backend: {
+      id: mockExample.registry,
+      operations: ['describe', 'validate', 'submit', 'status'],
+      configuration_digest: 'sha256:' + '0'.repeat(64),
+      registry_digest: 'sha256:' + '1'.repeat(64),
+    },
+    [taskType]: {
+      type: taskType,
+      display_name: 'Simulated task',
+      node_type: 'void_function',
+      inputs: {},
+      outputs: {},
+    },
+  }
+  const exchange: BrowserExchange = async (request) => {
+    const { version, operation } = request
+    switch (operation) {
+      case 'describe':
+        return { version, operation, result: registry }
+      case 'validate':
+      case 'submit': {
+        const workflow = request.network.workflow
+        const entries = Object.entries(workflow.nodes)
+        const [id, node] = entries[0] ?? []
+        if (
+          entries.length !== 1 ||
+          !node ||
+          (node as { type: string }).type !== taskType ||
+          Object.keys(workflow.edges).length > 0
+        ) {
+          return {
+            version,
+            operation,
+            error: {
+              code: 'invalid_workflow',
+              message:
+                'The browser mock accepts one simulated task and no edges.',
+            },
+          }
+        }
+        if (operation === 'validate')
+          return { version, operation, result: { valid: true } }
+        const run_id = 'run-' + crypto.randomUUID().replaceAll('-', '')
+        const result: RunStatus = {
+          run_id,
+          revision: 1,
+          state: 'queued',
+          nodes: {
+            [id]: { qualified_id: id, node_path: [id], state: 'queued' },
+          },
+        }
+        runs.set(run_id, {
+          ...result,
+          revision: 2,
+          state: 'succeeded',
+          nodes: { [id]: { ...result.nodes[id], state: 'succeeded' } },
+        })
+        return { version, operation, result }
+      }
+      case 'status': {
+        const result = runs.get(request.run_id)
+        return result
+          ? { version, operation, result }
+          : {
+              version,
+              operation,
+              error: { code: 'unknown_run', message: 'Unknown simulated run.' },
+            }
+      }
+      default:
+        return {
+          version,
+          operation,
+          error: { code: 'unsupported_operation', message: operation },
+        }
+    }
+  }
+  return { exchange, example: mockExample }
+}
+
+export function localPython(token: string) {
+  const exchange: BrowserExchange = async (request) => {
+    const response = await fetch('http://127.0.0.1:8765/exchange', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(request),
+      credentials: 'omit',
+      redirect: 'error',
+      signal: AbortSignal.timeout(90_000),
+    })
+    if (!response.ok)
+      throw new Error(`Local Python bridge returned HTTP ${response.status}.`)
+    const reply = (await response.json()) as ExecutionReply
+    if (
+      reply.version !== 1 ||
+      (!('error' in reply) && reply.operation !== request.operation)
+    )
+      throw new Error('Expected a Coral v1 reply from the local Python bridge.')
+    return reply
+  }
+  return { exchange, example: pythonExample }
+}

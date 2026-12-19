@@ -1,0 +1,22 @@
+{
+  "runs_directory": "/tmp/coral-browser-demo/runs",
+  "Hosts": {
+    "local": {
+      "workdir": "/tmp/coral-browser-demo/local",
+      "rundir": "/tmp/coral-browser-demo/local/runs",
+      "scheduler": "none"
+    }
+  },
+  "Parameters": {
+    "Parameters": { "target": "local", "filename": "parameters.prm" }
+  },
+  "Executables": {
+    "CountLines": {
+      "target": "local",
+      "node_id": "CountLines",
+      "binary": "/usr/bin/wc",
+      "inputs": { "document": { "type": "file" } },
+      "argv": ["-l", "{inputs.document}"]
+    }
+  }
+}

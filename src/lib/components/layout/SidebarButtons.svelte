@@ -74,6 +74,7 @@
   let artifactPreview: ReturnType<typeof ArtifactPreview>
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
+  const desktop = Boolean(window.electron)
 
   const loginModalId = 'login-modal'
   let backendSettings = $state<ReturnType<typeof Settings>>()
@@ -439,7 +440,7 @@
     }
     try {
       await canvasActivityState.track('Loading network', async () => {
-        const path = window.electron.getFilePath(files[0])
+        const path = window.electron?.getFilePath(files[0])
         const opened = path
           ? await window.electron.workflow.readLocal(path)
           : undefined
@@ -463,7 +464,7 @@
   }
 
   const openGraph = async () => {
-    if (!workflowService.enabled) return importGraphInput?.click()
+    if (!desktop || !workflowService.enabled) return importGraphInput?.click()
     try {
       await canvasActivityState.track('Loading network', async () => {
         const opened = await workflowService.openGraph()
@@ -945,7 +946,7 @@
             disabled={runActionPending}
           />
         {/if}
-        {#if workflowService.operations.includes('status')}
+        {#if desktop && workflowService.operations.includes('status')}
           <SidebarGroupButtonItem
             label="Reconnect to run"
             onclick={() => getModal(reconnectModalId)?.open()}
@@ -1124,7 +1125,7 @@
         <SidebarGroupButtonItem
           label="Save"
           onclick={() => handleGraphSave()}
-          disabled={savingGraph}
+          disabled={!desktop || savingGraph}
         />
         {#if canSaveArchive}
           <SidebarGroupButtonItem
@@ -1136,7 +1137,7 @@
         <SidebarGroupButtonItem
           label="Download Graph"
           onclick={() => handleGraphSave({ downloadCopy: true })}
-          disabled={savingGraph}
+          disabled={!desktop || savingGraph}
         />
         {#if workflowService.workflowProfileAvailable}
           <SidebarGroupButtonItem
@@ -1160,7 +1161,7 @@
     style="display: none"
   />
 
-  <SidebarGroupButton title="Settings">
+  <SidebarGroupButton title="Settings" disabled={!desktop}>
     {#snippet icon()}
       <SettingsIcon width="30px" height="30px" />
     {/snippet}
