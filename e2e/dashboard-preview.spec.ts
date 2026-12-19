@@ -601,7 +601,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
 
     await palette.getByRole('button', { name: 'Text', exact: true }).click()
     await dashboard
-      .getByLabel('Panel', { exact: true })
+      .getByRole('combobox', { name: 'Panel', exact: true })
       .selectOption({ label: 'New panel' })
     await dashboard
       .getByRole('textbox', { name: 'Text', exact: true })
