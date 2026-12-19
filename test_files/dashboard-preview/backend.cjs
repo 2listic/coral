@@ -19,6 +19,7 @@ const fileTypes = new Map([
   ['preview.png', 'image/png'],
   ['pressure.csv', 'text/csv'],
   ['report.txt', 'text/plain'],
+  ['playback.mp4', 'video/mp4'],
 ])
 const registry = 'preview-demo'
 const digest = 'sha256:' + '1'.repeat(64)

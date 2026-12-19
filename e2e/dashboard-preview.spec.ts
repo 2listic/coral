@@ -22,6 +22,191 @@ async function expectFullWidthPanelAction(button: Locator) {
     .toBeLessThan(1)
 }
 
+test('opens artifact previews and controls inline MP4 playback', async ({}, info) => {
+  const file = info.outputPath('artifact-previews.network.json')
+  const workflow = JSON.parse(
+    await readFile(resolve('examples/workflows/dashboard-preview.json'), 'utf8')
+  )
+  const circulation = workflow.workflow.nodes['0']
+  for (const [port, path] of [
+    ['report', 'report.txt'],
+    ['movie', 'playback.mp4'],
+  ]) {
+    circulation.outputs[port] = { node: 'solver', port }
+    circulation.workflow.nodes['0'].file_outputs.push({ port_id: port, path })
+  }
+  const artifact = (
+    id: string,
+    kind: string,
+    name: string,
+    label?: string
+  ) => ({
+    id,
+    kind,
+    label,
+    source: { node_path: ['circulation', 'solver'], name },
+  })
+  workflow.extensions = {
+    'dealiix.dashboard.v1': {
+      version: 1,
+      default_view: 'main',
+      views: {
+        main: {
+          name: 'Artifact previews',
+          panels: [
+            {
+              id: 'media',
+              label: 'Media',
+              grid: { x: 0, y: 0, w: 6, h: 12 },
+              items: [
+                { id: 'run', kind: 'run_controls' },
+                artifact('video', 'video', 'playback.mp4'),
+                artifact('image', 'image', 'preview.png'),
+              ],
+            },
+            {
+              id: 'results',
+              label: 'Results',
+              grid: { x: 6, y: 0, w: 6, h: 12 },
+              items: [
+                {
+                  ...artifact('csv', 'csv_plot', 'pressure.csv'),
+                  x_column: 'time',
+                  y_columns: ['inlet_pressure'],
+                },
+                artifact('text', 'open_artifact', 'report.txt', 'Report'),
+                artifact(
+                  'open-video',
+                  'open_artifact',
+                  'playback.mp4',
+                  'Open playback'
+                ),
+              ],
+            },
+          ],
+        },
+      },
+    },
+  }
+  await mkdir(dirname(file), { recursive: true })
+  await writeFile(file, JSON.stringify(workflow))
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        process.execPath,
+        resolve('test_files/dashboard-preview/backend.cjs'),
+        info.outputPath('runs'),
+      ]),
+    },
+  })
+  try {
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      })
+    }, file)
+    const page = await app.firstWindow()
+    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(page.getByText('Circulation', { exact: true })).toBeVisible()
+    await page
+      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .click()
+    const dashboard = page.getByRole('dialog', {
+      name: 'artifact-previews.network.json',
+    })
+    await dashboard
+      .getByRole('button', { name: 'Start run', exact: true })
+      .click()
+
+    const video = dashboard.locator('video')
+    await expect(video).toBeVisible()
+    const playback = dashboard.getByRole('group', { name: 'Video playback' })
+    await expect(playback).toHaveCSS('opacity', '0')
+    await video.hover()
+    await expect(playback).toHaveCSS('opacity', '1')
+    const play = playback.getByRole('button', { name: 'Play', exact: true })
+    const pause = playback.getByRole('button', { name: 'Pause', exact: true })
+    await play.click()
+    await expect
+      .poll(() => video.evaluate((element) => element.currentTime))
+      .toBeGreaterThan(0)
+    await pause.click()
+    await expect(video).toHaveJSProperty('paused', true)
+    await play.dblclick()
+    const loop = playback.getByRole('button', {
+      name: 'Loop play',
+      exact: true,
+    })
+    await expect(loop).toHaveAttribute('aria-pressed', 'true')
+    await expect(video).toHaveJSProperty('loop', true)
+    await loop.dblclick()
+    await expect(video).toHaveJSProperty('loop', false)
+
+    const previewFor = (content: Locator) =>
+      dashboard
+        .locator('.dashboard-item')
+        .filter({ has: content })
+        .getByRole('button', { name: 'Preview file', exact: true })
+    const closePreview = async (dialog: Locator) => {
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+      await expect(dialog).toBeHidden()
+    }
+
+    await previewFor(page.locator('video')).click()
+    const videoDialog = page.getByRole('dialog', {
+      name: 'Video result preview',
+    })
+    await expect(videoDialog.locator('video')).toHaveJSProperty(
+      'videoWidth',
+      96
+    )
+    await expect(video).toHaveJSProperty('paused', true)
+    await closePreview(videoDialog)
+    await dashboard
+      .getByRole('button', { name: 'Open playback', exact: true })
+      .click()
+    await expect(videoDialog.locator('video')).toHaveJSProperty(
+      'videoWidth',
+      96
+    )
+    await closePreview(videoDialog)
+
+    await previewFor(page.getByRole('img', { name: 'preview.png' })).click()
+    const imageDialog = page.getByRole('dialog', {
+      name: 'Image result preview',
+    })
+    await expect(
+      imageDialog.getByRole('img', { name: 'preview.png' })
+    ).toHaveJSProperty('naturalWidth', 576)
+    await closePreview(imageDialog)
+
+    const textDialog = page.getByRole('dialog', { name: 'Text result preview' })
+    await previewFor(page.getByRole('img', { name: 'pressure.csv' })).click()
+    await expect(textDialog.getByTestId('text-artifact-content')).toContainText(
+      'time,inlet_pressure,outlet_pressure'
+    )
+    await closePreview(textDialog)
+    await dashboard.getByRole('button', { name: 'Report', exact: true }).click()
+    await expect(textDialog.getByTestId('text-artifact-content')).toContainText(
+      'Output <literal>'
+    )
+    await closePreview(textDialog)
+  } finally {
+    await app.close()
+  }
+})
+
 test('builds dashboards from exposed nodes, navigates subdashboards and follows live results', async ({}, info) => {
   const file = info.outputPath('dashboard-preview.json')
   const runs = info.outputPath('runs')
@@ -700,12 +885,11 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       exact: true,
     })
     await result.click()
-    await expect(
-      textPreview.getByRole('heading', { name: 'pressure.csv' })
-    ).toBeVisible()
-    await textPreview
-      .getByRole('button', { name: 'Download', exact: true })
-      .click()
+    const preview = page.getByRole('dialog', { name: 'Text result preview' })
+    await expect(preview.getByTestId('text-artifact-content')).toContainText(
+      'time,inlet_pressure,outlet_pressure'
+    )
+    await preview.getByRole('button', { name: 'Download', exact: true }).click()
     await expect
       .poll(() => readFile(download, 'utf8').catch(() => ''))
       .toBe(csv)

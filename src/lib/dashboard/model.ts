@@ -44,7 +44,7 @@ export type DashboardItem = { id: string; label?: string } & (
   | InputControl
   | { kind: 'text'; text: string; style?: DashboardTextStyle }
   | { kind: 'dashboard_link'; view_id: string }
-  | { kind: 'image' | 'open_artifact'; source: ArtifactSource }
+  | { kind: 'image' | 'video' | 'open_artifact'; source: ArtifactSource }
   | {
       kind: 'csv_plot'
       source: ArtifactSource

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Write evolving PNG and CSV outputs using atomic replacement.
-const { renameSync, writeFileSync } = require('node:fs')
+const { readFileSync, renameSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { crc32, deflateSync } = require('node:zlib')
@@ -63,6 +63,15 @@ function replace(path, bytes) {
 }
 
 async function main(directory) {
+  if (
+    readFileSync(join(directory, 'workflow.json'), 'utf8').includes(
+      'playback.mp4'
+    )
+  )
+    replace(
+      join(directory, 'playback.mp4'),
+      readFileSync(join(__dirname, 'playback.mp4'))
+    )
   replace(
     join(directory, 'report.txt'),
     'Output <literal>\n' + 'Verified result\n'.repeat(10000)

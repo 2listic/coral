@@ -2,6 +2,10 @@
   import { onDestroy } from 'svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import {
+    artifactMediaType,
+    artifactPreviewKind,
+  } from '../dashboard/artifactPreview'
+  import {
     copyRunArtifactSource,
     executionVersion,
     type RunArtifact,
@@ -12,12 +16,14 @@
   const previewBytes = 128 * 1024
   let dialog: HTMLDialogElement
   let abort: AbortController | undefined
-  let file = $state<{
+  let file = $state.raw<{
     artifact: RunArtifact
     runId: string
     source: RunArtifactSource
+    kind: NonNullable<ReturnType<typeof artifactPreviewKind>>
   }>()
   let content = $state<{ text: string; truncated: boolean }>()
+  let mediaUrl = $state('')
   let loading = $state(false)
   let downloading = $state(false)
   let error = $state('')
@@ -25,26 +31,38 @@
   export function open(
     artifact: RunArtifact,
     runId: string,
-    source: RunArtifactSource
+    source: RunArtifactSource,
+    cachedMedia?: Blob
   ) {
-    abort?.abort()
+    const kind = artifactPreviewKind(artifact)
+    if (!kind) return false
+    release()
     const request = new AbortController()
     abort = request
-    file = { artifact, runId, source }
+    file = { artifact, runId, source, kind }
     content = undefined
     error = ''
-    loading = true
+    loading = !cachedMedia
     if (!dialog.open) dialog.showModal()
+    if (cachedMedia) {
+      mediaUrl = URL.createObjectURL(cachedMedia)
+      return true
+    }
     void workflowService
       .artifactBytes(
         runId,
         source,
         artifact.artifact_revision,
         request.signal,
-        previewBytes
+        kind === 'text' ? previewBytes : undefined
       )
       .then(({ chunks, truncated }) => {
         if (request.signal.aborted) return
+        if (kind !== 'text') {
+          const blob = new Blob(chunks, { type: artifactMediaType(artifact) })
+          mediaUrl = URL.createObjectURL(blob)
+          return
+        }
         const decoder = new TextDecoder()
         const text = chunks
           .map((chunk) => decoder.decode(chunk, { stream: true }))
@@ -85,15 +103,23 @@
     }
   }
 
-  const stop = () => abort?.abort()
-  onDestroy(stop)
+  function release() {
+    abort?.abort()
+    if (mediaUrl) URL.revokeObjectURL(mediaUrl)
+    mediaUrl = ''
+  }
+  onDestroy(release)
 </script>
 
 <dialog
   bind:this={dialog}
-  aria-label="Text result preview"
+  aria-label={file?.kind === 'image'
+    ? 'Image result preview'
+    : file?.kind === 'video'
+      ? 'Video result preview'
+      : 'Text result preview'}
   onclose={() => {
-    if (!dialog.open) stop()
+    if (!dialog.open) release()
   }}
   onkeydown={(event) => {
     if (event.key === 'Escape') event.stopPropagation()
@@ -109,6 +135,27 @@
       {:else}
         <p>This file is empty.</p>
       {/if}
+    {/if}
+    {#if mediaUrl && file.kind === 'image'}
+      <img
+        src={mediaUrl}
+        alt={file.artifact.name}
+        onerror={() => {
+          error = 'Could not display this image.'
+        }}
+      />
+    {:else if mediaUrl && file.kind === 'video'}
+      <!-- svelte-ignore a11y_media_has_caption (workflow artifacts do not provide caption tracks) -->
+      <video
+        src={mediaUrl}
+        aria-label={file.artifact.name}
+        controls
+        playsinline
+        preload="metadata"
+        onerror={() => {
+          error = 'Could not play this MP4 preview.'
+        }}
+      ></video>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="actions">
@@ -141,6 +188,14 @@
     overflow-wrap: anywhere;
     padding: 0.75rem;
     background: var(--surface-color);
+  }
+  img,
+  video {
+    display: block;
+    width: 100%;
+    max-height: 65vh;
+    margin-bottom: 0.75rem;
+    object-fit: contain;
   }
   .actions {
     display: flex;

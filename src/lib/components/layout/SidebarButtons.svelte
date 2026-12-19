@@ -63,15 +63,15 @@
   } from '../../stores/workflowService.svelte'
 
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
-  import ArtifactTextPreview from '../ArtifactTextPreview.svelte'
-  import { isTextArtifact } from '../../dashboard/artifactPreview'
+  import ArtifactPreview from '../ArtifactPreview.svelte'
+  import { artifactPreviewKind } from '../../dashboard/artifactPreview'
   import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
   import { registerDashboardSession } from '../../dashboard/desktopSession'
 
   let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
     $props()
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
-  let textPreview: ReturnType<typeof ArtifactTextPreview>
+  let artifactPreview: ReturnType<typeof ArtifactPreview>
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
 
@@ -259,9 +259,9 @@
   const artifactAction = (artifact: RunArtifact) => {
     if (
       workflowService.operations.includes('artifact') &&
-      isTextArtifact(artifact)
+      artifactPreviewKind(artifact)
     )
-      return 'Preview text'
+      return 'Preview file'
     if (!artifact.viewer_url && !(hasVisualizer && artifact.view_path)) return
     if (artifact.media_type === 'application/vnd.vtk') return 'Open VTK dataset'
     if (artifact.media_type === 'application/vnd.paraview.state+xml')
@@ -272,13 +272,14 @@
   async function openOutput(
     artifact: RunArtifact,
     runId: string,
-    source: RunArtifactSource
+    source: RunArtifactSource,
+    cachedMedia?: Blob
   ) {
     if (
       workflowService.operations.includes('artifact') &&
-      isTextArtifact(artifact)
+      artifactPreviewKind(artifact)
     )
-      return textPreview.open(artifact, runId, source)
+      return artifactPreview.open(artifact, runId, source, cachedMedia)
     if (artifact.viewer_url) {
       const viewer = new URL(artifact.viewer_url)
       if (
@@ -305,10 +306,11 @@
   const accessOutput = (
     artifact: RunArtifact,
     runId: string,
-    source: RunArtifactSource
+    source: RunArtifactSource,
+    cachedMedia?: Blob
   ) =>
     runAction(async () => {
-      await openOutput(artifact, runId, source)
+      await openOutput(artifact, runId, source, cachedMedia)
     })
 
   const cancelLatestRun = () =>
@@ -1252,7 +1254,7 @@
   <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
 </Modal>
 
-<ArtifactTextPreview bind:this={textPreview} />
+<ArtifactPreview bind:this={artifactPreview} />
 
 {#key graphStackState.generation}
   <WorkflowDashboard
