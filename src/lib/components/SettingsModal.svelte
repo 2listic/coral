@@ -239,7 +239,9 @@
       >
       {#if parameters}
         {#if desktop}
-          <Button onclick={importConfiguration} disabled={busy}>Import from file</Button>
+          <Button onclick={importConfiguration} disabled={busy}
+            >Import from file</Button
+          >
         {/if}
         {#if scope === 'frontend'}
           <Button

@@ -84,6 +84,7 @@ async function load() {
   }
   const saved = await bridge.get()
   configuration = saved.configuration
+  toastState.useFrontendDurations(configuration)
   if (saved.warning) toastState.add({ message: saved.warning, type: 'error' })
 }
 
@@ -101,6 +102,7 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
     await auth.clearToken()
   }
   configuration = saved.configuration
+  toastState.useFrontendDurations(configuration)
   workflowService.adoptBackend(saved.registry, saved.backendChanged)
   if (profileChanged) void workflowAssistant.reload()
 }

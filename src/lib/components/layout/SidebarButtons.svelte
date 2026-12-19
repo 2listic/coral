@@ -448,7 +448,8 @@
         date_time_utc: new Date().toISOString(),
         workflow: { nodes: {}, edges: {} },
       }
-      workflowService.openDocument(blank)
+      if (desktop) workflowService.openDocument(blank)
+      else await workflowService.openBrowserDocument(blank)
       await importGraphFromProtocol(blank)
       currentProjectState.clear()
       graphOrigin = undefined
@@ -477,9 +478,7 @@
             )
           : await workflowService.openBrowserDocument(document)
         await importGraphData(
-          workflow as Parameters<
-            typeof importGraphData
-          >[0],
+          workflow as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })

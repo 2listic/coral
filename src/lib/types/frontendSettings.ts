@@ -27,6 +27,8 @@ export type FrontendPreferences = ParameterTree & {
   'Pi profile directory'?: ParameterLeaf
   'Workflow directory'?: ParameterLeaf
   'Preview refresh interval'?: ParameterLeaf
+  'Success notification duration (s)'?: ParameterLeaf
+  'Error notification duration (s)'?: ParameterLeaf
   'Activity animation'?: ParameterLeaf & { value: 'pulse' | 'spin' }
   Theme: ParameterLeaf & { value: FrontendTheme }
   'VTK visualizer URL': ParameterLeaf
