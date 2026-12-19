@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -14,8 +15,10 @@
     type DashboardItem,
     type DashboardPanel,
     type DashboardTextStyle,
+    type DashboardValueSource,
     type GridPosition,
   } from '../dashboard/model'
+  import { dashboardOutputSections } from '../dashboard/workflowPorts'
   import {
     dashboardInputControls,
     dashboardInputKey,
@@ -37,6 +40,8 @@
   } from '../stores/history'
   import {
     dashboardFields,
+    dashboardInputSections,
+    subnetworkInputFields,
     validSliderRange,
     type DashboardField,
   } from '../parameters/dashboardFields'
@@ -100,13 +105,15 @@
   type FileDisplay = 'open_artifact' | 'image' | 'video' | 'csv_plot'
   type GenericItem = Exclude<
     ItemKind,
-    'image' | 'video' | 'csv_plot' | 'dashboard_link'
+    'image' | 'video' | 'csv_plot' | 'dashboard_link' | 'inputs' | 'value'
   >
   type PaletteTool =
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
+    | { kind: 'inputs'; fields?: DashboardInputSource[]; label?: string }
     | { kind: 'dashboard_link'; viewId: string }
-    | { kind: 'file'; source: ArtifactSource }
+    | { kind: 'file'; source: ArtifactSource; label?: string }
+    | { kind: 'value'; source: DashboardValueSource; label: string }
     | { kind: GenericItem }
   type Placement = {
     tool: Exclude<PaletteTool, { kind: 'panel' }>
@@ -226,9 +233,28 @@
           sliderEnd !== undefined &&
           validSliderRange(destinationField, sliderStart, sliderEnd)))
   )
-  const declared = $derived(
-    workflow ? declaredArtifacts(workflow.workflow, findDefinition) : []
-  )
+  const declared = $derived.by(() => {
+    if (!workflow) return []
+    const files = declaredArtifacts(workflow.workflow, findDefinition)
+    const bySource = new SvelteMap(
+      files.map((file) => [artifactKey(file.source), file])
+    )
+    for (const { path, items } of outputSections) {
+      for (const item of items) {
+        if (item.kind !== 'file_output') continue
+        bySource.set(artifactKey(item.source), {
+          source: item.source,
+          label: [
+            ...path.map(({ name }) => name),
+            item.nodeName,
+            item.source.name,
+          ].join(' / '),
+          nodeName: item.nodeName,
+        })
+      }
+    }
+    return [...bySource.values()]
+  })
   const artifactNames = $derived(
     new Map(
       declared.map(({ source, nodeName }) => [artifactKey(source), nodeName])
@@ -267,7 +293,6 @@
     scheduling === 'draining' || scheduling === 'paused' ? 'resume' : 'pause'
   )
   const genericLabels: Record<GenericItem, string> = {
-    inputs: 'Exposed inputs',
     slider: 'Slider',
     toggle: 'Switch',
     run_controls: 'Run controls',
@@ -278,6 +303,84 @@
     open_artifact: 'Open result',
   }
   const genericKinds = Object.keys(genericLabels) as GenericItem[]
+  const nestedInputs = $derived(
+    workflow ? subnetworkInputFields(workflow, findDefinition) : []
+  )
+  const outputSections = $derived(
+    workflow ? dashboardOutputSections(workflow, findDefinition) : []
+  )
+  const statusesByPath = $derived(
+    new Map(
+      states.map((state) => [
+        JSON.stringify(state.node_path ?? [state.qualified_id]),
+        state,
+      ])
+    )
+  )
+  const portSections = $derived.by(() => {
+    const sections = new SvelteMap<
+      string,
+      {
+        path: { key: string; name: string }[]
+        inputs: Exclude<PaletteTool, { kind: 'panel' }>[]
+        outputs: Exclude<PaletteTool, { kind: 'panel' }>[]
+      }
+    >()
+    if (!workflow) return []
+    const section = (path: { key: string; name: string }[]) => {
+      const key = JSON.stringify(path.map((part) => part.key))
+      let found = sections.get(key)
+      if (!found) {
+        if (path.length) section(path.slice(0, -1))
+        found = { path, inputs: [], outputs: [] }
+        sections.set(key, found)
+      }
+      return found
+    }
+    for (const { path, groups } of dashboardInputSections(
+      workflow,
+      findDefinition
+    )) {
+      const scope = path.length
+        ? path.map(({ name }) => name).join(' / ') + ' / '
+        : ''
+      for (const { name, fields } of groups) {
+        for (const field of fields) {
+          section(path).inputs.push({
+            kind: 'inputs',
+            fields: [field.source],
+            label: `${name.slice(scope.length)} · ${field.label}`,
+          })
+        }
+      }
+    }
+    for (const { path, items } of outputSections) {
+      for (const item of items) {
+        if (item.kind === 'file_output')
+          section(path).outputs.push({
+            kind: 'file',
+            source: item.source,
+            label: item.label,
+          })
+        else section(path).outputs.push(item)
+      }
+    }
+    const ordered = [...sections].map(([key, value]) => ({ key, ...value }))
+    const children = new SvelteMap<string, typeof ordered>()
+    for (const entry of ordered) {
+      const key = JSON.stringify(entry.path.slice(0, -1).map(({ key }) => key))
+      if (!entry.path.length) continue
+      const siblings = children.get(key) ?? []
+      siblings.push(entry)
+      children.set(key, siblings)
+    }
+    const flatten = (parents: typeof ordered): typeof ordered =>
+      parents.flatMap((entry) => [
+        entry,
+        ...flatten(children.get(entry.key) ?? []),
+      ])
+    return flatten(ordered.filter((entry) => entry.path.length === 0))
+  })
 
   function artifactKey({ node_path, name }: ArtifactSource) {
     return JSON.stringify([node_path, name])
@@ -295,10 +398,18 @@
         return 'Panel'
       case 'template':
         return dashboardTemplates[tool.template]
+      case 'inputs':
+        return tool.label ?? 'Main exposed inputs'
       case 'dashboard_link':
         return config.views[tool.viewId]?.name ?? 'Dashboard'
       case 'file':
-        return artifactNames.get(artifactKey(tool.source)) ?? tool.source.name
+        return (
+          tool.label ??
+          artifactNames.get(artifactKey(tool.source)) ??
+          tool.source.name
+        )
+      case 'value':
+        return tool.label
       default:
         return genericLabels[tool.kind]
     }
@@ -316,7 +427,19 @@
       item.kind === 'csv_plot'
     )
       return item.source.name
+    if (item.kind === 'inputs') return 'Exposed inputs'
+    if (item.kind === 'value') return item.source.port
     return genericLabels[item.kind]
+  }
+
+  function reportedValue(source: DashboardValueSource) {
+    if (!run || active) return undefined
+    const status = statusesByPath.get(JSON.stringify(source.node_path))
+    if (status?.state !== 'succeeded') return undefined
+    return (
+      status.port_values?.[source.port] ??
+      (source.port === 'self' ? status.output_value : undefined)
+    )
   }
 
   /** Open the authoring view or player using the saved default dashboard. */
@@ -812,7 +935,20 @@
             destination
           )
           return
+        case 'value':
+          insertItem({ id, ...tool }, destination)
+          return
         case 'inputs':
+          insertItem(
+            {
+              id,
+              kind: 'inputs',
+              ...(tool.label && { label: tool.label }),
+              ...(tool.fields && { fields: tool.fields }),
+            },
+            destination
+          )
+          return
         case 'run_controls':
         case 'run_status':
         case 'stages':
@@ -869,7 +1005,9 @@
         ? item.kind
         : 'open_artifact'
     artifactIndex =
-      'source' in item
+      item.kind === 'open_artifact' ||
+      item.kind === 'csv_plot' ||
+      item.kind === 'image'
         ? declared.findIndex(
             ({ source }) => artifactKey(source) === artifactKey(item.source)
           )
@@ -1199,17 +1337,8 @@
               expanded
             )}
           {/each}
-          {#if expanded && declared.length}<strong>Exposed files</strong>{/if}
-          {#each declared as entry (artifactKey(entry.source))}
-            {@render paletteTile(
-              { kind: 'file', source: entry.source },
-              entry.nodeName === entry.source.name
-                ? entry.nodeName
-                : entry.nodeName + ' · ' + entry.source.name,
-              nodeColors[NodeType.FUNCTION],
-              expanded
-            )}
-          {/each}
+          {@render scopedPalette('inputs', 'Exposed inputs', expanded)}
+          {@render scopedPalette('outputs', 'Exposed outputs', expanded)}
           {#if expanded && unlinkedViews.length}<strong
               >Unlinked dashboards</strong
             >{/if}
@@ -1517,6 +1646,38 @@
   >
 {/snippet}
 
+{#snippet scopedPalette(
+  direction: 'inputs' | 'outputs',
+  title: string,
+  expanded: boolean
+)}
+  {#if portSections.some((section) => section[direction].length)}
+    {#if expanded}<strong class="port-category">{title}</strong>{/if}
+    {#each portSections as section (section.key)}
+      {#if portSections.some((candidate) => candidate[direction].length && section.path.every(({ key }, index) => candidate.path[index]?.key === key))}
+        <div
+          class="port-section"
+          style:--depth={expanded ? section.path.length : 0}
+        >
+          {#if expanded}<h3>
+              {section.path.at(-1)?.name ?? 'Main workflow'}
+            </h3>{/if}
+          <div class="port-tiles">
+            {#each section[direction] as entry (entry)}
+              {@render paletteTile(
+                entry,
+                toolLabel(entry),
+                nodeColors[NodeType.FUNCTION],
+                expanded
+              )}
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {/each}
+  {/if}
+{/snippet}
+
 {#snippet canvasContent()}
   <div class="dashboard-workspace">
     <div
@@ -1620,7 +1781,7 @@
         startDrag(event, { kind: 'item', panelId: panel.id, itemId: item.id })}
       ondragend={endDrag}
     />
-    {#if 'source' in item || item.kind === 'text' || isDashboardInputControl(item)}
+    {#if item.kind === 'open_artifact' || item.kind === 'csv_plot' || item.kind === 'image' || item.kind === 'text' || isDashboardInputControl(item)}
       <NodeActionButton
         action="configure"
         title={'Configure ' + itemLabel(item)}
@@ -1714,6 +1875,16 @@
                 <div inert={editing && item.kind !== 'dashboard_link'}>
                   {#if item.kind === 'inputs'}
                     {@render inputFields(item.fields)}
+                  {:else if item.kind === 'value'}
+                    {@const value = reportedValue(item.source)}
+                    {#if !editing}<strong>{itemLabel(item)}</strong>{/if}
+                    <output class="scalar-output" aria-label={itemLabel(item)}
+                      >{value !== undefined
+                        ? String(value)
+                        : run && !active
+                          ? 'No value reported'
+                          : 'Available after the run'}</output
+                    >
                   {:else if isDashboardInputControl(item)}
                     {#key workflow}
                       <DashboardControl
@@ -1913,6 +2084,27 @@
     line-height: 1;
   }
 
+  .port-category {
+    width: 100%;
+  }
+  .port-section {
+    box-sizing: border-box;
+    width: 100%;
+    padding-inline-start: calc(var(--depth) * 0.85rem);
+  }
+  .port-section h3 {
+    font-size: 0.9rem;
+    margin: 0 0 0.45rem;
+  }
+  .port-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .scalar-output {
+    display: block;
+    overflow-wrap: anywhere;
+  }
   dialog {
     box-sizing: border-box;
     inset: 0;
