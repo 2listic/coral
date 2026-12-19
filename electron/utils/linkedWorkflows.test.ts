@@ -73,6 +73,52 @@ it('resolves nested sources, pins their revisions and persists a reference-only 
   })
 })
 
+it('links the advertised interface and uses its backend without importing standalone inputs', async () => {
+  const content = graph({ 0: { kind: 'registered', type: 'solver' } })
+  const child = graph(
+    {
+      0: { kind: 'registered', type: 'File' },
+      1: {
+        kind: 'group',
+        inputs: { input: { node: '0', port: 'input' } },
+        outputs: {},
+        workflow: content.workflow,
+      },
+    },
+    {
+      0: {
+        source: { node: '0', port: 'file' },
+        target: { node: '1', port: 'input' },
+      },
+    }
+  )
+  child.extensions = { 'dealiix.linked_interface.v1': '1' }
+  const profile = { backend: { id: 'test' }, configuration: {} }
+  child.backend_configuration = profile
+  await write('child.json', child)
+  const root = graph({ 0: link('child.json') })
+  const resolved = await materialize(root)
+  const group = resolved.workflow.nodes[0]
+  expect(group.workflow).toEqual(content.workflow)
+  expect(executionWorkflow(resolved)).toMatchObject({
+    extensions: {
+      linked_workflow_profiles: [{ node_path: ['0'], document: profile }],
+    },
+  })
+  expect(compactWorkflow(resolved.workflow, (file) => file.path)).toEqual({
+    nodes: { 0: { ...root.workflow.nodes[0], inputs: group.inputs } },
+    edges: {},
+  })
+  await saveLinkedWorkflow(
+    group.metadata!.linked_workflow!,
+    group,
+    child.registries,
+    child.registry,
+    check
+  )
+  expect(await read('child.json')).toEqual(child)
+})
+
 it('rejects a cycle, a missing file and a removed port in use', async () => {
   await write('root.json', graph({ 0: link('child.json') }))
   await write('child.json', graph({ 0: link('root.json') }))
