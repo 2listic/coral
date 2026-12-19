@@ -257,7 +257,7 @@ const validationNodeData = (
 export function groupOutputTypeCandidates(
   data: NodeDefinitions,
   outputHandle: number,
-  definitionFor = getNodeData
+  definitionFor?: typeof getNodeData
 ): string[] {
   if (!isSubGraphNodeDefinition(data)) return []
   const endpoint = data.group_bindings?.outputs[outputHandle]
@@ -269,8 +269,9 @@ export function groupOutputTypeCandidates(
   )
   if (!binding) return []
 
+  const lookup = definitionFor ?? getNodeData
   const definitions = Object.fromEntries(
-    entries.map(([id, node]) => [id, validationNodeData(node, definitionFor)])
+    entries.map(([id, node]) => [id, validationNodeData(node, lookup)])
   )
   const [id] = binding
   const child = definitions[id]
@@ -289,7 +290,7 @@ export function groupOutputTypeCandidates(
   })
   return index < 0
     ? []
-    : protocolOutputTypeCandidates(edges, definitions, id, index, definitionFor)
+    : protocolOutputTypeCandidates(edges, definitions, id, index, lookup)
 }
 
 /**

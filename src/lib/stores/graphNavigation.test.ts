@@ -125,7 +125,8 @@ vi.mock('../graph/networkNodeCanvas', async () => {
  * arrays in `mockState`, simulating what the real parser would produce when
  * loading a subnetwork's inner workflow.
  */
-vi.mock('../graph/graphParser', () => ({
+vi.mock('../graph/graphParser', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graph/graphParser')>()),
   nodesFromProtocolToFlow: vi.fn(() =>
     structuredClone(mockState.protocolNodes)
   ),

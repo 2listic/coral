@@ -36,7 +36,6 @@ import {
   parseGraphWithQualifiedIds,
   snapshotCanvasWorkflow,
 } from '../graph/graphParser'
-import { resolveOutputTypeCandidates } from '../graph/canvasNodeUtils'
 import {
   edgeHandle,
   handleIdToIndex,
@@ -55,7 +54,7 @@ import type {
   StandardNodeDefinition,
   SubGraphNodeDefinition,
 } from '../types/nodeTypes'
-import { getBaseTypes, isTypeCompatible, TypeField } from '../types/nodeTypes'
+import { isTypeCompatible, TypeField } from '../types/nodeTypes'
 import {
   overloadInputTypes,
   withOverloadAction,
@@ -739,6 +738,13 @@ const filterStaleParentEdges = (
   updatedNetworkNode: SubGraphNodeDefinition
 ): [Edge[], number] => {
   let removedCount = 0
+  const sourceTypes = (edge: Edge) =>
+    canvasOutputTypeCandidates(
+      edge.source,
+      edgeHandle(edge, 'source'),
+      parentNodes as Node<NodeDefinitions>[],
+      edges
+    )
 
   const validEdges = edges.filter((edge) => {
     if (edge.source !== parentNodeId && edge.target !== parentNodeId) {
@@ -753,13 +759,7 @@ const filterStaleParentEdges = (
           updatedData &&
           parameterExposureForHandle(updatedData, edge.targetHandle, 'input')
         const valid =
-          port &&
-          canvasOutputTypeCandidates(
-            edge.source,
-            edge.sourceHandle ?? 'output-0',
-            parentNodes as Node<NodeDefinitions>[],
-            edges
-          ).includes(parameterPortCoralType(port.type))
+          port && sourceTypes(edge).includes(parameterPortCoralType(port.type))
         if (!valid) removedCount++
         return Boolean(valid)
       }
@@ -771,15 +771,8 @@ const filterStaleParentEdges = (
         return false
       }
       const expectedType = updatedNetworkNode.arguments[argIndex]?.type
-      const sourceNode = parentNodes.find((n) => n.id === edge.source)
-      const actualTypes = sourceNode
-        ? resolveOutputTypeCandidates(
-            sourceNode.data as NodeDefinitions,
-            handleIdToIndex(edge.sourceHandle as string)
-          )
-        : []
       if (
-        !actualTypes.some((type) =>
+        !sourceTypes(edge).some((type) =>
           isTypeCompatible(type, expectedType, updatedNetworkNode.type_matching)
         )
       ) {
@@ -794,7 +787,6 @@ const filterStaleParentEdges = (
         removedCount++
         return false
       }
-      const outputArgument = updatedNetworkNode.arguments[argIndex]
       const targetNode = parentNodes.find((n) => n.id === edge.target)
       // A family target accepts the input type of any of its variants.
       const targetTypes = targetNode
@@ -803,11 +795,8 @@ const filterStaleParentEdges = (
             handleIdToIndex(edge.targetHandle as string)
           )
         : []
-      const outputTypes = outputArgument
-        ? [outputArgument.type, ...getBaseTypes(outputArgument)]
-        : []
       if (
-        !outputTypes.some((type) =>
+        !sourceTypes(edge).some((type) =>
           targetTypes.some((targetType) =>
             isTypeCompatible(
               type,
