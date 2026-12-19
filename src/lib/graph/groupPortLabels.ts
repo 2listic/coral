@@ -50,6 +50,19 @@ export function groupPortLabels(
       : undefined
   )
   return owners.map((owner, index) => {
+    const portId = data.group_ports?.[direction][index]
+    const endpoint = data.group_bindings?.[direction][index]
+    if (
+      endpoint &&
+      portId &&
+      portId !== JSON.stringify([endpoint.node, endpoint.port])
+    ) {
+      const stage = owner ?? boundStage(data, direction, index)
+      return {
+        label: portId,
+        title: stage ? `${stage.path} · ${ports[index]}` : portId,
+      }
+    }
     if (!owner) return
     const peers = owners.filter(
       (other, peer) => peer !== index && ports[peer] === ports[index]

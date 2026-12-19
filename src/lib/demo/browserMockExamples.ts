@@ -1,10 +1,10 @@
 import type { SavedWorkflow } from '../types/executionService'
-import poisson from './immersxPoisson.json'
+import poisson from './immersxCoupledPoisson.json'
 
 export const browserMockExamples = {
   starter: 'Starter task',
   sampling: 'Sample analysis (simulated)',
-  immersx: 'ImmersX Poisson 2D (validation only)',
+  immersx: 'ImmersX Coupled Poisson (validation only)',
 }
 
 export type BrowserMockExample = keyof typeof browserMockExamples

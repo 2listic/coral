@@ -1,6 +1,6 @@
-# ImmersX Poisson fixture
+# ImmersX coupled Poisson fixture
 
-The browser fixture adapts the ImmersX Poisson 2D example and the registry exported by the 2D coral-cpp plugin at revision df42fa98b3afff8b1eb7f903c2ebdea3c3323003. The workflow uses named Coral v1 endpoints and the initialization overload exported by the Linux plugin build.
+The browser fixture adapts ImmersX's `coral/examples/coupled_poisson_2d.json` and the registry exported by the 2D coral-cpp plugin at revision df42fa98b3afff8b1eb7f903c2ebdea3c3323003. The adapted graph uses named Coral v1 endpoints, compiler-resolved registry signatures, and seven transparent subnetworks.
 
 Apache License
 ==============
