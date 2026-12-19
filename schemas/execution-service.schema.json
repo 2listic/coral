@@ -3,9 +3,6 @@
   "$id": "https://github.com/2listic/dealiiX-platform/schemas/execution-service.schema.json",
   "oneOf": [
     {
-      "$ref": "#/$defs/profiledRequest"
-    },
-    {
       "$ref": "#/$defs/request"
     },
     {
@@ -13,6 +10,9 @@
     },
     {
       "$ref": "#/$defs/registryProgress"
+    },
+    {
+      "$ref": "#/$defs/profiledRequest"
     }
   ],
   "$defs": {

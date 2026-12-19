@@ -557,5 +557,24 @@
 </blockquote>
 </details>
 
+<details>
+<summary>
+<strong> <a id="portable"></a>3. [Optional] Property Backend settings document > portable</strong>  
+
+</summary>
+<blockquote>
+
+|              |         |
+| ------------ | ------- |
+| **Type**     | `const` |
+| **Required** | No      |
+
+**Description:** Machine resources are obtained from the configured backend profile.
+
+Specific value: `true`
+
+</blockquote>
+</details>
+
 ----------------------------------------------------------------------------------------------------------------------------
 Generated using [json-schema-for-humans](https://github.com/coveooss/json-schema-for-humans)

@@ -2776,5 +2776,817 @@ Specific value: `"delegated"`
 </blockquote>
 </details>
 
+<details>
+<summary>
+<strong> <a id="backend_configuration"></a>7. [Optional] Property Saved workflow v1 > backend_configuration</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<blockquote>
+
+| One of(Option)                                               |
+| ------------------------------------------------------------ |
+| [item 0](#backend_configuration_oneOf_i0)                    |
+| [Backend settings document](#backend_configuration_oneOf_i1) |
+
+<blockquote>
+
+### <a id="backend_configuration_oneOf_i0"></a>7.1. Property `Saved workflow v1 > backend_configuration > oneOf > item 0`
+
+|                           |             |
+| ------------------------- | ----------- |
+| **Type**                  | `object`    |
+| **Required**              | No          |
+| **Additional properties** | Not allowed |
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_path"></a>7.1.1. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > path</strong>  
+
+</summary>
+<blockquote>
+
+|                |                      |
+| -------------- | -------------------- |
+| **Type**       | `string`             |
+| **Required**   | Yes                  |
+| **Defined in** | #/$defs/relativeFile |
+
+| Restrictions                      |                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^(?![/\\]\|[A-Za-z]:)[^\\]+$``` [Test](https://regex101.com/?regex=%5E%28%3F%21%5B%2F%5C%5C%5D%7C%5BA-Za-z%5D%3A%29%5B%5E%5C%5C%5D%2B%24) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend"></a>7.1.2. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                  |
+| ------------------------- | ------------------------------------------------ |
+| **Type**                  | `object`                                         |
+| **Required**              | Yes                                              |
+| **Additional properties** | Any type allowed                                 |
+| **Defined in**            | backend-settings.schema.json#/properties/backend |
+
+**Description:** Names a backend and its plugins independently of installation paths.
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_id"></a>7.1.2.1. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > id</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugin"></a>7.1.2.2. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugin</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+| Restrictions                      |                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^[A-Za-z0-9][A-Za-z0-9_.-]*$``` [Test](https://regex101.com/?regex=%5E%5BA-Za-z0-9%5D%5BA-Za-z0-9_.-%5D%2A%24) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_version"></a>7.1.2.3. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > version</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+**Description:** Backend implementation version.
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugins"></a>7.1.2.4. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins</strong>  
+
+</summary>
+<blockquote>
+
+|              |                   |
+| ------------ | ----------------- |
+| **Type**     | `array of object` |
+| **Required** | No                |
+
+|                      | Array restrictions |
+| -------------------- | ------------------ |
+| **Min items**        | N/A                |
+| **Max items**        | N/A                |
+| **Items unicity**    | False              |
+| **Additional items** | False              |
+| **Tuple validation** | See below          |
+
+| Each item of this array must be                                        | Description |
+| ---------------------------------------------------------------------- | ----------- |
+| [plugins items](#backend_configuration_oneOf_i0_backend_plugins_items) | -           |
+
+###### <a id="autogenerated_heading_33"></a>7.1.2.4.1. Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins > plugins items
+
+|                           |             |
+| ------------------------- | ----------- |
+| **Type**                  | `object`    |
+| **Required**              | No          |
+| **Additional properties** | Not allowed |
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugins_items_id"></a>7.1.2.4.1.1. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins > plugins items > id</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugins_items_version"></a>7.1.2.4.1.2. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins > plugins items > version</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_digest"></a>7.1.3. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > digest</strong>  
+
+</summary>
+<blockquote>
+
+|                |                                          |
+| -------------- | ---------------------------------------- |
+| **Type**       | `string`                                 |
+| **Required**   | Yes                                      |
+| **Defined in** | common.schema.json#/$defs/registryDigest |
+
+**Description:** SHA-256 digest. Protocol v1 hashes the RFC 8785 canonical JSON representation.
+
+| Restrictions                      |                                                                                                     |
+| --------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^sha256:[0-9a-f]{64}$``` [Test](https://regex101.com/?regex=%5Esha256%3A%5B0-9a-f%5D%7B64%7D%24) |
+
+</blockquote>
+</details>
+
+</blockquote>
+<blockquote>
+
+### <a id="backend_configuration_oneOf_i1"></a>7.2. Property `Saved workflow v1 > backend_configuration > oneOf > Backend settings document`
+
+**Title:** Backend settings document
+
+|                           |                              |
+| ------------------------- | ---------------------------- |
+| **Type**                  | `object`                     |
+| **Required**              | No                           |
+| **Additional properties** | Not allowed                  |
+| **Defined in**            | backend-settings.schema.json |
+
+**Description:** A backend settings profile: the identity of the backend it targets and its root parameter tree, such as the file passed as `--configuration CONFIG_FILE`.
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_backend"></a>7.2.1. [Required] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > backend</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                           |
+| ------------------------- | ----------------------------------------- |
+| **Type**                  | `object`                                  |
+| **Required**              | Yes                                       |
+| **Additional properties** | Any type allowed                          |
+| **Defined in**            | common.schema.json#/$defs/backendIdentity |
+
+**Description:** Names a backend and its plugins independently of installation paths.
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_id"></a>7.2.1.1. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > id</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugin"></a>7.2.1.2. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugin</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+| Restrictions                      |                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^[A-Za-z0-9][A-Za-z0-9_.-]*$``` [Test](https://regex101.com/?regex=%5E%5BA-Za-z0-9%5D%5BA-Za-z0-9_.-%5D%2A%24) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_version"></a>7.2.1.3. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > version</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+**Description:** Backend implementation version.
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugins"></a>7.2.1.4. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins</strong>  
+
+</summary>
+<blockquote>
+
+|              |                   |
+| ------------ | ----------------- |
+| **Type**     | `array of object` |
+| **Required** | No                |
+
+|                      | Array restrictions |
+| -------------------- | ------------------ |
+| **Min items**        | N/A                |
+| **Max items**        | N/A                |
+| **Items unicity**    | False              |
+| **Additional items** | False              |
+| **Tuple validation** | See below          |
+
+| Each item of this array must be                                        | Description |
+| ---------------------------------------------------------------------- | ----------- |
+| [plugins items](#backend_configuration_oneOf_i0_backend_plugins_items) | -           |
+
+###### <a id="autogenerated_heading_34"></a>7.2.1.4.1. Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins > plugins items
+
+|                           |             |
+| ------------------------- | ----------- |
+| **Type**                  | `object`    |
+| **Required**              | No          |
+| **Additional properties** | Not allowed |
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugins_items_id"></a>7.2.1.4.1.1. [Required] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins > plugins items > id</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i0_backend_plugins_items_version"></a>7.2.1.4.1.2. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > item 0 > backend > plugins > plugins items > version</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration"></a>7.2.2. [Required] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration</strong>  
+
+</summary>
+<blockquote>
+
+**Title:** parameters
+
+|                           |                        |
+| ------------------------- | ---------------------- |
+| **Type**                  | `object`               |
+| **Required**              | Yes                    |
+| **Additional properties** | Any type allowed       |
+| **Defined in**            | parameters.schema.json |
+
+**Description:** Root parameter tree, published by `describe` as `__backend.configuration`.
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration___extra"></a>7.2.2.1. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > __extra</strong>  
+
+</summary>
+<blockquote>
+
+|                |               |
+| -------------- | ------------- |
+| **Type**       | `boolean`     |
+| **Required**   | No            |
+| **Defined in** | #/$defs/extra |
+
+**Description:** Editor flag for a user-added entry or section; used when editing the tree.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties"></a>7.2.2.2. Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<blockquote>
+
+| Any of(Option)                                                                      |
+| ----------------------------------------------------------------------------------- |
+| [leaf](#backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0) |
+| [tree](#backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i1) |
+
+<blockquote>
+
+###### <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0"></a>7.2.2.2.1. Property `Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > leaf`
+
+|                           |              |
+| ------------------------- | ------------ |
+| **Type**                  | `combining`  |
+| **Required**              | No           |
+| **Additional properties** | Not allowed  |
+| **Defined in**            | #/$defs/leaf |
+
+<blockquote>
+
+| Any of(Option)                                                                                 |
+| ---------------------------------------------------------------------------------------------- |
+| [item 0](#backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_anyOf_i0) |
+| [item 1](#backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_anyOf_i1) |
+
+<blockquote>
+
+###### <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_anyOf_i0"></a>7.2.2.2.1.1. Property `Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > anyOf > item 0`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+###### <a id="autogenerated_heading_35"></a>7.2.2.2.1.1.1. The following properties are required
+* editor
+
+</blockquote>
+<blockquote>
+
+###### <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_anyOf_i1"></a>7.2.2.2.1.2. Property `Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > anyOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+###### <a id="autogenerated_heading_36"></a>7.2.2.2.1.2.1. The following properties are required
+* pattern
+* pattern_description
+
+</blockquote>
+
+</blockquote>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_value"></a>7.2.2.2.1.3. [Required] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+**Description:** Current string value sent to the backend.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_default_value"></a>7.2.2.2.1.4. [Required] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > default_value</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+**Description:** The default the native program declares for this entry. Informational: clients display it and keep it unchanged when writing; `value` is what the program reads.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_documentation"></a>7.2.2.2.1.5. [Required] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > documentation</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+**Description:** Help displayed for the field.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor"></a>7.2.2.2.1.6. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor</strong>  
+
+</summary>
+<blockquote>
+
+|                           |             |
+| ------------------------- | ----------- |
+| **Type**                  | `object`    |
+| **Required**              | No          |
+| **Additional properties** | Not allowed |
+
+**Description:** Machine-readable control for the string value. Type IDs used for connections are independent.
+
+###### <a id="autogenerated_heading_37"></a>7.2.2.2.1.6.1. If (kind = "selection")
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+###### <a id="autogenerated_heading_38"></a>7.2.2.2.1.6.1.1. The following properties are required
+* choices
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor_kind"></a>7.2.2.2.1.6.2. [Required] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor > kind</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor_choices"></a>7.2.2.2.1.6.3. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor > choices</strong>  
+
+</summary>
+<blockquote>
+
+|              |                   |
+| ------------ | ----------------- |
+| **Type**     | `array of string` |
+| **Required** | No                |
+
+|                      | Array restrictions |
+| -------------------- | ------------------ |
+| **Min items**        | 1                  |
+| **Max items**        | N/A                |
+| **Items unicity**    | True               |
+| **Additional items** | False              |
+| **Tuple validation** | See below          |
+
+| Each item of this array must be                                                                                   | Description |
+| ----------------------------------------------------------------------------------------------------------------- | ----------- |
+| [choices items](#backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor_choices_items) | -           |
+
+###### <a id="autogenerated_heading_39"></a>7.2.2.2.1.6.3.1. Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor > choices > choices items
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor_minimum"></a>7.2.2.2.1.6.4. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor > minimum</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `number` |
+| **Required** | No       |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor_maximum"></a>7.2.2.2.1.6.5. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor > maximum</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `number` |
+| **Required** | No       |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_editor_port_type"></a>7.2.2.2.1.6.6. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > editor > port_type</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_pattern"></a>7.2.2.2.1.7. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > pattern</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+**Description:** deal.II pattern description, e.g. `[Integer range 0...10 (inclusive)]`.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_pattern_description"></a>7.2.2.2.1.8. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > pattern_description</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_actions"></a>7.2.2.2.1.9. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > actions</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0_selection_options"></a>7.2.2.2.1.10. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > selection_options</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+
+**Description:** Name of the sibling text parameter containing the pipe-separated choices for this field.
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i0___extra"></a>7.2.2.2.1.11. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > item 0 > __extra</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                                                                  |
+| ---------------------- | ---------------------------------------------------------------- |
+| **Type**               | `boolean`                                                        |
+| **Required**           | No                                                               |
+| **Same definition as** | [__extra](#backend_configuration_oneOf_i1_configuration___extra) |
+
+**Description:** Editor flag for a user-added entry or section; used when editing the tree.
+
+</blockquote>
+</details>
+
+</blockquote>
+<blockquote>
+
+###### <a id="backend_configuration_oneOf_i1_configuration_additionalProperties_anyOf_i1"></a>7.2.2.2.2. Property `Saved workflow v1 > backend_configuration > oneOf > Backend settings document > configuration > additionalProperties > anyOf > tree`
+
+|                           |                                                                                                                           |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Type**                  | `object`                                                                                                                  |
+| **Required**              | No                                                                                                                        |
+| **Additional properties** | [Each additional property must conform to the schema](#backend_configuration_oneOf_i1_configuration_additionalProperties) |
+| **Same definition as**    | [configuration](#backend_configuration_oneOf_i1_configuration)                                                            |
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="backend_configuration_oneOf_i1_portable"></a>7.2.3. [Optional] Property Saved workflow v1 > backend_configuration > oneOf > Backend settings document > portable</strong>  
+
+</summary>
+<blockquote>
+
+|              |         |
+| ------------ | ------- |
+| **Type**     | `const` |
+| **Required** | No      |
+
+**Description:** Machine resources are obtained from the configured backend profile.
+
+Specific value: `true`
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
 ----------------------------------------------------------------------------------------------------------------------------
 Generated using [json-schema-for-humans](https://github.com/coveooss/json-schema-for-humans)

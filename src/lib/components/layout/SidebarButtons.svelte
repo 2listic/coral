@@ -436,7 +436,8 @@
         date_time_utc: new Date().toISOString(),
         workflow: { nodes: {}, edges: {} },
       }
-      workflowService.openDocument(blank)
+      if (desktop) workflowService.openDocument(blank)
+      else await workflowService.openBrowserDocument(blank)
       await importGraphFromProtocol(blank)
       currentProjectState.clear()
       graphOrigin = undefined
@@ -462,9 +463,7 @@
           ? workflowService.openDocument(document)
           : await workflowService.openBrowserDocument(document)
         await importGraphData(
-          workflow as Parameters<
-            typeof importGraphData
-          >[0],
+          workflow as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -738,7 +737,10 @@
       return await canvasActivityState.track('Saving workflow', async () => {
         if (!desktop) {
           const network = snapshotWorkflow(dashboards)
-          const data = workflowService.saveBrowserDocument(network, includeProfile)
+          const data = workflowService.saveBrowserDocument(
+            network,
+            includeProfile
+          )
           downloadBrowserFile(
             new Blob([JSON.stringify(data, null, 2)], {
               type: 'application/json',

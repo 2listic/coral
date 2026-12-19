@@ -33,7 +33,10 @@ import {
   type StandardNodeDefinition,
   type LeanNodes,
 } from '../types/nodeTypes'
-import type { BackendSettingsDocument, SettingsTarget } from '../types/settingsFile'
+import type {
+  BackendSettingsDocument,
+  SettingsTarget,
+} from '../types/settingsFile'
 import type { BrowserExchange } from '../demo/browserTransport'
 import {
   copyRunArtifactSource,
@@ -87,6 +90,21 @@ let browserExchange: BrowserExchange | undefined
 
 let browserProfile = $state<BackendSettingsDocument>()
 
+function workflowProfile(
+  { id, version, plugin, plugins }: RegistryDocument['__backend'],
+  configuration: ParameterTree
+): BackendSettingsDocument {
+  return {
+    backend: {
+      id,
+      ...(version && { version }),
+      ...(plugin && { plugin }),
+      ...(plugins && { plugins }),
+    },
+    configuration,
+  }
+}
+
 function portableProfile(
   document: BackendSettingsDocument
 ): BackendSettingsDocument {
@@ -111,14 +129,22 @@ function portableProfile(
 
 export const workflowService = {
   get workflowProfileAvailable() {
-    return Boolean(browserExchange && registry?.__backend.workflow_configuration)
+    return Boolean(
+      browserExchange && registry?.__backend.workflow_configuration
+    )
   },
   async openBrowserDocument(document: WireWorkflow) {
-    const profile = 'registries' in document ? document.backend_configuration : undefined
+    const profile =
+      'registries' in document ? document.backend_configuration : undefined
     if (profile && 'path' in profile)
-      throw new Error('Export the workflow with its embedded backend configuration before opening it in the browser.')
+      throw new Error(
+        'Export the workflow with its embedded backend configuration before opening it in the browser.'
+      )
     const previous = registry
-    const next = profile || browserProfile ? await describeBrowserProfile(profile) : undefined
+    const next =
+      profile || browserProfile
+        ? await describeBrowserProfile(profile)
+        : undefined
     if (next) acceptRegistry(next)
     try {
       const network = workflowService.openDocument(document)
@@ -136,25 +162,21 @@ export const workflowService = {
     if (digest !== header.configuration_digest)
       throw new Error('Backend settings changed. Reload them before saving.')
     assertConfiguration(configuration, header.configuration_schema)
-    const { id, version, plugin, plugins } = header
-    const profile: BackendSettingsDocument = {
-      backend: {
-        id,
-        ...(version && { version }),
-        ...(plugin && { plugin }),
-        ...(plugins && { plugins }),
-      },
-      configuration,
-    }
+    const profile = workflowProfile(header, configuration)
     const next = await describeBrowserProfile(profile)
     acceptRegistry(next)
     browserProfile = profile
   },
   saveBrowserDocument(network: WorkflowDocument, includeProfile: boolean) {
     const saved = workflowService.saveDocument(network)
+    const header = registry?.__backend
     if (!includeProfile) delete saved.backend_configuration
     else if (browserProfile)
       saved.backend_configuration = portableProfile(browserProfile)
+    else if (header?.workflow_configuration && header.configuration)
+      saved.backend_configuration = portableProfile(
+        workflowProfile(header, $state.snapshot(header.configuration))
+      )
     return saved
   },
   saveDocument(network: WorkflowDocument) {

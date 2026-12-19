@@ -23,7 +23,11 @@
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
-  let { modalId, scope, onSaveWorkflow }: {
+  let {
+    modalId,
+    scope,
+    onSaveWorkflow,
+  }: {
     modalId: string
     scope: 'backend' | 'frontend'
     onSaveWorkflow?: () => Promise<boolean>
@@ -219,10 +223,14 @@
       >
       {#if parameters}
         {#if desktop}
-          <Button onclick={importConfiguration} disabled={busy}>Import from file</Button>
+          <Button onclick={importConfiguration} disabled={busy}
+            >Import from file</Button
+          >
         {/if}
         <Button variant="action" onclick={saveConfiguration} disabled={busy}
-          >{onSaveWorkflow && workflowService.workflowProfileAvailable ? 'Save to workflow' : 'Save'}</Button
+          >{onSaveWorkflow && workflowService.workflowProfileAvailable
+            ? 'Save to workflow'
+            : 'Save'}</Button
         >
       {/if}
     </div>

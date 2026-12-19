@@ -22,23 +22,6 @@
     "registry": {
       "$ref": "#/$defs/identifier"
     },
-    "backend_configuration": {
-      "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "path": { "$ref": "#/$defs/relativeFile" },
-            "backend": {
-              "$ref": "backend-settings.schema.json#/properties/backend"
-            },
-            "digest": { "$ref": "common.schema.json#/$defs/registryDigest" }
-          },
-          "required": ["path", "backend", "digest"],
-          "additionalProperties": false
-        },
-        { "$ref": "backend-settings.schema.json" }
-      ]
-    },
     "registries": {
       "type": "object",
       "propertyNames": {
@@ -57,6 +40,23 @@
     },
     "workflow": {
       "$ref": "#/$defs/graph"
+    },
+    "backend_configuration": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "path": { "$ref": "#/$defs/relativeFile" },
+            "backend": {
+              "$ref": "backend-settings.schema.json#/properties/backend"
+            },
+            "digest": { "$ref": "common.schema.json#/$defs/registryDigest" }
+          },
+          "required": ["path", "backend", "digest"],
+          "additionalProperties": false
+        },
+        { "$ref": "backend-settings.schema.json" }
+      ]
     }
   },
   "required": ["version", "registry", "registries", "workflow"],

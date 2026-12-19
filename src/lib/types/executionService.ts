@@ -13,11 +13,13 @@ export type WorkflowDocument = Pick<
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
 export type SavedWorkflow = {
-  backend_configuration?: BackendSettingsDocument | {
-    path: string
-    backend: SettingsTarget
-    digest: string
-  }
+  backend_configuration?:
+    | BackendSettingsDocument
+    | {
+        path: string
+        backend: SettingsTarget
+        digest: string
+      }
   version: 1
   registry: string
   registries: Record<string, unknown>
