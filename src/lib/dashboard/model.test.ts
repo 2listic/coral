@@ -1,6 +1,7 @@
 import { importSubnetworkDashboard } from './templates'
 import { expect, it } from 'vitest'
 import { dashboardInputControlsError } from './layout'
+import { dashboardOutputSections } from './workflowPorts'
 import {
   ConnectionType,
   NodeType,
@@ -13,6 +14,82 @@ import {
   declaredArtifacts,
   type DashboardDocument,
 } from './model'
+
+it('reads an exposed artifact from its nested producer', () => {
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern_description: '[Anything]',
+  })
+  const file = (name: string, output: boolean, path: string) => ({
+    type: TypeField.ORCHESTRATOR_LOCAL_FILE,
+    name,
+    configuration: {
+      input_file: leaf(String(!output)),
+      output_file: leaf(String(output)),
+      path: leaf(path),
+    },
+  })
+  const workflow = {
+    workflow: {
+      nodes: {
+        0: {
+          name: 'Organ',
+          stable_id: 'organ',
+          type: TypeField.CORAL_NETWORK,
+          node_type: NodeType.NETWORK as const,
+          arguments: [],
+          inputs: [],
+          outputs: [],
+          group_ports: { inputs: [], outputs: ['surface'] },
+          group_bindings: {
+            inputs: [],
+            outputs: [{ node: 'stage', port: 'vtu' }],
+          },
+          value: {
+            author: '',
+            date_time_utc: '',
+            version: 1 as const,
+            workflow: {
+              nodes: {
+                0: { type: 'solver', stable_id: 'stage' },
+                1: file('Mesh input', false, ''),
+              },
+              edges: {},
+            },
+          },
+        },
+        1: file('Solved mesh', true, '{rundir}/surface.vtu'),
+      },
+      edges: { 0: { source: 0, target: 1, source_output: 0, target_input: 0 } },
+    },
+  }
+  expect(dashboardOutputSections(workflow, () => undefined)).toEqual([
+    {
+      path: [],
+      items: [
+        {
+          kind: 'file_output',
+          label: 'Solved mesh',
+          nodeName: 'Solved mesh',
+          source: { node_path: ['organ', 'stage'], name: 'surface.vtu' },
+        },
+      ],
+    },
+    {
+      path: [{ key: 'organ', name: 'Organ' }],
+      items: [
+        {
+          kind: 'file_input',
+          label: 'Mesh input',
+          nodePath: ['organ', '1'],
+          optional: false,
+        },
+      ],
+    },
+  ])
+})
 
 it('includes a subnetwork file only when every enclosing group exposes it', () => {
   const group = (

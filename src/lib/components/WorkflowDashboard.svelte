@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -14,8 +15,14 @@
     type DashboardItem,
     type DashboardPanel,
     type DashboardTextStyle,
+    type DashboardValueSource,
     type GridPosition,
   } from '../dashboard/model'
+  import {
+    dashboardNodeAtPath,
+    dashboardOutputSections,
+  } from '../dashboard/workflowPorts'
+  import { parameterAtPath } from '../parameters/parameterPorts'
   import {
     dashboardInputControls,
     dashboardInputKey,
@@ -28,11 +35,19 @@
     templateDashboard,
     type DashboardTemplate,
   } from '../dashboard/templates'
-  import type { RunArtifact, WorkflowDocument } from '../types/executionService'
+  import {
+    WorkflowRequestError,
+    type DashboardInputFile,
+    type DashboardInputFileStatus,
+    type RunArtifact,
+    type WorkflowDocument,
+  } from '../types/executionService'
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import {
     dashboardFields,
+    dashboardInputSections,
+    subnetworkInputFields,
     validSliderRange,
     type DashboardField,
   } from '../parameters/dashboardFields'
@@ -80,13 +95,19 @@
   let viewId = $state('')
   type ItemKind = DashboardItem['kind']
   type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
-  type GenericItem = Exclude<ItemKind, 'image' | 'csv_plot' | 'dashboard_link'>
+  type GenericItem = Exclude<
+    ItemKind,
+    'image' | 'csv_plot' | 'dashboard_link' | 'inputs' | 'value' | 'file_input'
+  >
   type PaletteTool =
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
     | { kind: 'subnetwork_template'; key: string }
+    | { kind: 'inputs'; fields?: DashboardInputSource[]; label?: string }
     | { kind: 'dashboard_link'; viewId: string }
-    | { kind: 'file'; source: ArtifactSource }
+    | { kind: 'file'; source: ArtifactSource; label?: string }
+    | { kind: 'value'; source: DashboardValueSource; label: string }
+    | { kind: 'file_input'; source: { node_path: string[] }; label: string }
     | { kind: GenericItem }
   type Placement = {
     tool: Exclude<PaletteTool, { kind: 'panel' }>
@@ -143,6 +164,9 @@
       )
     )
   )
+  let fileOverrides = $state<Record<string, string>>({})
+  let fileStatuses = $state<Record<string, DashboardInputFileStatus>>({})
+  let fileBusy = $state(false)
   const view = $derived(config.views[viewId])
   const findDefinition = (type: string) =>
     isNodeInRegistry(type) ? getNodeData(type) : undefined
@@ -213,9 +237,28 @@
           sliderEnd !== undefined &&
           validSliderRange(destinationField, sliderStart, sliderEnd)))
   )
-  const declared = $derived(
-    workflow ? declaredArtifacts(workflow.workflow, findDefinition) : []
-  )
+  const declared = $derived.by(() => {
+    if (!workflow) return []
+    const files = declaredArtifacts(workflow.workflow, findDefinition)
+    const bySource = new SvelteMap(
+      files.map((file) => [artifactKey(file.source), file])
+    )
+    for (const { path, items } of outputSections) {
+      for (const item of items) {
+        if (item.kind !== 'file_output') continue
+        bySource.set(artifactKey(item.source), {
+          source: item.source,
+          label: [
+            ...path.map(({ name }) => name),
+            item.nodeName,
+            item.source.name,
+          ].join(' / '),
+          nodeName: item.nodeName,
+        })
+      }
+    }
+    return [...bySource.values()]
+  })
   const artifactNames = $derived(
     new Map(
       declared.map(({ source, nodeName }) => [artifactKey(source), nodeName])
@@ -254,7 +297,6 @@
     scheduling === 'draining' || scheduling === 'paused' ? 'resume' : 'pause'
   )
   const genericLabels: Record<GenericItem, string> = {
-    inputs: 'Exposed inputs',
     slider: 'Slider',
     toggle: 'Switch',
     run_controls: 'Run controls',
@@ -264,6 +306,95 @@
     open_artifact: 'Open result',
   }
   const genericKinds = Object.keys(genericLabels) as GenericItem[]
+  const nestedInputs = $derived(
+    workflow ? subnetworkInputFields(workflow, findDefinition) : []
+  )
+  const outputSections = $derived(
+    workflow ? dashboardOutputSections(workflow, findDefinition) : []
+  )
+  const inputFiles = $derived(
+    outputSections.flatMap(({ items }) =>
+      items.filter((item) => item.kind === 'file_input')
+    )
+  )
+  const statusesByPath = $derived(
+    new Map(
+      states.map((state) => [
+        JSON.stringify(state.node_path ?? [state.qualified_id]),
+        state,
+      ])
+    )
+  )
+  const portSections = $derived.by(() => {
+    const sections = new SvelteMap<
+      string,
+      {
+        path: { key: string; name: string }[]
+        inputs: Exclude<PaletteTool, { kind: 'panel' }>[]
+        outputs: Exclude<PaletteTool, { kind: 'panel' }>[]
+      }
+    >()
+    if (!workflow) return []
+    const section = (path: { key: string; name: string }[]) => {
+      const key = JSON.stringify(path.map((part) => part.key))
+      let found = sections.get(key)
+      if (!found) {
+        if (path.length) section(path.slice(0, -1))
+        found = { path, inputs: [], outputs: [] }
+        sections.set(key, found)
+      }
+      return found
+    }
+    for (const { path, groups } of dashboardInputSections(
+      workflow,
+      findDefinition
+    )) {
+      const scope = path.length
+        ? path.map(({ name }) => name).join(' / ') + ' / '
+        : ''
+      for (const { name, fields } of groups) {
+        for (const field of fields) {
+          section(path).inputs.push({
+            kind: 'inputs',
+            fields: [field.source],
+            label: `${name.slice(scope.length)} · ${field.label}`,
+          })
+        }
+      }
+    }
+    for (const { path, items } of outputSections) {
+      for (const item of items) {
+        if (item.kind === 'file_input')
+          section(path).inputs.push({
+            kind: 'file_input',
+            source: { node_path: item.nodePath },
+            label: item.label,
+          })
+        else if (item.kind === 'file_output')
+          section(path).outputs.push({
+            kind: 'file',
+            source: item.source,
+            label: item.label,
+          })
+        else section(path).outputs.push(item)
+      }
+    }
+    const ordered = [...sections].map(([key, value]) => ({ key, ...value }))
+    const children = new SvelteMap<string, typeof ordered>()
+    for (const entry of ordered) {
+      const key = JSON.stringify(entry.path.slice(0, -1).map(({ key }) => key))
+      if (!entry.path.length) continue
+      const siblings = children.get(key) ?? []
+      siblings.push(entry)
+      children.set(key, siblings)
+    }
+    const flatten = (parents: typeof ordered): typeof ordered =>
+      parents.flatMap((entry) => [
+        entry,
+        ...flatten(children.get(entry.key) ?? []),
+      ])
+    return flatten(ordered.filter((entry) => entry.path.length === 0))
+  })
 
   function artifactKey({ node_path, name }: ArtifactSource) {
     return JSON.stringify([node_path, name])
@@ -282,10 +413,19 @@
         return dashboardTemplates[tool.template]
       case 'subnetwork_template':
         return childTemplates.get(tool.key)?.label ?? 'Subnetwork dashboard'
+      case 'inputs':
+        return tool.label ?? 'Main exposed inputs'
       case 'dashboard_link':
         return config.views[tool.viewId]?.name ?? 'Dashboard'
       case 'file':
-        return artifactNames.get(artifactKey(tool.source)) ?? tool.source.name
+        return (
+          tool.label ??
+          artifactNames.get(artifactKey(tool.source)) ??
+          tool.source.name
+        )
+      case 'value':
+      case 'file_input':
+        return tool.label
       default:
         return genericLabels[tool.kind]
     }
@@ -299,7 +439,85 @@
       return artifactNames.get(artifactKey(item.source)) ?? item.source.name
     if (item.kind === 'image' || item.kind === 'csv_plot')
       return item.source.name
+    if (item.kind === 'inputs') return 'Exposed inputs'
+    if (item.kind === 'value') return item.source.port
+    if (item.kind === 'file_input') return 'Input file'
     return genericLabels[item.kind]
+  }
+
+  function reportedValue(source: DashboardValueSource) {
+    if (!run || active) return undefined
+    const status = statusesByPath.get(JSON.stringify(source.node_path))
+    if (status?.state !== 'succeeded') return undefined
+    return (
+      status.port_values?.[source.port] ??
+      (source.port === 'self' ? status.output_value : undefined)
+    )
+  }
+
+  function inputFile(path: string[]): DashboardInputFile | undefined {
+    const node = workflow && dashboardNodeAtPath(workflow, path)
+    const configuration = node?.configuration
+    if (!configuration) return
+    const value = (key: string) => parameterAtPath(configuration, [key])?.value
+    const key = JSON.stringify(path)
+    return {
+      label: node.name || findDefinition(node.type)?.display_name || node.type,
+      path: fileOverrides[key] ?? value('path') ?? '',
+      location: value('location') ?? 'auto',
+      target: value('target') ?? 'auto',
+      type: node.type,
+    }
+  }
+
+  $effect(() => {
+    if (!shown) return
+    const request = inputFiles.flatMap(({ nodePath }) => {
+      const file = inputFile(nodePath)
+      return file ? [{ key: JSON.stringify(nodePath), file }] : []
+    })
+    let active = true
+    void Promise.all(
+      request.map(
+        async ({ key, file }) =>
+          [
+            key,
+            await window.electron.workflow
+              .inputFileStatus(file)
+              .catch(() => 'unavailable' as const),
+          ] as const
+      )
+    ).then((statuses) => {
+      if (active) fileStatuses = Object.fromEntries(statuses)
+    })
+    return () => {
+      active = false
+    }
+  })
+
+  async function chooseInputFile(path: string[]) {
+    const file = inputFile(path)
+    if (!file) return false
+    const selected = await window.electron.workflow.chooseInputFile(file)
+    if (selected === null) return false
+    fileOverrides[JSON.stringify(path)] = selected
+    return true
+  }
+
+  async function manageInputFile(path: string[], action: 'open' | 'choose') {
+    if (fileBusy) return
+    fileBusy = true
+    error = ''
+    try {
+      const file = inputFile(path)
+      if (!file) return
+      if (action === 'open') await window.electron.workflow.openInputFile(file)
+      else await chooseInputFile(path)
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : String(reason)
+    } finally {
+      fileBusy = false
+    }
   }
 
   /** Open the authoring view or player using the saved default dashboard. */
@@ -316,6 +534,8 @@
     destroyGrid()
     workflow = { ...source, workflow: structuredClone(source.workflow) }
     sourceGraph = JSON.stringify(source.workflow)
+    fileOverrides = {}
+    fileStatuses = {}
     if (selectedRun) selectRun(selectedRun)
     title = label
     editing = configure
@@ -745,11 +965,29 @@
           return
         case 'file':
           insertItem(
-            { id, kind: 'open_artifact', source: tool.source },
+            {
+              id,
+              kind: 'open_artifact',
+              source: tool.source,
+            },
             destination
           )
           return
+        case 'value':
+        case 'file_input':
+          insertItem({ id, ...tool }, destination)
+          return
         case 'inputs':
+          insertItem(
+            {
+              id,
+              kind: 'inputs',
+              ...(tool.label && { label: tool.label }),
+              ...(tool.fields && { fields: tool.fields }),
+            },
+            destination
+          )
+          return
         case 'run_controls':
         case 'run_status':
         case 'stages':
@@ -805,7 +1043,9 @@
         ? item.kind
         : 'open_artifact'
     artifactIndex =
-      'source' in item
+      item.kind === 'open_artifact' ||
+      item.kind === 'csv_plot' ||
+      item.kind === 'image'
         ? declared.findIndex(
             ({ source }) => artifactKey(source) === artifactKey(item.source)
           )
@@ -1027,14 +1267,68 @@
       editing ||
       !workflow ||
       pending ||
+      fileBusy ||
       !workflowService.operations.includes('submit')
     )
       return
     pending = true
     error = ''
     try {
-      const result = await workflowService.submit(workflow)
-      selectRun(result.run_id)
+      for (const { nodePath, optional } of inputFiles) {
+        const file = inputFile(nodePath)
+        if (optional || !file) continue
+        const status = await window.electron.workflow.inputFileStatus(file)
+        if (
+          status !== 'unavailable' &&
+          (!file.path || status === 'missing') &&
+          !(await chooseInputFile(nodePath))
+        ) {
+          error = file.label + ' · Select a file before running'
+          return
+        }
+      }
+      const retried = new SvelteSet<string>()
+      while (shown) {
+        try {
+          const draft = {
+            ...workflow,
+            workflow: structuredClone(workflow.workflow),
+          }
+          for (const [path, value] of Object.entries(fileOverrides)) {
+            const node = dashboardNodeAtPath(
+              draft,
+              JSON.parse(path) as string[]
+            )
+            const leaf =
+              node?.configuration &&
+              parameterAtPath(node.configuration, ['path'])
+            if (!leaf)
+              throw new Error('Reopen the dashboard to select the input again.')
+            leaf.value = value
+          }
+          const result = await workflowService.submit(draft)
+          selectRun(result.run_id)
+          break
+        } catch (reason) {
+          if (
+            !(reason instanceof WorkflowRequestError) ||
+            reason.diagnostic.code !== 'missing_input'
+          )
+            throw reason
+          const path = reason.diagnostic.node_path
+          if (
+            !path ||
+            !inputFiles.some(
+              ({ nodePath }) =>
+                JSON.stringify(nodePath) === JSON.stringify(path)
+            )
+          )
+            throw reason
+          const key = JSON.stringify(path)
+          if (retried.has(key) || !(await chooseInputFile(path))) throw reason
+          retried.add(key)
+        }
+      }
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
     } finally {
@@ -1105,17 +1399,8 @@
               expanded
             )}
           {/each}
-          {#if expanded && declared.length}<strong>Exposed files</strong>{/if}
-          {#each declared as entry (artifactKey(entry.source))}
-            {@render paletteTile(
-              { kind: 'file', source: entry.source },
-              entry.nodeName === entry.source.name
-                ? entry.nodeName
-                : entry.nodeName + ' · ' + entry.source.name,
-              nodeColors[NodeType.FUNCTION],
-              expanded
-            )}
-          {/each}
+          {@render scopedPalette('inputs', 'Exposed inputs', expanded)}
+          {@render scopedPalette('outputs', 'Exposed outputs', expanded)}
           {#if expanded && unlinkedViews.length}<strong
               >Unlinked dashboards</strong
             >{/if}
@@ -1423,6 +1708,38 @@
   >
 {/snippet}
 
+{#snippet scopedPalette(
+  direction: 'inputs' | 'outputs',
+  title: string,
+  expanded: boolean
+)}
+  {#if portSections.some((section) => section[direction].length)}
+    {#if expanded}<strong class="port-category">{title}</strong>{/if}
+    {#each portSections as section (section.key)}
+      {#if portSections.some((candidate) => candidate[direction].length && section.path.every(({ key }, index) => candidate.path[index]?.key === key))}
+        <div
+          class="port-section"
+          style:--depth={expanded ? section.path.length : 0}
+        >
+          {#if expanded}<h3>
+              {section.path.at(-1)?.name ?? 'Main workflow'}
+            </h3>{/if}
+          <div class="port-tiles">
+            {#each section[direction] as entry (entry)}
+              {@render paletteTile(
+                entry,
+                toolLabel(entry),
+                nodeColors[NodeType.FUNCTION],
+                expanded
+              )}
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {/each}
+  {/if}
+{/snippet}
+
 {#snippet canvasContent()}
   <div class="dashboard-workspace">
     <div
@@ -1518,7 +1835,7 @@
         startDrag(event, { kind: 'item', panelId: panel.id, itemId: item.id })}
       ondragend={endDrag}
     />
-    {#if 'source' in item || item.kind === 'text' || isDashboardInputControl(item)}
+    {#if item.kind === 'open_artifact' || item.kind === 'csv_plot' || item.kind === 'image' || item.kind === 'text' || isDashboardInputControl(item)}
       <NodeActionButton
         action="configure"
         title={'Configure ' + itemLabel(item)}
@@ -1610,6 +1927,48 @@
                 <div inert={editing && item.kind !== 'dashboard_link'}>
                   {#if item.kind === 'inputs'}
                     {@render inputFields(item.fields)}
+                  {:else if item.kind === 'value'}
+                    {@const value = reportedValue(item.source)}
+                    {#if !editing}<strong>{itemLabel(item)}</strong>{/if}
+                    <output class="scalar-output" aria-label={itemLabel(item)}
+                      >{value !== undefined
+                        ? String(value)
+                        : run && !active
+                          ? 'No value reported'
+                          : 'Available after the run'}</output
+                    >
+                  {:else if item.kind === 'file_input'}
+                    {@const file = inputFile(item.source.node_path)}
+                    {@const status =
+                      fileStatuses[JSON.stringify(item.source.node_path)]}
+                    <div class="input-file">
+                      {#if !editing}<strong
+                          >{file?.label ?? itemLabel(item)}</strong
+                        >{/if}
+                      {#if file?.path}<p>{file.path}</p>{/if}
+                      {#if status === 'available'}
+                        <Button
+                          disabled={pending || fileBusy}
+                          onclick={() =>
+                            manageInputFile(item.source.node_path, 'open')}
+                          >Open file</Button
+                        >
+                      {/if}
+                      <Button
+                        disabled={pending ||
+                          fileBusy ||
+                          status === 'unavailable'}
+                        onclick={() =>
+                          manageInputFile(item.source.node_path, 'choose')}
+                      >
+                        {status === 'available'
+                          ? 'Replace file'
+                          : 'Select a file before running'}
+                      </Button>
+                      {#if status === 'unavailable'}<p>
+                          File selection requires a local backend directory.
+                        </p>{/if}
+                    </div>
                   {:else if isDashboardInputControl(item)}
                     {#key workflow}
                       <DashboardControl
@@ -1800,6 +2159,38 @@
 {/snippet}
 
 <style>
+  .port-category {
+    width: 100%;
+  }
+  .port-section {
+    box-sizing: border-box;
+    width: 100%;
+    padding-inline-start: calc(var(--depth) * 0.85rem);
+  }
+  .port-section h3 {
+    font-size: 0.9rem;
+    margin: 0 0 0.45rem;
+  }
+  .port-tiles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .input-file {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .input-file p {
+    width: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .scalar-output {
+    display: block;
+    overflow-wrap: anywhere;
+  }
   dialog {
     box-sizing: border-box;
     inset: 0;
