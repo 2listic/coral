@@ -25,6 +25,10 @@
         { "properties": { "value": { "enum": ["auto", "light", "dark"] } } }
       ]
     },
+    "Preview refresh interval": {
+      "description": "Milliseconds between dashboard preview checks. Defaults to 1000.",
+      "$ref": "../parameters.schema.json#/$defs/leaf"
+    },
     "Activity animation": {
       "description": "Animation used for running nodes and registry discovery.",
       "allOf": [

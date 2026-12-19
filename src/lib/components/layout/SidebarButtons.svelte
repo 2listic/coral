@@ -29,6 +29,8 @@
   import { graphHistoryState } from '../../stores/graphStack.svelte'
   import UploadIcon from '../icons/UploadIcon.svelte'
   import SettingsIcon from '../icons/SettingsIcon.svelte'
+  import DashboardIcon from '../icons/DashboardIcon.svelte'
+  import OpenIcon from '../icons/OpenIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
@@ -39,6 +41,8 @@
   import { confirmAction } from '../../stores/confirmation.svelte'
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
+  import EditorActions from './EditorActions.svelte'
+  import EditorActionButton from './EditorActionButton.svelte'
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
@@ -49,6 +53,14 @@
     obsolete,
     workflowService,
   } from '../../stores/workflowService.svelte'
+
+  import WorkflowDashboard from '../WorkflowDashboard.svelte'
+  import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
+
+  let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
+  let dashboardLayout:
+    | { generation: number; layout: DashboardDocument }
+    | undefined
 
   const { fitView, getInternalNode } = useSvelteFlow()
 
@@ -536,14 +548,25 @@
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
    */
-  const snapshotWorkflow = () => ({
-    ...parseGraphWithQualifiedIds(
+  const snapshotWorkflow = (dashboards?: DashboardDocument) => {
+    const network = parseGraphWithQualifiedIds(
       getNodesSnapshot(),
       getEdgesSnapshot(),
       getRegistryBackend()
-    ),
-    version: 1 as const,
-  })
+    )
+    const saved =
+      dashboards ??
+      (dashboardLayout?.generation === graphStackState.generation
+        ? dashboardLayout.layout
+        : undefined)
+    if (saved) {
+      network.extensions = {
+        ...network.extensions,
+        [dashboardKey]: saved,
+      }
+    }
+    return { ...network, version: 1 as const }
+  }
 
   const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
     JSON.stringify(network.workflow, function (key, value: unknown) {
@@ -555,6 +578,17 @@
         return undefined
       if (this.workflow && key === 'date_time_utc') return undefined
       return value
+    })
+
+  const openDashboard = (configure: boolean) =>
+    runAction(async () => {
+      const label =
+        activeOrigin?.kind === 'local'
+          ? activeOrigin.source.fileName
+          : activeOrigin?.kind === 'archive'
+            ? activeOrigin.source.name
+            : graphStackState.currentLabel
+      await dashboard?.open(snapshotWorkflow(), label, configure)
     })
 
   const showWorkflowArchive = (mode: 'open' | 'save') => {
@@ -578,17 +612,20 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (downloadCopy = false) => {
-    if (savingGraph) return
+  const handleGraphSave = async (
+    downloadCopy = false,
+    dashboards?: DashboardDocument
+  ) => {
+    if (savingGraph) return false
     if (graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
-      return
+      return false
     }
     const generation = graphStackState.generation
     const origin = downloadCopy ? undefined : activeOrigin
     savingGraph = true
     try {
-      await canvasActivityState.track('Saving workflow', async () => {
+      return await canvasActivityState.track('Saving workflow', async () => {
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -596,12 +633,12 @@
             location_id,
             configuration_digest,
             name,
-            snapshotWorkflow(),
+            snapshotWorkflow(dashboards),
             revision
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
           toastState.add({ message: `Graph saved as ${source.name}` })
-          return
+          return true
         }
         let target: LocalWorkflowTarget | undefined = origin && {
           directory: origin.source.directory,
@@ -619,11 +656,11 @@
           generation !== graphStackState.generation ||
           graphStackState.canGoBack
         )
-          return
+          return false
         const source = await window.electron.workflow.saveLocal(
           target,
           JSON.stringify(
-            workflowService.saveDocument(snapshotWorkflow()),
+            workflowService.saveDocument(snapshotWorkflow(dashboards)),
             null,
             2
           ),
@@ -634,6 +671,7 @@
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
+        return true
       })
     } catch (error) {
       console.error('Failed to save graph:', error)
@@ -642,13 +680,14 @@
           error instanceof Error ? error.message : 'Failed to save graph',
         type: 'error',
       })
+      return false
     } finally {
       savingGraph = false
     }
   }
 </script>
 
-<aside>
+<EditorActions label="Workflow actions">
   <!-- Login (standalone) -->
   <div class="button-container">
     <label
@@ -936,6 +975,24 @@
       />
     {/snippet}
   </SidebarGroupButton>
+  {#if !isParameterEditorOpen}
+    <div>
+      <EditorActionButton
+        title="Configure dashboard"
+        onclick={() => openDashboard(true)}
+        disabled={runActionPending || graphStackState.canGoBack}
+      >
+        {#snippet icon()}<DashboardIcon width="30px" height="30px" />{/snippet}
+      </EditorActionButton>
+      <EditorActionButton
+        title="Open dashboard"
+        onclick={() => openDashboard(false)}
+        disabled={runActionPending || graphStackState.canGoBack}
+      >
+        {#snippet icon()}<OpenIcon width="30px" height="30px" />{/snippet}
+      </EditorActionButton>
+    </div>
+  {/if}
   <Settings
     bind:this={backendSettings}
     modalId="settings-modal"
@@ -946,7 +1003,7 @@
     modalId="frontend-settings-modal"
     scope="frontend"
   />
-</aside>
+</EditorActions>
 
 <Modal id={outputsModalId} size="lg">
   <h2>{outputsTitle}</h2>
@@ -987,6 +1044,21 @@
   <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
 </Modal>
 
+{#key graphStackState.generation}
+  <WorkflowDashboard
+    bind:this={dashboard}
+    onsave={async (layout) => {
+      const generation = graphStackState.generation
+      const saved = await handleGraphSave(false, layout)
+      if (saved && generation === graphStackState.generation) {
+        dashboardLayout = { generation, layout }
+      }
+      return saved
+    }}
+    onopen={accessOutput}
+  />
+{/key}
+
 <style>
   .run-outputs {
     overflow-wrap: anywhere;
@@ -998,19 +1070,6 @@
 
   .run-outputs button {
     margin-inline-start: 0.5rem;
-  }
-
-  aside {
-    --btn-size: clamp(36px, 5.5vh, 50px);
-    height: 100vh;
-    background: var(--primary-color);
-    display: flex;
-    flex-direction: column;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    align-content: center;
-    padding-inline: 0.5rem;
   }
 
   .button-container {

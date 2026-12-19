@@ -38,6 +38,9 @@ export const frontendSettingsState = {
   get activityAnimation() {
     return configuration?.['Activity animation']?.value ?? 'pulse'
   },
+  get previewRefreshMs() {
+    return Number(configuration?.['Preview refresh interval']?.value ?? '1000')
+  },
   get theme() {
     return configuration?.Theme.value ?? browserTheme
   },

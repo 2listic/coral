@@ -93,13 +93,11 @@
     setNodes,
   } from '../../stores/nodes.svelte'
   import { clearConnectionCache } from '../../graph/connectionsValidation'
-  import EditIcon from '../icons/EditIcon.svelte'
-  import SettingsIcon from '../icons/SettingsIcon.svelte'
+  import NodeActionButton from '../layout/NodeActionButton.svelte'
   import InfoIcon from '../icons/InfoIcon.svelte'
   import ToggleSwitch from '../layout/ToggleSwitch.svelte'
   import RefreshIcon from '../icons/RefreshIcon.svelte'
   import SuccessIcon from '../icons/SuccessIcon.svelte'
-  import TrashIcon from '../icons/TrashIcon.svelte'
   import EditNodeNameModal from './EditNodeNameModal.svelte'
   import { enterSubnetwork } from '../../stores/graphNavigation.svelte'
   import {
@@ -110,7 +108,8 @@
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
-  import OpenIcon from '../icons/OpenIcon.svelte'
+  import OpenGroupButton from '../layout/OpenGroupButton.svelte'
+  import '../layout/editor-node-card.css'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import ExplosionIcon from '../icons/ExplosionIcon.svelte'
   import ConfigurationPorts from './ConfigurationPorts.svelte'
@@ -663,7 +662,7 @@
 
 <div
   class:selected-node={selected}
-  class="custom-node"
+  class="custom-node editor-node-card"
   data-run-state={runStatus?.state}
   role="group"
   aria-label={nodeDisplayName}
@@ -736,24 +735,19 @@
     </div>
     <div class="node-buttons">
       {#if configuration || hasLegacyParameterResource || ('selection_source' in data && data.selection_source)}
-        <button
-          class="node-button nodrag"
+        <NodeActionButton
+          action="configure"
           title={configurationUnavailable ?? 'Configure node'}
-          aria-label={`Configure ${nodeDisplayName}`}
+          label={'Configure ' + nodeDisplayName}
           disabled={Boolean(configurationUnavailable)}
           onclick={openConfiguration}
-        >
-          <SettingsIcon width="20px" height="20px" />
-        </button>
+        />
       {/if}
       {#if isNetworkNode}
-        <button
-          class="node-button"
+        <OpenGroupButton
           title="Open subnetwork"
           onclick={() => enterSubnetwork(id)}
-        >
-          <OpenIcon width="20px" height="20px" />
-        </button>
+        />
         {#if data.type === TypeField.CORAL_NETWORK}
           <button
             class="node-button"
@@ -774,13 +768,11 @@
             <CubeIcon width="20px" height="20px" />
           </button>
         {/if}
-        <button
-          class="node-button"
+        <NodeActionButton
+          action="edit"
           title="Edit name"
           onclick={() => getModal(editNodeModalId)?.open()}
-        >
-          <EditIcon width="20px" height="20px" />
-        </button>
+        />
       {/if}
       <button
         class="node-button"
@@ -794,16 +786,14 @@
       >
         <InfoIcon width="20px" />
       </button>
-      <button
-        class="node-button"
+      <NodeActionButton
+        action="delete"
         title="Delete"
         onclick={() => {
           graphHistoryState.checkpoint()
           removeNode(id)
         }}
-      >
-        <TrashIcon width="20px" height="20px" />
-      </button>
+      />
     </div>
   </div>
 
@@ -1037,17 +1027,7 @@
 
 <style>
   .custom-node {
-    position: relative;
-    padding: 15px;
-    border-radius: 5px;
-    background: var(--node-run-bg, var(--primary-color));
-    border: 2px solid var(--border-color);
     min-width: 200px;
-    transition:
-      box-shadow 0.18s ease,
-      border-color 0.18s ease,
-      filter 0.18s ease,
-      background-color 0.18s ease;
   }
 
   .custom-node[data-run-state] {

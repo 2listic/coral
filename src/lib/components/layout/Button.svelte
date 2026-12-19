@@ -9,6 +9,7 @@
     size = 'medium',
     onclick,
     disabled = false,
+    fullWidth = false,
     title,
     ariaLabel,
     children,
@@ -18,6 +19,7 @@
     size?: ButtonSize
     onclick?: () => any
     disabled?: boolean
+    fullWidth?: boolean
     title?: string
     /** Accessible name when the visible content is shortened, e.g. an icon and a noun. */
     ariaLabel?: string
@@ -28,6 +30,7 @@
 <button
   {type}
   class="btn btn-{variant} btn-{size}"
+  class:full-width={fullWidth}
   {onclick}
   {disabled}
   {title}
@@ -63,6 +66,13 @@
   .btn-large {
     padding: 1.5vh 2vh;
     font-size: 1.2rem;
+  }
+
+  .full-width {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    text-align: center;
   }
 
   .btn:disabled {

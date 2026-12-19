@@ -211,6 +211,7 @@ function ports(definition, direction) {
         'type',
         'max_connections',
         'min_connections',
+        'file_path',
         'configuration_path',
         'bases',
         'passthrough_input',

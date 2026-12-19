@@ -1,0 +1,198 @@
+import { expect, it } from 'vitest'
+import { dashboardInputControlsError } from './layout'
+import {
+  ConnectionType,
+  NodeType,
+  Type,
+  TypeField,
+  type LeanNodes,
+} from '../types/nodeTypes'
+import {
+  canLinkDashboard,
+  declaredArtifacts,
+  type DashboardDocument,
+} from './model'
+
+it('includes a subnetwork file only when every enclosing group exposes it', () => {
+  const group = (
+    id: string,
+    nodes: LeanNodes,
+    target: string,
+    port: string
+  ) => ({
+    name: id,
+    stable_id: id,
+    type: TypeField.CORAL_NETWORK,
+    node_type: NodeType.NETWORK as const,
+    arguments: [],
+    inputs: [],
+    outputs: [],
+    value: {
+      author: '',
+      date_time_utc: '',
+      version: 1,
+      workflow: { nodes, edges: {} },
+    },
+    group_ports: { inputs: [], outputs: ['public'] },
+    group_bindings: { inputs: [], outputs: [{ node: target, port }] },
+  })
+  const inner = group(
+    'inner',
+    {
+      0: {
+        type: 'solver',
+        stable_id: 'solver',
+        file_outputs: [{ path: 'image.png', port_id: 'image' }, 'private.csv'],
+      },
+    },
+    'solver',
+    'image'
+  )
+  const outer = group('outer', { 0: inner }, 'inner', 'public')
+  expect(declaredArtifacts({ nodes: { 0: outer }, edges: {} })).toEqual([
+    {
+      source: { node_path: ['outer', 'inner', 'solver'], name: 'image.png' },
+      label: 'outer / inner / solver / image.png',
+      nodeName: 'solver',
+    },
+  ])
+})
+
+it('offers explicit File outputs and excludes files used only as inputs', () => {
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern_description: '[Anything]',
+  })
+  const file = (name: string, output: boolean) => ({
+    type: TypeField.ORCHESTRATOR_LOCAL_FILE,
+    name,
+    configuration: { path: leaf(name), output_file: leaf(String(output)) },
+  })
+  const sources = declaredArtifacts({
+    nodes: {
+      0: { type: 'solver', stable_id: 'solver' },
+      1: file('input.csv', false),
+      2: file('connected.png', false),
+      3: file('output.csv', true),
+    },
+    edges: { 0: { source: 0, target: 2, target_input: 0 } },
+  })
+  expect(sources.map(({ source }) => source)).toEqual([
+    { node_path: ['solver'], name: 'connected.png' },
+    { node_path: ['3'], name: 'output.csv' },
+  ])
+})
+
+it('offers a fixed stage result inside an unexported group', () => {
+  const nodes: LeanNodes = {
+    0: {
+      type: TypeField.CORAL_NETWORK,
+      node_type: NodeType.NETWORK,
+      name: 'Organ',
+      stable_id: 'organ',
+      group_bindings: { inputs: [], outputs: [] },
+      arguments: [],
+      inputs: [],
+      outputs: [],
+      value: {
+        author: '',
+        date_time_utc: '',
+        version: 1,
+        workflow: {
+          nodes: {
+            0: {
+              type: 'solver',
+              stable_id: 'solver',
+            },
+          },
+          edges: {},
+        },
+      },
+    },
+  }
+  expect(
+    declaredArtifacts({ nodes, edges: {} }, (type) =>
+      type === 'solver'
+        ? {
+            arguments: [
+              {
+                name: 'result',
+                type: Type.ORCHESTRATOR_FILE,
+                connection_type: ConnectionType.OUTPUT,
+                file_path: 'result.pvd',
+              },
+            ],
+            outputs: [0],
+          }
+        : undefined
+    ).map(({ source }) => source)
+  ).toEqual([{ node_path: ['organ', 'solver'], name: 'result.pvd' }])
+})
+
+it('allows reused child views and prevents cycles', () => {
+  const views: DashboardDocument['views'] = {
+    main: {
+      name: 'Main',
+      panels: [
+        {
+          id: 'links',
+          items: [{ id: 'to-child', kind: 'dashboard_link', view_id: 'child' }],
+        },
+      ],
+    },
+    child: { name: 'Child', panels: [] },
+    other: { name: 'Other', panels: [] },
+  }
+  expect(canLinkDashboard(views, 'other', 'child')).toBe(true)
+  expect(canLinkDashboard(views, 'child', 'main')).toBe(false)
+  expect(canLinkDashboard(views, 'main', 'main')).toBe(false)
+  expect(canLinkDashboard(views, 'main', 'missing')).toBe(false)
+})
+
+it('rejects duplicate control destinations across views', () => {
+  const destination = {
+    node_path: ['stage'],
+    configuration_path: ['iterations'],
+  }
+  const document: DashboardDocument = {
+    version: 1,
+    default_view: 'main',
+    views: {
+      main: {
+        name: 'Main',
+        panels: [
+          {
+            id: 'inputs',
+            items: [
+              { id: 'slider', kind: 'slider', destination, start: 0, end: 5 },
+            ],
+          },
+        ],
+      },
+      child: {
+        name: 'Child',
+        panels: [
+          {
+            id: 'inputs',
+            items: [
+              {
+                id: 'duplicate',
+                kind: 'slider',
+                destination: structuredClone(destination),
+                start: 1,
+                end: 10,
+              },
+            ],
+          },
+        ],
+      },
+    },
+  }
+  expect(dashboardInputControlsError(document)).toBe(
+    'An input can be assigned to only one slider or switch'
+  )
+  document.views.child.panels = []
+  expect(dashboardInputControlsError(document)).toBeUndefined()
+})
