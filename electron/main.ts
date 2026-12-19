@@ -24,7 +24,15 @@ function createWindow() {
   const windowWidth = process.env.E2E_TEST ? 1280 : Math.round(width * 0.8)
   const windowHeight = process.env.E2E_TEST ? 800 : Math.round(height * 0.8)
 
+  const captureTutorial = Boolean(
+    process.env.E2E_TEST && process.env.DEALIIX_TUTORIAL_DIR
+  )
+  const hideTutorialWindow =
+    captureTutorial && process.env.DEALIIX_TUTORIAL_INTERACTIVE !== '1'
+  if (hideTutorialWindow && process.platform === 'darwin')
+    app.setActivationPolicy('accessory')
   mainWindow = new BrowserWindow({
+    show: !hideTutorialWindow,
     width: windowWidth,
     height: windowHeight,
     icon: path.join(appPath, 'electron/assets/coral-orange.png'),
