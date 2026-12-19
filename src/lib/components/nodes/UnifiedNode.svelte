@@ -487,7 +487,7 @@
       [Type.STRING, Type.STR, 'string'].includes(literalType) &&
       !connectedPrimitive &&
       !hasLegacyParameterResource &&
-      workflowService.operations.includes('resolve_files')
+      workflowService.parameterOperations.includes('resolve_files')
       ? delegatedFileReferences()
       : undefined
   )

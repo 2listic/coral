@@ -235,3 +235,171 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     await app.close()
   }
 })
+
+test('edits a YAML Parameters node in the profile of its linked workflow', async ({}, info) => {
+  const parent = info.outputPath('overview.json')
+  const child = info.outputPath('pulmonary.json')
+  const profile = info.outputPath('desktop.json')
+  const template = info.outputPath('lung-template.yaml')
+  const type = 'orchestrator::PulmonaryDeck'
+  const baseline = {
+    backend: { id: 'orchestrator' },
+    configuration: {
+      runs_directory: leaf(info.outputPath('runs')),
+      max_parallel_stages: leaf('2'),
+      Hosts: {},
+      Executables: {},
+      Parameters: { Parameters: {} },
+    },
+  }
+  await mkdir(dirname(profile), { recursive: true })
+  await write(profile, baseline)
+  const yaml = 'PROBLEM SIZE:\n  DIM: 3\n'
+  await writeFile(template, yaml)
+  await write(
+    parent,
+    canonical({
+      0: {
+        kind: 'group',
+        name: 'Lungs',
+        inputs: {},
+        outputs: {},
+        link: { path: 'pulmonary.json' },
+      },
+    })
+  )
+  const saved = canonical({
+    0: {
+      kind: 'group',
+      name: 'Execution',
+      inputs: {},
+      outputs: {},
+      workflow: {
+        nodes: {
+          0: {
+            kind: 'group',
+            name: 'Native 4C setup',
+            inputs: {},
+            outputs: {},
+            workflow: {
+              nodes: {
+                0: {
+                  kind: 'registered',
+                  type,
+                  name: '4C simulation parameters',
+                },
+              },
+              edges: {},
+            },
+          },
+        },
+        edges: {},
+      },
+    },
+  })
+  await write(child, {
+    ...saved,
+    registries: {
+      orchestrator: {
+        [type]: {
+          inputs: {
+            template: { name: 'Template', type: 'orchestrator::file' },
+          },
+          outputs: {
+            'Output files': {
+              name: 'Parameter file',
+              type: 'orchestrator::file',
+            },
+          },
+        },
+      },
+    },
+    backend_configuration: {
+      ...baseline,
+      configuration: {
+        ...baseline.configuration,
+        Parameters: {
+          PulmonaryDeck: {
+            template: leaf(template),
+            filename: leaf('lung.4C.yaml'),
+            dependency_ports: leaf('false'),
+          },
+        },
+      },
+    },
+  })
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      DEALIIX_CONFIGURATION: profile,
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    const desktopTarget = () =>
+      page.evaluate(async (type) => {
+        const reply = await window.electron.workflow.exchange({
+          version: 1,
+          operation: 'describe',
+        })
+        if (reply.operation !== 'describe' || 'error' in reply) return null
+        return Object.hasOwn(reply.result, type)
+      }, type)
+    await expect.poll(desktopTarget).toBe(false)
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      })
+    }, parent)
+    await menu(page, 'Import / Export', 'Import Graph')
+    for (const name of ['Lungs', 'Native 4C setup'])
+      await page
+        .getByRole('group', { name, exact: true })
+        .getByRole('button', { name: 'Open subnetwork' })
+        .click()
+
+    const configure = page.getByRole('button', {
+      name: 'Configure 4C simulation parameters',
+      exact: true,
+    })
+    await configure.click()
+    const editor = page.locator('#node-configuration-modal')
+    const problemSize = editor.locator('summary').filter({
+      has: page.getByText('PROBLEM SIZE', { exact: true }),
+    })
+    await problemSize.click()
+    const dimension = editor.getByRole('spinbutton', {
+      name: 'DIM',
+      exact: true,
+    })
+    await expect(dimension).toHaveValue('3')
+    await dimension.fill('2')
+    await editor.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(editor).toBeHidden()
+
+    await expect
+      .poll(async () => {
+        const linked = await read(child)
+        const setup = Object.values(linked.workflow.nodes)[0] as {
+          workflow: { nodes: Record<string, { workflow: { nodes: object } }> }
+        }
+        const nested = Object.values(setup.workflow.nodes)[0]
+        return Object.values(nested.workflow.nodes)[0]?.configuration
+      })
+      .toMatchObject({ parameters: { 'PROBLEM SIZE': { DIM: '2' } } })
+    expect(await readFile(template, 'utf8')).toBe(yaml)
+    expect(await desktopTarget()).toBe(false)
+    await configure.click()
+    await problemSize.click()
+    await expect(dimension).toHaveValue('2')
+  } finally {
+    await app.close()
+  }
+})

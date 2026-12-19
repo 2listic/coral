@@ -85,7 +85,8 @@ export interface ElectronAPI {
     ): Promise<RegistryDocument | null>
     exchange(
       request: ExecutionRequest,
-      target?: SettingsTarget
+      target?: SettingsTarget,
+      profile?: BackendSettingsDocument
     ): Promise<ExecutionReply>
     subscribeRegistryProgress(
       listener: (batch: RegistryProgress) => void

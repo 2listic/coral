@@ -55,6 +55,11 @@ const mutations = new Set([
   'write_workflow',
   'write_parameters',
 ])
+const linkedEditorOperations = new Set([
+  'resolve_files',
+  'read_parameters',
+  'write_parameters',
+])
 
 export type BackendLaunch = { command: string[]; configuration?: string }
 
@@ -640,7 +645,8 @@ export function registerWorkflowService(
     async (
       event,
       document: unknown,
-      target: unknown
+      target: unknown,
+      profile: unknown
     ): Promise<ExecutionReply> => {
       if (!requestSchema(document)) {
         return {
@@ -662,10 +668,32 @@ export function registerWorkflowService(
       const revision = profileRevision
       const runSession =
         'run_id' in request ? runSessions.get(request.run_id) : undefined
+      if (profile !== undefined) {
+        if (
+          !base?.workflowConfiguration ||
+          !base.identity ||
+          !linkedEditorOperations.has(request.operation) ||
+          !isBackendSettings(profile)
+        )
+          return errorReply(
+            'invalid_workflow_profile',
+            'The linked workflow profile cannot handle this request.'
+          )
+        try {
+          requireSettingsTarget(profile.backend, base.identity)
+        } catch (error) {
+          return errorReply(
+            'incompatible_backend',
+            error instanceof Error ? error.message : String(error)
+          )
+        }
+      }
       const session =
-        request.operation === 'configure'
-          ? base
-          : (runSession ?? overlay ?? base)
+        isBackendSettings(profile) && base
+          ? { ...base, profile }
+          : request.operation === 'configure'
+            ? base
+            : (runSession ?? overlay ?? base)
       if (
         inspectionOnly &&
         (request.operation === 'validate' || request.operation === 'submit')
@@ -680,6 +708,7 @@ export function registerWorkflowService(
           'No workflow backend is configured'
         )
       if (
+        profile === undefined &&
         request.operation !== 'describe' &&
         !session.operations.includes(request.operation)
       )
