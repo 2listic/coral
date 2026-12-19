@@ -126,8 +126,8 @@ describe('isValidConnection', () => {
 
   it('counts parent consumers when making a connection inside a group', async () => {
     const { graphStackState } = await import('../stores/graphStack.svelte')
-    const { groupPortKey } = await import('./groupExposure')
-    const source = canvasNode('producer', {
+    const { groupPortKey, setGroupExposure } = await import('./groupExposure')
+    const unmarked = canvasNode('producer', {
       ...doubleFunction('emit', 'double'),
       is_valid: true,
       outputs: [1],
@@ -145,6 +145,8 @@ describe('isValidConnection', () => {
         },
       ],
     })
+    // Entering a group marks every locked handle with the port it exposes.
+    const source = setGroupExposure(unmarked, 'output-0', 'flow')
     nodes = [
       source,
       canvasNode('a', doubleFunction('a', 'double')),

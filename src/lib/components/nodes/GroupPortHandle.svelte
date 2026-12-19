@@ -4,7 +4,7 @@
   import {
     directionFor,
     getGroupExposure,
-    groupPortKey,
+    groupPortLock,
     setGroupExposure,
   } from '../../graph/groupExposure'
   import { edgeHandle } from '../../graph/handleIds'
@@ -40,7 +40,7 @@
   const nodeData = $derived(node?.data as NodeDefinitions | undefined)
   const stableId = $derived(nodeData && portId(nodeData, directionFor(id), id))
   const locked = $derived(
-    node && context?.lockedGroupPorts?.[groupPortKey(node, id)]
+    node && groupPortLock(context?.lockedGroupPorts, node, id)
   )
   const used = $derived(
     getEdges().filter(
