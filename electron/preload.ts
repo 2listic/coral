@@ -32,6 +32,45 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke('workflow:save-default', name),
     importConfiguration: () =>
       ipcRenderer.invoke('workflow:import-configuration'),
+    resolveLinks: (document: unknown, origin?: unknown) =>
+      ipcRenderer.invoke('workflow:resolve-links', document, origin),
+    insertLink: (
+      document: unknown,
+      origin: unknown,
+      source: unknown,
+      embed: boolean
+    ) =>
+      ipcRenderer.invoke(
+        'workflow:insert-link',
+        document,
+        origin,
+        source,
+        embed
+      ),
+    saveLink: (
+      link: unknown,
+      group: unknown,
+      registries: unknown,
+      scope: string
+    ) =>
+      ipcRenderer.invoke('workflow:save-link', link, group, registries, scope),
+    relativeFile: (target: unknown, file: string) =>
+      ipcRenderer.invoke('workflow:relative-file', target, file),
+    backendProfileFile: () =>
+      ipcRenderer.invoke('workflow:backend-profile-file'),
+    inspectProfile: (
+      association: unknown,
+      origin?: unknown,
+      locate?: boolean
+    ) =>
+      ipcRenderer.invoke(
+        'workflow:inspect-profile',
+        association,
+        origin,
+        locate
+      ),
+    activateProfile: (document: unknown, blocked = false) =>
+      ipcRenderer.invoke('workflow:activate-profile', document, blocked),
     exchange: (request: unknown, target?: unknown) =>
       ipcRenderer.invoke('workflow:exchange', request, target),
     subscribeRegistryProgress: (listener: (response: unknown) => void) => {

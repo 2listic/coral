@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { snapshotRootWorkflow } from '../../stores/graphNavigation.svelte'
   import {
     getEdges,
     getEdgesSnapshot,
@@ -6,7 +7,7 @@
     getNodesSnapshot,
     setNodes,
   } from '../../stores/nodes.svelte'
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { importGraphFromProtocol } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
@@ -20,6 +21,8 @@
     RunArtifact,
     WorkflowSource,
   } from '../../types/executionService'
+  import { linkedWorkflows } from '../../stores/linkedWorkflows.svelte'
+  import { editorSource } from '../../../../protocol/workflow.mjs'
   import LoginForm from '../LoginForm.svelte'
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
@@ -348,6 +351,10 @@
     })
     currentProjectState.clear()
     if (origin) rememberGraphOrigin(origin)
+    linkedWorkflows.adopt(
+      origin?.kind === 'local' ? origin.source : undefined,
+      importedGraph[editorSource]
+    )
     console.log('imported graph nodes', getNodes())
     console.log('imported graph edges', getEdges())
     toastState.add({ message: 'New graph was loaded' })
@@ -368,9 +375,10 @@
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
         await importGraphData(
-          workflowService.openDocument(JSON.parse(content)) as Parameters<
-            typeof importGraphData
-          >[0],
+          (await workflowService.openSavedDocument(
+            JSON.parse(content),
+            opened && { kind: 'local', source: opened.source }
+          )) as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -548,12 +556,14 @@
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
    */
-  const snapshotWorkflow = (dashboards?: DashboardDocument) => {
-    const network = parseGraphWithQualifiedIds(
-      getNodesSnapshot(),
-      getEdgesSnapshot(),
-      getRegistryBackend()
-    )
+  const snapshotWorkflow = (dashboards?: DashboardDocument, root = false) => {
+    const network = root
+      ? snapshotRootWorkflow()
+      : parseGraphWithQualifiedIds(
+          getNodesSnapshot(),
+          getEdgesSnapshot(),
+          getRegistryBackend()
+        )
     const saved =
       dashboards ??
       (dashboardLayout?.generation === graphStackState.generation
@@ -591,6 +601,55 @@
       await dashboard?.open(snapshotWorkflow(), label, configure)
     })
 
+  onMount(() => {
+    const timer = setInterval(() => void linkedWorkflows.poll(), 900)
+    return () => clearInterval(timer)
+  })
+
+  const insertWorkflow = (embed: boolean) =>
+    runAction(async () => {
+      if (graphStackState.canGoBack) {
+        warnSavingFromSubnetwork()
+        return
+      }
+      const generation = graphStackState.generation
+      const source = await window.electron.workflow.openWorkflow()
+      if (!source || generation !== graphStackState.generation) return
+      const target = () =>
+        activeOrigin?.kind === 'local' ? activeOrigin.source : undefined
+      if (!embed && !target()) {
+        if (activeOrigin?.kind === 'archive')
+          throw new Error(
+            'Save a local copy of the parent workflow before linking a file.'
+          )
+        if (!(await handleGraphSave())) return
+      }
+      if (
+        generation !== graphStackState.generation ||
+        graphStackState.canGoBack
+      )
+        return
+      await linkedWorkflows.insert(source.source, target(), embed)
+      toastState.add({
+        message: embed ? 'Embedded workflow copy' : 'Linked workflow file',
+        type: 'success',
+      })
+    })
+
+  const reloadLinkedWorkflows = () =>
+    runAction(async () => {
+      if (
+        !(await confirmAction({
+          title: 'Reload linked workflows?',
+          message:
+            'Unsaved edits to linked files will be replaced by their saved contents.',
+          confirmText: 'Reload linked files',
+        }))
+      )
+        return
+      await linkedWorkflows.sync(true)
+    })
+
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
       warnSavingFromSubnetwork()
@@ -612,12 +671,19 @@
       graphOrigin = { origin, generation }
   }
 
-  const handleGraphSave = async (
+  const handleGraphSave = async ({
     downloadCopy = false,
+    includeProfile = false,
+    root = false,
+    dashboards,
+  }: {
+    downloadCopy?: boolean
+    includeProfile?: boolean
+    root?: boolean
     dashboards?: DashboardDocument
-  ) => {
+  } = {}) => {
     if (savingGraph) return false
-    if (graphStackState.canGoBack) {
+    if (graphStackState.canGoBack && !root) {
       warnSavingFromSubnetwork()
       return false
     }
@@ -626,6 +692,9 @@
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
+        if (!downloadCopy || !linkedWorkflows.diagnostic)
+          await linkedWorkflows.sync()
+        const network = snapshotWorkflow(dashboards, root)
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -633,7 +702,7 @@
             location_id,
             configuration_digest,
             name,
-            snapshotWorkflow(dashboards),
+            network,
             revision
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
@@ -654,20 +723,32 @@
         if (
           !target ||
           generation !== graphStackState.generation ||
-          graphStackState.canGoBack
+          (graphStackState.canGoBack && !root)
         )
           return false
+        const document = await workflowService.saveLocalDocument(
+          network,
+          target,
+          !downloadCopy
+        )
         const source = await window.electron.workflow.saveLocal(
           target,
           JSON.stringify(
-            workflowService.saveDocument(snapshotWorkflow(dashboards)),
+            downloadCopy
+              ? workflowService.savePortableDocument(
+                  network,
+                  includeProfile,
+                  document
+                )
+              : document,
             null,
             2
           ),
           origin?.source.revision
         )
-        if (!downloadCopy)
+        if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
+        }
         toastState.add({
           message: `Graph saved in ${source.directory}`,
         })
@@ -920,6 +1001,20 @@
       {#snippet items()}
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
         <SidebarGroupButtonItem
+          label="Link from file"
+          onclick={() => insertWorkflow(false)}
+        />
+        <SidebarGroupButtonItem
+          label="Embed a copy"
+          onclick={() => insertWorkflow(true)}
+        />
+        {#if linkedWorkflows.hasLinks}
+          <SidebarGroupButtonItem
+            label="Reload linked files"
+            onclick={reloadLinkedWorkflows}
+          />
+        {/if}
+        <SidebarGroupButtonItem
           label="Import Remote Graph"
           onclick={() => showWorkflowArchive('open')}
           disabled={!canOpenArchive}
@@ -938,9 +1033,17 @@
         {/if}
         <SidebarGroupButtonItem
           label="Download Graph"
-          onclick={() => handleGraphSave(true)}
+          onclick={() => handleGraphSave({ downloadCopy: true })}
           disabled={savingGraph}
         />
+        {#if workflowService.workflowProfileAvailable}
+          <SidebarGroupButtonItem
+            label="Export with backend configuration"
+            onclick={() =>
+              handleGraphSave({ downloadCopy: true, includeProfile: true })}
+            disabled={savingGraph}
+          />
+        {/if}
       {/snippet}
     </SidebarGroupButton>
   {/if}
@@ -997,6 +1100,7 @@
     bind:this={backendSettings}
     modalId="settings-modal"
     scope="backend"
+    onSaveWorkflow={() => handleGraphSave({ root: true })}
   />
   <Settings
     bind:this={frontendSettings}
@@ -1049,7 +1153,7 @@
     bind:this={dashboard}
     onsave={async (layout) => {
       const generation = graphStackState.generation
-      const saved = await handleGraphSave(false, layout)
+      const saved = await handleGraphSave({ dashboards: layout })
       if (saved && generation === graphStackState.generation) {
         dashboardLayout = { generation, layout }
       }

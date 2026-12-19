@@ -512,6 +512,7 @@
           "description": "Digest of `configuration`, or the empty string when the service has no `configure`. Requests carry it unchanged: see [Operations and configuration](../workflow-contract-v1.md#operations-and-configuration).",
           "$ref": "#/$defs/configurationDigest"
         },
+        "workflow_configuration": { "const": true },
         "configuration_file": {
           "description": "The service accepts `--configuration CONFIG_FILE` before `exchange`. Only a service with `configure` declares it: see [Launching the backend](../workflow-contract-v1.md#launching-the-backend).",
           "const": true
