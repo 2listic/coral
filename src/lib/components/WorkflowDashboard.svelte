@@ -23,6 +23,8 @@
   } from '../dashboard/layout'
   import {
     dashboardTemplates,
+    importSubnetworkDashboard,
+    subnetworkDashboardTemplates,
     templateDashboard,
     type DashboardTemplate,
   } from '../dashboard/templates'
@@ -82,6 +84,7 @@
   type PaletteTool =
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
+    | { kind: 'subnetwork_template'; key: string }
     | { kind: 'dashboard_link'; viewId: string }
     | { kind: 'file'; source: ArtifactSource }
     | { kind: GenericItem }
@@ -133,6 +136,13 @@
   let saving = $state(false)
   let pending = $state(false)
   let error = $state('')
+  const childTemplates = $derived(
+    new Map(
+      subnetworkDashboardTemplates(workflow?.workflow.nodes ?? {}).map(
+        (template) => [JSON.stringify(template.path), template]
+      )
+    )
+  )
   const view = $derived(config.views[viewId])
   const findDefinition = (type: string) =>
     isNodeInRegistry(type) ? getNodeData(type) : undefined
@@ -270,6 +280,8 @@
         return 'Panel'
       case 'template':
         return dashboardTemplates[tool.template]
+      case 'subnetwork_template':
+        return childTemplates.get(tool.key)?.label ?? 'Subnetwork dashboard'
       case 'dashboard_link':
         return config.views[tool.viewId]?.name ?? 'Dashboard'
       case 'file':
@@ -694,6 +706,36 @@
             destination
           )
           return
+        case 'subnetwork_template': {
+          const template = childTemplates.get(tool.key)
+          if (!template) return
+          const scopedFields = workflow
+            ? dashboardFields(workflow, undefined, findDefinition)
+                .flatMap(({ fields }) => fields.map(({ source }) => source))
+                .filter(({ node_path }) =>
+                  template.path.every(
+                    (part, index) => node_path[index] === part
+                  )
+                )
+            : []
+          try {
+            const imported = importSubnetworkDashboard(
+              config,
+              template,
+              scopedFields
+            )
+            Object.assign(config.views, imported.views)
+            insertItem(
+              { id, kind: 'dashboard_link', view_id: imported.entry },
+              destination
+            )
+            error = ''
+          } catch (reason) {
+            getModal(settingsModalId)?.close()
+            error = reason instanceof Error ? reason.message : String(reason)
+          }
+          return
+        }
         case 'dashboard_link':
           if (canLinkDashboard(config.views, viewId, tool.viewId))
             insertItem(
@@ -1090,6 +1132,17 @@
             {@render paletteTile(
               { kind: 'template', template },
               dashboardTemplates[template],
+              nodeColors[NodeType.NETWORK],
+              expanded
+            )}
+          {/each}
+          {#if expanded && childTemplates.size}<strong
+              >Subnetwork dashboard templates</strong
+            >{/if}
+          {#each childTemplates as [key, template] (key)}
+            {@render paletteTile(
+              { kind: 'subnetwork_template', key },
+              template.label,
               nodeColors[NodeType.NETWORK],
               expanded
             )}
