@@ -792,6 +792,7 @@ export function saveWorkflow(network, registry) {
           'plugin',
           'backend',
           'linked_workflow',
+          'dashboard_template',
         ])
         if (metadata.backend)
           metadata.backend = pick(metadata.backend, ['id', 'plugin'])
