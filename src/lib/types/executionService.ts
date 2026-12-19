@@ -68,6 +68,16 @@ export type ResolvedFiles = {
   valid?: string[]
 }
 
+export type DashboardInputFile = {
+  path: string
+  target: string
+  location: string
+  type: string
+  label: string
+}
+
+export type DashboardInputFileStatus = 'available' | 'missing' | 'unavailable'
+
 export type ParameterRevision = { revision: string }
 
 export type RegistryProgress = {

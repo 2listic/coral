@@ -1,4 +1,6 @@
 import type {
+  DashboardInputFile,
+  DashboardInputFileStatus,
   ExecutionReply,
   ExecutionRequest,
   LocalWorkflowSource,
@@ -33,6 +35,9 @@ export interface ElectronAPI {
       content: string
       source: LocalWorkflowSource
     } | null>
+    inputFileStatus(file: DashboardInputFile): Promise<DashboardInputFileStatus>
+    chooseInputFile(file: DashboardInputFile): Promise<string | null>
+    openInputFile(file: DashboardInputFile): Promise<void>
     readLocal(
       file: string
     ): Promise<{ content: string; source: LocalWorkflowSource }>
