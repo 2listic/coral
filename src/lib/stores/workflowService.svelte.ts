@@ -100,6 +100,15 @@ let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
 
+function parameterBackend() {
+  const linked = graphStackState.getTopContext()?.linkedBackend
+  if (linked && 'error' in linked) throw new Error(linked.error)
+  return {
+    header: (linked?.registry ?? registry)?.__backend,
+    profile: linked && $state.snapshot(linked.document),
+  }
+}
+
 function portableProfile(
   document: BackendSettingsDocument
 ): BackendSettingsDocument {
@@ -409,6 +418,14 @@ export const workflowService = {
   get operations() {
     return registry?.__backend.operations ?? []
   },
+  get parameterOperations() {
+    const linked = graphStackState.getTopContext()?.linkedBackend
+    return linked
+      ? 'registry' in linked
+        ? (linked.registry.__backend.operations ?? [])
+        : []
+      : this.operations
+  },
 
   get archive() {
     const header = registry?.__backend
@@ -491,17 +508,18 @@ export const workflowService = {
   },
 
   async resolveFiles(target_type: string, connections: FileConnections) {
-    if (!registry?.__backend.operations?.includes('resolve_files')) return
+    const { header, profile } = parameterBackend()
+    if (!header?.operations?.includes('resolve_files')) return
     const request = {
       operation: 'resolve_files' as const,
       target_type,
       connections,
-      configuration_digest: registry.__backend.configuration_digest,
+      configuration_digest: header.configuration_digest,
     }
-    const key = JSON.stringify([registry.__backend.id, request])
+    const key = JSON.stringify([header.id, request])
     const pending = pendingFileRequests.get(key)
     if (pending) return pending
-    const response = exchange(request)
+    const response = exchange(request, undefined, profile)
       .then((reply) => {
         if (reply.operation !== 'resolve_files')
           throw new Error('Expected connected file information')
@@ -513,33 +531,45 @@ export const workflowService = {
   },
 
   async readParameters(target_type: string, resource_id: string) {
-    if (!registry)
+    const { header, profile } = parameterBackend()
+    if (!header)
       throw new Error('Sync a backend that supports parameters before editing')
     const source = {
       target_type,
       resource_id,
-      configuration_digest: registry.__backend.configuration_digest,
+      configuration_digest: header.configuration_digest,
     }
-    const reply = await exchange({
-      operation: 'read_parameters',
-      ...source,
-    })
+    const reply = await exchange(
+      { operation: 'read_parameters', ...source },
+      undefined,
+      profile
+    )
     if (reply.operation !== 'read_parameters')
       throw new Error('Expected a parameter tree')
-    return { source, ...reply.result }
+    return {
+      source,
+      profile,
+      writable: header.operations?.includes('write_parameters') ?? false,
+      ...reply.result,
+    }
   },
 
   async writeParameters(
     source: ParameterSource,
     reference: ParameterRevision,
-    parameters: ParameterTree
+    parameters: ParameterTree,
+    profile?: BackendSettingsDocument
   ) {
-    const reply = await exchange({
-      operation: 'write_parameters',
-      ...source,
-      parameters,
-      expected_revision: reference.revision,
-    })
+    const reply = await exchange(
+      {
+        operation: 'write_parameters',
+        ...source,
+        parameters,
+        expected_revision: reference.revision,
+      },
+      undefined,
+      profile
+    )
     if (reply.operation !== 'write_parameters')
       throw new Error('Expected the saved parameter revision')
     return reply.result
@@ -983,12 +1013,14 @@ async function graphRequest(
 
 async function exchange(
   request: Request,
-  target?: SettingsTarget
+  target?: SettingsTarget,
+  profile?: BackendSettingsDocument
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
     const reply = await window.electron.workflow.exchange(
       { ...request, version: executionVersion },
-      target
+      target,
+      profile
     )
     if ('error' in reply) throw new WorkflowRequestError(reply.error)
     return reply

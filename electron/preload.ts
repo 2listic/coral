@@ -71,8 +71,8 @@ contextBridge.exposeInMainWorld('electron', {
       ),
     activateProfile: (document: unknown, blocked = false) =>
       ipcRenderer.invoke('workflow:activate-profile', document, blocked),
-    exchange: (request: unknown, target?: unknown) =>
-      ipcRenderer.invoke('workflow:exchange', request, target),
+    exchange: (request: unknown, target?: unknown, profile?: unknown) =>
+      ipcRenderer.invoke('workflow:exchange', request, target, profile),
     subscribeRegistryProgress: (listener: (response: unknown) => void) => {
       const handler = (_event: unknown, response: unknown) => listener(response)
       ipcRenderer.on('workflow:registry-progress', handler)

@@ -8,6 +8,7 @@ import {
 import {
   addNetworkNode,
   documentScope,
+  getAvailableNodes,
   getNodeData,
   getNetworkNodeDefinition,
   isNodeInNetworkNodes,
@@ -67,7 +68,12 @@ import {
   filterValidNodes,
   registryBackend,
 } from '../registry/registryValidator'
-import { graphStackState, type GraphContext } from './graphStack.svelte'
+import {
+  graphHistoryState,
+  graphStackState,
+  type GraphContext,
+} from './graphStack.svelte'
+import { canvasRegistry } from '../../../protocol/registry.mjs'
 
 /**
  * Drills into a subnetwork node, replacing the canvas with its inner graph.
@@ -88,18 +94,62 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       throw new Error(`Node '${nodeId}' is not a subnetwork`)
     }
 
-    // Snapshot the current canvas into the top of the stack before leaving.
-    graphStackState.syncCurrent()
-
     // Convert the subnetwork's stored protocol graph to @xyflow format.
     const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
-    const enclosingRegistry = graphStackState.getTopContext()?.registry
+    const enclosing = graphStackState.getTopContext()
+    const enclosingRegistry = enclosing?.registry
     const networkNodeData =
       (backendNode || enclosingRegistry || targetNode.data.group_bindings) &&
       targetNode.data.value
         ? targetNode.data
         : getNetworkNodeDefinition(targetNode.data.name)
     let registry = enclosingRegistry
+    let linkedBackend = enclosing?.linkedBackend
+    const linked = targetNode.data.value?.linked_workflow?.backend_profile
+    if (linked) {
+      const generation = graphStackState.generation
+      const revision = graphHistoryState.revision
+      try {
+        const profile = await window.electron.workflow.inspectProfile(
+          linked.document
+        )
+        if (!profile)
+          throw new Error('The linked workflow profile is unavailable.')
+        if (
+          linked.digest &&
+          linked.digest !== profile.registry.__backend.configuration_digest
+        )
+          throw new Error('The linked workflow profile changed on disk.')
+        const definitions = canvasRegistry(profile.registry)
+        registry = {
+          nodes: {
+            ...Object.fromEntries(
+              getAvailableNodes().map((node) => [node.type, node])
+            ),
+            ...filterValidNodes(definitions)[0],
+          },
+          backend: registryBackend(definitions),
+        }
+        linkedBackend = profile
+      } catch (error) {
+        linkedBackend = {
+          error: errorMessage(
+            error,
+            'Could not open the linked workflow profile'
+          ),
+        }
+        toastState.add({ message: linkedBackend.error, type: 'error' })
+      }
+      if (
+        generation !== graphStackState.generation ||
+        revision !== graphHistoryState.revision ||
+        enclosing !== graphStackState.getTopContext()
+      )
+        return
+    }
+
+    // Snapshot the current canvas into the top of the stack before leaving.
+    graphStackState.syncCurrent()
     if (backendNode) {
       const document =
         documentScope(targetNode.data.value?.editor_scope) ??
@@ -179,6 +229,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       explicitGroup,
       lockedGroupPorts,
       registry,
+      linkedBackend,
       current: { nodes: cloneNodes(nextNodes), edges: cloneEdges(nextEdges) },
       past: [],
       future: [],
