@@ -146,7 +146,11 @@ describe('isValidConnection', () => {
       ],
     })
     // Entering a group marks every locked handle with the port it exposes.
-    const source = setGroupExposure(unmarked, 'output-0', 'flow')
+    const source = setGroupExposure(
+      unmarked,
+      'output-0',
+      'flow'
+    ) as typeof unmarked
     nodes = [
       source,
       canvasNode('a', doubleFunction('a', 'double')),
