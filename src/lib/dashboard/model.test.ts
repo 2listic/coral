@@ -1,3 +1,4 @@
+import { importSubnetworkDashboard } from './templates'
 import { expect, it } from 'vitest'
 import { dashboardInputControlsError } from './layout'
 import {
@@ -195,4 +196,75 @@ it('rejects duplicate control destinations across views', () => {
   )
   document.views.child.panels = []
   expect(dashboardInputControlsError(document)).toBeUndefined()
+})
+
+it('imports child views by copy, rebases wrapper paths and reconnects dashboard links', () => {
+  const root: DashboardDocument = {
+    version: 1,
+    default_view: 'root',
+    views: { root: { name: 'Root', panels: [] } },
+  }
+  const document: DashboardDocument = {
+    version: 1,
+    default_view: 'main',
+    views: {
+      main: {
+        name: 'Main',
+        panels: [
+          {
+            id: 'panel',
+            items: [
+              { id: 'inputs', kind: 'inputs' },
+              { id: 'next', kind: 'dashboard_link', view_id: 'results' },
+            ],
+          },
+        ],
+      },
+      results: {
+        name: 'Results',
+        panels: [
+          {
+            id: 'results',
+            items: [
+              {
+                id: 'curve',
+                kind: 'open_artifact',
+                source: {
+                  node_path: ['stored-wrapper', 'solver'],
+                  name: 'trace.csv',
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  }
+  const fields = [
+    {
+      node_path: ['organ', 'mesh'],
+      configuration_path: ['parameters', 'resolution'],
+    },
+  ]
+  const result = importSubnetworkDashboard(
+    root,
+    {
+      path: ['organ'],
+      wrapper: 'stored-wrapper',
+      label: 'Organ dashboard',
+      document,
+    },
+    fields
+  )
+  expect(Object.keys(root.views)).toEqual(['root'])
+  const imported = result.views[result.entry].panels[0].items
+  expect(imported[0]).toMatchObject({ fields })
+  expect(imported[1]).toMatchObject({ kind: 'dashboard_link' })
+  if (imported[1].kind !== 'dashboard_link') throw new Error('Missing link')
+  expect(result.views[imported[1].view_id].panels[0].items[0]).toMatchObject({
+    source: { node_path: ['organ', 'solver'], name: 'trace.csv' },
+  })
+  expect(document.views.results.panels[0].items[0]).toMatchObject({
+    source: { node_path: ['stored-wrapper', 'solver'] },
+  })
 })

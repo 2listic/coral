@@ -5,10 +5,15 @@ import type {
 
 export type Endpoint = { node: string; port: string }
 export type Ports = Record<string, Endpoint>
+export type ChildDashboardTemplate = {
+  document: unknown
+  wrapper?: string
+}
 export type LinkedWorkflowFile = {
   source: LocalWorkflowSource
   path: string
   wrapper?: string
+  dashboard_template?: ChildDashboardTemplate
 }
 export type WorkflowNode = Record<string, unknown> & {
   kind: string
@@ -20,7 +25,10 @@ export type WorkflowNode = Record<string, unknown> & {
   inputs?: Ports
   outputs?: Ports
   link?: { path: string }
-  metadata?: Record<string, unknown> & { linked_workflow?: LinkedWorkflowFile }
+  metadata?: Record<string, unknown> & {
+    linked_workflow?: LinkedWorkflowFile
+    dashboard_template?: ChildDashboardTemplate
+  }
 }
 export type WorkflowGraph = {
   nodes: Record<string, WorkflowNode>
