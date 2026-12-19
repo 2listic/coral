@@ -45,7 +45,10 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
         filePaths: [file],
       })
     }, file)
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('complementary', { name: 'Workflow actions' })
+      .getByRole('button', { name: 'Import / Export', exact: true })
+      .click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
@@ -54,8 +57,11 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     ).toBeVisible()
     const open = (action: 'Open' | 'Configure' = 'Open') =>
       page
-        .getByRole('complementary', { name: 'Workflow actions' })
-        .getByRole('button', { name: `${action} dashboard`, exact: true })
+        .getByRole('navigation', { name: 'Editor views' })
+        .getByRole('button', {
+          name: action === 'Open' ? 'Dashboard' : 'Dashboard editor',
+          exact: true,
+        })
         .click()
     await open()
     const panel = page.getByRole('dialog', { name: 'dashboard-mock.json' })
@@ -87,13 +93,13 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     })
     const backToDashboardEditor = () =>
       panel
-        .getByRole('navigation', { name: 'Dashboard breadcrumb' })
-        .getByRole('button', { name: 'Back to dashboard editor', exact: true })
+        .getByRole('navigation', { name: 'Editor views' })
+        .getByRole('button', { name: 'Dashboard editor', exact: true })
         .click()
     await backToDashboardEditor()
     await panel
-      .getByRole('complementary', { name: 'Dashboard actions' })
-      .getByRole('button', { name: 'Back to editor', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
       .click()
     await open()
     await expect(panel.getByRole('textbox', { name: 'message' })).toHaveValue(
@@ -103,8 +109,8 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     expect(await readFile(file, 'utf8')).toBe(original)
     await backToDashboardEditor()
     await panel
-      .getByRole('complementary', { name: 'Dashboard actions' })
-      .getByRole('button', { name: 'Back to editor', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
       .click()
     await open('Configure')
     const inputs = panel.locator('[data-panel="inputs"]')
@@ -114,7 +120,11 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       grid.evaluate((element) => {
         const viewport = element.closest('.dashboard-canvas')!
         return {
-          canvasHeight: viewport.clientHeight,
+          canvasHeight:
+            viewport.clientHeight -
+            (viewport.classList.contains('editing')
+              ? Number.parseFloat(getComputedStyle(viewport).paddingBottom)
+              : 0),
           gridHeight: element.clientHeight,
           scrollHeight: viewport.scrollHeight,
           panelExtent:
@@ -192,7 +202,8 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await page.mouse.up()
     await expect(stages).toHaveAttribute('gs-y', '5')
     await panel
-      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
     await expect(inputs).toHaveAttribute('gs-h', '9')
     await expect(stages).toHaveAttribute('gs-y', '5')
@@ -204,16 +215,11 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       path: info.outputPath('gridstack-dashboard.png'),
       scale: 'css',
     })
-    await panel.getByRole('button', { name: 'Save dashboard' }).click()
-    await expect
-      .poll(() => readFile(file, 'utf8'))
-      .toContain('dealiix.dashboard.v1')
-    await expect(
-      panel.getByRole('complementary', { name: 'Dashboard actions' })
-    ).toBeVisible()
     await panel
-      .getByRole('button', { name: 'Back to editor', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
       .click()
+    await expect(panel).toBeHidden()
     const saved = JSON.parse(await readFile(file, 'utf8')).extensions[
       'dealiix.dashboard.v1'
     ]
@@ -226,7 +232,10 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       { id: 'status', x: 7, y: 0, w: 5, h: 4 },
       { id: 'stages', x: 7, y: 5, w: 5, h: 4 },
     ])
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page
+      .getByRole('complementary', { name: 'Workflow actions' })
+      .getByRole('button', { name: 'Import / Export', exact: true })
+      .click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()

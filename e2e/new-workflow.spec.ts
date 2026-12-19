@@ -149,8 +149,8 @@ test('a new workflow detaches from its source and offers to save before running'
     await newWorkflow()
     await addSelection()
     await page
-      .getByRole('complementary', { name: 'Workflow actions' })
-      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
     const dashboard = page.getByRole('dialog')
     await dashboard

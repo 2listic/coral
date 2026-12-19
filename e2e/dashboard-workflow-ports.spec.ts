@@ -78,7 +78,8 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await page.getByRole('button', { name: 'Back', exact: true }).click()
     await add('int', 0.65)
     await page
-      .getByRole('button', { name: 'Configure dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
       .click()
     const palette = page.getByRole('complementary', {
       name: 'Dashboard palette',
@@ -113,7 +114,8 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await page.getByRole('button', { name: 'Add item', exact: true }).click()
     await page
       .getByRole('dialog', { name: 'Unsaved Project' })
-      .getByRole('button', { name: 'Open dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
     const result = page
       .locator('output[aria-label]')

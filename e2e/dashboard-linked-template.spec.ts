@@ -79,7 +79,8 @@ test('copies the dashboard of a linked workflow into the parent', async ({}, inf
       page.getByRole('group', { name: 'Circulation', exact: true })
     ).toHaveAttribute('title', 'Linked workflow: Circulation.json')
     await page
-      .getByRole('button', { name: 'Configure dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
       .click()
     const editor = page.getByRole('dialog', { name: 'overview.json' })
     const tile = editor

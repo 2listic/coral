@@ -5,6 +5,7 @@
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
   import CanvasSearch from './lib/components/CanvasSearch.svelte'
   import EditorLayout from './lib/components/layout/EditorLayout.svelte'
+  import EditorBreadcrumb from './lib/components/layout/EditorBreadcrumb.svelte'
   import Sidebar from './lib/components/layout/Sidebar.svelte'
   import SidebarButtons from './lib/components/layout/SidebarButtons.svelte'
   import JobsTable from './lib/components/layout/JobsTable.svelte'
@@ -27,6 +28,7 @@
     JSON.stringify([graphStackState.generation, graphStackState.path])
   )
   let dashboardOpen = $state(false)
+  let sidebarButtons = $state<ReturnType<typeof SidebarButtons>>()
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
     canvasActivityState.label ??
@@ -61,8 +63,13 @@
   // Skip when focus is inside a text field so normal editing shortcuts are unaffected.
   const handleKeyDown = (e: KeyboardEvent) => {
     const mod = e.metaKey || e.ctrlKey
-    // The node configuration modal covers the canvas; its history must not change underneath.
-    if (!mod || parameterNodeEditorState.isOpen) return
+    // A modal editor handles its own shortcuts, even if a completed edit moved focus to the body.
+    if (
+      !mod ||
+      parameterNodeEditorState.isOpen ||
+      document.querySelector('dialog[open][data-workflow-dashboard]')
+    )
+      return
     if (
       e.target instanceof HTMLInputElement ||
       e.target instanceof HTMLTextAreaElement
@@ -89,7 +96,7 @@
         <Sidebar showNodeNames={expanded} showAssistant={!dashboardOpen} />
       {/snippet}
       {#snippet actions()}
-        <SidebarButtons bind:dashboardOpen />
+        <SidebarButtons bind:this={sidebarButtons} bind:dashboardOpen />
       {/snippet}
       <div class="main-content">
         <JobsTable>
@@ -105,7 +112,16 @@
           <ButtonToggleDarkMode />
         </div>
         <div class="flow-wrapper">
-          <FlowCanvas />
+          <FlowCanvas>
+            {#snippet viewBreadcrumb()}
+              <EditorBreadcrumb
+                current="graph-editor"
+                disabled={!sidebarButtons?.canOpenDashboard()}
+                navigate={(view) =>
+                  sidebarButtons?.openDashboard(view === 'dashboard-editor')}
+              />
+            {/snippet}
+          </FlowCanvas>
           {#if activity}
             <div class="canvas-activity" role="status" aria-label={activity}>
               <img src={coralLogo} alt="" />
