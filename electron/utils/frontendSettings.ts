@@ -80,6 +80,14 @@ export function registerFrontendSettings(appPath: string): void {
       '',
       'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
     ),
+    'Success notification duration (s)': leaf(
+      '',
+      'Seconds to display green notifications, including MCP confirmations. Enter 1 to 300, or leave blank for the original durations.'
+    ),
+    'Error notification duration (s)': leaf(
+      '',
+      'Seconds to display red notifications. Enter 1 to 300, or leave blank for the original durations.'
+    ),
     'Activity animation': {
       ...leaf(
         'pulse',
