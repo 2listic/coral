@@ -4,7 +4,11 @@ import json
 from pathlib import PurePosixPath
 
 from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from referencing import Registry
+from referencing.exceptions import Unresolvable
 
+from file_ports import REFERENCE
 from parameter_files import INTEGER_PATTERN, NUMBER_PATTERN, parse_prm, validate_parameter_values
 from protocol import Error, check, encode, leaf, parameter_text
 from public_registry import editor_tree as public_tree
@@ -68,7 +72,7 @@ def parse_template(name, text):
         raise Error("invalid_parameters", f"{name}: {error}") from error
 
 
-def template_schema(tree, prototype):
+def template_schema(tree, prototype, *, allow_missing=False):
     """Derive a closed schema over the string-valued ParameterTree."""
     constraints = {
         "boolean": {"enum": ["true", "false"]},
@@ -98,11 +102,14 @@ def template_schema(tree, prototype):
                              contentSchema={"type": "array"})
             elif key in samples and sample is None:
                 value["pattern"] = r"^\s*null\s*$"
+            if allow_missing:
+                # The editor needs a blank field even when the schema has no default.
+                value = {"anyOf": [value, {"const": ""}]}
             properties[key] = {"type": "object", "properties": {"value": value}, "required": ["value"]}
         return {
-            "type": "object", "required": list(properties),
+            "type": "object", "required": [] if allow_missing else list(properties),
             "properties": {**properties, "__extra": {"type": "boolean"}},
-            "additionalProperties": False,
+            "additionalProperties": allow_missing,
         }
 
     return {
@@ -118,6 +125,112 @@ def template_preview(tree, prototype, *, has_template):
     if has_template:
         result["configuration_schema"] = template_schema(inherited, prototype)
     return result
+
+
+def parse_parameter_schema(name, text):
+    """Load a 2020-12 schema for the generated plain JSON/YAML object."""
+    try:
+        schema = json.loads(text)
+        if not isinstance(schema, dict) or schema.get("type", "object") != "object":
+            raise ValueError("the parameter schema must define an object")
+        Draft202012Validator.check_schema(schema)
+        if "$schema" in schema and schema["$schema"].removesuffix("#") != Draft202012Validator.META_SCHEMA["$id"]:
+            raise ValueError("expected JSON Schema Draft 2020-12")
+        return schema
+    except (ValueError, SchemaError) as error:
+        message = error.message if isinstance(error, SchemaError) else str(error)
+        raise Error("invalid_parameters", f"{name}: {message}") from error
+
+
+def schema_parameters(schema, *, preview=False, values=None):
+    """Project declared object fields into the editor tree without inventing defaults."""
+    samples = {"string": "", "integer": 0, "number": 0.0, "boolean": False, "array": [], "null": None}
+    kinds = {"integer": "integer", "number": "number", "boolean": "boolean"}
+    default = schema.get("default", {})
+    if not isinstance(default, dict):
+        raise ValueError("expected an object default")
+    values = {**default, **(values or {})}
+    tree, prototype = {}, {}
+    for key, spec in schema.get("properties", {}).items():
+        if spec is False:
+            continue
+        if spec is True:
+            spec = {}
+        if key == "__extra":
+            raise ValueError("the parameter name __extra is reserved")
+        kind = spec.get("type")
+        if kind == "object" or "properties" in spec:
+            supplied = values.get(key)
+            if key in values and not isinstance(supplied, dict):
+                raise ValueError(f"{key}: expected an object default")
+            branch, shape = schema_parameters(spec, preview=preview, values=supplied)
+            prototype[key] = shape
+            if branch or key in values or "default" in spec or preview:
+                tree[key] = branch
+            continue
+        supplied = key in values or "default" in spec
+        choices = spec.get("enum", [])
+        example = samples.get(kind, choices[0] if choices else "") if isinstance(kind, str) else ""
+        value = values.get(key, spec.get("default", example))
+        prototype[key] = example if isinstance(kind, str) and kind in samples else value
+        if not (supplied or preview):
+            continue
+        text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, allow_nan=False)
+        entry = leaf(text if supplied else "", "[Anything]", spec.get("description", ""))
+        if choices and all(isinstance(choice, str) and choice for choice in choices):
+            entry["editor"] = {"kind": "selection", "choices": choices}
+        elif isinstance(kind, str) and kind in kinds:
+            entry["editor"] = {"kind": kinds[kind]}
+            if kind in {"integer", "number"}:
+                entry["editor"].update({field: spec[field] for field in ("minimum", "maximum") if field in spec})
+        tree[key] = entry
+    for key, value in values.items():
+        if key in tree:
+            continue
+        if key == "__extra":
+            raise ValueError("the parameter name __extra is reserved")
+        tree.update(parameter_tree({key: value}))
+        prototype[key] = value
+    return tree, prototype
+
+
+def merge_prototypes(template, declared):
+    merged = dict(template)
+    for key, value in declared.items():
+        previous = merged.get(key)
+        merged[key] = (merge_prototypes(previous, value)
+                       if isinstance(previous, dict) and isinstance(value, dict) else value)
+    return merged
+
+
+def schema_preview(schema, tree, prototype):
+    defaults, shape = schema_parameters(schema, preview=True)
+    inherited = public_tree(merge_tree(defaults, tree))
+    return {
+        "inherited_configuration": {"parameters": inherited},
+        "configuration_schema": template_schema(inherited, merge_prototypes(prototype or {}, shape),
+                                                allow_missing=True),
+    }
+
+
+def validate_schema_document(schema, document):
+    try:
+        error = next(Draft202012Validator(schema, registry=Registry()).iter_errors(document), None)
+    except Unresolvable as error:
+        raise ValueError(f"unresolved JSON Schema reference: {error}") from error
+    if error is not None:
+        raise ValueError(f"{error.json_path}: {error.message}")
+
+
+def validate_resolved_parameter_schema(stage, machine, source, text):
+    """Validate path-expanded values before materializing the output file."""
+    try:
+        schema = parse_parameter_schema(source, machine.get("/", source).decode("utf-8"))
+        document = (json.loads(text) if stage.target.parameter_file.endswith(".json")
+                    else yaml_codec().safe_load(text))
+        validate_schema_document(schema, document)
+    except ValueError as error:
+        raise Error("invalid_parameters", f"{stage.qid}: {error}", qualified_id=stage.qid) from error
 
 
 def validate_template(schema, tree):
@@ -179,16 +292,26 @@ def plain_values(tree, prototype, path=("parameters",)):
     return result
 
 
-def render_parameters(stage, machine, source=None):
+def render_parameters(stage, machine, source=None, schema_source=None):
     target = stage.target
     filename = target.parameter_file
     defaults, prototype = template_for(target, machine, source)
-    tree = merge_tree(defaults, stage.choices["parameters"])
     try:
-        if source or target.parameter_template:
+        schema = None
+        if schema_source:
+            if filename.endswith(".prm"):
+                raise ValueError("a connected JSON Schema requires a JSON or YAML output")
+            schema = parse_parameter_schema(schema_source, machine.get("/", schema_source).decode("utf-8"))
+            schema_defaults, shape = schema_parameters(schema)
+            defaults = merge_tree(schema_defaults, defaults)
+            prototype = merge_prototypes(prototype or {}, shape)
+        tree = merge_tree(defaults, stage.choices["parameters"])
+        if schema is None and (source or target.parameter_template):
             validate_template(template_schema(public_tree(defaults), prototype), tree)
         validate_parameter_values(defaults, tree, stage.qid)
         document = plain_values(tree, prototype) if prototype is not None else None
+        if schema is not None and not REFERENCE.search(encode(document)):
+            validate_schema_document(schema, document)
         if filename.endswith(".prm") or (filename.endswith(".json") and prototype is None):
             return parameter_text(tree, filename)
         if document is None:
