@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, type Snippet } from 'svelte'
-  import { SvelteMap } from 'svelte/reactivity'
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -18,7 +18,11 @@
     type DashboardValueSource,
     type GridPosition,
   } from '../dashboard/model'
-  import { dashboardOutputSections } from '../dashboard/workflowPorts'
+  import {
+    dashboardNodeAtPath,
+    dashboardOutputSections,
+  } from '../dashboard/workflowPorts'
+  import { parameterAtPath } from '../parameters/parameterPorts'
   import {
     dashboardInputControls,
     dashboardInputKey,
@@ -29,7 +33,13 @@
     templateDashboard,
     type DashboardTemplate,
   } from '../dashboard/templates'
-  import type { RunArtifact, WorkflowDocument } from '../types/executionService'
+  import {
+    WorkflowRequestError,
+    type DashboardInputFile,
+    type DashboardInputFileStatus,
+    type RunArtifact,
+    type WorkflowDocument,
+  } from '../types/executionService'
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import {
@@ -95,7 +105,7 @@
   type FileDisplay = 'open_artifact' | 'image' | 'csv_plot'
   type GenericItem = Exclude<
     ItemKind,
-    'image' | 'csv_plot' | 'dashboard_link' | 'inputs' | 'value'
+    'image' | 'csv_plot' | 'dashboard_link' | 'inputs' | 'value' | 'file_input'
   >
   type PaletteTool =
     | { kind: 'panel' }
@@ -104,6 +114,7 @@
     | { kind: 'dashboard_link'; viewId: string }
     | { kind: 'file'; source: ArtifactSource; label?: string }
     | { kind: 'value'; source: DashboardValueSource; label: string }
+    | { kind: 'file_input'; source: { node_path: string[] }; label: string }
     | { kind: GenericItem }
   type Placement = {
     tool: Exclude<PaletteTool, { kind: 'panel' }>
@@ -153,6 +164,9 @@
   let saving = $state(false)
   let pending = $state(false)
   let error = $state('')
+  let fileOverrides = $state<Record<string, string>>({})
+  let fileStatuses = $state<Record<string, DashboardInputFileStatus>>({})
+  let fileBusy = $state(false)
   const view = $derived(config.views[viewId])
   const findDefinition = (type: string) =>
     isNodeInRegistry(type) ? getNodeData(type) : undefined
@@ -298,6 +312,11 @@
   const outputSections = $derived(
     workflow ? dashboardOutputSections(workflow, findDefinition) : []
   )
+  const inputFiles = $derived(
+    outputSections.flatMap(({ items }) =>
+      items.filter((item) => item.kind === 'file_input')
+    )
+  )
   const statusesByPath = $derived(
     new Map(
       states.map((state) => [
@@ -345,7 +364,13 @@
     }
     for (const { path, items } of outputSections) {
       for (const item of items) {
-        if (item.kind === 'file_output')
+        if (item.kind === 'file_input')
+          section(path).inputs.push({
+            kind: 'file_input',
+            source: { node_path: item.nodePath },
+            label: item.label,
+          })
+        else if (item.kind === 'file_output')
           section(path).outputs.push({
             kind: 'file',
             source: item.source,
@@ -397,6 +422,7 @@
           tool.source.name
         )
       case 'value':
+      case 'file_input':
         return tool.label
       default:
         return genericLabels[tool.kind]
@@ -413,6 +439,7 @@
       return item.source.name
     if (item.kind === 'inputs') return 'Exposed inputs'
     if (item.kind === 'value') return item.source.port
+    if (item.kind === 'file_input') return 'Input file'
     return genericLabels[item.kind]
   }
 
@@ -424,6 +451,71 @@
       status.port_values?.[source.port] ??
       (source.port === 'self' ? status.output_value : undefined)
     )
+  }
+
+  function inputFile(path: string[]): DashboardInputFile | undefined {
+    const node = workflow && dashboardNodeAtPath(workflow, path)
+    const configuration = node?.configuration
+    if (!configuration) return
+    const value = (key: string) => parameterAtPath(configuration, [key])?.value
+    const key = JSON.stringify(path)
+    return {
+      label: node.name || findDefinition(node.type)?.display_name || node.type,
+      path: fileOverrides[key] ?? value('path') ?? '',
+      location: value('location') ?? 'auto',
+      target: value('target') ?? 'auto',
+      type: node.type,
+    }
+  }
+
+  $effect(() => {
+    if (!shown) return
+    const request = inputFiles.flatMap(({ nodePath }) => {
+      const file = inputFile(nodePath)
+      return file ? [{ key: JSON.stringify(nodePath), file }] : []
+    })
+    let active = true
+    void Promise.all(
+      request.map(
+        async ({ key, file }) =>
+          [
+            key,
+            await window.electron.workflow
+              .inputFileStatus(file)
+              .catch(() => 'unavailable' as const),
+          ] as const
+      )
+    ).then((statuses) => {
+      if (active) fileStatuses = Object.fromEntries(statuses)
+    })
+    return () => {
+      active = false
+    }
+  })
+
+  async function chooseInputFile(path: string[]) {
+    const file = inputFile(path)
+    if (!file) return false
+    const selected = await window.electron.workflow.chooseInputFile(file)
+    if (selected === null) return false
+    fileOverrides[JSON.stringify(path)] = selected
+    return true
+  }
+
+  async function manageInputFile(path: string[], action: 'open' | 'choose') {
+    if (fileBusy) return
+    fileBusy = true
+    error = ''
+    try {
+      const file = inputFile(path)
+      if (!file) return
+      if (action === 'open') await window.electron.workflow.openInputFile(file)
+      else await chooseInputFile(path)
+    } catch (reason) {
+      error = reason instanceof Error ? reason.message : String(reason)
+    } finally {
+      fileBusy = false
+    }
   }
 
   /** Open the authoring view or player using the saved default dashboard. */
@@ -440,6 +532,8 @@
     destroyGrid()
     workflow = { ...source, workflow: structuredClone(source.workflow) }
     sourceGraph = JSON.stringify(source.workflow)
+    fileOverrides = {}
+    fileStatuses = {}
     if (selectedRun) selectRun(selectedRun)
     title = label
     editing = configure
@@ -918,6 +1012,7 @@
           )
           return
         case 'value':
+        case 'file_input':
           insertItem({ id, ...tool }, destination)
           return
         case 'inputs':
@@ -1237,14 +1332,68 @@
       editing ||
       !workflow ||
       pending ||
+      fileBusy ||
       !workflowService.operations.includes('submit')
     )
       return
     pending = true
     error = ''
     try {
-      const result = await workflowService.submit(workflow)
-      selectRun(result.run_id)
+      for (const { nodePath, optional } of inputFiles) {
+        const file = inputFile(nodePath)
+        if (optional || !file) continue
+        const status = await window.electron.workflow.inputFileStatus(file)
+        if (
+          status !== 'unavailable' &&
+          (!file.path || status === 'missing') &&
+          !(await chooseInputFile(nodePath))
+        ) {
+          error = file.label + ' · Select a file before running'
+          return
+        }
+      }
+      const retried = new SvelteSet<string>()
+      while (shown) {
+        try {
+          const draft = {
+            ...workflow,
+            workflow: structuredClone(workflow.workflow),
+          }
+          for (const [path, value] of Object.entries(fileOverrides)) {
+            const node = dashboardNodeAtPath(
+              draft,
+              JSON.parse(path) as string[]
+            )
+            const leaf =
+              node?.configuration &&
+              parameterAtPath(node.configuration, ['path'])
+            if (!leaf)
+              throw new Error('Reopen the dashboard to select the input again.')
+            leaf.value = value
+          }
+          const result = await workflowService.submit(draft)
+          selectRun(result.run_id)
+          break
+        } catch (reason) {
+          if (
+            !(reason instanceof WorkflowRequestError) ||
+            reason.diagnostic.code !== 'missing_input'
+          )
+            throw reason
+          const path = reason.diagnostic.node_path
+          if (
+            !path ||
+            !inputFiles.some(
+              ({ nodePath }) =>
+                JSON.stringify(nodePath) === JSON.stringify(path)
+            )
+          )
+            throw reason
+          const key = JSON.stringify(path)
+          if (retried.has(key) || !(await chooseInputFile(path))) throw reason
+          retried.add(key)
+        }
+      }
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
     } finally {
@@ -1829,6 +1978,38 @@
                           ? 'No value reported'
                           : 'Available after the run'}</output
                     >
+                  {:else if item.kind === 'file_input'}
+                    {@const file = inputFile(item.source.node_path)}
+                    {@const status =
+                      fileStatuses[JSON.stringify(item.source.node_path)]}
+                    <div class="input-file">
+                      {#if !editing}<strong
+                          >{file?.label ?? itemLabel(item)}</strong
+                        >{/if}
+                      {#if file?.path}<p>{file.path}</p>{/if}
+                      {#if status === 'available'}
+                        <Button
+                          disabled={pending || fileBusy}
+                          onclick={() =>
+                            manageInputFile(item.source.node_path, 'open')}
+                          >Open file</Button
+                        >
+                      {/if}
+                      <Button
+                        disabled={pending ||
+                          fileBusy ||
+                          status === 'unavailable'}
+                        onclick={() =>
+                          manageInputFile(item.source.node_path, 'choose')}
+                      >
+                        {status === 'available'
+                          ? 'Replace file'
+                          : 'Select a file before running'}
+                      </Button>
+                      {#if status === 'unavailable'}<p>
+                          File selection requires a local backend directory.
+                        </p>{/if}
+                    </div>
                   {:else if isDashboardInputControl(item)}
                     {#key workflow}
                       <DashboardControl
@@ -2042,6 +2223,17 @@
   .port-tiles.collapsed {
     justify-content: center;
     gap: 1rem;
+  }
+  .input-file {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .input-file p {
+    width: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
   }
   .scalar-output {
     display: block;
