@@ -5,6 +5,10 @@
   import { workflowService } from '../stores/workflowService.svelte'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
   import { readCsvPlot, type PlotSeries } from '../dashboard/csvPlot'
+  import {
+    artifactMediaType,
+    artifactPreviewKind,
+  } from '../dashboard/artifactPreview'
   import DashboardCsvPlot from './DashboardCsvPlot.svelte'
   import Button from './layout/Button.svelte'
 
@@ -23,20 +27,27 @@
     active: boolean
     fullWidth?: boolean
     label?: string
-    mode: 'image' | 'open' | 'csv'
+    mode: 'image' | 'video' | 'open' | 'csv'
     plot?: { xColumn: string; yColumns: string[] }
-    onopen: (_artifact: RunArtifact) => void
+    onopen: (
+      _artifact: RunArtifact,
+      _runId: string,
+      _source: ArtifactSource,
+      _cachedMedia?: Blob
+    ) => void
   } = $props()
 
   let root: HTMLDivElement
+  let video = $state<HTMLVideoElement>()
+  let loop = $state(false)
   let visible = $state(false)
   let pageVisible = $state(true)
   let artifact = $state<RunArtifact>()
   let downloading = $state(false)
   let error = $state('')
-  let image = $state<{ url: string; revision: string }>()
+  let media = $state<{ url: string; revision: string; blob: Blob }>()
   let series = $state<{ curves: PlotSeries[]; revision: string }>()
-  let imageUrl: string | undefined
+  let mediaUrl: string | undefined
   let revision: string | undefined
   const canList = $derived(workflowService.operations.includes('outputs'))
   const canRead = $derived(workflowService.operations.includes('artifact'))
@@ -54,7 +65,7 @@
     return () => {
       observer.disconnect()
       document.removeEventListener('visibilitychange', updateVisibility)
-      if (imageUrl) URL.revokeObjectURL(imageUrl)
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl)
     }
   })
 
@@ -95,11 +106,10 @@
         if (
           kind === 'open' ||
           !entry ||
-          (kind === 'image' &&
-            !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
-              entry.media_type
-            )) ||
-          (kind === 'csv' && (!columns || entry.media_type !== 'text/csv')) ||
+          ((kind === 'image' || kind === 'video') &&
+            artifactPreviewKind(entry) !== kind) ||
+          (kind === 'csv' &&
+            (!columns || artifactMediaType(entry) !== 'text/csv')) ||
           (entry.artifact_revision && revision === entry.artifact_revision)
         )
           return
@@ -110,7 +120,9 @@
           controller.signal
         )
         if (controller.signal.aborted || revision === frame.revision) return
-        const content = new Blob(frame.chunks, { type: entry.media_type })
+        const content = new Blob(frame.chunks, {
+          type: artifactMediaType(entry),
+        })
         if (kind === 'csv' && columns) {
           const csv = await content.text()
           if (controller.signal.aborted) return
@@ -121,16 +133,19 @@
         }
         const url = URL.createObjectURL(content)
         try {
-          const candidate = new Image()
-          candidate.src = url
-          await candidate.decode()
+          if (kind === 'image') {
+            const candidate = new Image()
+            candidate.src = url
+            await candidate.decode()
+          }
           if (controller.signal.aborted) return
-          if (imageUrl) URL.revokeObjectURL(imageUrl)
-          imageUrl = url
+          if (mediaUrl) URL.revokeObjectURL(mediaUrl)
+          mediaUrl = url
           revision = frame.revision
-          image = { url, revision }
+          media = { url, revision, blob: content }
+          error = ''
         } finally {
-          if (imageUrl !== url) URL.revokeObjectURL(url)
+          if (mediaUrl !== url) URL.revokeObjectURL(url)
         }
       } catch {
         // The next poll can read the replacement. Keep the last complete frame.
@@ -147,9 +162,13 @@
     }
   })
 
+  const canPreview = $derived(
+    Boolean(artifact && canRead && artifactPreviewKind(artifact))
+  )
   const canOpen = $derived(
     Boolean(
-      artifact?.viewer_url ||
+      canPreview ||
+        artifact?.viewer_url ||
         (artifact?.view_path &&
           frontendSettingsState.visualizerUrl &&
           [
@@ -159,10 +178,35 @@
     )
   )
 
+  function openPreview() {
+    if (!artifact) return
+    video?.pause()
+    const cachedMedia =
+      media?.revision === artifact.artifact_revision ? media?.blob : undefined
+    onopen(artifact, runId, source, cachedMedia)
+  }
+
+  async function playVideo() {
+    if (!video) return
+    try {
+      await video.play()
+    } catch (reason) {
+      if (!(reason instanceof DOMException && reason.name === 'AbortError'))
+        error = 'Could not play this MP4 preview.'
+    }
+  }
+
+  function toggleLoop() {
+    if (!video) return
+    loop = !loop
+    video.loop = loop
+    void playVideo()
+  }
+
   async function access() {
     if (!artifact) return
     if (canOpen) {
-      onopen(artifact)
+      openPreview()
       return
     }
     error = ''
@@ -187,16 +231,88 @@
 
 <div class="artifact" bind:this={root}>
   {#if mode === 'image'}
-    {#if image}
+    {#if media}
       <img
-        src={image.url}
+        src={media.url}
         alt={label ?? source.name}
-        data-revision={image.revision}
+        data-revision={media.revision}
       />
     {:else}
       <p>
         {runId ? 'Waiting for preview…' : 'Start a run to see the preview.'}
       </p>
+    {/if}
+  {:else if mode === 'video'}
+    {#if media}
+      <div class="video-preview">
+        <!-- svelte-ignore a11y_media_has_caption (workflow artifacts do not provide caption tracks) -->
+        <video
+          bind:this={video}
+          src={media.url}
+          aria-label={label ?? source.name}
+          data-revision={media.revision}
+          {loop}
+          playsinline
+          preload="metadata"
+          onerror={() => {
+            error = 'Could not play this MP4 preview.'
+          }}
+        ></video>
+        <div class="playback" role="group" aria-label="Video playback">
+          <button
+            type="button"
+            class="playback-button"
+            aria-label={loop ? 'Loop play' : 'Play'}
+            aria-pressed={loop}
+            aria-keyshortcuts="Shift+Enter"
+            title={loop
+              ? 'Loop play (double-click to turn off looping)'
+              : 'Play (double-click to loop)'}
+            onclick={playVideo}
+            ondblclick={toggleLoop}
+            onkeydown={(event) => {
+              if (event.shiftKey && event.key === 'Enter') {
+                event.preventDefault()
+                toggleLoop()
+              }
+            }}
+          >
+            {#if loop}
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="m17 2 4 4-4 4M3 11V8a2 2 0 0 1 2-2h16M7 22l-4-4 4-4m14-1v3a2 2 0 0 1-2 2H3"
+                />
+              </svg>
+            {:else}
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            {/if}
+          </button>
+          <button
+            type="button"
+            class="playback-button"
+            aria-label="Pause"
+            title="Pause"
+            onclick={() => video?.pause()}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 5h4v14H7zm6 0h4v14h-4z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      {#if error}<p role="alert">{error}</p>{/if}
+    {:else}
+      <p>{runId ? 'Waiting for video…' : 'Start a run to see the video.'}</p>
     {/if}
   {:else if mode === 'csv' && plot}
     {#if series}
@@ -213,11 +329,19 @@
     <Button
       {fullWidth}
       disabled={!artifact || (!canOpen && !canRead) || downloading}
+      title={canPreview ? 'Preview file' : undefined}
       onclick={access}
     >
       {label ?? (canOpen ? 'Open result' : 'Save result')}
     </Button>
     {#if error}<p role="alert">{error}</p>{/if}
+  {/if}
+  {#if mode !== 'open'}
+    <div class="preview-actions">
+      <Button size="small" onclick={openPreview} disabled={!canPreview}
+        >Preview file</Button
+      >
+    </div>
   {/if}
 </div>
 
@@ -225,11 +349,58 @@
   .artifact {
     min-height: 2rem;
   }
-  img {
+  img,
+  video {
     display: block;
     width: 100%;
     max-height: 30rem;
     object-fit: contain;
     border-radius: 0.35rem;
+  }
+  .preview-actions {
+    margin-top: 0.5rem;
+  }
+  .video-preview {
+    position: relative;
+  }
+  .playback {
+    position: absolute;
+    inset: auto 0 0.75rem;
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .video-preview:hover .playback,
+  .video-preview:focus-within .playback {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (hover: none) {
+    .playback {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+  .playback-button {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 55%);
+    border-radius: 50%;
+    background: rgb(0 0 0 / 75%);
+    color: white;
+    cursor: pointer;
+  }
+  .playback-button:hover,
+  .playback-button[aria-pressed='true'] {
+    background: #3730a3;
+  }
+  .playback-button svg {
+    width: 1.4rem;
+    height: 1.4rem;
   }
 </style>

@@ -300,7 +300,7 @@ Specific value: `1`
 | [run_status](#views_additionalProperties_panels_items_items_items_oneOf_i2)     |
 | [stages](#views_additionalProperties_panels_items_items_items_oneOf_i3)         |
 | [text](#views_additionalProperties_panels_items_items_items_oneOf_i4)           |
-| [image](#views_additionalProperties_panels_items_items_items_oneOf_i5)          |
+| [media_preview](#views_additionalProperties_panels_items_items_items_oneOf_i5)  |
 | [open_artifact](#views_additionalProperties_panels_items_items_items_oneOf_i6)  |
 | [csv_plot](#views_additionalProperties_panels_items_items_items_oneOf_i7)       |
 | [dashboard_link](#views_additionalProperties_panels_items_items_items_oneOf_i8) |
@@ -845,14 +845,14 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-###### <a id="views_additionalProperties_panels_items_items_items_oneOf_i5"></a>3.1.2.1.4.1.6. Property `Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > image`
+###### <a id="views_additionalProperties_panels_items_items_items_oneOf_i5"></a>3.1.2.1.4.1.6. Property `Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > media_preview`
 
-|                           |               |
-| ------------------------- | ------------- |
-| **Type**                  | `object`      |
-| **Required**              | No            |
-| **Additional properties** | Not allowed   |
-| **Defined in**            | #/$defs/image |
+|                           |                       |
+| ------------------------- | --------------------- |
+| **Type**                  | `object`              |
+| **Required**              | No                    |
+| **Additional properties** | Not allowed           |
+| **Defined in**            | #/$defs/media_preview |
 
 <details>
 <summary>
@@ -893,12 +893,14 @@ Must be one of:
 </summary>
 <blockquote>
 
-|              |         |
-| ------------ | ------- |
-| **Type**     | `const` |
-| **Required** | Yes     |
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | Yes                |
 
-Specific value: `"image"`
+Must be one of:
+* "image"
+* "video"
 
 </blockquote>
 </details>

@@ -134,7 +134,7 @@
           "$ref": "#/$defs/text"
         },
         {
-          "$ref": "#/$defs/image"
+          "$ref": "#/$defs/media_preview"
         },
         {
           "$ref": "#/$defs/open_artifact"
@@ -320,7 +320,7 @@
       "required": ["id", "kind", "text"],
       "additionalProperties": false
     },
-    "image": {
+    "media_preview": {
       "type": "object",
       "properties": {
         "id": {
@@ -330,7 +330,7 @@
           "$ref": "#/$defs/identifier"
         },
         "kind": {
-          "const": "image"
+          "enum": ["image", "video"]
         },
         "source": {
           "$ref": "#/$defs/source"
