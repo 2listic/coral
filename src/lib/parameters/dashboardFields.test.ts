@@ -9,7 +9,11 @@ import {
   type StandardNodeDefinition,
   type SubGraphNodeDefinition,
 } from '../types/nodeTypes'
-import { dashboardFields } from './dashboardFields'
+import {
+  dashboardFields,
+  dashboardInputSections,
+  subnetworkInputFields,
+} from './dashboardFields'
 
 it('offers only exposed input leaves without an upstream producer', () => {
   const leaf = {
@@ -162,6 +166,14 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
     )
   ).toEqual(['internal'])
 
+  expect(
+    subnetworkInputFields(network).map(({ name, fields }) => ({
+      name,
+      paths: fields.map(({ source }) => source.configuration_path),
+    }))
+  ).toEqual([
+    { name: 'Heart / Simulation / Window', paths: [path('internal')] },
+  ])
   const disconnected = {
     workflow: {
       nodes: { 1: network.workflow.nodes[1], 25: outer },
@@ -247,4 +259,50 @@ it("offers an unconnected primitive's value port, without an exposure", () => {
   expect(
     dashboardFields(network, placed, findDefinition)[0].fields
   ).toHaveLength(1)
+
+  const grouped = {
+    workflow: {
+      nodes: {
+        0: network.workflow.nodes[0],
+        3: group(
+          'Gruppo',
+          {
+            1: network.workflow.nodes[1],
+            2: { ...network.workflow.nodes[1], name: 'Group-only int' },
+          },
+          {
+            value: { node: '1', port: 'value' },
+          }
+        ),
+      },
+      edges: {},
+    },
+  }
+  const fields = (workflow: Parameters<typeof dashboardFields>[0]) =>
+    dashboardFields(workflow, undefined, findDefinition).flatMap(({ fields }) =>
+      fields.map(({ source }) => source.node_path)
+    )
+  expect(fields(grouped)).toEqual([['0'], ['3', '1']])
+  const sections = dashboardInputSections(grouped, findDefinition)
+  expect(
+    sections.map(({ path, groups }) => [
+      path.map(({ name }) => name),
+      groups.flatMap(({ fields }) =>
+        fields.map(({ source }) => source.node_path)
+      ),
+    ])
+  ).toEqual([
+    [[], [['0'], ['3', '1']]],
+    [['Gruppo'], [['3', '2']]],
+  ])
+  expect(
+    fields({
+      workflow: {
+        ...grouped.workflow,
+        edges: {
+          0: { source: 0, target: 3, target_input: 0 },
+        },
+      },
+    })
+  ).toEqual([['0']])
 })
