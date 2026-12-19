@@ -14,9 +14,13 @@ export function primitiveConfiguration(node: {
   if (
     node.parameter_bindings ||
     (!node.scalar &&
-      ![Type.INT, Type.DOUBLE, Type.BOOLEAN, Type.STRING].includes(
-        node.type as Type
-      ))
+      ![
+        Type.INT,
+        Type.UNSIGNED_INT,
+        Type.DOUBLE,
+        Type.BOOLEAN,
+        Type.STRING,
+      ].includes(node.type as Type))
   )
     return
   const tree = node.configuration

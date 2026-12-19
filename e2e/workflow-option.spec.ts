@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { parameterHandle } from '../src/lib/graph/handleIds'
 
-test('Option renders a saved boolean on the canvas and submits changes', async ({}, info) => {
+test('bool renders a saved boolean on the canvas and submits changes', async ({}, info) => {
   const helper = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend.json')
   const network = info.outputPath('workflow.json')
@@ -17,7 +17,19 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
       backend: { id: 'independent' },
       workflow: {
         nodes: {
-          0: { type: 'bool', value: 'true', position: { x: 50, y: 70 } },
+          0: {
+            type: 'bool',
+            configuration: {
+              value: {
+                value: 'true',
+                default_value: 'false',
+                documentation: '',
+                pattern: '[Bool]',
+                pattern_description: '[Bool]',
+              },
+            },
+            position: { x: 50, y: 70 },
+          },
           1: {
             type: 'independent::Check',
             position: { x: 350, y: 70 },
@@ -50,8 +62,13 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
         __backend: { id: 'independent', version: 'test', operations: ['describe', 'validate', 'submit', 'status'],
           configuration_digest: '',
           registry_digest: 'sha256:' + '2'.repeat(64) },
-        bool: { type: 'bool', display_name: 'Option', node_type: 'elementary_constructor',
-          value: 'false', inputs: {}, outputs: { self: { name: 'self', type: 'bool' } } },
+        bool: { type: 'bool', display_name: 'bool', scalar: 'boolean', node_type: 'elementary_constructor',
+          value: 'false', inputs: {}, outputs: { self: { name: 'self', type: 'bool' } },
+          configuration: {
+            value: { value: 'false', default_value: 'false', documentation: '',
+              pattern: '[Bool]', pattern_description: '[Bool]' },
+          },
+        },
         'independent::Check': { type: 'independent::Check', node_type: 'void_function',
           inputs: {}, outputs: {},
           configuration_exposable: true,
@@ -63,9 +80,9 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
       }
     } else if (operation === 'submit') {
       const { nodes, edges } = request.network.workflow
-      if (nodes['0'].name !== 'Enable check' || nodes['0'].value !== 'false' ||
+      if (nodes['0'].name !== 'Enable check' || nodes['0'].configuration?.value !== 'false' ||
           Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
-        throw Error('Expected the updated option wired to the boolean input')
+        throw Error('Expected the updated bool wired to the boolean input')
       }
       result = { run_id: 'run-' + '3'.repeat(32), revision: 1, state: 'succeeded', nodes: {} }
     }
@@ -97,17 +114,17 @@ test('Option renders a saved boolean on the canvas and submits changes', async (
     const sidebar = page.getByTestId('sidebar')
     await sidebar.hover()
     await expect(
-      sidebar.getByTestId('sidebar-node').filter({ hasText: 'Option' })
+      sidebar.getByTestId('sidebar-node').filter({ hasText: 'bool' })
     ).toBeVisible()
     await choose('Import / Export', 'Import Graph')
-    const option = page.getByRole('group', { name: 'Option', exact: true })
-    const checked = option.getByRole('checkbox', { name: 'Toggle Option' })
+    const option = page.getByRole('group', { name: 'Bool', exact: true })
+    const checked = option.getByRole('checkbox', { name: 'Toggle Bool' })
     await expect(checked).toBeChecked()
     // A primitive's value is edited on its port: with no other setting, it has no configuration.
     await expect(
-      option.getByRole('button', { name: 'Configure Option' })
+      option.getByRole('button', { name: 'Configure Bool' })
     ).toHaveCount(0)
-    await option.getByTitle('Toggle Option').click()
+    await option.getByTitle('Toggle Bool').click()
     await expect(checked).not.toBeChecked()
     await choose('Layout', 'Undo')
     await expect(checked).toBeChecked()
