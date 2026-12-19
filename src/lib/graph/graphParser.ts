@@ -260,6 +260,46 @@ const validationNodeData = (
   }
 }
 
+/** A group can expose a pass-through fed by a concrete type inside the group. */
+export function groupOutputTypeCandidates(
+  data: NodeDefinitions,
+  outputHandle: number,
+  definitionFor?: typeof getNodeData
+): string[] {
+  if (!isSubGraphNodeDefinition(data)) return []
+  const endpoint = data.group_bindings?.outputs[outputHandle]
+  if (!endpoint) return []
+  const { nodes, edges } = data.value.workflow
+  const entries = Object.entries(nodes)
+  const binding = entries.find(
+    ([id, node]) => (node.stable_id ?? id) === endpoint.node
+  )
+  if (!binding) return []
+
+  const lookup = definitionFor ?? getNodeData
+  const definitions = Object.fromEntries(
+    entries.map(([id, node]) => [id, validationNodeData(node, lookup)])
+  )
+  const [id] = binding
+  const child = definitions[id]
+  const index = child.outputs.findIndex((argument, position) => {
+    const portId = isSubGraphNodeDefinition(child)
+      ? child.group_ports?.outputs[position]
+      : undefined
+    const port = child.arguments[argument]
+    return (
+      (portId ??
+        (argument === SELF
+          ? 'self'
+          : (port?.port_id ?? port?.name ?? `arg-${argument}`))) ===
+      endpoint.port
+    )
+  })
+  return index < 0
+    ? []
+    : protocolOutputTypeCandidates(edges, definitions, id, index, lookup)
+}
+
 /**
  * Resolves all types that can leave a protocol output, following the concrete
  * source of a pass-through argument when that source is already connected.
