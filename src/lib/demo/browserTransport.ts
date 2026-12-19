@@ -6,9 +6,11 @@ import type {
   RunStatus,
   SavedWorkflow,
 } from '../types/executionService'
+import type { BackendSettingsDocument } from '../types/settingsFile'
 
 export type BrowserExchange = (
-  request: ExecutionRequest
+  request: ExecutionRequest,
+  profile?: BackendSettingsDocument
 ) => Promise<ExecutionReply>
 
 const taskType = 'browser-demo::Task'
@@ -57,7 +59,15 @@ export function browserMock() {
       outputs: {},
     },
   }
-  const exchange: BrowserExchange = async (request) => {
+  const exchange: BrowserExchange = async (request, profile) => {
+    if (profile)
+      return {
+        version: request.version,
+        error: {
+          code: 'unsupported_operation',
+          message: 'The browser mock does not support backend profiles.',
+        },
+      }
     const { version, operation } = request
     switch (operation) {
       case 'describe':
@@ -130,10 +140,18 @@ export function isLocalBrowser({ protocol, hostname }: Location) {
   )
 }
 
-export function localPython(token: string) {
-  if (!isLocalBrowser(window.location))
-    throw new Error('The local Python backend requires a local page.')
-  return pythonBackend('http://127.0.0.1:8765/exchange', token)
+export function isPagesDemo({ origin, pathname }: Location) {
+  return origin === 'https://2listic.github.io' && pathname === '/coral/demo/'
+}
+
+export function localPython(token: string, pagesPairing = false) {
+  if (
+    pagesPairing
+      ? !isPagesDemo(window.location)
+      : !isLocalBrowser(window.location)
+  )
+    throw new Error('Open the demo using the local connector’s link.')
+  return pythonBackend('http://127.0.0.1:8765/exchange', token, pagesPairing)
 }
 
 export function remotePython(endpoint: string, token: string) {
@@ -151,21 +169,38 @@ export function remotePython(endpoint: string, token: string) {
   return pythonBackend(url.href, token)
 }
 
-function pythonBackend(endpoint: string, token: string) {
-  const exchange: BrowserExchange = async (request) => {
-    const response = await fetch(endpoint, {
+function pythonBackend(endpoint: string, token: string, pagesPairing = false) {
+  const exchange: BrowserExchange = async (request, profile) => {
+    const options: RequestInit & { targetAddressSpace?: 'loopback' } = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(request),
+      body: JSON.stringify(
+        profile ? { request, backend_profile: profile } : request
+      ),
       credentials: 'omit',
       redirect: 'error',
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(90_000),
+      ...(pagesPairing && { targetAddressSpace: 'loopback' }),
+    }
+    const response = await fetch(endpoint, options).catch((cause) => {
+      if (
+        pagesPairing &&
+        (cause instanceof TypeError || cause?.name === 'TimeoutError')
+      )
+        throw new Error(
+          'Could not reach Local Python. Check that Docker is running with port 8765 mapped and allow loopback access in your browser’s site settings.'
+        )
+      throw cause
     })
+    if (pagesPairing && response.status === 401)
+      throw new Error(
+        'The local connector rejected the session token. Open the latest link printed by Docker.'
+      )
     if (!response.ok)
       throw new Error(`Python backend returned HTTP ${response.status}.`)
     const reply = (await response.json()) as ExecutionReply

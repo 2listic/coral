@@ -11,11 +11,13 @@
   import {
     browserMock,
     isLocalBrowser,
+    isPagesDemo,
     localPython,
     remotePython,
   } from './browserTransport'
 
   const modalId = 'settings-modal'
+  const { onConfigure }: { onConfigure: () => void } = $props()
   const labels = {
     mock: 'Browser mock (synthetic results)',
     local: 'Local Python',
@@ -23,29 +25,37 @@
   }
   type Backend = keyof typeof labels
   const allowLocal = isLocalBrowser(window.location)
+  const allowPairing = isPagesDemo(window.location)
   const { fitView } = useSvelteFlow()
+  let pendingHandoff = ''
   let active = $state<Backend>('mock')
   let selection = $state<Backend>('mock')
   let activeEndpoint = ''
   let endpoint = $state('')
   let token = $state('')
+  let pairing = $state(false)
   let busy = $state(true)
   let error = $state('')
 
   export function open() {
     if (busy) return
-    selection = active
+    selection = active === 'local' && !allowLocal ? 'mock' : active
     endpoint = activeEndpoint
     error = ''
     getModal(modalId)?.open()
   }
 
-  async function activate(backend: Backend, address = '', credential = '') {
+  async function activate(
+    backend: Backend,
+    address = '',
+    credential = '',
+    pagesPairing = false
+  ) {
     const { exchange, example } =
       backend === 'remote'
         ? remotePython(address, credential)
         : backend === 'local'
-          ? localPython(credential)
+          ? localPython(credential, pagesPairing)
           : browserMock()
     await workflowService.useBrowserBackend(exchange)
     active = backend
@@ -65,40 +75,76 @@
   }
 
   async function apply() {
-    if (busy || (selection !== 'mock' && !token.trim())) return
+    const backend = pairing ? 'local' : selection
+    const credential = token.trim()
+    if (busy || (backend !== 'mock' && !credential)) return
     busy = true
     error = ''
     try {
-      await activate(selection, endpoint.trim(), token.trim())
+      await activate(backend, endpoint.trim(), credential, pairing)
       getModal(modalId)?.close()
     } catch (cause) {
       error = cause instanceof Error ? cause.message : String(cause)
     } finally {
       busy = false
+      openHandoff()
     }
   }
 
-  onMount(() => {
+  function clearTokens() {
+    token = ''
+    pairing = false
+  }
+
+  function startPairing(credential = '') {
+    pairing = true
+    token = credential
+    error = ''
+  }
+
+  function configure() {
+    getModal(modalId)?.close()
+    onConfigure()
+  }
+
+  function readHandoff() {
     const url = new SvelteURL(window.location.href)
     const fragment = new SvelteURLSearchParams(url.hash.slice(1))
-    const handoff = fragment.get('coral-demo-token')
-    if (handoff !== null) {
+    const tokens = fragment.getAll('coral-demo-token')
+    if (tokens.length) {
       fragment.delete('coral-demo-token')
       url.hash = fragment.toString()
       window.history.replaceState(window.history.state, '', url)
     }
+    const handoff = tokens.length === 1 ? tokens[0].trim() : ''
+    if (handoff && (allowLocal || allowPairing)) pendingHandoff = handoff
+    if (!busy) openHandoff()
+  }
+
+  function openHandoff() {
+    if (!pendingHandoff) return
+    if (allowLocal) {
+      selection = 'local'
+      token = pendingHandoff
+    } else {
+      startPairing(pendingHandoff)
+    }
+    pendingHandoff = ''
+    getModal(modalId)?.open()
+  }
+
+  onMount(() => {
+    readHandoff()
+    window.addEventListener('hashchange', readHandoff)
     void activate('mock')
       .catch((cause) => {
         error = cause instanceof Error ? cause.message : String(cause)
       })
       .finally(() => {
         busy = false
-        if (allowLocal && handoff) {
-          selection = 'local'
-          token = handoff
-          getModal(modalId)?.open()
-        }
+        openHandoff()
       })
+    return () => window.removeEventListener('hashchange', readHandoff)
   })
 </script>
 
@@ -106,7 +152,7 @@
   id={modalId}
   closeOnBackdrop={!busy}
   beforeClose={() => !busy}
-  onClose={() => (token = '')}
+  onClose={clearTokens}
 >
   <form
     onsubmit={(event) => {
@@ -116,31 +162,39 @@
   >
     <h2>Backend Settings</h2>
     <p>{labels[active]} is active.</p>
-    <label for="browser-backend">Backend</label>
-    <select
-      id="browser-backend"
-      bind:value={selection}
-      onchange={() => (token = '')}
-      disabled={busy}
-    >
-      <option value="mock">{labels.mock}</option>
-      {#if allowLocal}
-        <option value="local">{labels.local}</option>
-      {/if}
-      <option value="remote">{labels.remote}</option>
-    </select>
-    {#if selection === 'remote'}
-      <label for="browser-backend-endpoint">HTTPS exchange URL</label>
-      <input
-        id="browser-backend-endpoint"
-        type="url"
-        required
-        bind:value={endpoint}
-        oninput={() => (token = '')}
+    {#if pairing}
+      <p>
+        Connect to the Python backend on this computer at <code
+          >127.0.0.1:8765</code
+        >. Your browser may ask for permission to access loopback.
+      </p>
+    {:else}
+      <label for="browser-backend">Backend</label>
+      <select
+        id="browser-backend"
+        bind:value={selection}
+        onchange={() => (token = '')}
         disabled={busy}
-      />
+      >
+        <option value="mock">{labels.mock}</option>
+        {#if allowLocal}
+          <option value="local">{labels.local}</option>
+        {/if}
+        <option value="remote">{labels.remote}</option>
+      </select>
+      {#if selection === 'remote'}
+        <label for="browser-backend-endpoint">HTTPS exchange URL</label>
+        <input
+          id="browser-backend-endpoint"
+          type="url"
+          required
+          bind:value={endpoint}
+          oninput={() => (token = '')}
+          disabled={busy}
+        />
+      {/if}
     {/if}
-    {#if selection !== 'mock'}
+    {#if pairing || selection !== 'mock'}
       <label for="browser-backend-token">Session token</label>
       <input
         id="browser-backend-token"
@@ -159,12 +213,22 @@
       <Button onclick={() => getModal(modalId)?.close()} disabled={busy}
         >Cancel</Button
       >
+      {#if allowPairing && !pairing}
+        <Button onclick={() => startPairing()} disabled={busy}
+          >Connect local backend</Button
+        >
+      {/if}
+      {#if !pairing && workflowService.operations.includes('configure') && workflowService.getConfiguration()}
+        <Button onclick={configure} disabled={busy}
+          >Configure executables</Button
+        >
+      {/if}
       <Button
         type="submit"
         variant="action"
-        disabled={busy || (selection !== 'mock' && !token.trim())}
+        disabled={busy || ((pairing || selection !== 'mock') && !token.trim())}
       >
-        {selection === 'mock' ? 'Use mock' : 'Connect'}
+        {pairing || selection !== 'mock' ? 'Connect' : 'Use mock'}
       </Button>
     </div>
   </form>
@@ -184,6 +248,7 @@
 
   .actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 0.75rem;
   }

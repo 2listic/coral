@@ -1,6 +1,7 @@
 """Loopback HTTP bridge for the Coral browser demo."""
 
 import argparse
+from copy import deepcopy
 import hmac
 import json
 import secrets
@@ -10,13 +11,67 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from protocol import Error, profile_configuration, read
+from protocol import Error, IDENTITY, check, profile_configuration, read
 
 
 HOST = "127.0.0.1"
 PORT = 8765
 OPERATIONS = {"describe", "validate", "submit", "status"}
 MAX_BODY = 2 * 1024 * 1024
+LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
+COUNT_FLAGS = ("-l", "-w", "-c")
+COUNT_PATH = ("Executables", "CountLines", "argv", "0")
+
+
+def check_profile(document, machine=None):
+    profile = profile_configuration(document, machine)
+    if any(target.script_directory or target.instance_argv for target in profile.targets.values()):
+        raise Error("invalid_configuration", "Use a profile without workflow-selected scripts or instance argv")
+    return profile
+
+
+def demo_count_leaf(configuration):
+    try:
+        executable = configuration["Executables"]["CountLines"]
+        argv = executable["argv"]
+        option = argv["0"]
+        if (
+            executable["binary"]["value"] == "/usr/bin/wc"
+            and set(argv) == {"0", "1"}
+            and argv["1"]["value"] == "{inputs.document}"
+            and option["value"] in COUNT_FLAGS
+        ):
+            return option
+    except (KeyError, TypeError):
+        pass
+    raise Error("invalid_configuration", "Demo editing requires the bundled CountLines executable")
+
+
+def check_demo_change(machine, candidate):
+    expected = deepcopy(machine.tree)
+    demo_count_leaf(expected)["value"] = demo_count_leaf(candidate.tree)["value"]
+    if candidate.tree != expected:
+        raise Error("invalid_configuration", "Only the demo executable’s count setting can be changed")
+
+
+def demo_configuration_schema(tree, path=()):
+    if path == COUNT_PATH:
+        return {
+            "title": "Counting mode",
+            "description": "Count lines (-l), words (-w), or bytes (-c).",
+            "properties": {"value": {"enum": list(COUNT_FLAGS)}},
+        }
+    if not isinstance(tree, dict) or "default_value" in tree:
+        return {"const": tree, "readOnly": True}
+    return {
+        "type": "object",
+        "properties": {
+            key: demo_configuration_schema(value, (*path, key))
+            for key, value in tree.items()
+        },
+        "required": list(tree),
+        "additionalProperties": False,
+    }
 
 
 def main():
@@ -25,6 +80,9 @@ def main():
     parser.add_argument("--demo-url", help="Demo page URL, also used to derive its allowed origin")
     parser.add_argument("--container", action="store_true", help="Listen on all interfaces inside a container")
     parser.add_argument("--configuration", required=True, type=Path)
+    editing = parser.add_mutually_exclusive_group()
+    editing.add_argument("--edit-demo-executable", action="store_true", help="Allow changing the counting mode of the bundled executable")
+    editing.add_argument("--edit-local-profile", action="store_true", help="Allow profile editing for a trusted loopback page")
     args = parser.parse_args()
     if not args.origin and not args.demo_url:
         parser.error("Provide --origin or --demo-url")
@@ -37,18 +95,22 @@ def main():
         or not origin.hostname
         or origin.username is not None
         or allowed_origin != f"{origin.scheme}://{origin.netloc}"
-        or (origin.scheme == "http" and origin.hostname not in {"127.0.0.1", "localhost"})
+        or (origin.scheme == "http" and origin.hostname not in LOOPBACK_NAMES)
     ):
         parser.error("--origin must be an HTTPS or local HTTP origin without a path")
     if demo and (demo_origin != allowed_origin or demo.query or demo.fragment):
         parser.error("--demo-url must match the allowed origin and have no query or fragment")
+    if args.edit_local_profile and (args.container or origin.hostname not in LOOPBACK_NAMES):
+        parser.error("--edit-local-profile requires a native bridge and a loopback origin")
     configuration = args.configuration.resolve()
     try:
-        profile = profile_configuration(read(configuration))
+        profile = check_profile(read(configuration))
+        if args.edit_demo_executable:
+            demo_count_leaf(profile.tree)
     except (Error, OSError, ValueError) as error:
         parser.error(str(error))
-    if any(target.script_directory or target.instance_argv for target in profile.targets.values()):
-        parser.error("Use a profile without workflow-selected scripts or instance argv")
+    can_configure = args.edit_demo_executable or args.edit_local_profile
+    operations = OPERATIONS | {"configure"} if can_configure else OPERATIONS
     command = [
         sys.executable, str(Path(__file__).with_name("orchestrator").resolve()),
         "--configuration", str(configuration), "exchange",
@@ -116,23 +178,49 @@ def main():
             except (ValueError, RecursionError, TimeoutError):
                 self.reply(400)
                 return
-            operation = request.get("operation") if isinstance(request, dict) else None
-            if not isinstance(operation, str) or operation not in OPERATIONS:
+            wrapped = isinstance(request, dict) and "backend_profile" in request
+            message = request.get("request") if wrapped else request
+            operation = message.get("operation") if isinstance(message, dict) else None
+            if not isinstance(operation, str) or operation not in operations:
                 self.reply(403)
                 return
             try:
+                if wrapped or operation == "configure":
+                    if not can_configure:
+                        self.reply(403)
+                        return
+                    machine = check_profile(read(configuration))
+                    if wrapped:
+                        check("execution-service#/$defs/profiledRequest", request, "invalid_request")
+                        candidate = check_profile(request["backend_profile"], machine)
+                    else:
+                        check("execution-service#/$defs/request", request, "invalid_request")
+                        candidate = check_profile({"backend": IDENTITY, "configuration": request["configuration"]})
+                    if args.edit_demo_executable:
+                        check_demo_change(machine, candidate)
                 completed = subprocess.run(
                     command, input=body, stdout=subprocess.PIPE, check=True, timeout=75,
                 )
                 response = json.loads(completed.stdout)
-                if operation == "describe" and "result" in response:
+                if operation in {"describe", "configure"} and "result" in response:
                     header = response["result"]["__backend"]
-                    header["operations"] = [op for op in header["operations"] if op in OPERATIONS]
+                    header["operations"] = [op for op in header["operations"] if op in operations]
                     for field in (
-                        "configuration", "configuration_schema", "configuration_file",
-                        "configuration_section_renames", "workflow_locations",
+                        "configuration_file", "configuration_section_renames",
+                        "workflow_locations",
                     ):
                         header.pop(field, None)
+                    if args.edit_demo_executable:
+                        header["configuration_schema"] = demo_configuration_schema(header["configuration"])
+                    elif not can_configure:
+                        header.pop("configuration", None)
+                        header.pop("configuration_schema", None)
+                        header.pop("workflow_configuration", None)
+            except Error as error:
+                response = {
+                    "version": 1, "operation": operation,
+                    "error": {"code": error.code, "message": str(error)},
+                }
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 print(f"Coral exchange failed: {error}", file=sys.stderr)
                 response = {

@@ -436,8 +436,12 @@
           ? await window.electron.workflow.readLocal(path)
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
+        const document = JSON.parse(content)
+        const workflow = desktop
+          ? workflowService.openDocument(document)
+          : await workflowService.openBrowserDocument(document)
         await importGraphData(
-          workflowService.openDocument(JSON.parse(content)) as Parameters<
+          workflow as Parameters<
             typeof importGraphData
           >[0],
           opened && { kind: 'local', source: opened.source }
@@ -698,7 +702,8 @@
 
   const handleGraphSave = async (
     downloadCopy = false,
-    dashboards?: DashboardDocument
+    dashboards?: DashboardDocument,
+    includeProfile = true
   ) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack) {
@@ -710,6 +715,21 @@
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
+        if (!desktop) {
+          const network = snapshotWorkflow(dashboards)
+          const data = workflowService.saveBrowserDocument(network, includeProfile)
+          const url = URL.createObjectURL(
+            new Blob([JSON.stringify(data, null, 2)], {
+              type: 'application/json',
+            })
+          )
+          const link = globalThis.document.createElement('a')
+          link.href = url
+          link.download = `${currentProjectState.name || 'graph'}.json`
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+          return true
+        }
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -985,7 +1005,7 @@
         <SidebarGroupButtonItem
           label="Save"
           onclick={() => handleGraphSave()}
-          disabled={!desktop || savingGraph}
+          disabled={savingGraph}
         />
         {#if canSaveArchive}
           <SidebarGroupButtonItem
@@ -997,8 +1017,15 @@
         <SidebarGroupButtonItem
           label="Download Graph"
           onclick={() => handleGraphSave(true)}
-          disabled={!desktop || savingGraph}
+          disabled={savingGraph}
         />
+        {#if !desktop && workflowService.workflowProfileAvailable}
+          <SidebarGroupButtonItem
+            label="Download Graph without backend configuration"
+            onclick={() => handleGraphSave(true, undefined, false)}
+            disabled={savingGraph}
+          />
+        {/if}
       {/snippet}
     </SidebarGroupButton>
   {/if}
@@ -1018,11 +1045,11 @@
       <SettingsIcon width="30px" height="30px" />
     {/snippet}
     {#snippet items()}
+      <SidebarGroupButtonItem
+        label="Frontend Settings"
+        onclick={() => frontendSettings?.open()}
+      />
       {#if desktop}
-        <SidebarGroupButtonItem
-          label="Frontend Settings"
-          onclick={() => frontendSettings?.open()}
-        />
         <SidebarGroupButtonItem
           label="Backend Settings"
           disabled={!workflowService.operations.includes('configure')}
@@ -1076,14 +1103,23 @@
       modalId="settings-modal"
       scope="backend"
     />
-    <Settings
-      bind:this={frontendSettings}
-      modalId="frontend-settings-modal"
-      scope="frontend"
-    />
   {:else}
-    <BrowserBackendSettings bind:this={browserBackendSettings} />
+    <BrowserBackendSettings
+      bind:this={browserBackendSettings}
+      onConfigure={() => backendSettings?.open()}
+    />
+    <Settings
+      bind:this={backendSettings}
+      modalId="browser-executables-settings-modal"
+      scope="backend"
+      onSaveWorkflow={() => handleGraphSave(true)}
+    />
   {/if}
+  <Settings
+    bind:this={frontendSettings}
+    modalId="frontend-settings-modal"
+    scope="frontend"
+  />
 
 <Modal id={loginModalId}>
   <LoginForm modalId={loginModalId} />

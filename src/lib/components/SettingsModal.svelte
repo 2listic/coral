@@ -2,7 +2,10 @@
   import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
-  import { frontendSettingsState } from '../stores/frontendSettings.svelte'
+  import {
+    browserFrontendSettingsSchema,
+    frontendSettingsState,
+  } from '../stores/frontendSettings.svelte'
   import { graphStackState } from '../stores/graphStack.svelte'
   import { getNodesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
@@ -20,11 +23,15 @@
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
-  let { modalId, scope }: { modalId: string; scope: 'backend' | 'frontend' } =
-    $props()
+  let { modalId, scope, onSaveWorkflow }: {
+    modalId: string
+    scope: 'backend' | 'frontend'
+    onSaveWorkflow?: () => Promise<boolean>
+  } = $props()
   const title = $derived(
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
+  const desktop = Boolean(window.electron)
   let parameters = $state<ParameterTree>()
   let configurationSchema = $state.raw<ConfigurationSchema>()
   let sectionRenames = $state<ConfigurationSectionRename[]>([])
@@ -63,7 +70,11 @@
   async function loadConfiguration() {
     parameters = undefined
     configurationSchema =
-      scope === 'frontend' ? frontendSettingsSchema : undefined
+      scope === 'frontend'
+        ? desktop
+          ? frontendSettingsSchema
+          : browserFrontendSettingsSchema
+        : undefined
     sectionRenames = []
     importedTarget = undefined
     error = ''
@@ -94,9 +105,13 @@
     try {
       const draft = $state.snapshot(parameters)
       const mcpChanged =
-        scope === 'frontend' && mcpSettings(draft) !== savedMcpSettings
+        desktop &&
+        scope === 'frontend' &&
+        mcpSettings(draft) !== savedMcpSettings
       const profileChanged =
-        scope === 'frontend' && frontendSettingsState.changesPiProfile(draft)
+        desktop &&
+        scope === 'frontend' &&
+        frontendSettingsState.changesPiProfile(draft)
       if (scope === 'frontend') {
         if (
           frontendSettingsState.changesBackend(draft) &&
@@ -117,6 +132,9 @@
         await canvasActivityState.track('Saving frontend settings', () =>
           frontendSettingsState.save(draft)
         )
+      } else if (onSaveWorkflow && workflowService.workflowProfileAvailable) {
+        await workflowService.saveBrowserProfile(draft, backendRevision)
+        if (!(await onSaveWorkflow())) return
       } else {
         await canvasActivityState.track('Saving backend settings', () =>
           workflowService.configure(draft, backendRevision, importedTarget)
@@ -184,7 +202,7 @@
             onEdit={() => {}}
           />
         </fieldset>
-        {#if scope === 'frontend'}
+        {#if desktop && scope === 'frontend'}
           <McpConnectionStatus />
           <PiProfileStatus />
         {/if}
@@ -200,11 +218,11 @@
         >Cancel</Button
       >
       {#if parameters}
-        <Button onclick={importConfiguration} disabled={busy}
-          >Import from file</Button
-        >
+        {#if desktop}
+          <Button onclick={importConfiguration} disabled={busy}>Import from file</Button>
+        {/if}
         <Button variant="action" onclick={saveConfiguration} disabled={busy}
-          >Save</Button
+          >{onSaveWorkflow && workflowService.workflowProfileAvailable ? 'Save to workflow' : 'Save'}</Button
         >
       {/if}
     </div>

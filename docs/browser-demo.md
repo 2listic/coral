@@ -22,11 +22,24 @@ Once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
 docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend
 ```
 
-Serve the frontend locally as above. Open the **Open demo** link printed by the
-container. It opens **Settings → Backend Settings** with **Local Python**
-selected and the session token filled in. Select **Connect**, then use
+Open the **Open demo** link printed by the container. It opens the
+[Pages demo](https://2listic.github.io/coral/demo/) and asks you to connect to
+the Python backend on your computer. Select **Connect** and allow loopback
+access if the browser asks. Then use
 **Run → Validate graph** and **Run → Run new job**. The bundled profile
 generates a parameter file and runs `wc -l` inside the container.
+
+The link carries the session token in its fragment. The demo removes it on
+startup and sends it only to `http://127.0.0.1:8765/exchange` after you select
+**Connect**. A denied permission or an unavailable connector leaves the mock
+active. Check the Docker port mapping and the browser's site permissions and
+try again. If the connector rejects the token, reopen the link from the current
+container. See [Chrome's Local Network Access guide](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access).
+
+Without the link, open **Settings → Backend Settings → Connect local backend**
+on Pages, paste the token printed by Docker or the native bridge, and select
+**Connect**. The regular backend dropdown on Pages still offers mock and
+remote Python.
 
 `docker run ghcr.io/2listic/coral-backend` starts the same backend. The browser
 needs the `-p 127.0.0.1:8765:8765` mapping to reach it from the host.
@@ -39,17 +52,17 @@ docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend \
   --demo-url http://127.0.0.1:4173/demo/
 ```
 
-The bridge accepts requests from the origin of the demo URL. The image defaults
-to `http://127.0.0.1:4173/demo/`. The browser removes the token from the URL
-fragment at startup and keeps credentials in memory for the current page.
+The bridge accepts requests from the origin of the demo URL. With the local
+override, the link opens **Backend Settings** with **Local Python** selected.
 
 ## Connect to a remote Python backend
 
 Open **Settings → Backend Settings**, select **Remote Python**, and enter the
 full HTTPS exchange URL and its session token. The browser sends the token in
-the Authorization header and rejects redirects. **Local Python** is available
-when the web editor runs on a loopback origin. Electron continues to use its
-desktop backend profile settings.
+the Authorization header and rejects redirects. The regular Pages selector
+offers mock and remote Python. The **Local Python** option is available in the
+selector when the web editor runs on a loopback origin. Electron continues to
+use its desktop backend profile settings.
 
 The bridge can stay on loopback behind an HTTPS reverse proxy. Start it with the
 exact editor origin, for example `--origin https://2listic.github.io` for the
@@ -82,7 +95,31 @@ python3 -m venv .venv.local
 Open **Settings → Backend Settings**, select **Local Python**, paste the
 printed session token, and select **Connect**.
 The app loads the Python example and clears the previous run list. Validate
-and submit it through **Run**. The backend writes the
-run records under `/tmp/coral-browser-demo/runs`.
-The bridge accepts profiles with fixed executable selection and without
-workflow-defined argument lists.
+and submit it through **Run**. The backend writes the run records under
+`/tmp/coral-browser-demo/runs`.
+
+## Executables and frontend preferences
+
+After connecting to a backend that advertises configuration editing, use
+**Settings → Backend Settings → Configure executables**. This opens Coral's
+backend configuration editor. With the bundled Docker profile, edit
+**Executables → CountLines → argv → 0**. Its choices are `-l` for lines, `-w`
+for words, and `-c` for bytes. The bridge validates the other fields against
+its trusted profile before applying any changes.
+
+Select **Save to workflow** to attach the configuration to the network and
+download the JSON. Reimport it with the same compatible Python backend to
+restore the settings and registry. **Export with backend configuration**
+produces the portable version, which uses the backend machine profile for
+host resources and executable paths. The endpoint and token are session data
+and are omitted from both downloads.
+
+For the native bridge, add `--edit-demo-executable` with the bundled profile
+to enable the same editor. To edit a full profile, a trusted local web page
+can use a native bridge started with `--edit-local-profile`. The bridge
+continues to reject workflow-selected scripts and unrestricted instance
+argument lists. A remote HTTPS backend can offer its own authenticated
+configuration and workflow-profile capabilities.
+
+**Settings → Frontend Settings** saves browser preferences for theme, preview
+refresh, notification durations, and activity animation on the current origin.
