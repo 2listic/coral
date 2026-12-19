@@ -134,6 +134,8 @@
   let pending = $state(false)
   let error = $state('')
   const view = $derived(config.views[viewId])
+  const findDefinition = (type: string) =>
+    isNodeInRegistry(type) ? getNodeData(type) : undefined
   const controls = $derived(dashboardInputControls(config))
   const reservedInputs = $derived(
     new Set(controls.map(({ destination }) => dashboardInputKey(destination)))
@@ -149,11 +151,12 @@
         )
       )
       const groups = [
-        ...dashboardFields(workflow),
-        ...dashboardFields(workflow, [
-          ...explicit,
-          ...controls.map(({ destination }) => destination),
-        ]),
+        ...dashboardFields(workflow, undefined, findDefinition),
+        ...dashboardFields(
+          workflow,
+          [...explicit, ...controls.map(({ destination }) => destination)],
+          findDefinition
+        ),
       ]
       return new Map(
         groups.flatMap(({ name, fields }) =>
@@ -201,11 +204,7 @@
           validSliderRange(destinationField, sliderStart, sliderEnd)))
   )
   const declared = $derived(
-    workflow
-      ? declaredArtifacts(workflow.workflow, (type) =>
-          isNodeInRegistry(type) ? getNodeData(type) : undefined
-        )
-      : []
+    workflow ? declaredArtifacts(workflow.workflow, findDefinition) : []
   )
   const artifactNames = $derived(
     new Map(
@@ -1686,14 +1685,14 @@
 {/snippet}
 
 {#snippet inputFields(fields?: DashboardInputSource[])}
-  {@const groups = (workflow ? dashboardFields(workflow, fields) : []).flatMap(
-    (group) => {
-      const available = group.fields.filter(
-        ({ source }) => !reservedInputs.has(dashboardInputKey(source))
-      )
-      return available.length ? [{ ...group, fields: available }] : []
-    }
-  )}
+  {@const groups = (
+    workflow ? dashboardFields(workflow, fields, findDefinition) : []
+  ).flatMap((group) => {
+    const available = group.fields.filter(
+      ({ source }) => !reservedInputs.has(dashboardInputKey(source))
+    )
+    return available.length ? [{ ...group, fields: available }] : []
+  })}
   {#key workflow}
     {#each groups as group (group.key)}
       <fieldset disabled={pending}>
