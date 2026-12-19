@@ -2,6 +2,7 @@ import type {
   LocalWorkflowSource,
   SavedWorkflow,
 } from '../src/lib/types/executionService.js'
+import type { BackendSettingsDocument } from '../src/lib/types/settingsFile.js'
 
 export type Endpoint = { node: string; port: string }
 export type Ports = Record<string, Endpoint>
@@ -9,6 +10,7 @@ export type LinkedWorkflowFile = {
   source: LocalWorkflowSource
   path: string
   wrapper?: string
+  backend_profile?: { document: BackendSettingsDocument; digest?: string }
 }
 export type WorkflowNode = Record<string, unknown> & {
   kind: string
@@ -88,6 +90,11 @@ export function compactWorkflow(
 
 export function executionWorkflow(document: LinkedDocument): SavedWorkflow {
   const links: { node_path: string[]; path: string; revision: string }[] = []
+  const profiles: Array<
+    NonNullable<LinkedWorkflowFile['backend_profile']> & {
+      node_path: string[]
+    }
+  > = []
   function collect(graph: WorkflowGraph, parent: string[]) {
     for (const [key, node] of Object.entries(graph.nodes)) {
       const node_path = [...parent, node.id ?? key]
@@ -98,6 +105,8 @@ export function executionWorkflow(document: LinkedDocument): SavedWorkflow {
           path: file.path,
           revision: file.source.revision,
         })
+      if (file?.backend_profile)
+        profiles.push({ node_path, ...file.backend_profile })
       if (node.workflow) collect(node.workflow, node_path)
     }
   }
@@ -106,7 +115,11 @@ export function executionWorkflow(document: LinkedDocument): SavedWorkflow {
     ...document,
     workflow: compactWorkflow(document.workflow, () => undefined),
     ...(links.length && {
-      extensions: { ...document.extensions, linked_workflow_revisions: links },
+      extensions: {
+        ...document.extensions,
+        linked_workflow_revisions: links,
+        ...(profiles.length && { linked_workflow_profiles: profiles }),
+      },
     }),
   }
 }

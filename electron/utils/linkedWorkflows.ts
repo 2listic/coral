@@ -5,6 +5,7 @@ import type {
   LocalWorkflowTarget,
   SavedWorkflow,
 } from '../../src/lib/types/executionService.js'
+import type { BackendSettingsDocument } from '../../src/lib/types/settingsFile.js'
 import {
   asLinkedDocument,
   compactWorkflow,
@@ -23,6 +24,15 @@ const directions = ['inputs', 'outputs'] as const
 const same = isDeepStrictEqual
 
 function interfaceFor(document: LinkedDocument) {
+  const name = document.extensions?.['dealiix.linked_interface.v1']
+  if (name !== undefined) {
+    const node = typeof name === 'string' && document.workflow.nodes[name]
+    if (!node || node.kind !== 'group' || !node.workflow)
+      throw new Error(
+        'The linked workflow interface must name a top-level group.'
+      )
+    return { wrapper: name as string, node }
+  }
   const entries = Object.entries(document.workflow.nodes)
   const [key, node] = entries[0] ?? []
   const wrapper =
@@ -143,6 +153,21 @@ export async function resolveWorkflowLinks(
             new Set([...ancestors, canonical])
           )
           const { node: exported, wrapper } = interfaceFor(referenced)
+          const association = referenced.backend_configuration
+          const backend_profile =
+            association &&
+            ('path' in association
+              ? {
+                  document: JSON.parse(
+                    (
+                      await readLocalWorkflow(
+                        resolve(loaded.source.directory, association.path)
+                      )
+                    ).content
+                  ) as BackendSettingsDocument,
+                  digest: association.digest,
+                }
+              : { document: association })
           const unwrap = !exported.metadata?.linked_workflow
           const body = unwrap ? exported.workflow! : referenced.workflow
           const boundary = (direction: (typeof directions)[number]) =>
@@ -196,6 +221,7 @@ export async function resolveWorkflowLinks(
               path,
               source: loaded.source,
               wrapper: unwrap ? wrapper : undefined,
+              ...(backend_profile && { backend_profile }),
             },
           }
           delete node.link
@@ -304,6 +330,7 @@ export async function saveLinkedWorkflow(
       ? {
           ...document.workflow,
           nodes: {
+            ...(wrapper !== undefined && document.workflow.nodes),
             [wrapperKey]: {
               ...(wrapper === undefined
                 ? { kind: 'group', name: group.name }

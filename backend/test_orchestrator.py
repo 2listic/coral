@@ -1207,6 +1207,66 @@ printf 'message to stderr' >&2
         self.assertEqual(error["code"], "invalid_edge")
         self.assertIn("at most 1", error["message"])
 
+    def test_linked_parameters_use_the_child_profile_for_validation_and_execution(self):
+        template = self.root / "linked-template.json"
+        write(template, {"steps": 4})
+        active = self.exchange("describe")["result"]
+        type_name = "orchestrator::LinkedParameters"
+        self.assertNotIn(type_name, active)
+        child_profile = self.read_profile()
+        child_profile["Parameters"] = {
+            "LinkedParameters": {
+                key: leaf(value, "[Anything]", "")
+                for key, value in {
+                    "filename": "settings.json",
+                    "template": str(template),
+                    "dependency_ports": "false",
+                }.items()
+            }
+        }
+        profile_entry = {
+            "node_path": ["child"],
+            "document": {"backend": {"id": "orchestrator"}, "configuration": child_profile},
+        }
+        network = {
+            "version": 1,
+            "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                type_name: {
+                    "inputs": {"template": {"name": "Template", "type": "orchestrator::file"}},
+                    "outputs": {"Output files": {"name": "Parameter file", "type": "orchestrator::file"}},
+                },
+            }},
+            "workflow": {"nodes": {
+                "0": {
+                    "id": "child", "kind": "group", "inputs": {}, "outputs": {},
+                    "workflow": {"nodes": {"0": {"kind": "registered", "type": type_name}}, "edges": {}},
+                },
+            }, "edges": {}},
+            "extensions": {"linked_workflow_profiles": [profile_entry]},
+        }
+        request = {
+            "network": network,
+            **{key: active["__backend"][key] for key in ("registry_digest", "configuration_digest")},
+        }
+        validation = self.exchange("validate", **request)
+        self.assertTrue(validation["result"]["valid"], validation)
+        submitted = self.exchange("submit", **request)
+        run_id = submitted["result"]["run_id"]
+        for _ in range(25):
+            result = self.exchange("status", run_id=run_id)["result"]
+            if result["state"] == "succeeded":
+                break
+            self.assertIn(result["state"], {"queued", "running"}, result)
+            time.sleep(0.1)
+        self.assertEqual(result["state"], "succeeded")
+        self.assertEqual(self.exchange("describe")["result"], active)
+
+        profile_entry["digest"] = "sha256:" + "0" * 64
+        error = self.exchange("validate", **request)["error"]
+        self.assertEqual(error["code"], "workflow_profile_mismatch")
+        self.assertEqual(error["node_path"], ["child"])
+
     def test_parameters_node_materializes_a_file_for_a_downstream_program(self):
         import yaml
 
