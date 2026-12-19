@@ -9,18 +9,29 @@ import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from protocol import Error, IDENTITY, check, profile_configuration, read
 
 
 HOST = "127.0.0.1"
 PORT = 8765
-OPERATIONS = {"describe", "validate", "submit", "status"}
+RESULT_OPERATIONS = {"outputs", "artifact"}
+OPERATIONS = {"describe", "validate", "submit", "status"} | RESULT_OPERATIONS
 MAX_BODY = 2 * 1024 * 1024
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
 COUNT_FLAGS = ("-l", "-w", "-c")
 COUNT_PATH = ("Executables", "CountLines", "argv", "0")
+
+
+def port_number(text):
+    try:
+        port = int(text)
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError("the port must be an integer from 1 to 65535")
+    return port
 
 
 def check_profile(document, machine=None):
@@ -79,6 +90,8 @@ def main():
     parser.add_argument("--origin", help="Exact origin of the browser demo")
     parser.add_argument("--demo-url", help="Demo page URL, also used to derive its allowed origin")
     parser.add_argument("--container", action="store_true", help="Listen on all interfaces inside a container")
+    parser.add_argument("--published-port", type=port_number, default=PORT,
+                        help="Host loopback port (bind port for a native bridge)")
     parser.add_argument("--configuration", required=True, type=Path)
     editing = parser.add_mutually_exclusive_group()
     editing.add_argument("--edit-demo-executable", action="store_true", help="Allow changing the counting mode of the bundled executable")
@@ -117,14 +130,18 @@ def main():
     ]
     token = secrets.token_urlsafe(32)
     authorization = ("Bearer " + token).encode()
+    published_host = f"{HOST}:{args.published_port}"
+    published_hosts = {published_host, HOST} if args.published_port == 80 else {published_host}
 
     class Bridge(BaseHTTPRequestHandler):
         timeout = 10
 
         def allowed(self):
+            hosts = self.headers.get_all("Host", [])
             return (
                 self.path == "/exchange"
-                and self.headers.get_all("Host") == [f"{HOST}:{PORT}"]
+                and len(hosts) == 1
+                and hosts[0] in published_hosts
                 and self.headers.get_all("Origin") == [allowed_origin]
             )
 
@@ -193,6 +210,8 @@ def main():
                     if wrapped:
                         check("execution-service#/$defs/profiledRequest", request, "invalid_request")
                         candidate = check_profile(request["backend_profile"], machine)
+                        if operation in RESULT_OPERATIONS and candidate.runs_directory != machine.runs_directory:
+                            raise Error("invalid_configuration", "Results must belong to the configured runs directory")
                     else:
                         check("execution-service#/$defs/request", request, "invalid_request")
                         candidate = check_profile({"backend": IDENTITY, "configuration": request["configuration"]})
@@ -230,11 +249,13 @@ def main():
             self.reply(200, response)
 
     listen = "0.0.0.0" if args.container else HOST
-    with ThreadingHTTPServer((listen, PORT), Bridge) as server:
-        print(f"Coral demo bridge: http://{HOST}:{PORT}/exchange")
+    listen_port = PORT if args.container else args.published_port
+    with ThreadingHTTPServer((listen, listen_port), Bridge) as server:
+        print(f"Coral demo bridge: http://{published_host}/exchange")
         print(f"Allowed origin: {allowed_origin}")
         if demo:
-            print(f"Open demo: {demo._replace(fragment=f'coral-demo-token={token}').geturl()}")
+            fragment = urlencode({"coral-demo-token": token, "coral-demo-port": args.published_port})
+            print(f"Open demo: {demo._replace(fragment=fragment).geturl()}")
         print(f"Session token: {token}", flush=True)
         try:
             server.serve_forever()

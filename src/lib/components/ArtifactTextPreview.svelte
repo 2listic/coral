@@ -1,11 +1,9 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { workflowService } from '../stores/workflowService.svelte'
-  import {
-    copyRunArtifactSource,
-    executionVersion,
-    type RunArtifact,
-    type RunArtifactSource,
+  import type {
+    RunArtifact,
+    RunArtifactSource,
   } from '../types/executionService'
   import Button from './layout/Button.svelte'
 
@@ -69,14 +67,11 @@
     if (!current || downloading) return
     downloading = true
     try {
-      await window.electron.workflow.downloadArtifact({
-        version: executionVersion,
-        operation: 'artifact',
-        run_id: current.runId,
-        offset: 0,
-        artifact_revision: current.artifact.artifact_revision,
-        ...copyRunArtifactSource(current.source),
-      })
+      await workflowService.downloadArtifact(
+        current.runId,
+        current.source,
+        current.artifact.artifact_revision
+      )
     } catch (reason) {
       if (current === file)
         error = reason instanceof Error ? reason.message : String(reason)

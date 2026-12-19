@@ -1,4 +1,5 @@
 import { pendingSubmit } from './pendingSubmit'
+import { downloadBrowserFile } from '../utils/downloadBrowserFile'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
@@ -574,6 +575,34 @@ export const workflowService = {
       files,
       path: reply.result.node_paths?.[key],
     }))
+  },
+
+  async downloadArtifact(
+    run_id: string,
+    source: RunArtifactSource,
+    artifact_revision?: string
+  ) {
+    const bridge = window.electron?.workflow
+    if (bridge) {
+      return bridge.downloadArtifact({
+        version: executionVersion,
+        operation: 'artifact',
+        run_id,
+        ...copyRunArtifactSource(source),
+        offset: 0,
+        artifact_revision,
+      })
+    }
+    const { chunks } = await workflowService.artifactBytes(
+      run_id,
+      source,
+      artifact_revision,
+      new AbortController().signal
+    )
+    downloadBrowserFile(
+      new Blob(chunks, { type: 'application/octet-stream' }),
+      source.name
+    )
   },
 
   async artifactBytes(

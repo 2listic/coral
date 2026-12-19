@@ -7,6 +7,6 @@ export function isTextArtifact(artifact: RunArtifact) {
     mediaType === 'application/json' ||
     mediaType === 'application/xml' ||
     (mediaType === 'application/octet-stream' &&
-      /\.(txt|log|csv|tsv|md|json|xml)$/i.test(artifact.name))
+      /\.(txt|log|csv|tsv|md|json|xml|prm)$/i.test(artifact.name))
   )
 }

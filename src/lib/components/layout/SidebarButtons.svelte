@@ -16,6 +16,7 @@
   } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/openNewWindow'
+  import { downloadBrowserFile } from '../../utils/downloadBrowserFile'
   import Modal, { getModal } from './Modal.svelte'
   import WorkflowArchiveModal from './WorkflowArchiveModal.svelte'
   import { buildVtkVisualizerUrl } from '../../vtk/vtkVisualizerUrl'
@@ -718,16 +719,12 @@
         if (!desktop) {
           const network = snapshotWorkflow(dashboards)
           const data = workflowService.saveBrowserDocument(network, includeProfile)
-          const url = URL.createObjectURL(
+          downloadBrowserFile(
             new Blob([JSON.stringify(data, null, 2)], {
               type: 'application/json',
-            })
+            }),
+            `${currentProjectState.name || 'graph'}.json`
           )
-          const link = globalThis.document.createElement('a')
-          link.href = url
-          link.download = `${currentProjectState.name || 'graph'}.json`
-          link.click()
-          setTimeout(() => URL.revokeObjectURL(url), 1000)
           return true
         }
         if (origin?.kind === 'archive') {
@@ -882,7 +879,7 @@
             disabled={runActionPending}
           />
         {/if}
-        {#if desktop && workflowService.operations.includes('status')}
+        {#if workflowService.operations.includes('status')}
           <SidebarGroupButtonItem
             label="Reconnect to run"
             onclick={() => getModal(reconnectModalId)?.open()}
@@ -1168,15 +1165,14 @@
             <button
               onclick={() =>
                 runAction(async () => {
-                  await window.electron.workflow.downloadArtifact({
-                    version: 1,
-                    operation: 'artifact',
-                    run_id: outputsRunId,
-                    name: artifact.name,
-                    offset: 0,
-                    artifact_revision: artifact.artifact_revision,
-                    ...(path ? { node_path: path } : { qualified_id: key }),
-                  })
+                  await workflowService.downloadArtifact(
+                    outputsRunId,
+                    {
+                      name: artifact.name,
+                      ...(path ? { node_path: path } : { qualified_id: key }),
+                    },
+                    artifact.artifact_revision
+                  )
                 })}>Download</button
             >
           {/if}

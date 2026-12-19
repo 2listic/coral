@@ -6,7 +6,10 @@ import type {
 } from '../types/frontendSettings'
 import type { ParameterTree } from '../types/parameterTypes'
 import { assertConfiguration } from '../parameters/configurationSchema'
-import { sharedFrontendDefaults } from '../parameters/frontendPreferenceDefaults'
+import {
+  frontendPreference,
+  sharedFrontendDefaults,
+} from '../parameters/frontendPreferenceDefaults'
 import { workflowService } from './workflowService.svelte'
 import { auth } from './auth.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
@@ -14,7 +17,13 @@ import { toastState } from './toastsStore.svelte'
 import { workflowAssistant } from './workflowAssistant.svelte'
 
 let configuration = $state<FrontendSettingsSnapshot['configuration']>()
-const browserDefaults = sharedFrontendDefaults()
+const browserDefaults = {
+  ...sharedFrontendDefaults(),
+  'VTK visualizer URL': frontendPreference(
+    '',
+    'HTTP(S) endpoint for the VTK visualizer.'
+  ),
+}
 const browserStorageKey = 'coral.frontend-settings'
 export const browserFrontendSettingsSchema = {
   ...frontendSettingsSchema,
@@ -23,11 +32,10 @@ export const browserFrontendSettingsSchema = {
       Object.hasOwn(browserDefaults, key)
     )
   ),
-  required: Object.keys(browserDefaults),
+  required: Object.keys(sharedFrontendDefaults()),
   additionalProperties: false,
 }
-let browserConfiguration =
-  $state<ReturnType<typeof sharedFrontendDefaults>>(browserDefaults)
+let browserConfiguration = $state(browserDefaults)
 
 function applyBrowserSettings(draft: ParameterTree) {
   assertConfiguration(draft, browserFrontendSettingsSchema)
@@ -42,7 +50,24 @@ function applyBrowserSettings(draft: ParameterTree) {
     throw new Error(
       'Preview refresh interval must be 100 to 60000 milliseconds.'
     )
-  browserConfiguration = draft as typeof browserConfiguration
+  const visualizer = draft['VTK visualizer URL']
+  const address = typeof visualizer === 'object' && visualizer?.value
+  if (typeof address === 'string' && address) {
+    const url = URL.canParse(address) ? new URL(address) : undefined
+    if (
+      !url ||
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password
+    )
+      throw new Error(
+        'VTK visualizer URL must be an HTTP(S) URL without credentials.'
+      )
+  }
+  browserConfiguration = {
+    ...browserDefaults,
+    ...draft,
+  } as typeof browserConfiguration
   toastState.useFrontendDurations(browserConfiguration)
 }
 
@@ -97,7 +122,10 @@ export const frontendSettingsState = {
     return configuration?.Theme.value ?? browserConfiguration.Theme.value
   },
   get visualizerUrl() {
-    return configuration?.['VTK visualizer URL'].value ?? ''
+    return (
+      configuration?.['VTK visualizer URL'].value ??
+      browserConfiguration['VTK visualizer URL'].value
+    )
   },
   get projectServerUrl() {
     return configuration?.['Project server URL'].value ?? ''

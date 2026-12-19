@@ -55,6 +55,18 @@ docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend \
 The bridge accepts requests from the origin of the demo URL. With the local
 override, the link opens **Backend Settings** with **Local Python** selected.
 
+If the default port is occupied, publish the container on another loopback port
+and pass that same port to the bridge. The container still listens on 8765.
+
+```sh
+docker run --rm -p 127.0.0.1:18765:8765 ghcr.io/2listic/coral-backend \
+  --demo-url https://2listic.github.io/coral/demo/ --published-port 18765
+```
+
+The link fills in the port as well as the token. For manual pairing, enter
+the port in **Backend Settings**. Changing the port clears the token field.
+For a native bridge, `--published-port` also changes the listening port.
+
 ## Connect to a remote Python backend
 
 Open **Settings → Backend Settings**, select **Remote Python**, and enter the
@@ -122,4 +134,19 @@ argument lists. A remote HTTPS backend can offer its own authenticated
 configuration and workflow-profile capabilities.
 
 **Settings → Frontend Settings** saves browser preferences for theme, preview
-refresh, notification durations, and activity animation on the current origin.
+refresh, notification durations, activity animation, and the optional VTK
+visualizer URL on the current origin.
+
+## Reopen run results
+
+Connect to the backend with the same run storage and reopen the workflow.
+Use **Run → Reconnect to run** with the run ID, then **Run → View latest
+outputs**. The orchestrator validates the workflow for reconnecting and checks
+the producer, filename, and revision when reading artifacts. Run storage can
+persist across bridge restarts.
+
+The browser can preview text and download files up to 32 MiB. For VTK/PVD
+results, open the viewer link advertised by the backend, or set a visualizer
+URL when the backend lists a path under the viewer's shared data directory.
+With `coral-visualizer:v0.3.0`, the link can open the viewer while leaving its
+default dataset selected. Check the pipeline for the requested filename.
