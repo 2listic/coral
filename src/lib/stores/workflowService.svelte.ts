@@ -350,11 +350,20 @@ export const workflowService = {
     if ('error' in reply) throw new WorkflowRequestError(reply.error)
     if (reply.operation !== 'describe')
       throw new Error('Expected the backend registry')
-    browserExchange = transport
+    const header = reply.result?.__backend
+    if (
+      typeof header?.id !== 'string' ||
+      typeof header.configuration_digest !== 'string' ||
+      typeof header.registry_digest !== 'string' ||
+      !Array.isArray(header.operations)
+    )
+      throw new Error('Expected a Coral v1 registry.')
     workflowService.adoptBackend(reply.result, true)
+    browserExchange = transport
   },
 
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
+    const canvas = document ? canvasRegistry(document) : undefined
     if (backendChanged) {
       openSource = undefined
       paletteLoading = false
@@ -369,7 +378,7 @@ export const workflowService = {
       graphStackState.reset()
     }
     enabled = document !== null
-    if (document) acceptRegistry(document)
+    if (document) acceptRegistry(document, canvas)
     else if (backendChanged) {
       registry = undefined
       setServiceRegistry({})
@@ -583,7 +592,10 @@ export function obsolete(message: string): void {
 
 // ── Private helpers ──
 
-function acceptRegistry(document: RegistryDocument) {
+function acceptRegistry(
+  document: RegistryDocument,
+  canvas = canvasRegistry(document)
+) {
   if (
     registry &&
     (registry.__backend.id !== document.__backend.id ||
@@ -594,12 +606,11 @@ function acceptRegistry(document: RegistryDocument) {
     unavailableStatus = {}
     canvasRunState.clear()
   }
-  document = canvasRegistry(document)
-  registry = document
+  registry = canvas
   const skipped = setServiceRegistry(
-    openSource ? editorDefinitions(openSource, document) : document
+    openSource ? editorDefinitions(openSource, canvas) : canvas
   )
-  showUnavailableTargets(document)
+  showUnavailableTargets(canvas)
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,

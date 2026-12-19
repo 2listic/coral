@@ -123,9 +123,37 @@ export function browserMock() {
   return { exchange, example: mockExample }
 }
 
+export function isLocalBrowser({ protocol, hostname }: Location) {
+  return (
+    (protocol === 'http:' || protocol === 'https:') &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(hostname)
+  )
+}
+
 export function localPython(token: string) {
+  if (!isLocalBrowser(window.location))
+    throw new Error('The local Python backend requires a local page.')
+  return pythonBackend('http://127.0.0.1:8765/exchange', token)
+}
+
+export function remotePython(endpoint: string, token: string) {
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    /[?#]/.test(endpoint)
+  )
+    throw new Error(
+      'Enter the HTTPS exchange URL without credentials, query, or fragment.'
+    )
+  return pythonBackend(url.href, token)
+}
+
+function pythonBackend(endpoint: string, token: string) {
   const exchange: BrowserExchange = async (request) => {
-    const response = await fetch('http://127.0.0.1:8765/exchange', {
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -134,16 +162,18 @@ export function localPython(token: string) {
       body: JSON.stringify(request),
       credentials: 'omit',
       redirect: 'error',
+      cache: 'no-store',
+      referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(90_000),
     })
     if (!response.ok)
-      throw new Error(`Local Python bridge returned HTTP ${response.status}.`)
+      throw new Error(`Python backend returned HTTP ${response.status}.`)
     const reply = (await response.json()) as ExecutionReply
     if (
       reply.version !== 1 ||
       (!('error' in reply) && reply.operation !== request.operation)
     )
-      throw new Error('Expected a Coral v1 reply from the local Python bridge.')
+      throw new Error('Expected a Coral v1 reply from the Python backend.')
     return reply
   }
   return { exchange, example: pythonExample }

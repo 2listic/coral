@@ -30,6 +30,7 @@
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
   import Settings from '../SettingsModal.svelte'
+  import BrowserBackendSettings from '../../demo/BrowserBackendSettings.svelte'
   import ProjectsList from '../ProjectsList.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
   import { graphHistoryState } from '../../stores/graphStack.svelte'
@@ -72,6 +73,8 @@
 
   const loginModalId = 'login-modal'
   let backendSettings = $state<ReturnType<typeof Settings>>()
+  let browserBackendSettings =
+    $state<ReturnType<typeof BrowserBackendSettings>>()
   let frontendSettings = $state<ReturnType<typeof Settings>>()
   const projectsModalId = 'projects-modal'
   const saveProjectModalId = 'save-project-modal'
@@ -1010,24 +1013,31 @@
     style="display: none"
   />
 
-  <SidebarGroupButton title="Settings" disabled={disabled || !desktop}>
+  <SidebarGroupButton title="Settings" {disabled}>
     {#snippet icon()}
       <SettingsIcon width="30px" height="30px" />
     {/snippet}
     {#snippet items()}
-      <SidebarGroupButtonItem
-        label="Frontend Settings"
-        onclick={() => frontendSettings?.open()}
-      />
-      <SidebarGroupButtonItem
-        label="Backend Settings"
-        disabled={!workflowService.operations.includes('configure')}
-        onclick={() => backendSettings?.open()}
-      />
-      <SidebarGroupButtonItem
-        label="Import settings from file"
-        onclick={importSettingsFile}
-      />
+      {#if desktop}
+        <SidebarGroupButtonItem
+          label="Frontend Settings"
+          onclick={() => frontendSettings?.open()}
+        />
+        <SidebarGroupButtonItem
+          label="Backend Settings"
+          disabled={!workflowService.operations.includes('configure')}
+          onclick={() => backendSettings?.open()}
+        />
+        <SidebarGroupButtonItem
+          label="Import settings from file"
+          onclick={importSettingsFile}
+        />
+      {:else}
+        <SidebarGroupButtonItem
+          label="Backend Settings"
+          onclick={() => browserBackendSettings?.open()}
+        />
+      {/if}
     {/snippet}
   </SidebarGroupButton>
 {/snippet}
@@ -1060,16 +1070,20 @@
     })
   }}
 />
-<Settings
-  bind:this={backendSettings}
-  modalId="settings-modal"
-  scope="backend"
-/>
-<Settings
-  bind:this={frontendSettings}
-  modalId="frontend-settings-modal"
-  scope="frontend"
-/>
+  {#if desktop}
+    <Settings
+      bind:this={backendSettings}
+      modalId="settings-modal"
+      scope="backend"
+    />
+    <Settings
+      bind:this={frontendSettings}
+      modalId="frontend-settings-modal"
+      scope="frontend"
+    />
+  {:else}
+    <BrowserBackendSettings bind:this={browserBackendSettings} />
+  {/if}
 
 <Modal id={loginModalId}>
   <LoginForm modalId={loginModalId} />
