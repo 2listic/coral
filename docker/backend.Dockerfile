@@ -16,4 +16,4 @@ USER 65534:65534
 EXPOSE 8765/tcp
 STOPSIGNAL SIGINT
 ENTRYPOINT ["python", "-u", "backend/demo_http.py", "--container", "--configuration", "backend/demo.config.json"]
-CMD ["--demo-url", "https://2listic.github.io/coral/demo/"]
+CMD ["--demo-url", "http://127.0.0.1:4173/demo/"]

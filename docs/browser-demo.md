@@ -22,12 +22,11 @@ Once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
 docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend
 ```
 
-Open the **Open demo** link printed by the container, expand the left node
-panel, and select **Connect to Python** above the palette. The browser removes
-the token from the address bar and keeps it for the current page. Chrome may
-ask for local network access. Use **Run → Validate graph** and **Run → Run new
-job**. The bundled profile generates a parameter file and runs `wc -l` inside
-the container.
+Serve the frontend locally as above. Open the **Open demo** link printed by the
+container. It opens **Settings → Backend Settings** with **Local Python**
+selected and the session token filled in. Select **Connect**, then use
+**Run → Validate graph** and **Run → Run new job**. The bundled profile
+generates a parameter file and runs `wc -l` inside the container.
 
 `docker run ghcr.io/2listic/coral-backend` starts the same backend. The browser
 needs the `-p 127.0.0.1:8765:8765` mapping to reach it from the host.
@@ -40,8 +39,31 @@ docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend \
   --demo-url http://127.0.0.1:4173/demo/
 ```
 
-The bridge accepts requests from the origin of the demo URL. The built-in
-default is `https://2listic.github.io`.
+The bridge accepts requests from the origin of the demo URL. The image defaults
+to `http://127.0.0.1:4173/demo/`. The browser removes the token from the URL
+fragment at startup and keeps credentials in memory for the current page.
+
+## Connect to a remote Python backend
+
+Open **Settings → Backend Settings**, select **Remote Python**, and enter the
+full HTTPS exchange URL and its session token. The browser sends the token in
+the Authorization header and rejects redirects. **Local Python** is available
+when the web editor runs on a loopback origin. Electron continues to use its
+desktop backend profile settings.
+
+The bridge can stay on loopback behind an HTTPS reverse proxy. Start it with the
+exact editor origin, for example `--origin https://2listic.github.io` for the
+Pages demo, and use a profile intended for the demo. Configure your existing
+proxy to pass through the editor's Origin and session Authorization headers,
+and set the upstream Host expected by the loopback bridge. An nginx location
+inside an existing TLS virtual host can use:
+
+```nginx
+location = /exchange {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header Host 127.0.0.1:8765;
+}
+```
 
 ## Run the Python backend directly
 
@@ -57,14 +79,10 @@ python3 -m venv .venv.local
   --configuration browser-demo.backend.local
 ```
 
-Expand the left node panel, paste the printed session token, and select
-**Connect to Python**.
+Open **Settings → Backend Settings**, select **Local Python**, paste the
+printed session token, and select **Connect**.
 The app loads the Python example and clears the previous run list. Validate
 and submit it through **Run**. The backend writes the
 run records under `/tmp/coral-browser-demo/runs`.
 The bridge accepts profiles with fixed executable selection and without
 workflow-defined argument lists.
-
-For the Pages version at [`/coral/demo/`](https://2listic.github.io/coral/demo/),
-start the bridge with `--origin https://2listic.github.io`. Chrome may ask for
-local network access when you select **Connect to Python**.
