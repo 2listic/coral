@@ -113,6 +113,19 @@ describe('validateGraphData', () => {
       expect(invalidEdges).toHaveLength(0)
     })
 
+    it('uses the supplied registry for the graph being validated', () => {
+      const pluginRegistry = mockStore.nodeDataByType
+      mockStore.nodeDataByType = {}
+
+      expect(() => validateGraphData(graph)).toThrow('not found')
+      const [validEdges, invalidEdges] = validateGraphData(
+        graph,
+        (type) => pluginRegistry[type]
+      )
+      expect(validEdges).toEqual(graph.workflow.edges)
+      expect(invalidEdges).toEqual([])
+    })
+
     it('round-trips the Coral bases metadata', () => {
       const type = 'Derived'
       const bases = ['Base', 'Root']

@@ -195,7 +195,16 @@
         !isBooleanLiteral &&
         Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
-  let color = $derived(nodeColors[type as keyof typeof nodeColors])
+  let link = $derived(
+    isNetworkNode
+      ? (data as SubGraphNodeDefinition).value?.linked_workflow
+      : undefined
+  )
+  let color = $derived(
+    link
+      ? 'var(--linked-workflow-border)'
+      : nodeColors[type as keyof typeof nodeColors]
+  )
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -668,7 +677,7 @@
   role="group"
   aria-label={nodeDisplayName}
   aria-describedby={runStatusLabel ? `node-run-status-${id}` : undefined}
-  title={runStatusLabel}
+  title={link ? `Linked workflow: ${link.path}` : runStatusLabel}
   style="--border-color: {color}"
 >
   {#if runStatusLabel}
@@ -754,7 +763,7 @@
         >
           <OpenIcon width="20px" height="20px" />
         </button>
-        {#if data.type === TypeField.CORAL_NETWORK}
+        {#if data.type === TypeField.CORAL_NETWORK && !link}
           <button
             class="node-button"
             title="Explode subnetwork"
@@ -1037,6 +1046,7 @@
 
 <style>
   .custom-node {
+    --linked-workflow-border: #b45309;
     position: relative;
     padding: 15px;
     border-radius: 5px;
@@ -1048,6 +1058,10 @@
       border-color 0.18s ease,
       filter 0.18s ease,
       background-color 0.18s ease;
+  }
+
+  :global(.dark) .custom-node {
+    --linked-workflow-border: #fbbf24;
   }
 
   .custom-node[data-run-state] {
