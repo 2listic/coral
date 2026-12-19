@@ -1,0 +1,115 @@
+import { desktopDashboardSession } from '../dashboard/desktopSession'
+import { snapshotCanvasWorkflow } from '../graph/graphParser'
+import type { ExecutionRequest, SavedWorkflow } from '../types/executionService'
+import { graphStackState } from './graphStack.svelte'
+import { getRegistryBackend } from './registryStore.svelte'
+import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
+import { workflowService } from './workflowService.svelte'
+
+type Command =
+  | { action: 'snapshot' }
+  | { action: 'open_dashboard'; view?: string; run_id?: string }
+  | {
+      action: 'open_artifact'
+      run_id: string
+      node_path: string[]
+      name: string
+    }
+  | { action: 'apply'; document: SavedWorkflow; revision: string }
+  | { action: 'exchange'; request: ExecutionRequest }
+
+let fingerprint: string | undefined
+let revision: string
+
+function snapshot() {
+  const document = workflowService.saveDocument(snapshotCanvasWorkflow())
+  const backend = getRegistryBackend()
+  const current = JSON.stringify([
+    graphStackState.generation,
+    backend?.id,
+    backend?.registry_digest,
+    document,
+  ])
+  if (current !== fingerprint) {
+    fingerprint = current
+    revision = crypto.randomUUID()
+  }
+  return { document, revision }
+}
+
+export async function serveDesktopSession(value: unknown) {
+  const command = value as Command
+  try {
+    if (command.action === 'exchange')
+      return { result: await workflowService.desktopExchange(command.request) }
+    if (!workflowService.enabled)
+      return {
+        error: {
+          code: 'backend_unavailable',
+          message: 'Select an execution service in the desktop first',
+        },
+      }
+    if (command.action === 'open_artifact') {
+      const outputs = await workflowService.outputs(command.run_id)
+      const artifact = outputs
+        .find(
+          ({ key, path }) =>
+            JSON.stringify(path ?? [key]) === JSON.stringify(command.node_path)
+        )
+        ?.files.find(({ name }) => name === command.name)
+      if (!artifact)
+        return {
+          error: {
+            code: 'artifact_unavailable',
+            message: 'The service did not report this run artifact',
+          },
+        }
+      await desktopDashboardSession().openArtifact(artifact)
+      return { result: { opened: command.name } }
+    }
+    if (graphStackState.canGoBack || parameterNodeEditorState.isOpen)
+      return {
+        error: {
+          code: 'canvas_busy',
+          message: 'Return to the root canvas and close the parameter editor',
+        },
+      }
+    const current = snapshot()
+    if (command.action === 'snapshot') return { result: current }
+    const session = desktopDashboardSession()
+    if (session.draftOpen())
+      return {
+        error: {
+          code: 'dashboard_busy',
+          message:
+            'Save or close the dashboard editor before applying live changes',
+        },
+      }
+    if (command.action === 'open_dashboard') {
+      if (command.run_id) await workflowService.followRun(command.run_id)
+      await session.show(command.view, command.run_id)
+      return {
+        result: { opened: command.view ?? 'default', run_id: command.run_id },
+      }
+    }
+    if (command.revision !== current.revision)
+      return {
+        error: {
+          code: 'workflow_conflict',
+          message:
+            'The canvas changed. Read the current workflow before applying edits',
+        },
+      }
+    workflowService.applyDesktopDocument(command.document)
+    const applied = snapshot()
+    await session.refresh(snapshotCanvasWorkflow())
+    return { result: applied }
+  } catch (error) {
+    return {
+      error: {
+        code: 'desktop_workflow_error',
+        message: error instanceof Error ? error.message : String(error),
+      },
+    }
+  }
+}

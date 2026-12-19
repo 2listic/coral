@@ -16,14 +16,20 @@ import {
 } from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
-import { graphStackState } from './graphStack.svelte'
+import { graphHistoryState, graphStackState } from './graphStack.svelte'
 import { setEdges, setNodes, updateLastNodeId } from './nodes.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
 import { canvasActivityState } from './canvasActivity.svelte'
 import { canvasRunState } from './canvasRun.svelte'
+import {
+  edgesFromProtocolToFlow,
+  nodesFromProtocolToFlow,
+  rememberWorkflowMetadata,
+} from '../graph/graphParser'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
   isSubGraphNodeDefinition,
+  type Network,
   type StandardNodeDefinition,
   type LeanNodes,
 } from '../types/nodeTypes'
@@ -106,6 +112,52 @@ export const workflowService = {
     setServiceRegistry(definitions)
     openSource = document
     return { ...network, [editorSource]: document }
+  },
+  applyDesktopDocument(document: SavedWorkflow) {
+    const definitions = editorDefinitions(
+      document,
+      registry ?? bundledEditorRegistry()
+    )
+    const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    const nodes = nodesFromProtocolToFlow(
+      network.workflow.nodes,
+      (type) => definitions[type] as StandardNodeDefinition
+    )
+    const edges = edgesFromProtocolToFlow(network.workflow.edges)
+    graphHistoryState.checkpoint()
+    setServiceRegistry(definitions)
+    openSource = document
+    setNodes(nodes)
+    setEdges(edges)
+    updateLastNodeId()
+    rememberWorkflowMetadata({
+      ...network,
+      [editorSource]: document,
+    } as Network)
+  },
+  async desktopExchange(request: ExecutionRequest): Promise<ExecutionReply> {
+    if (request.operation === 'configure')
+      assertConfiguration(
+        request.configuration,
+        registry?.__backend.configuration_schema
+      )
+    const reply = await window.electron.workflow.exchange(request)
+    if ('result' in reply) {
+      if (reply.operation === 'describe' || reply.operation === 'configure')
+        acceptRegistry(reply.result)
+      switch (reply.operation) {
+        case 'submit':
+        case 'status':
+        case 'cancel':
+        case 'pause':
+        case 'resume':
+        case 'replay':
+          record(reply.result)
+          break
+      }
+    }
+    return reply
   },
   get paletteLoading() {
     return paletteLoading
@@ -465,14 +517,15 @@ export const workflowService = {
     return { revision, chunks }
   },
 
+  async followRun(run_id: string) {
+    const reply = await exchange({ operation: 'status', run_id })
+    if (reply.operation !== 'status') throw new Error('Expected the run status')
+    return record(reply.result)
+  },
+
   async refreshRuns(): Promise<void> {
     await canvasActivityState.track('Refreshing runs', async () => {
-      await Promise.all(
-        Object.keys(runs).map(async (run_id) => {
-          const reply = await exchange({ operation: 'status', run_id })
-          if (reply.operation === 'status') record(reply.result)
-        })
-      )
+      await Promise.all(Object.keys(runs).map(workflowService.followRun))
     })
   },
 
