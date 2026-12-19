@@ -78,6 +78,7 @@
   import { graphViewportState } from '../stores/graphViewport'
 
   const {
+    fitView,
     screenToFlowPosition,
     getNode,
     getIntersectingNodes,
@@ -92,6 +93,12 @@
   const saveViewport = () => {
     if (activeGeneration !== graphStackState.generation) return
     graphViewportState.save(activeScope, getViewport())
+  }
+
+  const fitFromMinimap = (event: MouseEvent | KeyboardEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    void fitView({ maxZoom: 1 })
   }
 
   $effect.pre(() => {
@@ -472,7 +479,9 @@
     bind:nodes={getNodes, setNodes}
     bind:edges={getEdges, setEdges}
     {nodeTypes}
+    minZoom={0.05}
     fitView={!initialViewport}
+    fitViewOptions={{ maxZoom: 1 }}
     initialViewport={initialViewport ?? undefined}
     {isValidConnection}
     oninit={saveViewport}
@@ -577,7 +586,16 @@
         </div>
       </Panel>
     {/if}
-    <MiniMap />
+    <MiniMap
+      role="button"
+      tabindex={0}
+      aria-label="Mini Map · Fit workflow to canvas"
+      title="Double-click to fit the workflow to the canvas"
+      ondblclickcapture={fitFromMinimap}
+      onkeydown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') fitFromMinimap(event)
+      }}
+    />
     <Background />
   </SvelteFlow>
 </div>

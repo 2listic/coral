@@ -339,7 +339,10 @@
     console.log('imported graph nodes', getNodes())
     console.log('imported graph edges', getEdges())
     toastState.add({ message: 'New graph was loaded' })
-    fitView({ maxZoom: 1, minZoom: 1 })
+    if (getNodes().length) {
+      await tick()
+      await fitView({ maxZoom: 1 })
+    }
   }
 
   /** Loads a graph from a local file, removing edges with type mismatches. */
@@ -482,6 +485,10 @@
       )
       graphHistoryState.checkpoint()
       setNodes(layoutedNodes)
+      if (layoutedNodes.length) {
+        await tick()
+        await fitView({ maxZoom: 1 })
+      }
       toastState.add({
         message:
           direction === 'LR'
