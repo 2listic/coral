@@ -65,9 +65,10 @@ export function registerIpcHandlers(): void {
    * @param defaultPath - Pre-filled file name shown in the dialog.
    * @returns { directory, fileName } of the chosen path, or null when canceled.
    */
-  ipcMain.handle('pick-save-path', async (_event, { defaultPath }) => {
+  ipcMain.handle('pick-save-path', async (_event, { defaultPath, title }) => {
     const result = await dialog.showSaveDialog({
       defaultPath,
+      title,
       filters: [{ name: 'JSON', extensions: ['json'] }],
     })
     if (result.canceled || !result.filePath) return null
