@@ -154,6 +154,13 @@ export const nodeColors = {
   [NodeType.PRIMITIVE]: 'yellowgreen',
 }
 
+/** Border colours of the dashboard palette's tiles, by kind of tile. */
+export const dashboardTileColors = {
+  layout: 'darkorchid',
+  widget: '#c2410c',
+  port: 'skyblue',
+}
+
 /** Border colour of a string literal marked as a parameter file. */
 
 export enum Type {

@@ -15,16 +15,23 @@ hero:
       variant: minimal
 ---
 
+import { Image } from 'astro:assets'
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
+import euFundedLight from '../../assets/eu-funded-light.png'
+import euFundedDark from '../../assets/eu-funded-dark.png'
+import eurohpcLight from '../../assets/eurohpc-ju-light.png'
+import eurohpcDark from '../../assets/eurohpc-ju-dark.png'
+import dealiiXLight from '../../assets/dealii-x-light.png'
+import dealiiXDark from '../../assets/dealii-x-dark.png'
 
 ## Explore the documentation
 
 <div class="landing-grid">
   <CardGrid>
-    <LinkCard title="Platform" href="platform/" description="Set up the visual editor, configure execution, and run your first graph." />
-    <LinkCard title="CORAL" href="components/coral/" description="Build typed computational graphs in C++ and expose scientific libraries as plugins." />
-    <LinkCard title="coral-python" href="components/coral-python/" description="Register Python operations as workflow nodes and execute graphs with a compatible CLI." />
-    <LinkCard title="Coral Visualizer" href="components/coral-visualizer/" description="Explore simulation meshes and fields with the ParaView-based viewer." />
+    <LinkCard title="Coral platform" href="platform/" description="Set up the visual editor, configure execution, and run your first graph." />
+    <LinkCard title="Coral c++" href="components/coral/" description="Build typed computational graphs in C++ and expose scientific libraries as coral plugins." />
+    <LinkCard title="Coral python" href="components/coral-python/" description="Register Python operations as workflow nodes and execute graphs with a compatible CLI." />
+    <LinkCard title="Coral visualizer" href="components/coral-visualizer/" description="Explore simulation meshes and fields with the ParaView-based viewer." />
   </CardGrid>
 </div>
 
@@ -33,3 +40,22 @@ import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 The [ImmersX tutorial stack](platform/guides/tutorial-stack/) brings the platform, the coral-cpp backend, Slurm, and the viewer together. Start with the two-dimensional Poisson example, change its mesh refinement parameter in the graph, and inspect the output.
 
 [See all components](components/) · [About the project](about/)
+
+## Acknowledgments
+
+Coral was developed as part of the [dealii-X Centre of Excellence](https://www.dealii-x.eu/). The EuroHPC Joint Undertaking supports dealii-X through the European Union’s Horizon Europe programme under [Grant Agreement No. 101172493](https://cordis.europa.eu/project/id/101172493), with top-up funding from Germany, Italy, France and Belgium.
+
+<div class="funding-logos">
+  <div>
+    <Image class="funding-logo-light" src={euFundedLight} width={280} densities={[1, 2]} alt="Funded by the European Union" />
+    <Image class="funding-logo-dark" src={euFundedDark} width={280} densities={[1, 2]} alt="Funded by the European Union" />
+  </div>
+  <div>
+    <Image class="funding-logo-light" src={eurohpcLight} width={200} densities={[1, 2]} alt="EuroHPC Joint Undertaking" />
+    <Image class="funding-logo-dark" src={eurohpcDark} width={200} densities={[1, 2]} alt="EuroHPC Joint Undertaking" />
+  </div>
+  <a href="https://www.dealii-x.eu/" aria-label="dealii-X project website">
+    <Image class="funding-logo-light" src={dealiiXLight} width={165} densities={[1, 2]} alt="dealii-X" />
+    <Image class="funding-logo-dark" src={dealiiXDark} width={165} densities={[1, 2]} alt="dealii-X" />
+  </a>
+</div>

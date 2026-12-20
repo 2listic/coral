@@ -35,6 +35,11 @@ import {
   explodeNetworkNodeInGraph,
   flattenSelectedSubgraphs,
 } from './networkNodeCanvas'
+import {
+  getGroupExposure,
+  groupPortKey,
+  setGroupExposure,
+} from './groupExposure'
 
 const makeCanvasNode = (
   id: string,
@@ -235,6 +240,67 @@ describe('networkNodeCanvas utilities', () => {
     })
     expect(flattened.aliasedOutputSourceByOriginal).toEqual({
       '12::output-0': '104::output-0', // output_file from write_vtk
+    })
+  })
+
+  it('exploding a group inside a group moves its exposures to the bound internal handles', () => {
+    const pass = {
+      type: 'example::Pass',
+      node_type: NodeType.FUNCTION,
+      arguments: [
+        { name: 'a', type: 'int', connection_type: 'input' },
+        { name: 'value', type: 'int', connection_type: 'output' },
+      ],
+      inputs: [0],
+      outputs: [1],
+    } as unknown as StandardNodeDefinition
+    mockStore.nodeDataByType = { 'example::Pass': pass }
+    const simulationData = {
+      type: 'coral::Network',
+      node_type: NodeType.NETWORK,
+      name: 'Simulation',
+      arguments: pass.arguments,
+      inputs: [0],
+      outputs: [1],
+      group_ports: { inputs: ['in'], outputs: ['out'] },
+      group_bindings: {
+        inputs: [{ node: 'first', port: 'a' }],
+        outputs: [{ node: 'second', port: 'value' }],
+      },
+      value: {
+        workflow: {
+          nodes: {
+            0: { type: 'example::Pass', stable_id: 'first' },
+            1: { type: 'example::Pass', stable_id: 'second' },
+          },
+          edges: {
+            0: { source: 0, source_output: 0, target: 1, target_input: 0 },
+          },
+        },
+      },
+    } as unknown as SubGraphNodeDefinition
+    // Only the input is exposed to the parent of the open group, as its port "supplied".
+    const simulation = setGroupExposure(
+      makeCanvasNode('7', simulationData),
+      'input-0',
+      'supplied'
+    )
+
+    let nextId = 99
+    const exploded = explodeNetworkNodeInGraph(
+      '7',
+      [simulation],
+      [],
+      () => ++nextId
+    )
+
+    const [first, second] = exploded.nodes
+    expect([first.id, second.id]).toEqual(['100', '101'])
+    expect(first.data.group_exposure).toEqual({ '["inputs","a"]': 'supplied' })
+    expect(getGroupExposure(second, 'output-0')).toBeUndefined()
+    expect(exploded.movedGroupPorts).toEqual({
+      [groupPortKey(simulation, 'input-0')]: groupPortKey(first, 'input-0'),
+      [groupPortKey(simulation, 'output-0')]: groupPortKey(second, 'output-0'),
     })
   })
 })

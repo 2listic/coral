@@ -37,7 +37,7 @@
   import { colorModeState } from '../stores/colorModeStore.svelte'
   import {
     clearConnectedExposures,
-    groupPortKey,
+    groupPortLock,
     groupPortUses,
   } from '../graph/groupExposure'
   import {
@@ -306,10 +306,11 @@
     }
     const handle = connectStartParams.handleId
     if (handle) {
-      const locked =
-        graphStackState.getTopContext()?.lockedGroupPorts?.[
-          groupPortKey(node, handle)
-        ]
+      const locked = groupPortLock(
+        graphStackState.getTopContext()?.lockedGroupPorts,
+        node,
+        handle
+      )
       const used =
         groupPortUses(getEdgesSnapshot(), node.id, handle) +
         (locked?.reserved ?? 0)

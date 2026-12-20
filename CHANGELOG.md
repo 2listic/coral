@@ -26,6 +26,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
+- [#358](https://github.com/2listic/coral/pull/358) Exploding a subnetwork inside a group keeps the ports it exposed to the group's parent, so the group keeps those ports and their connections.
 - [#319](https://github.com/2listic/coral/pull/319) A primitive's value is an input port with an inline field, editable until it is connected; while connected it shows its source, then the value received after a run.
 - [#319](https://github.com/2listic/coral/pull/319) Inside a CORAL stage, a double-click on an unconnected configuration port makes it an input of the stage, saved under its parameter or node name.
 - [#319](https://github.com/2listic/coral/pull/319) Save and reopen connections to exposed CORAL parameters using named stage inputs so the workflow service can validate and run them.
@@ -90,6 +91,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 - [#264](https://github.com/2listic/coral/pull/264) The host ports of the development stack's SSH server and visualizer can be set in `.env` (`CORAL_SSH_PORT`, `VISUALIZER_PORT`; defaults `2222` and `8008`), so the stack can run next to the dealii-X tutorial stack, which uses the same defaults.
 
 ### UI/UX
+
+- [#370](https://github.com/2listic/coral/pull/370) Inside an open group, ports that are not exposed take the theme's handle colour, so they stay visible in dark mode. In the collapsed node palette, tiles are evenly spaced.
 
 - [#320](https://github.com/2listic/coral/pull/320) The dashboard offers unconnected primitive values and other configuration-bound inputs under Exposed inputs.
 

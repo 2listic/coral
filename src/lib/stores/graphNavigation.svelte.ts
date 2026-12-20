@@ -21,6 +21,7 @@ import {
   explicitGroupExposure,
   getGroupExposure,
   groupPortKey,
+  groupPortLock,
   groupPortUses,
   setGroupExposure,
 } from '../graph/groupExposure'
@@ -149,7 +150,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
               outerHandle
             )
             const inherited =
-              parent?.lockedGroupPorts?.[groupPortKey(targetNode, outerHandle)]
+              groupPortLock(parent?.lockedGroupPorts, targetNode, outerHandle)
                 ?.reserved ?? 0
             if (
               direct ||

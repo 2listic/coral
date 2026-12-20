@@ -59,7 +59,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.4rem 0.6rem;
+    padding: 0.5rem 1rem;
     margin: 0;
     border-radius: 5px;
     cursor: grab;

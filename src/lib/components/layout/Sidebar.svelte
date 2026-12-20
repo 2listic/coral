@@ -226,9 +226,12 @@
   }
 
   /* Collapsed tiles are wider than the narrow sidebar's content box: centre
-     them like the ungrouped tiles, which the container centres. */
+     them like the ungrouped tiles, which the container centres. Without their
+     labels the groups cannot be read, so tiles take the container's spacing. */
   .class-group.collapsed {
     justify-content: center;
+    gap: 1rem;
+    padding: 0;
   }
 
   .class-label {

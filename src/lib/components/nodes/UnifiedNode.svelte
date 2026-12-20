@@ -634,6 +634,16 @@
       )
       setNodes(exploded.nodes)
       setEdges(exploded.edges)
+      // Old keys stay, so an undo of the explode finds its ports locked again.
+      const locked = graphStackState.getTopContext()?.lockedGroupPorts
+      if (locked) {
+        const moved = Object.entries(exploded.movedGroupPorts).flatMap(
+          ([from, to]) => (locked[from] ? [[to, locked[from]] as const] : [])
+        )
+        graphStackState.updateTopContext({
+          lockedGroupPorts: { ...locked, ...Object.fromEntries(moved) },
+        })
+      }
       clearConnectionCache()
       toastState.add({
         message: `Exploded subnetwork "${data.name ?? data.type}"`,

@@ -33,6 +33,11 @@ import {
   createNetworkNodeDefinition,
   internalGroupHandles,
 } from './networkNode'
+import {
+  getGroupExposure,
+  groupPortKey,
+  setGroupExposure,
+} from './groupExposure'
 import { withOverloadAction } from '../registry/overloadResolution'
 import { withInstanceFilePorts } from '../../../protocol/workflow.mjs'
 
@@ -348,11 +353,17 @@ export const flattenSelectedSubgraphs = (
  * Outer edges whose handle index has no matching boundary binding (e.g. the
  * subgraph definition is inconsistent) are silently dropped.
  *
+ * Inside a group, the network node's ports exposed to the group's parent stay
+ * exposed: each exposure mark moves to the internal handle its port is bound to,
+ * whether or not the port has an edge on this canvas.
+ *
  * @param nodeId - Canvas ID of the network node to explode.
  * @param allNodes - All nodes currently on the canvas (snapshots, not reactive).
  * @param allEdges - All edges currently on the canvas (snapshots, not reactive).
  * @param getNextId - Monotonic ID generator; called once per internal node to assign fresh canvas IDs.
- * @returns A new `{ nodes, edges }` pair with the network node replaced by its internals.
+ * @returns A new `{ nodes, edges }` pair with the network node replaced by its internals,
+ *   and `movedGroupPorts`, mapping each of the network node's group-port keys to the key
+ *   of the internal handle it is bound to.
  * @throws {Error} If `nodeId` is not found in `allNodes`.
  */
 export const explodeNetworkNodeInGraph = (
@@ -360,7 +371,11 @@ export const explodeNetworkNodeInGraph = (
   allNodes: Node[],
   allEdges: Edge[],
   getNextId: () => number
-): { nodes: Node[]; edges: Edge[] } => {
+): {
+  nodes: Node[]
+  edges: Edge[]
+  movedGroupPorts: Record<string, string>
+} => {
   // Locate the network node and expand it into its internal canvas nodes and edges.
   const networkCanvasNode = allNodes.find((node) => node.id === nodeId)
   if (!networkCanvasNode) {
@@ -373,6 +388,27 @@ export const explodeNetworkNodeInGraph = (
     networkInputToInternalHandle,
     networkOutputToInternalHandle,
   } = explodeSubgraphNodeSelection(networkCanvasNode, getNextId)
+
+  // Move each port's exposure mark to its internal handle, using the same map as the edges.
+  const movedGroupPorts: Record<string, string> = {}
+  let exposedNodes = explodedNodes
+  for (const [prefix, bindings] of [
+    ['input', networkInputToInternalHandle],
+    ['output', networkOutputToInternalHandle],
+  ] as const) {
+    for (const [index, binding] of Object.entries(bindings)) {
+      const outerHandle = `${prefix}-${index}`
+      const exposure = getGroupExposure(networkCanvasNode, outerHandle)
+      exposedNodes = exposedNodes.map((node) => {
+        if (node.id !== binding.nodeId) return node
+        movedGroupPorts[groupPortKey(networkCanvasNode, outerHandle)] =
+          groupPortKey(node, binding.handleId)
+        return exposure === undefined
+          ? node
+          : setGroupExposure(node, binding.handleId, exposure)
+      })
+    }
+  }
 
   // Partition outer edges: those touching the network node vs those that do not.
   const incomingEdges = allEdges.filter((edge) => edge.target === nodeId)
@@ -425,13 +461,14 @@ export const explodeNetworkNodeInGraph = (
     .map((node) => ({ ...node, selected: false }))
 
   return {
-    nodes: [...unselectedNodes, ...explodedNodes],
+    nodes: [...unselectedNodes, ...exposedNodes],
     edges: [
       ...untouchedEdges.map((edge) => ({ ...edge, selected: false })),
       ...explodedInternalEdges,
       ...rewiredIncomingEdges,
       ...rewiredOutgoingEdges,
     ],
+    movedGroupPorts,
   }
 }
 
