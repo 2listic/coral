@@ -36,7 +36,7 @@
   } from '../parameters/dashboardFields'
   import DashboardControl from './DashboardControl.svelte'
   import { confirmAction } from '../stores/confirmation.svelte'
-  import { NodeType, nodeColors } from '../types/nodeTypes'
+  import { dashboardTileColors } from '../types/nodeTypes'
   import Button from './layout/Button.svelte'
   import EditorLayout from './layout/EditorLayout.svelte'
   import EditorActions from './layout/EditorActions.svelte'
@@ -1046,7 +1046,7 @@
       {#snippet palette(expanded)}
         <EditorPalette label="Dashboard palette" showLabels={expanded}>
           <PaletteTile
-            borderColor={nodeColors[NodeType.NETWORK]}
+            borderColor={dashboardTileColors.layout}
             label="Panel"
             disabled={saving}
             onclick={() => addPanel()}
@@ -1059,7 +1059,7 @@
             {@render paletteTile(
               { kind },
               genericLabels[kind],
-              nodeColors[NodeType.FUNCTION],
+              dashboardTileColors.widget,
               expanded
             )}
           {/each}
@@ -1070,7 +1070,7 @@
               entry.nodeName === entry.source.name
                 ? entry.nodeName
                 : entry.nodeName + ' · ' + entry.source.name,
-              nodeColors[NodeType.FUNCTION],
+              dashboardTileColors.port,
               expanded
             )}
           {/each}
@@ -1081,7 +1081,7 @@
             {@render paletteTile(
               { kind: 'dashboard_link', viewId: id },
               layout.name,
-              nodeColors[NodeType.NETWORK],
+              dashboardTileColors.layout,
               expanded
             )}
           {/each}
@@ -1090,7 +1090,7 @@
             {@render paletteTile(
               { kind: 'template', template },
               dashboardTemplates[template],
-              nodeColors[NodeType.NETWORK],
+              dashboardTileColors.layout,
               expanded
             )}
           {/each}
