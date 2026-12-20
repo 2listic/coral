@@ -67,7 +67,8 @@ try:
         write,
     )
     from public_registry import public_registry
-    from linked_profiles import execution_profile
+    from linked_profiles import linked_profiles, profile_entries
+    from registry_scopes import ExecutionRegistry
     from workflow_groups import report_group_states, workflow_group_members, workflow_nodes
 except ModuleNotFoundError as error:
     sys.exit(
@@ -260,19 +261,34 @@ class PreparedRun:
                 if node["type"] in VALUE_TYPES and node["qualified_id"] not in deferred]
 
 
-def preparation(document, config, registry, *, allow_partial=False):
+def preparation(document, config, registry, *, allow_partial=False, machine=None):
     canonical = "registries" in document
     paths, documents, skipped = {}, {}, {}
     excluded = set()
+    profiles = linked_profiles(document, machine or config)
     if canonical:
         documents = {"workflow.json": document, "registry.json": registry}
+        discovered = {configuration_digest(config): registry}
+        scoped = {}
+        for qid, profile in profiles.items():
+            fingerprint = configuration_digest(profile)
+            if fingerprint not in discovered:
+                discovered[fingerprint] = registry_for(profile)
+            scoped[qid] = discovered[fingerprint]
+        if scoped:
+            documents["linked-registries.json"] = scoped
         if allow_partial:
             registry = with_unavailable(document, registry, config.targets.keys() - registry.keys())
-        document, paths = resolve(document, registry)
+            scoped = {qid: with_unavailable(document, live, profiles[qid].targets.keys() - live.keys())
+                      for qid, live in scoped.items()}
+        document, paths = resolve(document, registry, linked_registries=scoped)
+        if scoped:
+            registry = ExecutionRegistry(registry, scoped)
         documents["node-paths.json"] = paths
     try:
         network, stages, parents, native_registries, occupied, primitive_values = plan(
-            document, config, registry, discover, skipped, excluded if allow_partial else None, canonical=canonical
+            document, config, registry, discover, skipped, excluded if allow_partial else None,
+            canonical=canonical, profiles=profiles,
         )
         artifacts, verified_inputs = prepare_stages(stages, native_registries, occupied)
     except Error as error:
@@ -463,7 +479,7 @@ def new_replay(source):
     try:
         for filename in ("network.json", "backend.config.json"):
             shutil.copyfile(source / filename, run / filename)
-        for filename in ("workflow.json", "node-paths.json", "registry.json"):
+        for filename in ("workflow.json", "node-paths.json", "registry.json", "linked-registries.json"):
             if (source / filename).exists():
                 shutil.copyfile(source / filename, run / filename)
         shutil.copytree(source / "effective", run / "effective")
@@ -1017,7 +1033,8 @@ def canonical_run_matches(network, snapshot):
     if "registries" not in network:
         return False
     return (execution_graph(network["workflow"]) == execution_graph(snapshot["workflow"])
-            and network.get("required_features", []) == snapshot.get("required_features", []))
+            and network.get("required_features", []) == snapshot.get("required_features", [])
+            and profile_entries(network) == profile_entries(snapshot))
 
 
 def load_configuration(path, *, use_defaults):
@@ -1107,6 +1124,8 @@ def dispatch(request, path, registry_progress=None, profile=None):
         run = find_run(config, request["run_id"])
         if operation == "status" and "network" in request and (run / "workflow.json").is_file():
             snapshot = read(run / "workflow.json")
+            if profile_entries(request["network"]) != profile_entries(snapshot):
+                raise Error("run_workflow_mismatch", "The linked profiles differ from this run's workflow")
             partial = bool(read(run / "plan.json").get("excluded"))
             if request["network"] == snapshot or (partial and canonical_run_matches(request["network"], snapshot)):
                 return locate(public_status(status(run)), stored_paths(run))
@@ -1117,7 +1136,9 @@ def dispatch(request, path, registry_progress=None, profile=None):
                 if not (run / "registry.json").is_file():
                     raise Error("run_workflow_mismatch", "The run does not have a recorded workflow registry")
                 reference = read(run / "registry.json")
-                attached, paths = resolve(request["network"], reference)
+                scoped = run / "linked-registries.json"
+                attached, paths = resolve(request["network"], reference,
+                                          linked_registries=read(scoped) if scoped.is_file() else None)
                 if stored_paths(run) and paths != stored_paths(run):
                     raise Error("run_workflow_mismatch", "The node identities differ from this run")
                 request = {**request, "network": attached}
@@ -1139,21 +1160,32 @@ def dispatch(request, path, registry_progress=None, profile=None):
         require_configuration(request, config)
         document = request["network"]
         association = document.get("backend_configuration")
+        destination = machine
+        if destination is None and (
+            (association and association.get("portable")) or any(
+                isinstance(entry, dict) and isinstance(entry.get("document"), dict)
+                and entry["document"].get("portable") for entry in profile_entries(document)
+            )
+        ):
+            destination = load_configuration(path, use_defaults=use_defaults)
         if association is not None:
             expected = (association["digest"] if "path" in association
-                        else configuration_digest(profile_configuration(association, machine or config)))
+                        else configuration_digest(profile_configuration(association, destination)))
             if association["backend"]["id"] != IDENTITY["id"] or expected != configuration_digest(config):
                 raise Error("workflow_profile_mismatch", "Resolve the backend configuration associated with this workflow")
-        effective = execution_profile(config, document, machine)
-        registry = registry_for(effective)
+        registry = registry_for(config)
         if "registries" not in document and request["registry_digest"] != registry["__backend"]["registry_digest"]:
             raise Error("stale_registry", "Refresh the active backend registry")
-        prepared = preparation(document, effective, registry, allow_partial=True)
+        prepared = preparation(document, config, registry, allow_partial=True, machine=destination)
         consent = request.get("accept_partial")
         if prepared.excluded:
             unavailable = sorted(prepared.excluded.values())
+            linked_revisions = [
+                (qid, live["__backend"]["configuration_digest"], live["__backend"]["registry_digest"])
+                for qid, live in sorted(prepared.documents.get("linked-registries.json", {}).items())
+            ]
             token = digest([request["network"], request["registry_digest"], registry["__backend"]["registry_digest"],
-                            request["configuration_digest"], unavailable])
+                            request["configuration_digest"], unavailable, *linked_revisions])
             if consent != token:
                 error = Error("partial_execution_available",
                               "Some nodes and their dependents are unavailable. Run the remaining nodes?")
@@ -1161,13 +1193,13 @@ def dispatch(request, path, registry_progress=None, profile=None):
                 raise error
         elif consent:
             raise Error("invalid_consent", "The partial execution offer is no longer current")
-        return effective, prepared
+        return prepared
 
     if operation == "validate":
-        effective, prepared = prepare_request()
-        return locate(validation_result(effective, prepared), prepared.paths)
+        prepared = prepare_request()
+        return locate(validation_result(config, prepared), prepared.paths)
 
-    run = submit_once(config, request, lambda: new_run(*prepare_request()))
+    run = submit_once(config, request, lambda: new_run(config, prepare_request()))
     state = enqueue(run)
     return locate(public_status(state), stored_paths(run))
 

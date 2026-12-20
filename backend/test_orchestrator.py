@@ -1,5 +1,6 @@
 """Exercise the CLI using real local executables and isolated run directories."""
 
+import base64
 import json
 import subprocess
 import sys
@@ -324,10 +325,13 @@ printf 'message to stderr' >&2
         self.assertNotEqual(result.returncode, 0, result.stdout)
         return json.loads(result.stderr)["error"]
 
-    def exchange(self, operation, **fields):
+    def exchange(self, operation, *, backend_profile=None, **fields):
+        request = {"version": 1, "operation": operation, **fields}
+        if backend_profile is not None:
+            request = {"request": request, "backend_profile": backend_profile}
         result = subprocess.run(
             [sys.executable, str(CLI), "--configuration", str(self.config), "exchange"],
-            input=json.dumps({"version": 1, "operation": operation, **fields}),
+            input=json.dumps(request),
             cwd=self.root, capture_output=True, text=True, check=False, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1210,10 +1214,14 @@ printf 'message to stderr' >&2
     def test_linked_parameters_use_the_child_profile_for_validation_and_execution(self):
         template = self.root / "linked-template.json"
         write(template, {"steps": 4})
+        alternate = self.root / "alternate-template.json"
+        write(alternate, {"steps": 9})
         active = self.exchange("describe")["result"]
         type_name = "orchestrator::LinkedParameters"
         self.assertNotIn(type_name, active)
-        child_profile = self.read_profile()
+        self.assertIn("linked_workflow_profiles", active["__backend"]["features"])
+        root_profile = self.read_profile()
+        child_profile = deepcopy(root_profile)
         child_profile["Parameters"] = {
             "LinkedParameters": {
                 key: leaf(value, "[Anything]", "")
@@ -1221,6 +1229,7 @@ printf 'message to stderr' >&2
                     "filename": "settings.json",
                     "template": str(template),
                     "dependency_ports": "false",
+                    "target": "local",
                 }.items()
             }
         }
@@ -1228,8 +1237,14 @@ printf 'message to stderr' >&2
             "node_path": ["child"],
             "document": {"backend": {"id": "orchestrator"}, "configuration": child_profile},
         }
+        sibling_profile = deepcopy(profile_entry)
+        sibling_profile["node_path"] = ["sibling"]
+        sibling_tree = sibling_profile["document"]["configuration"]
+        sibling_tree["Hosts"]["local"] = self.host(self.root / "other-execution")
+        sibling_tree["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
         network = {
             "version": 1,
+            "required_features": ["linked_workflow_profiles"],
             "registry": "orchestrator",
             "registries": {"orchestrator": {
                 type_name: {
@@ -1242,8 +1257,12 @@ printf 'message to stderr' >&2
                     "id": "child", "kind": "group", "inputs": {}, "outputs": {},
                     "workflow": {"nodes": {"0": {"kind": "registered", "type": type_name}}, "edges": {}},
                 },
+                "1": {
+                    "id": "sibling", "kind": "group", "inputs": {}, "outputs": {},
+                    "workflow": {"nodes": {"0": {"kind": "registered", "type": type_name}}, "edges": {}},
+                },
             }, "edges": {}},
-            "extensions": {"linked_workflow_profiles": [profile_entry]},
+            "extensions": {"linked_workflow_profiles": [profile_entry, sibling_profile]},
         }
         request = {
             "network": network,
@@ -1251,21 +1270,64 @@ printf 'message to stderr' >&2
         }
         validation = self.exchange("validate", **request)
         self.assertTrue(validation["result"]["valid"], validation)
-        submitted = self.exchange("submit", **request)
-        run_id = submitted["result"]["run_id"]
-        for _ in range(25):
-            result = self.exchange("status", run_id=run_id)["result"]
-            if result["state"] == "succeeded":
-                break
-            self.assertIn(result["state"], {"queued", "running"}, result)
-            time.sleep(0.1)
-        self.assertEqual(result["state"], "succeeded")
+
+        def verify(run_id, exchange, first_steps):
+            for _ in range(25):
+                result = exchange("status", run_id=run_id)["result"]
+                if result["state"] == "succeeded":
+                    break
+                self.assertIn(result["state"], {"queued", "running"}, result)
+                time.sleep(0.1)
+            self.assertEqual(result["state"], "succeeded")
+            for group, steps in (("child", first_steps), ("sibling", 9)):
+                artifact = exchange("artifact", run_id=run_id, name="settings.json",
+                                    node_path=[group, "0"], offset=0)["result"]
+                self.assertEqual(json.loads(base64.b64decode(artifact["data"])), {"steps": steps})
+
+        run_id = self.exchange("submit", **request)["result"]["run_id"]
+        verify(run_id, self.exchange, 4)
+        replay_id = self.exchange("replay", run_id=run_id)["result"]["run_id"]
+        verify(replay_id, self.exchange, 4)
         self.assertEqual(self.exchange("describe")["result"], active)
+
+        profile_entry["node_path"] = ["missing"]
+        error = self.exchange("validate", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertEqual(error["node_path"], ["missing"])
+        profile_entry["node_path"] = ["sibling"]
+        error = self.exchange("validate", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertEqual(error["node_path"], ["sibling"])
+        profile_entry["node_path"] = ["child"]
+
+        unmatched = deepcopy(request)
+        unmatched["network"]["workflow"]["nodes"]["2"] = {"kind": "registered", "type": type_name}
+        error = self.exchange("validate", **unmatched)["error"]
+        self.assertEqual(error["code"], "unknown_node")
+        self.assertEqual(error["node_path"], ["2"])
 
         profile_entry["digest"] = "sha256:" + "0" * 64
         error = self.exchange("validate", **request)["error"]
         self.assertEqual(error["code"], "workflow_profile_mismatch")
         self.assertEqual(error["node_path"], ["child"])
+        del profile_entry["digest"]
+
+        destination = deepcopy(root_profile)
+        destination["Hosts"]["local"] = self.host(self.root / "destination-execution")
+        destination["Parameters"] = deepcopy(child_profile["Parameters"])
+        destination["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
+        self.write_profile(destination)
+        profile_entry["document"]["portable"] = True
+        parent = {"backend": {"id": "orchestrator"}, "configuration": root_profile}
+
+        def with_parent(operation, **fields):
+            return self.exchange(operation, backend_profile=parent, **fields)
+
+        for exchange in (self.exchange, with_parent):
+            discovery = exchange("describe")["result"]["__backend"]
+            active_request = {**request, **{key: discovery[key] for key in ("registry_digest", "configuration_digest")}}
+            run = exchange("submit", **active_request)["result"]["run_id"]
+            verify(run, exchange, 9)
 
     def test_parameters_node_materializes_a_file_for_a_downstream_program(self):
         import yaml

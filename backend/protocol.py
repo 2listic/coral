@@ -22,6 +22,7 @@ from file_ports import (
     instance_file_declarations, instance_file_ports,
 )
 from public_registry import public_registry
+from registry_scopes import node_registry, scope_at
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
@@ -49,6 +50,7 @@ OPERATIONS = [
     "read_parameters", "write_parameters", "resolve_files",
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
+LINKED_PROFILE_FEATURE = "linked_workflow_profiles"
 DIRECTORY_VARIABLES = ("workdir", "rundir", "workflowdir")
 ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 NODE_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*")
@@ -729,6 +731,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
             "workflow_configuration": True,
+            "features": [LINKED_PROFILE_FEATURE],
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():
@@ -1063,7 +1066,7 @@ def graph_ports(workflow, registry):
 
     ports = {}
     for key, node in workflow["nodes"].items():
-        if node["type"] not in registry:
+        if node["type"] not in node_registry(registry, node):
             raise Error("unknown_node", f"{node['type']} is unavailable",
                         qualified_id=node["qualified_id"])
         for _, field, index, argument in node_ports(node, registry):
@@ -1138,7 +1141,7 @@ def check_root_connections(workflow, registry):
         if expected["type"] == "selection" and not virtual and provided["type"] == "selection":
             offered = provided.get("choices")
             if JSON_READERS.get(source_node["type"]) == "selection":
-                template = registry[source_node["type"]]["configuration"]
+                template = node_registry(registry, source_node)[source_node["type"]]["configuration"]
                 effective = merge_choices(template, source_node.get("configuration", {}), source_node["qualified_id"])
                 offered = selection_options(effective["options"]["value"], source_node["qualified_id"])
             check_selection_edge(offered, expected.get("choices"), qid)
@@ -1164,7 +1167,8 @@ def check_root_connections(workflow, registry):
 
 def without_unavailable(workflow, registry, excluded):
     nodes, edges = workflow["nodes"], workflow["edges"]
-    missing = {key for key, node in nodes.items() if registry[node["type"]].get("_unavailable")}
+    missing = {key for key, node in nodes.items()
+               if node_registry(registry, node)[node["type"]].get("_unavailable")}
     if not missing:
         return workflow
     following = {key: set() for key in nodes}
@@ -1176,7 +1180,8 @@ def without_unavailable(workflow, registry, excluded):
             missing.add(dependent)
             pending.append(dependent)
     if len(missing) == len(nodes):
-        node = next(node for node in nodes.values() if registry[node["type"]].get("_unavailable"))
+        node = next(node for node in nodes.values()
+                    if node_registry(registry, node)[node["type"]].get("_unavailable"))
         raise Error("target_unavailable", f"Target {node['type']} is unavailable; no feasible nodes remain",
                     qualified_id=node["qualified_id"])
     for key in missing:
@@ -1482,11 +1487,11 @@ def file_declaration(node, settings, has_readers, writers, default_location="wor
     return FileBinding(qid, path, location, optional, workdir_collection=collection, overwrite=overwrite and output_file and location != "rundir"), options.get("target", "auto")
 
 
-def bind_files(workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources, domains, file_sources):
+def bind_files(workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources, domains, file_sources, profiles):
     from primitive_values import scalar_text
 
     def definition(node):
-        return {**registry.get(node["type"], {}), **node}
+        return {**node_registry(registry, node).get(node["type"], {}), **node}
 
     def declared_files(stage, direction):
         paths = stage.node.get(f"file_{direction}")
@@ -1562,7 +1567,7 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
             continue
         consumers = [stages[reader_key] for reader_key in sorted({reader for reader, _ in readers[key]})]
         target = file_target(
-            config, node["type"], binding, requested, producer, consumers
+            scope_at(profiles, binding.qid, config), node["type"], binding, requested, producer, consumers
         )
         binding.target = target
         if binding.location == "workflowdir":
@@ -1743,11 +1748,12 @@ def script_target(target, choices, hosts, qid):
     )
 
 
-def plan(network, config, registry, discover_child, skipped=None, excluded=None, *, canonical=False):
+def plan(network, config, registry, discover_child, skipped=None, excluded=None, *, canonical=False, profiles=None):
     from json_values import pointer_parts, selection_options
     from parameter_files import bind_configuration, entry, validate_parameter_values
     from workflow_groups import flatten_workflow
 
+    profiles = profiles or {}
     network = deepcopy(network)
     check("network", network, "invalid_network")
     backend = network.get("backend", IDENTITY)
@@ -1769,8 +1775,9 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     # later skipped by run_when or excluded by partial execution.
     file_sources = {str(edge["source"]) for edge in workflow["edges"].values() if "source_output" in edge}
     for node in workflow["nodes"].values():
-        target = config.targets.get(node["type"])
-        definition = registry[node["type"]]
+        profile = scope_at(profiles, node["qualified_id"], config)
+        target = profile.targets.get(node["type"])
+        definition = node_registry(registry, node)[node["type"]]
         if target and target.plugin and not definition.get("_unavailable") and node.get("node_type") == "network":
             child = node["value"]
             if canonical or not child.get("plugin"):
@@ -1786,13 +1793,14 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     inactive = set()
     for key in TopologicalSorter(all_parents).static_order():
         node = workflow["nodes"][key]
-        definition = registry[node["type"]]
+        definition = node_registry(registry, node)[node["type"]]
+        profile = scope_at(profiles, node["qualified_id"], config)
         effective = configuration_bindings[key]
-        if node["type"] in config.targets:
+        if node["type"] in profile.targets:
             validate_parameter_values(definition["configuration"], effective, node["qualified_id"])
         condition = node.get("run_when")
         if condition is not None:
-            if not registry.get(node["type"], {}).get("supports_run_when"):
+            if not definition.get("supports_run_when"):
                 raise Error("unsupported_feature", "This node does not support run_when", qualified_id=node["qualified_id"])
             selected = entry(effective, condition["path"], node["qualified_id"])["value"]
             if selected != condition["equals"]:
@@ -1814,6 +1822,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     native_registries = {}
     for key, node in workflow["nodes"].items():
         qid = node["qualified_id"]
+        profile = scope_at(profiles, qid, config)
         if node["type"] in FILE_TYPES or (node["type"] in VALUE_TYPES and key not in runtime_inputs):
             continue
         choices = configuration_bindings[key]
@@ -1823,7 +1832,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
                 if JSON_READERS[node["type"]] == "selection":
                     selection_options(choices["options"]["value"], qid)
             source, port = runtime_inputs.get(key, (None, None))
-            stages[key] = Stage(key, qid, replace(local_file_target(config), dependency_ports=False),
+            stages[key] = Stage(key, qid, replace(local_file_target(profile), dependency_ports=False),
                                 node, choices, (False, 1, 1, "", ""), scalar_source=source,
                                 scalar_configuration=configuration_bindings.get(source) if source else None,
                                 scalar_source_port=port)
@@ -1841,14 +1850,15 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
             stages[key] = Stage(
                 key,
                 qid,
-                local_file_target(config),
+                local_file_target(profile),
                 node,
                 choices,
                 (False, 1, 1, "", ""),
             )
             continue
-        target = config.targets.get(node["type"])
-        if target is None or node["type"] not in registry:
+        definitions = node_registry(registry, node)
+        target = profile.targets.get(node["type"])
+        if target is None or node["type"] not in definitions:
             raise Error("unknown_node", f"{qid}: unavailable node {node['type']!r}", qualified_id=qid)
         if node.get("node_type", target.node_type) != target.node_type:
             raise Error(
@@ -1860,10 +1870,10 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
                 f"{qid}: unexpected parameter resource or value on an executable node",
             )
         if target.script_directory:
-            target = script_target(target, choices, config.hosts, qid)
+            target = script_target(target, choices, profile.hosts, qid)
         elif target.instance_argv:
             target = replace(target, argv=instance_arguments(choices, qid))
-        expected_definition = registry[node["type"]]
+        expected_definition = definitions[node["type"]]
         has_instance_files = any(node.get(f"file_{side}") for side in ("inputs", "outputs"))
         for side in ("inputs", "outputs"):
             entries = node.get(f"file_{side}")
@@ -1907,7 +1917,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
                     "incompatible_backend",
                     f"{qid}: child requires a different CORAL plugin",
                 )
-            child_registry = registry[node["type"]]["value"]["registry"]
+            child_registry = definitions[node["type"]]["value"]["registry"]
             if child.get("plugin"):
                 child_registry = discover_child(target, child["plugin"])
                 native_graph(child, child_registry)
@@ -1924,7 +1934,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     }
     parents = bind_files(
         execution_workflow, stages, registry, config, configuration_bindings, primitive_values,
-        path_sources, domains, file_sources,
+        path_sources, domains, file_sources, profiles,
     )
     for key, (source, _) in runtime_inputs.items():
         if key in stages:

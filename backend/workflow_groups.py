@@ -4,6 +4,7 @@ from collections import Counter
 
 from parameter_files import LITERAL_TYPES, parameter_handle, parameter_handle_path, workflow_input_ports
 from protocol import Error, IDENTITY
+from registry_scopes import node_registry
 
 GROUP_TYPES = {"coral::Network", "network::coral"}
 PORT_FIELDS = {"source": "source_output", "target": "target_input"}
@@ -59,7 +60,7 @@ def base_types(item):
 
 
 def node_ports(node, registry):
-    definition = {**registry.get(node["type"], {}), **node}
+    definition = {**node_registry(registry, node).get(node["type"], {}), **node}
     arguments = definition.get("arguments", [])
     sides = (("target", "input"), ("source", "output"))
     for side, direction in sides:
@@ -125,7 +126,7 @@ def boundary(group, registry, *, populate=False, shared_ports=False):
                 if isinstance(port, str):
                     native_id = identity
                 else:
-                    definition = {**registry.get(node["type"], {}), **node}
+                    definition = {**node_registry(registry, node).get(node["type"], {}), **node}
                     native_id = definition["outputs" if side == "source" else "inputs"][port]
                 signature = key, native_id, bool(reduced_output)
                 descriptors[signature] = argument
