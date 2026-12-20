@@ -7,6 +7,8 @@ export type FrontendPreferences = ParameterTree & {
   'Backend command': ParameterLeaf
   'Backend configuration file': ParameterLeaf
   'Workflow directory'?: ParameterLeaf
+  'Success notification duration (s)'?: ParameterLeaf
+  'Error notification duration (s)'?: ParameterLeaf
   'Activity animation'?: ParameterLeaf & { value: 'pulse' | 'spin' }
   Theme: ParameterLeaf & { value: FrontendTheme }
   'VTK visualizer URL': ParameterLeaf
