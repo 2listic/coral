@@ -19,4 +19,17 @@
     background-color: var(--surface-color);
     font-weight: bold;
   }
+
+  nav :global(.editor-navigation-button) {
+    border: 1px solid var(--ternary-color);
+    border-radius: 62rem;
+    padding: 0.2rem 0.75rem;
+    background: var(--secondary-color);
+    cursor: pointer;
+  }
+
+  nav :global(.editor-navigation-button:disabled) {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 </style>
