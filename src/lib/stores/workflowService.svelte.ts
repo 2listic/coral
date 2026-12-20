@@ -9,6 +9,7 @@ import {
 import { chooseAction, confirmAction } from './confirmation.svelte'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
+import type { ArtifactSource } from '../dashboard/model'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   editorDefinitions,
@@ -802,8 +803,13 @@ export const workflowService = {
     return record(reply.result)
   },
 
-  async outputs(run_id: string) {
-    const reply = await exchange({ operation: 'outputs', run_id })
+  async outputs(run_id: string, quiet = false) {
+    const reply = await exchange(
+      { operation: 'outputs', run_id },
+      undefined,
+      undefined,
+      quiet
+    )
     if (reply.operation !== 'outputs')
       throw new Error('Expected the run outputs')
     return Object.entries(reply.result.outputs).map(([key, files]) => ({
@@ -811,6 +817,49 @@ export const workflowService = {
       files,
       path: reply.result.node_paths?.[key],
     }))
+  },
+
+  async artifactBytes(
+    run_id: string,
+    source: ArtifactSource,
+    initialRevision: string | undefined,
+    signal: AbortSignal
+  ) {
+    const chunks: ArrayBuffer[] = []
+    let offset: number | null = 0
+    let revision = initialRevision
+    while (offset !== null) {
+      signal.throwIfAborted()
+      const reply = await exchange({
+        operation: 'artifact',
+        run_id,
+        node_path: [...source.node_path],
+        name: source.name,
+        offset,
+        artifact_revision: revision,
+      })
+      signal.throwIfAborted()
+      if (reply.operation !== 'artifact')
+        throw new Error('Expected artifact bytes')
+      const chunk = reply.result
+      if (revision && chunk.artifact_revision !== revision)
+        throw new Error('Artifact revision changed')
+      revision = chunk.artifact_revision
+      const bytes = Uint8Array.from(atob(chunk.data), (character) =>
+        character.charCodeAt(0)
+      )
+      if (offset + bytes.length > 32 * 1024 * 1024)
+        throw new Error('Preview exceeds 32 MiB')
+      chunks.push(bytes.buffer)
+      if (
+        chunk.next_offset !== null &&
+        (chunk.next_offset !== offset + bytes.length || !bytes.length)
+      )
+        throw new Error('Invalid artifact continuation')
+      offset = chunk.next_offset
+    }
+    if (!revision) throw new Error('Missing artifact revision')
+    return { revision, chunks }
   },
 
   async refreshRuns(): Promise<void> {
@@ -1014,7 +1063,8 @@ async function graphRequest(
 async function exchange(
   request: Request,
   target?: SettingsTarget,
-  profile?: BackendSettingsDocument
+  profile?: BackendSettingsDocument,
+  quiet = false
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
     const reply = await window.electron.workflow.exchange(
@@ -1026,7 +1076,7 @@ async function exchange(
     return reply
   }
   const label = activityLabels[request.operation]
-  return label ? canvasActivityState.track(label, send) : send()
+  return label && !quiet ? canvasActivityState.track(label, send) : send()
 }
 
 function record(run: RunStatus): RunStatus {
