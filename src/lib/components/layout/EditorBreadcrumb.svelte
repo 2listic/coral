@@ -8,11 +8,12 @@
   let {
     current,
     navigate,
-    disabled = false,
+    disabledReason,
   }: {
     current: View
     navigate: (_view: View) => void
-    disabled?: boolean
+    /** Disables the other views and is shown in their tooltip. */
+    disabledReason?: string
   } = $props()
 
   const views = [
@@ -28,14 +29,15 @@
 
 <nav class="editor-views" aria-label="Editor views">
   {#each views as { view, label, Icon } (view)}
+    {@const disabled = current !== view && disabledReason !== undefined}
     <button
       type="button"
       class="view"
       class:current={current === view}
       aria-current={current === view ? 'page' : undefined}
       aria-label={label}
-      title={label}
-      disabled={current !== view && disabled}
+      title={disabled ? `${label}: ${disabledReason}` : label}
+      {disabled}
       onclick={() => {
         if (current !== view) navigate(view)
       }}

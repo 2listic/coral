@@ -1879,7 +1879,9 @@
 {#snippet editorViews()}
   <EditorBreadcrumb
     current={editing ? 'dashboard-editor' : 'dashboard'}
-    disabled={saving}
+    disabledReason={saving
+      ? 'available when the dashboard is saved'
+      : undefined}
     navigate={(target) =>
       target === 'graph-editor' ? closeToWorkflow() : toggleMode()}
   />

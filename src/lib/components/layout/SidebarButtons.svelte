@@ -657,14 +657,20 @@
       return value
     })
 
-  export function canOpenDashboard() {
-    return (
-      !runActionPending && !graphStackState.canGoBack && !isParameterEditorOpen
-    )
+  /**
+   * Says why the dashboard cannot open now.
+   * @returns The reason, or undefined when the dashboard can open
+   */
+  export function dashboardUnavailableReason(): string | undefined {
+    if (graphStackState.canGoBack)
+      return `dashboards belong to the whole workflow, go back to ${graphStackState.breadcrumbs[0]}`
+    if (isParameterEditorOpen) return 'close the Parameters editor first'
+    if (runActionPending) return 'available when the current action finishes'
+    return undefined
   }
 
   export function openDashboard(configure = false) {
-    if (!canOpenDashboard()) return
+    if (dashboardUnavailableReason() !== undefined) return
     return runAction(async () => {
       const label =
         activeOrigin?.kind === 'local'
@@ -1190,7 +1196,7 @@
   {@render graphActions(false)}
   <EditorBreadcrumb
     current="graph-editor"
-    disabled={!canOpenDashboard()}
+    disabledReason={dashboardUnavailableReason()}
     navigate={(view) => openDashboard(view === 'dashboard-editor')}
   />
 </EditorActions>
