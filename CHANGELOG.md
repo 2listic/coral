@@ -92,6 +92,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
+- [#370](https://github.com/2listic/coral/pull/370) Inside an open group, ports that are not exposed take the theme's handle colour, so they stay visible in dark mode. In the collapsed node palette, tiles are evenly spaced.
 - [#281](https://github.com/2listic/coral/pull/281) The jobs table is hidden while a node's configuration is open, so it no longer covers the top of the editor.
 - [#261](https://github.com/2listic/coral/pull/261) Opening a VTK file from a node with no visualizer URL set now says to set one in Settings, instead of opening an empty window.
 - The import buttons now read **Import Remote Graph** (also the title of its file picker), **Import Pipeline** and **Download Pipeline**, in the same capitalisation as the rest of the sidebar.

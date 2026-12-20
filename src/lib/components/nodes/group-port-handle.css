@@ -13,5 +13,5 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #171717;
+  background: var(--handle-color);
 }
