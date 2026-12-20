@@ -1377,6 +1377,68 @@ printf 'message to stderr' >&2
         edited["parameters"]["Tag"]["value"] = "case-A"
         Draft202012Validator(preview["configuration_schema"]).validate(edited)
 
+    def test_parameters_accepts_a_connected_json_schema(self):
+        profile = self.read_profile()
+        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        self.write_profile(profile)
+        self.jobs.mkdir()
+        schema = self.jobs / "settings.schema.json"
+        write(schema, {
+            "type": "object",
+            "properties": {
+                "scheme": {"type": "string", "enum": ["cg", "gmres"], "default": "cg"},
+                "tolerance": {"type": "number", "maximum": 0.1},
+            },
+            "required": ["scheme", "tolerance"],
+            "additionalProperties": False,
+        })
+        types = "orchestrator::GenericFile", "orchestrator::Parameters"
+        registry = self.exchange("describe")["result"]
+        source = file_node(schema.name, input_file=True)
+        preview = self.exchange(
+            "resolve_files", target_type=types[1],
+            configuration_digest=registry["__backend"]["configuration_digest"],
+            connections={"inputs": {"schema": [
+                {key: source[key] for key in ("type", "configuration")}
+            ]}, "outputs": {}},
+        )["result"]
+        hints = preview["inherited_configuration"]["parameters"]
+        self.assertEqual(hints["scheme"]["editor"]["choices"], ["cg", "gmres"])
+        self.assertEqual(hints["tolerance"]["editor"], {"kind": "number", "maximum": 0.1})
+        self.assertEqual(hints["tolerance"]["value"], "")
+        document = {
+            "version": 1, "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                name: {side: registry[name][side] for side in ("inputs", "outputs")}
+                for name in types
+            }},
+            "workflow": {
+                "nodes": {
+                    "0": {"kind": "registered", "type": types[0],
+                          "configuration": {"path": schema.name, "input_file": True, "location": "workdir"}},
+                    "1": {"kind": "registered", "type": types[1],
+                          "configuration": {"parameters": {"tolerance": 0.01}}},
+                    "2": {"kind": "registered", "type": types[0],
+                          "configuration": {"path": "settings.json", "input_file": False,
+                                            "output_file": True, "location": "rundir"}},
+                },
+                "edges": {
+                    "0": {"source": {"node": "0", "port": "Read by"}, "target": {"node": "1", "port": "schema"}},
+                    "1": {"source": {"node": "1", "port": "Output files"},
+                          "target": {"node": "2", "port": "Produced by"}},
+                },
+            },
+        }
+        write(self.network, document)
+        run = self.invoke("run", self.network)
+        output = Path(run["nodes"]["1"]["directory"]) / "settings.json"
+        self.assertEqual(read(output), {"scheme": "cg", "tolerance": 0.01})
+        document["workflow"]["nodes"]["1"]["configuration"]["parameters"]["tolerance"] = 0.2
+        write(self.network, document)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_parameters")
+        self.assertIn("0.1", error["message"])
+
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = self.read_profile()
         profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
