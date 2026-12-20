@@ -15,6 +15,7 @@
   } from '../types/parameterTypes'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
   import ParametersView from './ParametersView.svelte'
+  import ConfigurationError from './ConfigurationError.svelte'
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
@@ -36,7 +37,7 @@
   let backendRevision = ''
   let importedTarget: SettingsTarget | undefined
   let busy = $state(false)
-  let error = $state('')
+  let error = $state.raw<Error>()
   let backendProfileFile = $state<string>()
 
   export async function open(draft?: SettingsDraft) {
@@ -48,7 +49,7 @@
       try {
         applyDraft(draft)
       } catch (cause) {
-        error = cause instanceof Error ? cause.message : String(cause)
+        error = cause instanceof Error ? cause : new Error(String(cause))
       }
     }
   }
@@ -59,7 +60,7 @@
       scope === 'frontend' ? frontendSettingsSchema : undefined
     sectionRenames = []
     importedTarget = undefined
-    error = ''
+    error = undefined
     busy = true
     try {
       if (scope === 'frontend') {
@@ -74,7 +75,7 @@
         backendProfileFile = await window.electron.workflow.backendProfileFile()
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -83,11 +84,12 @@
   async function saveConfiguration(destination?: 'file' | 'workflow') {
     if (!parameters || busy) return
     busy = true
-    error = ''
+    error = undefined
     try {
       const draft = $state.snapshot(parameters)
       let workflowSaved = false
       if (scope === 'frontend') {
+        assertConfiguration(draft, configurationSchema)
         if (
           frontendSettingsState.changesBackend(draft) &&
           (getNodesSnapshot().length || graphStackState.canGoBack)
@@ -132,7 +134,7 @@
         type: 'success',
       })
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -146,7 +148,7 @@
 
   async function importConfiguration() {
     if (!parameters || busy) return
-    error = ''
+    error = undefined
     busy = true
     try {
       await canvasActivityState.track('Importing settings', async () => {
@@ -160,7 +162,7 @@
         }
       })
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -187,7 +189,7 @@
       </div>
     {/if}
     {#if error}
-      <p role="alert">{error}</p>
+      <ConfigurationError {error} />
     {:else if busy && !parameters}
       <p role="status">Loading settings…</p>
     {/if}
