@@ -24,6 +24,10 @@ type InputGroup = {
   fields: ReturnType<typeof editableFields>
 }
 export type DashboardField = InputGroup['fields'][number]
+export type DashboardInputSection = {
+  path: { key: string; name: string }[]
+  groups: InputGroup[]
+}
 export type FindInputDefinition = (
   type: string
 ) => StandardNodeDefinition | undefined
@@ -43,6 +47,49 @@ export function dashboardFields(
   return collectFields(network.workflow, [], findDefinition, selected)
 }
 
+/** Find exposed inputs on individual nested nodes, even when their parent has no public port for them. */
+export function subnetworkInputFields(
+  network: WorkflowDocument,
+  findDefinition?: FindInputDefinition
+) {
+  return collectFields(
+    network.workflow,
+    [],
+    findDefinition,
+    undefined,
+    undefined,
+    true
+  ).filter(({ fields }) => fields[0].source.node_path.length > 1)
+}
+
+/** List a free input at the outermost level where it is visible. */
+export function dashboardInputSections(
+  network: WorkflowDocument,
+  findDefinition?: FindInputDefinition
+): DashboardInputSection[] {
+  const sections: DashboardInputSection[] = []
+  function visit(
+    graph: Graph,
+    path: DashboardInputSection['path'],
+    blocked?: GroupBindings['inputs']
+  ) {
+    const groups = collectFields(graph, path, findDefinition, undefined, {
+      blocked,
+    })
+    if (groups.length) sections.push({ path, groups })
+    for (const [key, node] of Object.entries(graph.nodes)) {
+      if (!isSubGraphNodeDefinition(node)) continue
+      visit(
+        node.value.workflow,
+        [...path, { key: node.stable_id ?? key, name: node.name || node.type }],
+        node.group_bindings?.inputs
+      )
+    }
+  }
+  visit(network.workflow, [])
+  return sections
+}
+
 function collectFields(
   graph: Graph,
   parents: { key: string; name: string }[],
@@ -51,7 +98,8 @@ function collectFields(
   boundary?: {
     exposed?: GroupBindings['inputs']
     blocked?: GroupBindings['inputs']
-  }
+  },
+  includeNested = false
 ): InputGroup[] {
   const incoming = new Map<string, Set<string>>()
   for (const edge of Object.values(graph.edges)) {
@@ -77,9 +125,14 @@ function collectFields(
     const blocked = boundary?.blocked?.filter((binding) => binding.node === id)
     const connectedTo = (port: string | undefined, handle?: string) =>
       (handle !== undefined && connected?.has(handle)) ||
-      blocked?.some((binding) => binding.port === port)
-    const visible = (port: string | undefined) =>
-      !permitted || permitted.some((binding) => binding.port === port)
+      blocked?.some(
+        (binding) => binding.port === port || binding.port === handle
+      )
+    const visible = (port: string | undefined, handle?: string) =>
+      !permitted ||
+      permitted.some(
+        (binding) => binding.port === port || binding.port === handle
+      )
     const path = [
       ...parents,
       { key: id, name: node.name || node.stable_id || node.type },
@@ -88,11 +141,11 @@ function collectFields(
     if (isSubGraphNodeDefinition(node)) {
       const inputs = node.group_bindings?.inputs ?? []
       const portAt = (index: number) => node.group_ports?.inputs[index]
-      if (requested) {
-        const descendants = requested.filter(
+      if (requested || includeNested) {
+        const descendants = requested?.filter(
           (field) => field.node_path.length > path.length
         )
-        if (!descendants.length) return []
+        if (descendants?.length === 0) return []
         return collectFields(
           node.value.workflow,
           path,
@@ -102,7 +155,8 @@ function collectFields(
             blocked: inputs.filter((_binding, index) =>
               connectedTo(portAt(index), `input-${index}`)
             ),
-          }
+          },
+          includeNested
         )
       }
       const open = inputs.filter(
@@ -122,7 +176,7 @@ function collectFields(
       node,
       findDefinition?.(node.type),
       nodePath,
-      (handle) => visible(handle) && !connectedTo(handle, handle),
+      (handle, port) => visible(port, handle) && !connectedTo(port, handle),
       requested?.filter((field) => field.node_path.length === path.length)
     )
     return fields.length
@@ -141,7 +195,7 @@ function editableFields(
   node: LeanStandardNode,
   definition: StandardNodeDefinition | undefined,
   nodePath: string[],
-  isAvailable: (handle: string) => boolean,
+  isAvailable: (handle: string, port: string) => boolean,
   selected?: DashboardInputSource[]
 ) {
   const tree = node.configuration
@@ -149,8 +203,10 @@ function editableFields(
   const candidates = new Map<string, InputCandidate>()
   for (const exposure of node.configuration_exposures?.exposures ?? []) {
     if (!exposure.input) continue
+    const handle = parameterHandle('input', exposure.path)
     candidates.set(JSON.stringify(exposure.path), {
-      handle: parameterHandle('input', exposure.path),
+      handle,
+      port: handle,
       path: exposure.path,
       type: exposure.type,
       choices: exposure.choices,
@@ -165,13 +221,14 @@ function editableFields(
       return
     candidates.set(JSON.stringify(argument.configuration_path), {
       handle: `input-${index}`,
+      port: argument.port_id ?? argument.name ?? `arg-${argumentIndex}`,
       path: argument.configuration_path,
       type: argument.type,
     })
   })
 
   return [...candidates].flatMap(([pathKey, candidate]) => {
-    if (!isAvailable(candidate.handle)) return []
+    if (!isAvailable(candidate.handle, candidate.port)) return []
     const match = selected?.find(
       (field) => JSON.stringify(field.configuration_path) === pathKey
     )
@@ -207,6 +264,7 @@ function editableFields(
 type InputCandidate = {
   /** Canvas handle an incoming edge would use. */
   handle: string
+  port: string
   path: string[]
   type: string
   choices?: string[]
