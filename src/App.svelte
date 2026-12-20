@@ -25,6 +25,7 @@
   const canvasSearchScope = $derived(
     JSON.stringify([graphStackState.generation, graphStackState.path])
   )
+  let dashboardOpen = $state(false)
   let sidebarButtons = $state<ReturnType<typeof SidebarButtons>>()
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
@@ -84,7 +85,7 @@
         <Sidebar showNodeNames={expanded} />
       {/snippet}
       {#snippet actions()}
-        <SidebarButtons bind:this={sidebarButtons} />
+        <SidebarButtons bind:this={sidebarButtons} bind:dashboardOpen />
       {/snippet}
       <div class="main-content">
         <JobsTable>
@@ -121,7 +122,7 @@
   </SvelteFlowProvider>
   <NodeParametersView />
   <!-- Last, so the dialog stacks above any modal that asks for confirmation -->
-  <ConfirmationModal />
+  {#if !dashboardOpen}<ConfirmationModal />{/if}
 </main>
 
 <style>
