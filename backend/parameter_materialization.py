@@ -7,6 +7,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 from referencing import Registry
 from referencing.exceptions import Unresolvable
+from referencing.jsonschema import DRAFT202012
 
 from file_ports import REFERENCE
 from parameter_files import INTEGER_PATTERN, NUMBER_PATTERN, parse_prm, validate_parameter_values
@@ -142,8 +143,27 @@ def parse_parameter_schema(name, text):
         raise Error("invalid_parameters", f"{name}: {message}") from error
 
 
-def schema_parameters(schema, *, preview=False, values=None):
+def schema_projection(schema, resolver, ancestors):
+    """Resolve local references for editor hints, leaving validation to JSON Schema."""
+    spec = {}
+    while isinstance(schema, dict) and id(schema) not in ancestors:
+        ancestors = ancestors | {id(schema)}
+        spec = {**schema, **spec}
+        if "$ref" not in schema:
+            break
+        try:
+            target = resolver.lookup(schema["$ref"])
+        except Unresolvable as error:
+            raise ValueError(f"unresolved JSON Schema reference: {error}") from error
+        schema, resolver = target.contents, target.resolver
+    return spec, resolver, ancestors
+
+
+def schema_parameters(schema, *, preview=False, values=None, resolver=None, ancestors=frozenset()):
     """Project declared object fields into the editor tree without inventing defaults."""
+    if resolver is None:
+        resolver = Registry().resolver_with_root(DRAFT202012.create_resource(schema))
+    schema, resolver, ancestors = schema_projection(schema, resolver, ancestors)
     samples = {"string": "", "integer": 0, "number": 0.0, "boolean": False, "array": [], "null": None}
     kinds = {"integer": "integer", "number": "number", "boolean": "boolean"}
     default = schema.get("default", {})
@@ -158,12 +178,19 @@ def schema_parameters(schema, *, preview=False, values=None):
             spec = {}
         if key == "__extra":
             raise ValueError("the parameter name __extra is reserved")
+        # A field can introduce a local resource before referring to another field.
+        field_resolver = resolver.in_subresource(DRAFT202012.create_resource(spec))
+        spec, field_resolver, field_ancestors = schema_projection(spec, field_resolver, ancestors)
         kind = spec.get("type")
         if kind == "object" or "properties" in spec:
             supplied = values.get(key)
             if key in values and not isinstance(supplied, dict):
                 raise ValueError(f"{key}: expected an object default")
-            branch, shape = schema_parameters(spec, preview=preview, values=supplied)
+            properties = {key: value for key, value in spec.items() if key != "$ref"}
+            branch, shape = schema_parameters(
+                properties, preview=preview, values=supplied,
+                resolver=field_resolver, ancestors=field_ancestors,
+            )
             prototype[key] = shape
             if branch or key in values or "default" in spec or preview:
                 tree[key] = branch
@@ -220,6 +247,11 @@ def validate_schema_document(schema, document):
         raise ValueError(f"unresolved JSON Schema reference: {error}") from error
     if error is not None:
         raise ValueError(f"{error.json_path}: {error.message}")
+
+
+def check_schema_output(filename):
+    if filename is not None and filename.endswith(".prm"):
+        raise Error("invalid_parameters", "A connected JSON Schema requires a JSON or YAML output")
 
 
 def validate_resolved_parameter_schema(stage, machine, source, text):
@@ -299,8 +331,7 @@ def render_parameters(stage, machine, source=None, schema_source=None):
     try:
         schema = None
         if schema_source:
-            if filename.endswith(".prm"):
-                raise ValueError("a connected JSON Schema requires a JSON or YAML output")
+            check_schema_output(filename)
             schema = parse_parameter_schema(schema_source, machine.get("/", schema_source).decode("utf-8"))
             schema_defaults, shape = schema_parameters(schema)
             defaults = merge_tree(schema_defaults, defaults)

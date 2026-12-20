@@ -1385,9 +1385,12 @@ printf 'message to stderr' >&2
         schema = self.jobs / "settings.schema.json"
         write(schema, {
             "type": "object",
+            "$defs": {
+                "Tolerance": {"type": "number", "maximum": 0.1},
+            },
             "properties": {
                 "scheme": {"type": "string", "enum": ["cg", "gmres"], "default": "cg"},
-                "tolerance": {"type": "number", "maximum": 0.1},
+                "tolerance": {"$ref": "#/$defs/Tolerance", "description": "Convergence tolerance."},
             },
             "required": ["scheme", "tolerance"],
             "additionalProperties": False,
@@ -1395,16 +1398,18 @@ printf 'message to stderr' >&2
         types = "orchestrator::GenericFile", "orchestrator::Parameters"
         registry = self.exchange("describe")["result"]
         source = file_node(schema.name, input_file=True)
+        connections = {"inputs": {"schema": [
+            {key: source[key] for key in ("type", "configuration")}
+        ]}, "outputs": {}}
         preview = self.exchange(
             "resolve_files", target_type=types[1],
             configuration_digest=registry["__backend"]["configuration_digest"],
-            connections={"inputs": {"schema": [
-                {key: source[key] for key in ("type", "configuration")}
-            ]}, "outputs": {}},
+            connections=connections,
         )["result"]
         hints = preview["inherited_configuration"]["parameters"]
         self.assertEqual(hints["scheme"]["editor"]["choices"], ["cg", "gmres"])
         self.assertEqual(hints["tolerance"]["editor"], {"kind": "number", "maximum": 0.1})
+        self.assertEqual(hints["tolerance"]["documentation"], "Convergence tolerance.")
         self.assertEqual(hints["tolerance"]["value"], "")
         document = {
             "version": 1, "registry": "orchestrator",
@@ -1438,6 +1443,21 @@ printf 'message to stderr' >&2
         error = self.invoke("validate", self.network, success=False)
         self.assertEqual(error["code"], "invalid_parameters")
         self.assertIn("0.1", error["message"])
+
+        prm = file_node("settings.prm", output_file=True, location="rundir")
+        connections["outputs"]["Output files"] = [
+            {key: prm[key] for key in ("type", "configuration")}
+        ]
+        preview = self.exchange(
+            "resolve_files", target_type=types[1],
+            configuration_digest=registry["__backend"]["configuration_digest"],
+            connections=connections,
+        )["error"]
+        document["workflow"]["nodes"]["2"]["configuration"]["path"] = "settings.prm"
+        write(self.network, document)
+        preflight = self.invoke("validate", self.network, success=False)
+        self.assertEqual(preview["code"], preflight["code"])
+        self.assertEqual(preview["message"], preflight["message"])
 
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = self.read_profile()

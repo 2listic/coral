@@ -4,7 +4,10 @@ from types import SimpleNamespace
 
 from file_ports import FILE_PORT, instance_file_declarations
 from execution import Machine
-from parameter_materialization import parse_parameter_schema, parse_template, schema_preview, template_for, template_preview
+from parameter_materialization import (
+    check_schema_output, parse_parameter_schema, parse_template,
+    schema_preview, template_for, template_preview,
+)
 from parameter_file_edit import parameter_file_access
 from protocol import Error, FILE_TYPES, FileBinding, file_location, file_target, relative_path, values
 
@@ -36,11 +39,13 @@ def connected_parameter_text(config, target, peer):
 def preview_parameters(config, target, connections):
     inputs = connections["inputs"].get("template", [])
     outputs = connections["outputs"].get("Output files", [])
-    destination_label = "{rundir}/" + target.parameter_file
+    filename = target.parameter_file
+    destination_label = "{rundir}/" + filename
     if outputs:
         destination = peer_location(outputs[0], "rundir")
         if destination:
             options, file = destination
+            filename = file.path
             collection = options.get("workdir_collection")
             if collection:
                 if not relative_path(collection) or file.location != "workdir":
@@ -49,6 +54,7 @@ def preview_parameters(config, target, connections):
             else:
                 destination_label = f"{{{file.location}}}/{file.path}"
         else:
+            filename = None
             destination_label = "Resolved at execution"
     result = {"message": f"Parameter file destination: {destination_label}"}
     tree, prototype = {}, None
@@ -67,6 +73,7 @@ def preview_parameters(config, target, connections):
         tree, prototype = template_for(target, Machine(target))
         result.update(template_preview(tree, prototype, has_template=bool(target.parameter_template)))
     if schemas := connections["inputs"].get("schema", []):
+        check_schema_output(filename)
         if source := connected_parameter_text(config, target, schemas[0]):
             try:
                 result.update(schema_preview(parse_parameter_schema(*source), tree, prototype))
