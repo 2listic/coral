@@ -307,8 +307,9 @@ export function groupOutputTypeCandidates(
 const protocolOutputTypeCandidates = (
   edges: NetworkEdges,
   nodeDataById: Record<string, StandardNodeDefinition | SubGraphNodeDefinition>,
-  nodeId: number,
+  nodeId: string | number,
   outputHandle: number,
+  definitionFor: typeof getNodeData,
   resolving = new Set<string>()
 ): string[] => {
   const data = nodeDataById[String(nodeId)]
@@ -328,7 +329,9 @@ const protocolOutputTypeCandidates = (
     if (argument?.connection_type === ConnectionType.PASSTHROUGH) {
       const inputHandle = data.inputs?.indexOf(outputIndex) ?? -1
       const upstream = Object.values(edges).find(
-        (edge) => edge.target === nodeId && edge.target_input === inputHandle
+        (edge) =>
+          String(edge.target) === String(nodeId) &&
+          edge.target_input === inputHandle
       )
       if (upstream?.source_output != null) {
         upstreamTypes = protocolOutputTypeCandidates(
@@ -336,13 +339,19 @@ const protocolOutputTypeCandidates = (
           nodeDataById,
           upstream.source,
           upstream.source_output,
+          definitionFor,
           new Set(resolving).add(key)
         )
       }
     }
   }
 
-  return resolveOutputTypeCandidates(data, outputHandle, upstreamTypes)
+  return [
+    ...new Set([
+      ...resolveOutputTypeCandidates(data, outputHandle, upstreamTypes),
+      ...groupOutputTypeCandidates(data, outputHandle, definitionFor),
+    ]),
+  ]
 }
 
 /**
@@ -580,7 +589,8 @@ export const validateGraphData = (
             edges,
             nodeDataById,
             edge.source,
-            edge.source_output
+            edge.source_output,
+            definitionFor
           )
     const sourceOutputType = sourceOutputTypes[0] ?? null
     if (sourceOutputType == null) {
