@@ -134,11 +134,9 @@ def convert(value, kind, qid):
         return value
     if kind == "bool" and value in {"true", "false"}:
         return value
-    if (
-        kind in {"int", "unsigned int"}
-        and re.fullmatch(r"[+-]?[0-9]+", value)
-        and (kind == "int" or int(value) >= 0)
-    ):
+    if kind == "unsigned int":
+        return str(primitive_scalar(value, kind, qid))
+    if kind == "int" and re.fullmatch(r"[+-]?[0-9]+", value):
         return str(int(value))
     if kind == "double" and re.fullmatch(
         r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value
@@ -556,8 +554,6 @@ def stage_parameter_files(network, load, registry, artifacts, occupied, workflow
             source = nodes[source_key]
             output = exposure(source, edge, "output")
             literal_type = LITERAL_TYPES[output["type"]]
-            if literal_type == "unsigned int" and literal_type not in registry:
-                literal_type = "int"
             if literal_type not in registry:
                 raise Error(
                     "unknown_node", f"The CORAL plugin cannot construct {literal_type}"

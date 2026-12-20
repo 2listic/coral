@@ -1561,6 +1561,7 @@ printf 'message to stderr' >&2
             ("int", "int", "0", "+003", "3"),
             ("double", "double", "0", "-1.25e-3", "-1.25e-3"),
             ("std::string", "string", "", "", ""),
+            ("unsigned int", "unsigned int", "0", "4294967295", "4294967295"),
         ]
         registry = self.exchange("describe")["result"]
         parameters, ports, nodes, edges = {}, [], {}, {}
@@ -1584,7 +1585,7 @@ printf 'message to stderr' >&2
                 "target": 0,
                 "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
             }
-        self.assertEqual(registry["bool"]["display_name"], "Option")
+        self.assertEqual(registry["bool"]["display_name"], "bool")
         nodes["0"] = stage(
             "Parameters",
             configuration={"parameters": parameters},
@@ -1593,7 +1594,7 @@ printf 'message to stderr' >&2
         self.write_graph(nodes, edges)
         result = self.invoke("run", self.network)
         self.assertEqual(result["state"], "succeeded")
-        for index, value in enumerate((True, 3, -1.25e-3, ""), 1):
+        for index, value in enumerate((True, 3, -1.25e-3, "", 4294967295), 1):
             self.assertEqual(result["nodes"][str(index)], {
                 "qualified_id": str(index), "state": "succeeded", "input_value": value, "output_value": value,
             })
@@ -1607,7 +1608,7 @@ printf 'message to stderr' >&2
             {port_type: expected for _, port_type, _, _, expected in literals},
         )
 
-        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN")):
+        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN"), ("5", "-1"), ("5", "4294967296")):
             with self.subTest(node=key, value=invalid):
                 modified = {**nodes, key: {**nodes[key], "value": invalid}}
                 self.write_graph(modified, edges)
@@ -1640,6 +1641,38 @@ printf 'message to stderr' >&2
         checked = reply["result"]
         self.assertTrue(checked["valid"], checked)
         self.assertEqual(checked["nodes"]["1"]["input_value"], 4)
+
+    def test_unsigned_value_can_be_exposed_on_a_subnetwork(self):
+        registry = self.exchange("describe")["result"]
+        header = registry["__backend"]
+        kind = "unsigned int"
+        signature = {field: registry[kind][field] for field in ("inputs", "outputs")}
+        document = {
+            "version": 1, "registry": "root", "registries": {"root": {kind: signature}},
+            "workflow": {
+                "nodes": {
+                    "0": {"kind": "registered", "type": kind, "id": "levels", "value": 4294967295},
+                    "1": {"kind": "group", "id": "mesh",
+                          "inputs": {"refinements": {"node": "inside", "port": "value"}},
+                          "outputs": {"refinements": {"node": "inside", "port": "self"}},
+                          "workflow": {"nodes": {"0": {"kind": "registered", "type": kind, "id": "inside", "value": 0}},
+                                       "edges": {}}},
+                    "2": {"kind": "registered", "type": kind, "id": "received", "value": 0},
+                },
+                "edges": {
+                    "0": {"source": {"node": "levels", "port": "self"},
+                          "target": {"node": "mesh", "port": "refinements"}},
+                    "1": {"source": {"node": "mesh", "port": "refinements"},
+                          "target": {"node": "received", "port": "value"}},
+                },
+            },
+        }
+        reply = self.exchange("validate", network=document, **{
+            key: header[key] for key in ("configuration_digest", "registry_digest")})
+        self.assertIn("result", reply, reply)
+        checked = reply["result"]
+        self.assertTrue(checked["valid"], checked)
+        self.assertEqual(checked["nodes"]["2"]["input_value"], 4294967295)
 
     def test_primitive_formulas_follow_typed_configuration_edges(self):
         def primitive(kind, value, expression, *, linked=True):
