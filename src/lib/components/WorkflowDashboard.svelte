@@ -70,6 +70,7 @@
   import OpenGroupButton from './layout/OpenGroupButton.svelte'
   import EditIcon from './icons/EditIcon.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
+  import ConfirmationModal from './layout/ConfirmationModal.svelte'
   import PaletteTile from './layout/PaletteTile.svelte'
   import DashboardArtifact from './DashboardArtifact.svelte'
   import DashboardRunStages from './DashboardRunStages.svelte'
@@ -78,8 +79,12 @@
     onsave,
     onopen,
     graphActions,
+    onvisibilitychange,
+    beforerun,
   }: {
     graphActions: Snippet<[boolean]>
+    onvisibilitychange: (_visible: boolean) => void
+    beforerun: () => Promise<boolean>
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
     onopen: (
       _artifact: RunArtifact,
@@ -104,6 +109,7 @@
   let workflow = $state.raw<WorkflowDocument>()
   let title = $state('')
   let config = $state(readDashboards(undefined))
+  const confirmationModalId = 'dashboard-confirm-action'
   let savedLayout = ''
   let viewId = $state('')
   type LayoutEntry = { layout: DashboardDocument; trail: string[] }
@@ -569,6 +575,7 @@
     endDrag()
     error = ''
     shown = true
+    onvisibilitychange(true)
     await tick()
     if (!dialog.open) dialog.showModal()
     initializeGrid()
@@ -683,11 +690,16 @@
   }
 
   function close() {
+    getModal(confirmationModalId)?.close()
     destroyGrid()
     shown = false
+    onvisibilitychange(false)
   }
 
-  onDestroy(destroyGrid)
+  onDestroy(() => {
+    destroyGrid()
+    if (shown) onvisibilitychange(false)
+  })
 
   $effect(() => {
     grid?.setStatic(!editing || narrow || saving)
@@ -1394,6 +1406,7 @@
     pending = true
     error = ''
     try {
+      if (!(await beforerun()) || !shown) return
       for (const { nodePath, optional } of inputFiles) {
         const file = inputFile(nodePath)
         if (optional || !file) continue
@@ -1490,7 +1503,7 @@
   onclose={close}
   oncancel={(event) => {
     event.preventDefault()
-    const modal = [settingsModalId, editModalId]
+    const modal = [confirmationModalId, settingsModalId, editModalId]
       .map(getModal)
       .find((entry) => entry?.isVisible())
     if (modal) modal.close()
@@ -1785,6 +1798,7 @@
       </form>
     {/if}
   </Modal>
+  {#if shown}<ConfirmationModal modalId={confirmationModalId} />{/if}
 </dialog>
 
 {#snippet paletteTile(

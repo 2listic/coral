@@ -60,6 +60,8 @@
   import { artifactPreviewKind } from '../../dashboard/artifactPreview'
   import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
 
+  let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
+    $props()
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
   let artifactPreview: ReturnType<typeof ArtifactPreview>
   let dashboardLayout:
@@ -1316,6 +1318,8 @@
   <WorkflowDashboard
     bind:this={dashboard}
     {graphActions}
+    onvisibilitychange={(visible) => (dashboardOpen = visible)}
+    beforerun={prepareWorkflowRun}
     onsave={async (layout) => {
       const generation = graphStackState.generation
       if (activeOrigin && !(await handleGraphSave({ dashboards: layout }))) return false
