@@ -445,7 +445,98 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Activity_animation"></a>5. [Optional] Property Frontend settings > Activity animation</strong>  
+<strong> <a id="Success_notification_duration_(s)"></a>5. [Optional] Property Frontend settings > Success notification duration (s)</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                              |
+| ------------------------- | ---------------------------- |
+| **Type**                  | `combining`                  |
+| **Required**              | No                           |
+| **Additional properties** | Any type allowed             |
+| **Defined in**            | #/$defs/notificationDuration |
+
+**Description:** Seconds to display green notifications, including MCP confirmations. Blank uses the original durations.
+
+<blockquote>
+
+| All of(Requirement)                                   |
+| ----------------------------------------------------- |
+| [leaf](#Success_notification_duration_(s)_allOf_i0)   |
+| [item 1](#Success_notification_duration_(s)_allOf_i1) |
+
+<blockquote>
+
+### <a id="Success_notification_duration_(s)_allOf_i0"></a>5.1. Property `Frontend settings > Success notification duration (s) > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+### <a id="Success_notification_duration_(s)_allOf_i1"></a>5.2. Property `Frontend settings > Success notification duration (s) > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Success_notification_duration_(s)_allOf_i1_value"></a>5.2.1. [Optional] Property Frontend settings > Success notification duration (s) > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+| Restrictions                      |                                                                                                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^(?:[1-9][0-9]?\|[12][0-9]{2}\|300)?$``` [Test](https://regex101.com/?regex=%5E%28%3F%3A%5B1-9%5D%5B0-9%5D%3F%7C%5B12%5D%5B0-9%5D%7B2%7D%7C300%29%3F%24) |
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Error_notification_duration_(s)"></a>6. [Optional] Property Frontend settings > Error notification duration (s)</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                                                         |
+| ------------------------- | ----------------------------------------------------------------------- |
+| **Type**                  | `combining`                                                             |
+| **Required**              | No                                                                      |
+| **Additional properties** | Any type allowed                                                        |
+| **Same definition as**    | [Success notification duration (s)](#Success_notification_duration_(s)) |
+
+**Description:** Seconds to display red notifications. Blank uses the original durations.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Activity_animation"></a>7. [Optional] Property Frontend settings > Activity animation</strong>  
 
 </summary>
 <blockquote>
@@ -467,7 +558,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="Activity_animation_allOf_i0"></a>5.1. Property `Frontend settings > Activity animation > allOf > leaf`
+### <a id="Activity_animation_allOf_i0"></a>7.1. Property `Frontend settings > Activity animation > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -479,7 +570,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="Activity_animation_allOf_i1"></a>5.2. Property `Frontend settings > Activity animation > allOf > item 1`
+### <a id="Activity_animation_allOf_i1"></a>7.2. Property `Frontend settings > Activity animation > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -489,7 +580,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Activity_animation_allOf_i1_value"></a>5.2.1. [Optional] Property Frontend settings > Activity animation > allOf > item 1 > value</strong>  
+<strong> <a id="Activity_animation_allOf_i1_value"></a>7.2.1. [Optional] Property Frontend settings > Activity animation > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -515,7 +606,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="VTK_visualizer_URL"></a>6. [Required] Property Frontend settings > VTK visualizer URL</strong>  
+<strong> <a id="VTK_visualizer_URL"></a>8. [Required] Property Frontend settings > VTK visualizer URL</strong>  
 
 </summary>
 <blockquote>
@@ -532,7 +623,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Project_server_URL"></a>7. [Required] Property Frontend settings > Project server URL</strong>  
+<strong> <a id="Project_server_URL"></a>9. [Required] Property Frontend settings > Project server URL</strong>  
 
 </summary>
 <blockquote>
@@ -549,7 +640,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties"></a>8. Property Frontend settings > additionalProperties</strong>  
+<strong> <a id="additionalProperties"></a>10. Property Frontend settings > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -569,7 +660,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i0"></a>8.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
+### <a id="additionalProperties_anyOf_i0"></a>10.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -581,7 +672,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i1"></a>8.2. Property `Frontend settings > additionalProperties > anyOf > tree`
+### <a id="additionalProperties_anyOf_i1"></a>10.2. Property `Frontend settings > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -592,7 +683,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1___extra"></a>8.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
+<strong> <a id="additionalProperties_anyOf_i1___extra"></a>10.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
 
 </summary>
 <blockquote>
@@ -610,7 +701,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>8.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
+<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>10.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -630,7 +721,7 @@ Must be one of:
 
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>8.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>10.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -642,7 +733,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>8.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>10.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
