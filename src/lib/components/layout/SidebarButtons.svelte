@@ -44,6 +44,7 @@
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
   import EditorActions from './EditorActions.svelte'
+  import EditorBreadcrumb from './EditorBreadcrumb.svelte'
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
@@ -148,12 +149,7 @@
 
   const token = $derived(auth.token)
   const username = $derived(auth.username)
-  const loginText = $derived.by(() => {
-    return token ? username : 'Login'
-  })
-  const loginTitle = $derived.by(() => {
-    return token ? 'logout' : 'Login'
-  })
+  const loginTitle = $derived(token ? `Log out (${username})` : 'Login')
 
   let importGraphInput: HTMLInputElement | undefined = $state()
 
@@ -972,9 +968,6 @@
       style="display: none"
       aria-label="Login"
     ></button>
-    <span class="button-text" data-testid="login-status">
-      {loginText}
-    </span>
   </div>
 
   <!-- Project group -->
@@ -1090,7 +1083,6 @@
         style="display: none"
         aria-label="Open VTK Visualizer"
       ></button>
-      <span class="button-text">Visualiz.</span>
     </div>
   {/if}
 
@@ -1230,6 +1222,11 @@
 
 <EditorActions label="Workflow actions">
   {@render graphActions(false)}
+  <EditorBreadcrumb
+    current="graph-editor"
+    disabled={!canOpenDashboard()}
+    navigate={(view) => openDashboard(view === 'dashboard-editor')}
+  />
 </EditorActions>
 
 <WorkflowArchiveModal
@@ -1397,15 +1394,5 @@
   .element-label.disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-
-  .button-text {
-    font-size: 0.8rem;
-    color: var(--ternary-color);
-    text-align: center;
-    font-weight: bold;
-    line-height: 1.2;
-    max-width: calc(var(--btn-size) + 15px);
-    word-wrap: break-word;
   }
 </style>
