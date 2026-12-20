@@ -182,3 +182,127 @@ test('creates an empty group, enters it and builds a nested group there', async 
   await organ.getByTitle('Open subnetwork').click()
   await expect(page.locator('.svelte-flow__node')).toHaveCount(0)
 })
+
+test('exploding a nested group moves its exposed ports to the internal nodes', async ({
+  page,
+}) => {
+  const port = { name: 'Value', type: 'int', max_connections: 1 }
+  const workflow = {
+    version: 1,
+    registry: 'example',
+    registries: {
+      example: {
+        'example::Source': { inputs: {}, outputs: { value: port } },
+        'example::Pass': { inputs: { a: port }, outputs: { value: port } },
+        'example::Sink': { inputs: { a: port }, outputs: {} },
+      },
+    },
+    workflow: {
+      nodes: {
+        0: {
+          kind: 'registered',
+          type: 'example::Source',
+          position: { x: 0, y: 0 },
+        },
+        1: {
+          kind: 'group',
+          name: 'Lungs',
+          position: { x: 450, y: 0 },
+          inputs: { supplied: { node: 'simulation', port: 'in' } },
+          outputs: { result: { node: 'simulation', port: 'out' } },
+          workflow: {
+            nodes: {
+              0: {
+                kind: 'group',
+                id: 'simulation',
+                name: 'Simulation',
+                position: { x: 0, y: 0 },
+                inputs: { in: { node: 'first', port: 'a' } },
+                outputs: { out: { node: 'second', port: 'value' } },
+                workflow: {
+                  nodes: {
+                    0: {
+                      kind: 'registered',
+                      type: 'example::Pass',
+                      id: 'first',
+                      name: 'First pass',
+                      position: { x: 0, y: 0 },
+                    },
+                    1: {
+                      kind: 'registered',
+                      type: 'example::Pass',
+                      id: 'second',
+                      name: 'Second pass',
+                      position: { x: 450, y: 0 },
+                    },
+                  },
+                  edges: {
+                    0: {
+                      source: { node: 'first', port: 'value' },
+                      target: { node: 'second', port: 'a' },
+                    },
+                  },
+                },
+              },
+            },
+            edges: {},
+          },
+        },
+        2: {
+          kind: 'registered',
+          type: 'example::Sink',
+          position: { x: 900, y: 0 },
+        },
+      },
+      edges: {
+        0: {
+          source: { node: '0', port: 'value' },
+          target: { node: '1', port: 'supplied' },
+        },
+        1: {
+          source: { node: '1', port: 'result' },
+          target: { node: '2', port: 'a' },
+        },
+      },
+    },
+  }
+  await page.getByTestId('import-graph-input').setInputFiles({
+    name: 'nested-groups.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(workflow)),
+  })
+
+  const lungs = page.getByRole('group', { name: 'Lungs', exact: true })
+  const first = page.getByRole('group', { name: 'First pass', exact: true })
+  const second = page.getByRole('group', { name: 'Second pass', exact: true })
+  const exposedInput = first.getByRole('button', {
+    name: 'Exposed port a, int',
+  })
+  const exposedOutput = second.getByRole('button', {
+    name: 'Exposed port value, int',
+  })
+  await lungs.getByTitle('Open subnetwork').click()
+  const simulation = page.getByRole('group', {
+    name: 'Simulation',
+    exact: true,
+  })
+  await expect(
+    simulation.getByRole('button', { name: 'Exposed port in, int' })
+  ).toBeVisible()
+  await expect(
+    simulation.getByRole('button', { name: 'Exposed port out, int' })
+  ).toBeVisible()
+  await simulation.getByTitle('Explode subnetwork').click()
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(2)
+  await expect(exposedInput).toBeVisible()
+  await expect(exposedOutput).toBeVisible()
+
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(lungs.locator('.svelte-flow__handle.target')).toHaveCount(1)
+  await expect(lungs.locator('.svelte-flow__handle.source')).toHaveCount(1)
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(2)
+
+  await lungs.getByTitle('Open subnetwork').click()
+  await expect(exposedInput).toBeVisible()
+  await expect(exposedOutput).toBeVisible()
+})
