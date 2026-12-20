@@ -76,7 +76,12 @@ export function importSubnetworkDashboard(
       return { ...item, fields: item.fields?.map(remap) ?? scopedFields }
     if ('destination' in item)
       return { ...item, destination: remap(item.destination) }
-    if ('source' in item) return { ...item, source: remap(item.source) }
+    if ('source' in item) {
+      // The payload type of source depends on the widget kind.
+      const copy = { ...item }
+      copy.source = remap(item.source)
+      return copy
+    }
     return item
   }
   const views = Object.fromEntries(
