@@ -52,7 +52,7 @@ export interface ElectronAPI {
     saveLocal(
       target: LocalWorkflowTarget,
       content: string,
-      expectedRevision?: string
+      expectedRevision?: string | null
     ): Promise<LocalWorkflowSource>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
@@ -85,7 +85,8 @@ export interface ElectronAPI {
     ): Promise<RegistryDocument | null>
     exchange(
       request: ExecutionRequest,
-      target?: SettingsTarget
+      target?: SettingsTarget,
+      profile?: BackendSettingsDocument
     ): Promise<ExecutionReply>
     subscribeRegistryProgress(
       listener: (batch: RegistryProgress) => void
