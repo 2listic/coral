@@ -49,10 +49,17 @@
   .editor-views {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    /* Keeps the views at the bottom of the action column */
-    margin-block-start: auto;
+    /* Keeps the views at the bottom of the action column; the inline margin
+       aligns them with the action buttons (container padding plus margin) */
+    margin: auto 0.5rem 0.8rem;
   }
+  /* Separates the views from the actions above them */
+  .editor-views:not(:first-child) {
+    padding-block-start: 0.8rem;
+    border-block-start: 1px solid grey;
+  }
+  /* One control in three sections: each draws its sides and its bottom, the
+     first also its top, so the sections stay square and do not overlap */
   .view {
     display: flex;
     align-items: center;
@@ -60,23 +67,32 @@
     box-sizing: border-box;
     width: var(--btn-size);
     height: var(--btn-size);
-    /* The action buttons' container padding (0.3rem) plus their margin */
-    margin: 0.8rem 0.5rem;
+    margin: 0;
     border: 1px solid grey;
-    border-radius: 10px;
+    border-block-start: none;
+    border-radius: 0;
     background-color: var(--background-color-secondary);
     color: var(--ternary-color);
     cursor: pointer;
   }
+  .view:first-child {
+    border-block-start: 1px solid grey;
+    border-start-start-radius: 10px;
+    border-start-end-radius: 10px;
+  }
+  .view:last-child {
+    border-end-start-radius: 10px;
+    border-end-end-radius: 10px;
+  }
   .view:hover:not(:disabled):not(.current) {
-    border-color: var(--border-color-hover);
+    color: var(--border-color-hover);
   }
   .view:disabled {
     opacity: 0.4;
     cursor: not-allowed;
   }
   .view.current {
-    border: 2px solid var(--border-color-hover);
+    background: color-mix(in srgb, var(--border-color-hover) 30%, transparent);
     cursor: default;
   }
 </style>
