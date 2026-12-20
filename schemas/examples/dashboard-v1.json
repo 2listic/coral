@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "default_view": "monitoring",
+  "views": {
+    "monitoring": {
+      "name": "Monitoring",
+      "panels": [
+        {
+          "id": "run",
+          "label": "Run",
+          "grid": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 4
+          },
+          "items": [
+            {
+              "id": "inputs",
+              "kind": "inputs"
+            },
+            {
+              "id": "controls",
+              "kind": "run_controls"
+            },
+            {
+              "id": "status",
+              "kind": "run_status"
+            },
+            {
+              "id": "results",
+              "kind": "dashboard_link",
+              "view_id": "results"
+            }
+          ]
+        },
+        {
+          "id": "preview",
+          "label": "Preview",
+          "grid": {
+            "x": 4,
+            "y": 0,
+            "w": 8,
+            "h": 6
+          },
+          "items": [
+            {
+              "id": "preview",
+              "kind": "image",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "preview.png"
+              }
+            },
+            {
+              "id": "open",
+              "kind": "open_artifact",
+              "label": "Open result",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "result.vtu"
+              }
+            },
+            {
+              "id": "pressure",
+              "kind": "csv_plot",
+              "label": "Pressure",
+              "source": {
+                "node_path": ["circulation", "solver"],
+                "name": "pressure.csv"
+              },
+              "x_column": "time",
+              "y_columns": ["inlet_pressure", "outlet_pressure"]
+            }
+          ]
+        }
+      ]
+    },
+    "results": {
+      "name": "Results",
+      "panels": [
+        {
+          "id": "stages",
+          "items": [
+            {
+              "id": "stages",
+              "kind": "stages"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

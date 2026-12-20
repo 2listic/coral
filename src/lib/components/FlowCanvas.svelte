@@ -1,4 +1,5 @@
 <script module>
+  import EditorNavigation from './layout/EditorNavigation.svelte'
   import UnifiedNode from './nodes/UnifiedNode.svelte'
 </script>
 
@@ -513,7 +514,7 @@
     {onbeforedelete}
   >
     <Panel position="bottom-left">
-      <div class="graph-nav">
+      <EditorNavigation label="Workflow navigation">
         <button
           class="nav-button"
           onclick={() => openCreateSelectionNetworkModal('empty')}
@@ -560,7 +561,7 @@
             {/if}
           {/if}
         </div>
-      </div>
+      </EditorNavigation>
     </Panel>
     {#if hasMultiSelection}
       <Panel position="bottom-center">
@@ -629,16 +630,6 @@
     position: relative;
     width: 100%;
     height: 100%;
-  }
-
-  .graph-nav {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 1rem;
-    border-radius: 5px;
-    background-color: var(--surface-color);
-    font-weight: bold;
   }
 
   .nav-button {
