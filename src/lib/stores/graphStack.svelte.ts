@@ -172,6 +172,24 @@ export const graphStackState = {
 
   // ---- Read accessors ----
 
+  snapshotContexts(): GraphContext[] {
+    const contexts = graphStack.map((context) => ({
+      ...context,
+      current: {
+        nodes: $state.snapshot(context.current.nodes as unknown) as Node[],
+        edges: $state.snapshot(context.current.edges as unknown) as Edge[],
+      },
+    }))
+    if (contexts.length)
+      contexts[contexts.length - 1].current = snapshotCanvas()
+    return contexts
+  },
+
+  returnToRoot(): void {
+    _stagedEntry = null
+    graphStack = graphStack.slice(0, 1)
+  },
+
   /** Returns the top (current) context, or undefined if the stack is empty. */
   getTopContext(): GraphContext | undefined {
     return graphStack.at(-1)

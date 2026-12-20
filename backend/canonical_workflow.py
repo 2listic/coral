@@ -90,6 +90,12 @@ def resolve(document, registry):
                 raise Error("invalid_network", f"Duplicate node ID {identity}", qualified_id=qid)
             ids[identity] = key
             kind = item["kind"]
+            if "link" in item:
+                error = Error("unresolved_workflow_link",
+                              f"Resolve linked workflow {item['link']['path']} before execution",
+                              qualified_id=qid)
+                error.node_path = paths[qid]
+                raise error
             typename = item.get("type", "coral::Network")
             if kind == "group" and typename not in GROUP_TYPES:
                 typename = "coral::Network"
