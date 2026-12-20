@@ -34,6 +34,8 @@ import {
 import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
+  parseGraphWithQualifiedIds,
+  snapshotCanvasWorkflow,
 } from '../graph/graphParser'
 import { resolveOutputTypeCandidates } from '../graph/canvasNodeUtils'
 import {
@@ -192,6 +194,82 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       type: 'error',
     })
   }
+}
+
+/** Snapshot the root while keeping the open canvas and its undo stack in place. */
+export function snapshotRootWorkflow() {
+  const contexts = graphStackState.snapshotContexts()
+  if (contexts.length < 2) return snapshotCanvasWorkflow()
+  for (let depth = contexts.length - 1; depth > 0; depth--) {
+    const child = contexts[depth]
+    const parent = contexts[depth - 1]
+    const { nodes, edges } = child.current
+    const index = parent.current.nodes.findIndex(
+      ({ id }) => id === child.parentNodeId
+    )
+    const owner = parent.current.nodes[index]
+    if (!isNetworkCanvasNode(owner))
+      throw new Error('Missing parent subnetwork.')
+    const updated = child.explicitGroup
+      ? createNetworkNodeDefinition(
+          child.label,
+          nodes,
+          edges,
+          explicitGroupExposure(nodes, edges)
+        )
+      : createNetworkNodeDefinition(child.label, nodes, edges)
+    const parentEdges = parent.current.edges
+    const stage = child.forwardsConfigurationInputs
+      ? stageInterface(owner.data, nodes, edges)
+      : undefined
+    if (stage) remapStageEdges(parentEdges, owner.id, owner.data, stage)
+    if (child.explicitGroup) {
+      for (const edge of parentEdges) {
+        for (const [side, direction, prefix] of [
+          ['source', 'outputs', 'output'],
+          ['target', 'inputs', 'input'],
+        ] as const) {
+          if (edge[side] !== owner.id) continue
+          const port =
+            owner.data.group_ports![direction][
+              handleIdToIndex(edgeHandle(edge, side))
+            ]
+          const next = updated.group_ports![direction].indexOf(port)
+          if (next < 0)
+            throw new Error(
+              `Restore connected port ${port} before saving the linked workflow.`
+            )
+          if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
+          else edge.targetHandle = `${prefix}-${next}`
+        }
+      }
+    }
+    parent.current.nodes[index] = {
+      ...owner,
+      data: {
+        ...owner.data,
+        name: child.label,
+        ...(child.usesRegistryPorts
+          ? stage && {
+              arguments: stage.arguments,
+              inputs: stage.inputs,
+              stage_inputs: stage.stage_inputs,
+            }
+          : {
+              arguments: updated.arguments,
+              inputs: updated.inputs,
+              outputs: updated.outputs,
+            }),
+        ...(child.explicitGroup && {
+          group_bindings: updated.group_bindings,
+          group_ports: updated.group_ports,
+        }),
+        value: { ...owner.data.value, workflow: updated.value.workflow },
+      },
+    }
+  }
+  const { nodes, edges } = contexts[0].current
+  return { ...parseGraphWithQualifiedIds(nodes, edges), version: 1 as const }
 }
 
 /**
