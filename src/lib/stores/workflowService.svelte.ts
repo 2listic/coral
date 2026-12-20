@@ -38,6 +38,7 @@ import {
 import type { ParameterTree } from '../types/parameterTypes'
 import {
   isSubGraphNodeDefinition,
+  type Network,
   type StandardNodeDefinition,
   type LeanNodes,
 } from '../types/nodeTypes'
