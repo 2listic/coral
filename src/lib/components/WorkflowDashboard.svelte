@@ -1602,7 +1602,7 @@
           {#if expanded}<h3>
               {section.path.at(-1)?.name ?? 'Main workflow'}
             </h3>{/if}
-          <div class="port-tiles">
+          <div class="port-tiles" class:collapsed={!expanded}>
             {#each section[direction] as entry (entry)}
               {@render paletteTile(
                 entry,
@@ -2035,6 +2035,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
+  }
+  /* Collapsed tiles are wider than the narrow palette's content box: centre
+     them like the top-level tiles, which the container centres. Without their
+     headings the sections cannot be read, so tiles take the container's spacing. */
+  .port-tiles.collapsed {
+    justify-content: center;
+    gap: 1rem;
   }
   .scalar-output {
     display: block;
