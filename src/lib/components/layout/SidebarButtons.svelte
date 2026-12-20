@@ -32,8 +32,6 @@
   import { graphHistoryState } from '../../stores/graphStack.svelte'
   import UploadIcon from '../icons/UploadIcon.svelte'
   import SettingsIcon from '../icons/SettingsIcon.svelte'
-  import DashboardIcon from '../icons/DashboardIcon.svelte'
-  import OpenIcon from '../icons/OpenIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
@@ -45,7 +43,6 @@
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
   import EditorActions from './EditorActions.svelte'
-  import EditorActionButton from './EditorActionButton.svelte'
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
@@ -654,8 +651,15 @@
       return value
     })
 
-  const openDashboard = (configure: boolean) =>
-    runAction(async () => {
+  export function canOpenDashboard() {
+    return (
+      !runActionPending && !graphStackState.canGoBack && !isParameterEditorOpen
+    )
+  }
+
+  export function openDashboard(configure = false) {
+    if (!canOpenDashboard()) return
+    return runAction(async () => {
       const label =
         activeOrigin?.kind === 'local'
           ? activeOrigin.source.fileName
@@ -664,6 +668,7 @@
             : graphStackState.currentLabel
       await dashboard?.open(snapshotWorkflow(), label, configure)
     })
+  }
 
   onMount(() => {
     const timer = setInterval(() => void linkedWorkflows.poll(), 900)
@@ -916,21 +921,21 @@
   }
 </script>
 
-<EditorActions label="Workflow actions">
+{#snippet graphActions(disabled: boolean)}
   <!-- Login (standalone) -->
   <div class="button-container">
     <label
-      for="login-button"
+      for={disabled ? 'dashboard-login-button' : 'login-button'}
       class="element-label"
-      class:disabled={!hasRemoteServer}
+      class:disabled={disabled || !hasRemoteServer}
       title={loginTitle}
     >
       <LoginIcon width="30px" height="30px" />
     </label>
     <button
-      id="login-button"
+      id={disabled ? 'dashboard-login-button' : 'login-button'}
       onclick={handleLoginLogout}
-      disabled={!hasRemoteServer}
+      disabled={disabled || !hasRemoteServer}
       style="display: none"
       aria-label="Login"
     ></button>
@@ -939,12 +944,11 @@
     </span>
   </div>
 
-  <Modal id={loginModalId}>
-    <LoginForm modalId={loginModalId} />
-  </Modal>
-
   <!-- Project group -->
-  <SidebarGroupButton title="Project" disabled={!hasRemoteServer || !token}>
+  <SidebarGroupButton
+    title="Project"
+    disabled={disabled || !hasRemoteServer || !token}
+  >
     {#snippet icon()}
       <svg
         fill="var(--ternary-color)"
@@ -971,15 +975,8 @@
     {/snippet}
   </SidebarGroupButton>
 
-  <Modal id={saveProjectModalId} size="sm">
-    <SaveProjectForm modalId={saveProjectModalId} />
-  </Modal>
-  <Modal id={projectsModalId}>
-    <ProjectsList modalId={projectsModalId} />
-  </Modal>
-
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Run">
+    <SidebarGroupButton title="Run" {disabled}>
       {#snippet icon()}
         <ExecuteIcon width="30px" height="30px" />
       {/snippet}
@@ -1042,17 +1039,21 @@
     <!-- VTK Visualizer (standalone) -->
     <div class="button-container">
       <label
-        for="vtk-visualizer-button"
+        for={disabled
+          ? 'dashboard-vtk-visualizer-button'
+          : 'vtk-visualizer-button'}
         class="element-label"
-        class:disabled={!hasVisualizer}
+        class:disabled={disabled || !hasVisualizer}
         title="Open VTK Visualizer"
       >
         <CubeIcon width="30px" height="30px" />
       </label>
       <button
-        id="vtk-visualizer-button"
+        id={disabled
+          ? 'dashboard-vtk-visualizer-button'
+          : 'vtk-visualizer-button'}
         onclick={handleOpenVisualizer}
-        disabled={!hasVisualizer}
+        disabled={disabled || !hasVisualizer}
         style="display: none"
         aria-label="Open VTK Visualizer"
       ></button>
@@ -1062,7 +1063,7 @@
 
   <!-- Layout group (auto-layout + undo/redo) -->
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Layout">
+    <SidebarGroupButton title="Layout" {disabled}>
       {#snippet icon()}
         <GridIcon width="28px" height="28px" />
       {/snippet}
@@ -1094,55 +1095,9 @@
     </SidebarGroupButton>
   {/if}
 
-  <Modal id={reconnectModalId} size="sm">
-    <form
-      onsubmit={(event) => {
-        event.preventDefault()
-        void reconnectToRun()
-      }}
-    >
-      <h2>Reconnect to run</h2>
-      <label for="reconnect-run-id">Run ID</label>
-      <input id="reconnect-run-id" bind:value={reconnectRunId} required />
-      <button
-        type="submit"
-        disabled={runActionPending || !reconnectRunId.trim()}
-      >
-        Reconnect
-      </button>
-    </form>
-  </Modal>
-
-  <WorkflowArchiveModal
-    bind:this={archiveModal}
-    getNetwork={() => {
-      if (
-        archiveSaveGeneration !== graphStackState.generation ||
-        graphStackState.canGoBack
-      )
-        throw new Error(
-          'The active workflow changed. Reopen Save Remote Graph.'
-        )
-      return snapshotWorkflow()
-    }}
-    onOpen={async (network, source) => {
-      await importGraphData(network as Parameters<typeof importGraphData>[0], {
-        kind: 'archive',
-        source,
-      })
-    }}
-    onSave={(source) => {
-      rememberGraphOrigin({ kind: 'archive', source }, archiveSaveGeneration)
-      toastState.add({
-        message: `Graph saved as ${source.name}`,
-        type: 'success',
-      })
-    }}
-  />
-
   <!-- Import group -->
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Import / Export">
+    <SidebarGroupButton title="Import / Export" {disabled}>
       {#snippet icon()}
         <UploadIcon width="30px" height="30px" />
       {/snippet}
@@ -1218,7 +1173,7 @@
     style="display: none"
   />
 
-  <SidebarGroupButton title="Settings">
+  <SidebarGroupButton title="Settings" {disabled}>
     {#snippet icon()}
       <SettingsIcon width="30px" height="30px" />
     {/snippet}
@@ -1238,36 +1193,72 @@
       />
     {/snippet}
   </SidebarGroupButton>
-  {#if !isParameterEditorOpen}
-    <div>
-      <EditorActionButton
-        title="Configure dashboard"
-        onclick={() => openDashboard(true)}
-        disabled={runActionPending || graphStackState.canGoBack}
-      >
-        {#snippet icon()}<DashboardIcon width="30px" height="30px" />{/snippet}
-      </EditorActionButton>
-      <EditorActionButton
-        title="Open dashboard"
-        onclick={() => openDashboard(false)}
-        disabled={runActionPending || graphStackState.canGoBack}
-      >
-        {#snippet icon()}<OpenIcon width="30px" height="30px" />{/snippet}
-      </EditorActionButton>
-    </div>
-  {/if}
-  <Settings
-    bind:this={backendSettings}
-    modalId="settings-modal"
-    scope="backend"
-    onSaveWorkflow={() => handleGraphSave({ root: true })}
-  />
-  <Settings
-    bind:this={frontendSettings}
-    modalId="frontend-settings-modal"
-    scope="frontend"
-  />
+{/snippet}
+
+<EditorActions label="Workflow actions">
+  {@render graphActions(false)}
 </EditorActions>
+
+<WorkflowArchiveModal
+  bind:this={archiveModal}
+  getNetwork={() => {
+    if (
+      archiveSaveGeneration !== graphStackState.generation ||
+      graphStackState.canGoBack
+    )
+      throw new Error('The active workflow changed. Reopen Save Remote Graph.')
+    return snapshotWorkflow()
+  }}
+  onOpen={async (network, source) => {
+    await importGraphData(network as Parameters<typeof importGraphData>[0], {
+      kind: 'archive',
+      source,
+    })
+  }}
+  onSave={(source) => {
+    rememberGraphOrigin({ kind: 'archive', source }, archiveSaveGeneration)
+    toastState.add({
+      message: `Graph saved as ${source.name}`,
+      type: 'success',
+    })
+  }}
+/>
+<Settings
+  bind:this={backendSettings}
+  modalId="settings-modal"
+  scope="backend"
+  onSaveWorkflow={() => handleGraphSave({ root: true })}
+/>
+<Settings
+  bind:this={frontendSettings}
+  modalId="frontend-settings-modal"
+  scope="frontend"
+/>
+
+<Modal id={loginModalId}>
+  <LoginForm modalId={loginModalId} />
+</Modal>
+<Modal id={saveProjectModalId} size="sm">
+  <SaveProjectForm modalId={saveProjectModalId} />
+</Modal>
+<Modal id={projectsModalId}>
+  <ProjectsList modalId={projectsModalId} />
+</Modal>
+<Modal id={reconnectModalId} size="sm">
+  <form
+    onsubmit={(event) => {
+      event.preventDefault()
+      void reconnectToRun()
+    }}
+  >
+    <h2>Reconnect to run</h2>
+    <label for="reconnect-run-id">Run ID</label>
+    <input id="reconnect-run-id" bind:value={reconnectRunId} required />
+    <button type="submit" disabled={runActionPending || !reconnectRunId.trim()}>
+      Reconnect
+    </button>
+  </form>
+</Modal>
 
 <Modal id={outputsModalId} size="lg">
   <h2>{outputsTitle}</h2>
@@ -1311,13 +1302,13 @@
 {#key graphStackState.generation}
   <WorkflowDashboard
     bind:this={dashboard}
+    {graphActions}
     onsave={async (layout) => {
       const generation = graphStackState.generation
-      const saved = await handleGraphSave({ dashboards: layout })
-      if (saved && generation === graphStackState.generation) {
-        dashboardLayout = { generation, layout }
-      }
-      return saved
+      if (activeOrigin && !(await handleGraphSave({ dashboards: layout }))) return false
+      if (generation !== graphStackState.generation) return false
+      dashboardLayout = { generation, layout }
+      return true
     }}
     onopen={accessOutput}
   />

@@ -77,10 +77,10 @@ test('moves placed dashboard links and widgets and saves their new order', async
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
-    const actions = page.getByRole('complementary', {
-      name: 'Workflow actions',
-    })
-    await actions.getByRole('button', { name: 'Configure dashboard' }).click()
+    await page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
+      .click()
     const dashboard = page.getByRole('dialog', { name: 'dashboard-items.json' })
     const left = dashboard.locator('[data-panel="left"] [data-dashboard-item]')
     const right = dashboard.locator(
@@ -118,8 +118,10 @@ test('moves placed dashboard links and widgets and saves their new order', async
     await expect.poll(() => order(right)).toEqual(['run', 'artifact'])
 
     await dashboard
-      .getByRole('button', { name: 'Save dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
       .click()
+    await expect(dashboard).toBeHidden()
     await expect
       .poll(async () => {
         const result = JSON.parse(await readFile(file, 'utf8'))
@@ -132,8 +134,9 @@ test('moves placed dashboard links and widgets and saves their new order', async
         [action, artifact],
       ])
 
-    await dashboard
-      .getByRole('button', { name: 'Open dashboard', exact: true })
+    await page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
     await expect.poll(() => order(left)).toEqual(['details', 'note'])
     await expect.poll(() => order(right)).toEqual(['run', 'artifact'])

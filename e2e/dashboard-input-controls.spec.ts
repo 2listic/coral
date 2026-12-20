@@ -53,7 +53,8 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
     ).toBeVisible()
 
     await page
-      .getByRole('button', { name: 'Configure dashboard', exact: true })
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
       .click()
     const dashboard = page.getByRole('dialog', {
       name: 'dashboard-controls.json',
@@ -90,7 +91,11 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
     await expect(add).toBeDisabled()
     await settings.getByRole('button', { name: 'Cancel', exact: true }).click()
 
-    await dashboard.getByRole('button', { name: 'Save dashboard' }).click()
+    await dashboard
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
+      .click()
+    await expect(dashboard).toBeHidden()
     await expect
       .poll(async () => JSON.parse(await readFile(file, 'utf8')).extensions)
       .toBeDefined()
@@ -116,8 +121,9 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
       ])
     )
 
-    await dashboard
-      .getByRole('button', { name: 'Open dashboard', exact: true })
+    await page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
     await expect(
       dashboard.getByRole('spinbutton', { name: 'iterations' })
