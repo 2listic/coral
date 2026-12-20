@@ -9,7 +9,6 @@ import {
 import { chooseAction, confirmAction } from './confirmation.svelte'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
-import type { ArtifactSource } from '../dashboard/model'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   editorDefinitions,
@@ -48,6 +47,7 @@ import type {
   SettingsTarget,
 } from '../types/settingsFile'
 import {
+  copyRunArtifactSource,
   executionVersion,
   WorkflowRequestError,
   type BackendAssociation,
@@ -62,6 +62,7 @@ import {
   type ExecutionRequest,
   type LocalWorkflowSource,
   type RegistryDocument,
+  type RunArtifactSource,
   type RunStatus,
   type ValidationResult,
   type WorkflowDocument,
@@ -821,10 +822,12 @@ export const workflowService = {
 
   async artifactBytes(
     run_id: string,
-    source: ArtifactSource,
+    source: RunArtifactSource,
     initialRevision: string | undefined,
-    signal: AbortSignal
+    signal: AbortSignal,
+    prefixBytes?: number
   ) {
+    const selector = copyRunArtifactSource(source)
     const chunks: ArrayBuffer[] = []
     let offset: number | null = 0
     let revision = initialRevision
@@ -833,8 +836,7 @@ export const workflowService = {
       const reply = await exchange({
         operation: 'artifact',
         run_id,
-        node_path: [...source.node_path],
-        name: source.name,
+        ...selector,
         offset,
         artifact_revision: revision,
       })
@@ -848,18 +850,24 @@ export const workflowService = {
       const bytes = Uint8Array.from(atob(chunk.data), (character) =>
         character.charCodeAt(0)
       )
-      if (offset + bytes.length > 32 * 1024 * 1024)
-        throw new Error('Preview exceeds 32 MiB')
-      chunks.push(bytes.buffer)
       if (
         chunk.next_offset !== null &&
         (chunk.next_offset !== offset + bytes.length || !bytes.length)
       )
         throw new Error('Invalid artifact continuation')
+      if (prefixBytes !== undefined && offset + bytes.length >= prefixBytes) {
+        const remaining = prefixBytes - offset
+        chunks.push(bytes.slice(0, remaining).buffer)
+        const truncated = bytes.length > remaining || chunk.next_offset !== null
+        return { revision, chunks, truncated }
+      }
+      if (offset + bytes.length > 32 * 1024 * 1024)
+        throw new Error('Preview exceeds 32 MiB')
+      chunks.push(bytes.buffer)
       offset = chunk.next_offset
     }
     if (!revision) throw new Error('Missing artifact revision')
-    return { revision, chunks }
+    return { revision, chunks, truncated: false }
   },
 
   async refreshRuns(): Promise<void> {
