@@ -199,7 +199,10 @@ def schema_parameters(schema, *, preview=False, values=None, resolver=None, ance
         choices = spec.get("enum", [])
         example = samples.get(kind, choices[0] if choices else "") if isinstance(kind, str) else ""
         value = values.get(key, spec.get("default", example))
-        prototype[key] = example if isinstance(kind, str) and kind in samples else value
+        if isinstance(kind, str) and kind in samples:
+            prototype[key] = example
+        elif supplied:
+            prototype[key] = value
         if not (supplied or preview):
             continue
         text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, allow_nan=False)

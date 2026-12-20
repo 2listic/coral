@@ -1453,6 +1453,7 @@ printf 'message to stderr' >&2
             "properties": {
                 "scheme": {"type": "string", "enum": ["cg", "gmres"], "default": "cg"},
                 "tolerance": {"$ref": "#/$defs/Tolerance", "description": "Convergence tolerance."},
+                "override": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
             },
             "required": ["scheme", "tolerance"],
             "additionalProperties": False,
@@ -1484,7 +1485,7 @@ printf 'message to stderr' >&2
                     "0": {"kind": "registered", "type": types[0],
                           "configuration": {"path": schema.name, "input_file": True, "location": "workdir"}},
                     "1": {"kind": "registered", "type": types[1],
-                          "configuration": {"parameters": {"tolerance": 0.01}}},
+                          "configuration": {"parameters": {"tolerance": 0.01, "override": 4}}},
                     "2": {"kind": "registered", "type": types[0],
                           "configuration": {"path": "settings.json", "input_file": False,
                                             "output_file": True, "location": "rundir"}},
@@ -1499,7 +1500,7 @@ printf 'message to stderr' >&2
         write(self.network, document)
         run = self.invoke("run", self.network)
         output = Path(run["nodes"]["1"]["directory"]) / "settings.json"
-        self.assertEqual(read(output), {"scheme": "cg", "tolerance": 0.01})
+        self.assertEqual(read(output), {"scheme": "cg", "tolerance": 0.01, "override": 4})
         document["workflow"]["nodes"]["1"]["configuration"]["parameters"]["tolerance"] = 0.2
         write(self.network, document)
         error = self.invoke("validate", self.network, success=False)
