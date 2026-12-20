@@ -47,7 +47,7 @@ export type DashboardItem = { id: string; label?: string } & (
   | { kind: 'dashboard_link'; view_id: string }
   | { kind: 'value'; source: DashboardValueSource }
   | { kind: 'file_input'; source: { node_path: string[] } }
-  | { kind: 'image' | 'open_artifact'; source: ArtifactSource }
+  | { kind: 'image' | 'video' | 'open_artifact'; source: ArtifactSource }
   | {
       kind: 'csv_plot'
       source: ArtifactSource
