@@ -43,6 +43,14 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await page.getByRole('button', { name: 'Create', exact: true }).click()
     const group = page.getByRole('group', { name: 'Gruppo', exact: true })
     await group.getByTitle('Open subnetwork').click()
+    const dashboardView = page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
+    await expect(dashboardView).toBeDisabled()
+    await expect(dashboardView).toHaveAttribute(
+      'title',
+      'Dashboard: dashboards belong to the whole workflow, go back to Unsaved Project'
+    )
     const add = async (type: string, x: number, y = 0.4) => {
       await page.getByTestId('sidebar').hover()
       const tile = page
