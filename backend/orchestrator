@@ -67,6 +67,7 @@ try:
         write,
     )
     from public_registry import public_registry
+    from linked_profiles import execution_profile
     from workflow_groups import report_group_states, workflow_group_members, workflow_nodes
 except ModuleNotFoundError as error:
     sys.exit(
@@ -1136,7 +1137,6 @@ def dispatch(request, path, registry_progress=None, profile=None):
 
     def prepare_request():
         require_configuration(request, config)
-        registry = registry_for(config)
         document = request["network"]
         association = document.get("backend_configuration")
         if association is not None:
@@ -1144,9 +1144,11 @@ def dispatch(request, path, registry_progress=None, profile=None):
                         else configuration_digest(profile_configuration(association, machine or config)))
             if association["backend"]["id"] != IDENTITY["id"] or expected != configuration_digest(config):
                 raise Error("workflow_profile_mismatch", "Resolve the backend configuration associated with this workflow")
+        effective = execution_profile(config, document, machine)
+        registry = registry_for(effective)
         if "registries" not in document and request["registry_digest"] != registry["__backend"]["registry_digest"]:
             raise Error("stale_registry", "Refresh the active backend registry")
-        prepared = preparation(document, config, registry, allow_partial=True)
+        prepared = preparation(document, effective, registry, allow_partial=True)
         consent = request.get("accept_partial")
         if prepared.excluded:
             unavailable = sorted(prepared.excluded.values())
@@ -1159,13 +1161,13 @@ def dispatch(request, path, registry_progress=None, profile=None):
                 raise error
         elif consent:
             raise Error("invalid_consent", "The partial execution offer is no longer current")
-        return prepared
+        return effective, prepared
 
     if operation == "validate":
-        prepared = prepare_request()
-        return locate(validation_result(config, prepared), prepared.paths)
+        effective, prepared = prepare_request()
+        return locate(validation_result(effective, prepared), prepared.paths)
 
-    run = submit_once(config, request, lambda: new_run(config, prepare_request()))
+    run = submit_once(config, request, lambda: new_run(*prepare_request()))
     state = enqueue(run)
     return locate(public_status(state), stored_paths(run))
 
