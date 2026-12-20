@@ -120,11 +120,10 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       grid.evaluate((element) => {
         const viewport = element.closest('.dashboard-canvas')!
         return {
+          // The bottom padding is the strip kept free for the editor views bar.
           canvasHeight:
             viewport.clientHeight -
-            (viewport.classList.contains('editing')
-              ? Number.parseFloat(getComputedStyle(viewport).paddingBottom)
-              : 0),
+            Number.parseFloat(getComputedStyle(viewport).paddingBottom),
           gridHeight: element.clientHeight,
           scrollHeight: viewport.scrollHeight,
           panelExtent:

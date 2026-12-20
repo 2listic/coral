@@ -632,9 +632,7 @@
     grid.cellHeight(
       Math.max(
         minimumCellHeight,
-        (availableHeight -
-          errorHeight -
-          (editing ? breadcrumbHeight + breadcrumbInset : 0)) /
+        (availableHeight - errorHeight - breadcrumbHeight - breadcrumbInset) /
           rows
       )
     )
