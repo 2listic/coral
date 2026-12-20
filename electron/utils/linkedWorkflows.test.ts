@@ -9,7 +9,11 @@ import {
   type LinkedDocument,
   type WorkflowGraph,
 } from '../../protocol/linkedWorkflows'
-import { resolveWorkflowLinks, saveLinkedWorkflow } from './linkedWorkflows'
+import {
+  createWorkflowLink,
+  resolveWorkflowLinks,
+  saveLinkedWorkflow,
+} from './linkedWorkflows'
 import { readLocalWorkflow } from './localWorkflowFiles'
 
 let folder: string
@@ -119,6 +123,46 @@ it('links the advertised interface and uses its backend without importing standa
     check
   )
   expect(await read('child.json')).toEqual(child)
+})
+
+it('retains a file dashboard as template metadata without installing it on the parent', async () => {
+  const child = graph({
+    0: {
+      kind: 'group',
+      id: 'wrapper',
+      inputs: {},
+      outputs: {},
+      workflow: graph().workflow,
+    },
+  })
+  const document = {
+    version: 1,
+    default_view: 'view',
+    views: { view: { name: 'Child', panels: [] } },
+  }
+  child.extensions = { 'dealiix.dashboard.v1': document }
+  await write('child.json', child)
+  const root = graph({ 0: link('child.json') })
+  const resolved = await materialize(root)
+  expect(resolved.extensions).toBeUndefined()
+  expect(
+    resolved.workflow.nodes[0].metadata?.linked_workflow?.dashboard_template
+  ).toEqual({ document, wrapper: 'wrapper' })
+  expect(compactWorkflow(resolved.workflow, (file) => file.path)).toEqual(
+    root.workflow
+  )
+  const embedded = await createWorkflowLink(
+    graph(),
+    { directory: folder, fileName: 'root.json' },
+    (await readLocalWorkflow(join(folder, 'child.json'))).source,
+    true,
+    check
+  )
+  expect(embedded.workflow.nodes[0].metadata?.dashboard_template).toEqual({
+    document,
+    wrapper: 'wrapper',
+  })
+  expect(embedded.extensions).toBeUndefined()
 })
 
 it('rejects a cycle, a missing file and a removed port in use', async () => {

@@ -30,6 +30,8 @@
   } from '../dashboard/layout'
   import {
     dashboardTemplates,
+    importSubnetworkDashboard,
+    subnetworkDashboardTemplates,
     templateDashboard,
     type DashboardTemplate,
   } from '../dashboard/templates'
@@ -111,6 +113,7 @@
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
     | { kind: 'inputs'; fields?: DashboardInputSource[]; label?: string }
+    | { kind: 'subnetwork_template'; key: string }
     | { kind: 'dashboard_link'; viewId: string }
     | { kind: 'file'; source: ArtifactSource; label?: string }
     | { kind: 'value'; source: DashboardValueSource; label: string }
@@ -167,6 +170,13 @@
   let fileOverrides = $state<Record<string, string>>({})
   let fileStatuses = $state<Record<string, DashboardInputFileStatus>>({})
   let fileBusy = $state(false)
+  const childTemplates = $derived(
+    new Map(
+      subnetworkDashboardTemplates(workflow?.workflow.nodes ?? {}).map(
+        (template) => [JSON.stringify(template.path), template]
+      )
+    )
+  )
   const view = $derived(config.views[viewId])
   const findDefinition = (type: string) =>
     isNodeInRegistry(type) ? getNodeData(type) : undefined
@@ -413,6 +423,8 @@
         return dashboardTemplates[tool.template]
       case 'inputs':
         return tool.label ?? 'Main exposed inputs'
+      case 'subnetwork_template':
+        return childTemplates.get(tool.key)?.label ?? 'Subnetwork dashboard'
       case 'dashboard_link':
         return config.views[tool.viewId]?.name ?? 'Dashboard'
       case 'file':
@@ -994,6 +1006,36 @@
           })
           return
         }
+        case 'subnetwork_template': {
+          const template = childTemplates.get(tool.key)
+          if (!template) return
+          const scopedFields = workflow
+            ? dashboardFields(workflow, undefined, findDefinition)
+                .flatMap(({ fields }) => fields.map(({ source }) => source))
+                .filter(({ node_path }) =>
+                  template.path.every(
+                    (part, index) => node_path[index] === part
+                  )
+                )
+            : []
+          try {
+            const imported = importSubnetworkDashboard(
+              config,
+              template,
+              scopedFields
+            )
+            Object.assign(config.views, imported.views)
+            insertItem(
+              { id, kind: 'dashboard_link', view_id: imported.entry },
+              destination
+            )
+            error = ''
+          } catch (reason) {
+            getModal(settingsModalId)?.close()
+            error = reason instanceof Error ? reason.message : String(reason)
+          }
+          return
+        }
         case 'dashboard_link':
           if (canLinkDashboard(config.views, viewId, tool.viewId))
             insertItem(
@@ -1484,6 +1526,17 @@
             {@render paletteTile(
               { kind: 'template', template },
               dashboardTemplates[template],
+              dashboardTileColors.layout,
+              expanded
+            )}
+          {/each}
+          {#if expanded && childTemplates.size}<strong
+              >Subnetwork dashboard templates</strong
+            >{/if}
+          {#each childTemplates as [key, template] (key)}
+            {@render paletteTile(
+              { kind: 'subnetwork_template', key },
+              template.label,
               dashboardTileColors.layout,
               expanded
             )}
