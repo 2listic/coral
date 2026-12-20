@@ -1252,7 +1252,7 @@
             {@render paletteTile(
               { kind: 'subnetwork_template', key },
               template.label,
-              nodeColors[NodeType.NETWORK],
+              dashboardTileColors.layout,
               expanded
             )}
           {/each}
