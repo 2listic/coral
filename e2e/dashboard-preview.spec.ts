@@ -1065,6 +1065,11 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       exact: true,
     })
     await result.click()
+    const preview = page.getByRole('dialog', { name: 'Text result preview' })
+    await expect(preview.getByTestId('text-artifact-content')).toContainText(
+      'time,inlet_pressure,outlet_pressure'
+    )
+    await preview.getByRole('button', { name: 'Download', exact: true }).click()
     await expect
       .poll(() => readFile(download, 'utf8').catch(() => ''))
       .toBe(csv)
