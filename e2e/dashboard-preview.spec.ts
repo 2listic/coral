@@ -95,13 +95,13 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
           .getByRole('button', { name: 'Dashboard', exact: true })
           .click()
       }
-      const breadcrumb = dashboard.getByRole('navigation', {
+      const views = dashboard.getByRole('navigation', {
         name: 'Editor views',
       })
-      await expect(breadcrumb).toHaveText(
-        /Dashboard\s*\/\s*Dashboard editor\s*\/\s*Graph editor\s*\//
+      await expect(views.locator('[aria-current="page"]')).toHaveAccessibleName(
+        'Dashboard'
       )
-      await breadcrumb
+      await views
         .getByRole('button', { name: 'Graph editor', exact: true })
         .click()
       await expect(dashboard).toBeHidden()
@@ -121,10 +121,13 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
       await expect(
         tools.getByRole('button', { name, exact: true })
       ).toBeDisabled()
-    for (const name of ['Dashboard', 'Dashboard editor', 'Undo', 'Redo'])
+    for (const name of ['Undo', 'Redo'])
       await expect(
         tools.getByRole('button', { name, exact: true })
       ).toHaveCount(0)
+    await expect(
+      tools.getByRole('navigation', { name: 'Editor views' })
+    ).toBeVisible()
     const undo = () => page.keyboard.press('ControlOrMeta+z')
     const redo = () => page.keyboard.press('ControlOrMeta+Shift+z')
     const currentView = dashboard.locator('[aria-current="location"]')
@@ -558,8 +561,9 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       name: 'dashboard-preview.json',
     })
     const breadcrumbs = dashboard.getByRole('navigation', {
-      name: 'Editor views',
+      name: 'Dashboard path',
     })
+    const views = dashboard.getByRole('navigation', { name: 'Editor views' })
     const currentView = breadcrumbs.locator('[aria-current="location"]')
     await expect(currentView).toHaveText('Dashboard')
     await expect(
@@ -882,7 +886,9 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect(styledText).toHaveCSS('color', 'rgb(18, 73, 112)')
     await expect(styledText).toHaveCSS('text-align', 'center')
     await expect(styledText).toHaveCSS('font-weight', '700')
-    await expect(rail).toHaveCount(0)
+    await expect(
+      rail.getByRole('button', { name: 'Run', exact: true })
+    ).toHaveCount(0)
     await expect(
       dashboard.getByRole('heading', { name: 'Simulation preview' })
     ).toBeVisible()
@@ -899,7 +905,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       dashboard.getByRole('button', { name: 'Save dashboard' })
     ).toHaveCount(0)
 
-    await breadcrumbs
+    await views
       .getByRole('button', { name: 'Dashboard editor', exact: true })
       .click()
     await expect(currentView).toHaveText('Live preview')

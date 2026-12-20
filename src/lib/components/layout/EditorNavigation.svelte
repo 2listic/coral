@@ -17,7 +17,10 @@
     padding: 0.5rem 1rem;
     border-radius: 5px;
     background-color: var(--surface-color);
-    font-weight: bold;
+  }
+
+  nav :global([aria-current='location']) {
+    font-weight: 600;
   }
 
   nav :global(.editor-navigation-button) {

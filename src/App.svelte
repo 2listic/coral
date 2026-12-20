@@ -5,7 +5,6 @@
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
   import CanvasSearch from './lib/components/CanvasSearch.svelte'
   import EditorLayout from './lib/components/layout/EditorLayout.svelte'
-  import EditorBreadcrumb from './lib/components/layout/EditorBreadcrumb.svelte'
   import Sidebar from './lib/components/layout/Sidebar.svelte'
   import SidebarButtons from './lib/components/layout/SidebarButtons.svelte'
   import JobsTable from './lib/components/layout/JobsTable.svelte'
@@ -26,7 +25,6 @@
     JSON.stringify([graphStackState.generation, graphStackState.path])
   )
   let dashboardOpen = $state(false)
-  let sidebarButtons = $state<ReturnType<typeof SidebarButtons>>()
   const runId = $derived(canvasRunState.runId(graphStackState.generation))
   const activity = $derived(
     canvasActivityState.label ??
@@ -85,7 +83,7 @@
         <Sidebar showNodeNames={expanded} />
       {/snippet}
       {#snippet actions()}
-        <SidebarButtons bind:this={sidebarButtons} bind:dashboardOpen />
+        <SidebarButtons bind:dashboardOpen />
       {/snippet}
       <div class="main-content">
         <JobsTable>
@@ -101,16 +99,7 @@
           <ButtonToggleDarkMode />
         </div>
         <div class="flow-wrapper">
-          <FlowCanvas>
-            {#snippet viewBreadcrumb()}
-              <EditorBreadcrumb
-                current="graph-editor"
-                disabled={!sidebarButtons?.canOpenDashboard()}
-                navigate={(view) =>
-                  sidebarButtons?.openDashboard(view === 'dashboard-editor')}
-              />
-            {/snippet}
-          </FlowCanvas>
+          <FlowCanvas />
           {#if activity}
             <div class="canvas-activity" role="status" aria-label={activity}>
               <img src={coralLogo} alt="" />

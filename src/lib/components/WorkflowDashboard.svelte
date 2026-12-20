@@ -1570,12 +1570,18 @@
       {#snippet actions()}
         <EditorActions label="Dashboard actions">
           {@render graphActions(true)}
+          {@render editorViews()}
         </EditorActions>
       {/snippet}
       {@render canvasContent()}
     </EditorLayout>
   {:else}
-    {@render canvasContent()}
+    <div class="dashboard-view">
+      <EditorActions label="Dashboard actions">
+        {@render editorViews()}
+      </EditorActions>
+      {@render canvasContent()}
+    </div>
   {/if}
 
   <Modal id={settingsModalId} size="sm" onClose={() => (placement = undefined)}>
@@ -1870,19 +1876,21 @@
   </div>
 {/snippet}
 
+{#snippet editorViews()}
+  <EditorBreadcrumb
+    current={editing ? 'dashboard-editor' : 'dashboard'}
+    disabled={saving}
+    navigate={(target) =>
+      target === 'graph-editor' ? closeToWorkflow() : toggleMode()}
+  />
+{/snippet}
+
 {#snippet breadcrumbs()}
   {#if viewTrail.length}
     <footer class="dashboard-breadcrumbs" bind:clientHeight={breadcrumbHeight}>
-      <EditorNavigation label="Editor views">
-        <EditorBreadcrumb
-          current={editing ? 'dashboard-editor' : 'dashboard'}
-          disabled={saving}
-          navigate={(target) =>
-            target === 'graph-editor' ? closeToWorkflow() : toggleMode()}
-        />
-        <span aria-hidden="true">/</span>
+      <EditorNavigation label="Dashboard path">
         {#each viewTrail as id, index (id)}
-          {#if index > 0}<span aria-hidden="true">/</span>{/if}
+          {#if index > 0}<span aria-hidden="true">›</span>{/if}
           {#if id === viewId}
             {#if nameDraft !== undefined}
               <form class="rename-dashboard" onsubmit={saveName}>
@@ -2344,9 +2352,15 @@
     display: flex;
     flex-direction: column;
   }
+  .dashboard-view {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
   .dashboard-workspace {
     position: relative;
     flex: 1;
+    min-width: 0;
     min-height: 0;
   }
   .dashboard-workspace.editing {

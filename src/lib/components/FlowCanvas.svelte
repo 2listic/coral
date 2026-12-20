@@ -4,9 +4,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte'
-
-  let { viewBreadcrumb }: { viewBreadcrumb: Snippet } = $props()
+  import { untrack } from 'svelte'
   import {
     SvelteFlow,
     Background,
@@ -516,13 +514,11 @@
     {onbeforedelete}
   >
     <Panel position="bottom-left" class="graph-navigation-panel">
-      <EditorNavigation label="Editor views">
-        {@render viewBreadcrumb()}
-        <span aria-hidden="true">/</span>
+      <EditorNavigation label="Workflow path">
         <div class="graph-breadcrumbs">
           {#if graphStackState.canGoBack}
-            <span>{graphStackState.breadcrumbs.slice(0, -1).join(' / ')}</span>
-            <span aria-hidden="true">/</span>
+            <span>{graphStackState.breadcrumbs.slice(0, -1).join(' › ')}</span>
+            <span aria-hidden="true">›</span>
           {/if}
           {#if isEditingBreadcrumb}
             <input

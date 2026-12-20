@@ -3,14 +3,12 @@
 
   let {
     title,
-    label = title,
     icon,
     onclick,
     disabled = false,
     expanded,
   }: {
     title: string
-    label?: string
     icon: Snippet
     onclick: () => void
     disabled?: boolean
@@ -30,7 +28,6 @@
   >
     {@render icon()}
   </button>
-  <span class="button-text">{label}</span>
 </div>
 
 <style>
@@ -59,14 +56,5 @@
   .element-label:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-  .button-text {
-    font-size: 0.8rem;
-    color: var(--ternary-color);
-    text-align: center;
-    font-weight: bold;
-    line-height: 1.2;
-    max-width: calc(var(--btn-size) + 15px);
-    word-wrap: break-word;
   }
 </style>
