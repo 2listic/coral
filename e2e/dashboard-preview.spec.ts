@@ -441,14 +441,22 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       await expect(
         rail.getByRole('button', { name, exact: true })
       ).toBeDisabled()
-    const buttons = await rail.getByRole('button').all()
-    const boxes = await Promise.all(
-      buttons.map((button) => button.boundingBox())
-    )
-    expect(boxes.every((box) => box && box.width === box.height)).toBe(true)
-    expect(boxes.every((box) => box?.x === boxes[0]?.x)).toBe(true)
-    expect(boxes[0]!.y).toBeLessThan(boxes[1]!.y)
-    expect(boxes[1]!.y).toBeLessThan(boxes[2]!.y)
+    await expect
+      .poll(() =>
+        rail.getByRole('button').evaluateAll((buttons) => {
+          const boxes = buttons.map((button) => button.getBoundingClientRect())
+          return (
+            boxes.length >= 5 &&
+            boxes.every(
+              ({ x, width, height }, index) =>
+                width === height &&
+                Math.abs(x - boxes[0].x) < 1 &&
+                (index === 0 || boxes[index].top >= boxes[index - 1].bottom)
+            )
+          )
+        })
+      )
+      .toBe(true)
     await expect
       .poll(async () => {
         const railBox = await rail.boundingBox()

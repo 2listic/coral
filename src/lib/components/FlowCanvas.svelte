@@ -506,7 +506,7 @@
     {onnodedragstop}
     {onbeforedelete}
   >
-    <Panel position="bottom-left" style="max-width: calc(100% - 30px)">
+    <Panel position="bottom-left" class="graph-navigation-panel">
       <EditorNavigation label="Editor views">
         {@render viewBreadcrumb()}
         <span aria-hidden="true">/</span>
@@ -619,12 +619,31 @@
     position: relative;
     width: 100%;
     height: 100%;
+    container: graph-canvas / inline-size;
+  }
+
+  .flow-canvas :global(.graph-navigation-panel) {
+    /* The 200px minimap and both panel margins occupy the right-hand 230px. */
+    max-width: calc(100% - 230px);
+  }
+
+  @container graph-canvas (max-width: 480px) {
+    .flow-canvas :global(.svelte-flow__minimap) {
+      display: none;
+    }
+
+    .flow-canvas :global(.graph-navigation-panel) {
+      max-width: calc(100% - 30px);
+    }
   }
 
   .graph-breadcrumbs {
     display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
     align-items: center;
     gap: 0.4rem;
+    overflow-wrap: anywhere;
   }
 
   .current-crumb {
