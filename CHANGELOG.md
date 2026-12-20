@@ -83,6 +83,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Settings
 
+- Configuration validation now identifies the affected fields, explains their accepted values, and links to documentation when provided by the schema.
+
 - [#261](https://github.com/2listic/coral/pull/261) A fresh install now starts with an empty remote target and no visualizer or remote server URL, instead of the values of the development Docker stack. Settings can be preset from a file named by `DEALIIX_SETTINGS_PRESET`: a setting follows the preset until you change it, and your changes survive later launches, also when the preset changes. Development runs (`npm run dev`, `npm start`) load the development stack's preset; the remote executable and ImmersX guides have their own. Settings already saved are kept.
 
 ### Docker

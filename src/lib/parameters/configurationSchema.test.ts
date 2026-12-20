@@ -3,6 +3,7 @@ import {
   allowsConfigurationEntry,
   assertConfiguration,
   configurationEntryAlternatives,
+  configurationEntryIssue,
   configurationEntryHints,
   configurationEntryRules,
   configurationLeafDefaults,
@@ -84,6 +85,50 @@ describe('registry configuration schema', () => {
         setting
       )
     ).toBe(true)
+  })
+
+  it('explains an invalid insertion and preserves field documentation from a reference', () => {
+    const rule = {
+      ...schema,
+      $defs: {
+        ...schema.$defs,
+        host: {
+          ...schema.$defs.host,
+          properties: {
+            ...schema.$defs.host.properties,
+            queue: { $ref: '#/$defs/queue' },
+          },
+        },
+        queue: {
+          description: 'Queue used when submitting jobs to this host.',
+          externalDocs: { url: 'https://example.com/queues' },
+          properties: { value: { enum: ['short', 'long'] } },
+        },
+      },
+    }
+    const tree = { Hosts: { work: { slots: { ...setting, value: '0' } } } }
+    const queue = { ...setting, value: 'invalid' }
+    const issue = configurationEntryIssue(
+      rule,
+      tree,
+      ['Hosts', 'work'],
+      'queue',
+      queue
+    )
+    expect(issue).toMatchObject({
+      message:
+        'Hosts / work / queue / value: choose one of "short", "long". Queue used when submitting jobs to this host.',
+      documentationUrl: 'https://example.com/queues',
+    })
+    expect(() =>
+      assertConfiguration({ Hosts: { work: { slots: setting, queue } } }, rule)
+    ).toThrow(issue?.message)
+    expect(
+      configurationEntryIssue(rule, tree, ['Hosts', 'work'], 'queue', {
+        ...queue,
+        value: 'short',
+      })
+    ).toBeUndefined()
   })
 
   it('creates required fields in nested sections without inventing their values', () => {

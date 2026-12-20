@@ -60,27 +60,154 @@ function errorPath(error: ErrorObject): string[] {
   return path
 }
 
+/** A validation failure with the schema's optional documentation link. */
+export class ConfigurationValidationError extends Error {
+  constructor(
+    message: string,
+    readonly documentationUrl?: string
+  ) {
+    super(message)
+  }
+}
+
+function documentationUrl(schema: SchemaObject): string | undefined {
+  const externalDocs = schema.externalDocs
+  const urls = [
+    schema.documentation_url,
+    externalDocs && typeof externalDocs === 'object' && 'url' in externalDocs
+      ? externalDocs.url
+      : undefined,
+  ]
+  return urls.find(
+    (url): url is string =>
+      typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
+  )
+}
+
+function describeValidationErrors(
+  root: ConfigurationSchema,
+  errors: ErrorObject[],
+  tree: ParameterTree,
+  entrySchema?: ConfigurationSchema
+): ConfigurationValidationError {
+  const urls: string[] = []
+  const messages = errors.map((error) => {
+    const path = errorPath(error)
+    const schemaPath = error.schemaPath.split('/')
+    schemaPath.pop()
+    const owner =
+      path.length < 2
+        ? undefined
+        : parameterTreeAtPath(tree, path.slice(0, -2))?.[path[path.length - 2]]
+    const fieldPath = isParameterLeaf(owner) ? path.slice(0, -1) : path
+    const key = fieldPath.at(-1)
+    const fields =
+      key === undefined
+        ? []
+        : configurationEntryRules(root, fieldPath.slice(0, -1)).filter(
+            ({ name, pattern }) =>
+              name === key || (pattern && new RegExp(pattern, 'u').test(key))
+          )
+    const details = [
+      localReference(root, schemaPath.join('/')),
+      entrySchema,
+      ...fields.map(({ schema }) => schema),
+    ]
+      .filter(isSchema)
+      .flatMap((schema) => rules(root, schema))
+    const node =
+      key === undefined
+        ? undefined
+        : parameterTreeAtPath(tree, fieldPath.slice(0, -1))?.[key]
+    const description =
+      details.find(
+        ({ description }) =>
+          typeof description === 'string' && description.trim()
+      )?.description ?? (isParameterLeaf(node) ? node.documentation : undefined)
+    const url = details.map(documentationUrl).find(Boolean)
+    if (url) urls.push(url)
+    let expected = error.message
+    if (error.keyword === 'enum')
+      expected = `choose one of ${error.params.allowedValues
+        .map((value: unknown) => JSON.stringify(value))
+        .join(', ')}`
+    else if (error.keyword === 'const')
+      expected = `enter ${JSON.stringify(error.params.allowedValue)}`
+    return [`${path.join(' / ') || 'Configuration'}: ${expected}`, description]
+      .filter(Boolean)
+      .join('. ')
+  })
+  return new ConfigurationValidationError(
+    [...new Set(messages)].join('\n'),
+    urls[0]
+  )
+}
+
 export function assertConfiguration(
   tree: ParameterTree,
   schema?: ConfigurationSchema
 ) {
-  const errors = !validateTree(tree)
-    ? (validateTree.errors ?? [])
-    : schema === undefined
-      ? []
-      : schemaErrors(schema, tree)
-  if (errors.length)
-    throw new Error(
-      errors
-        .map(
-          (error) =>
-            `${errorPath(error).join(' / ') || 'Configuration'}: ${error.message}`
-        )
-        .join('\n')
+  if (!validateTree(tree))
+    throw describeValidationErrors(
+      parameterTreeSchema,
+      validateTree.errors ?? [],
+      tree
     )
+  if (schema === undefined) return
+  const errors = schemaErrors(schema, tree)
+  if (errors.length) throw describeValidationErrors(schema, errors, tree)
 }
 
 /** Validate an insertion against the full schema. New sections can be filled in the draft. */
+function configurationEntryErrors(
+  schema: ConfigurationSchema,
+  tree: ParameterTree,
+  parentPath: string[],
+  key: string,
+  entry: ParameterNode,
+  draft = false
+) {
+  const candidate = structuredClone(tree)
+  const parent = parameterTreeAtPath(candidate, parentPath)
+  if (!parent || key in parent) return
+  parent[key] = entry
+  const path = [...parentPath, key]
+  const errors = newConfigurationErrors(
+    schema,
+    tree,
+    candidate,
+    (error, field) => {
+      if (!path.every((part, index) => field[index] === part)) return false
+      if (isParameterTree(entry) && error.keyword === 'required') return true
+      if (!draft || field.length <= path.length || field.at(-1) !== 'value')
+        return false
+      const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
+      return (
+        isParameterLeaf(owner?.[field[field.length - 2]]) &&
+        [
+          'pattern',
+          'format',
+          'minLength',
+          'maxLength',
+          'enum',
+          'const',
+        ].includes(error.keyword)
+      )
+    }
+  )
+  return { errors, candidate }
+}
+
+/**
+ * Check whether the editor can insert an entry.
+ * @param schema The configuration schema.
+ * @param tree The original configuration.
+ * @param parentPath The path of the containing section.
+ * @param key The key to insert.
+ * @param entry The proposed entry.
+ * @param draft Whether to allow unfinished settings within a new section.
+ * @returns Whether inserting the entry introduces no schema failures.
+ */
 export function allowsConfigurationEntry(
   schema: ConfigurationSchema,
   tree: ParameterTree,
@@ -89,24 +216,47 @@ export function allowsConfigurationEntry(
   entry: ParameterNode,
   draft = false
 ): boolean {
-  const candidate = structuredClone(tree)
-  const parent = parameterTreeAtPath(candidate, parentPath)
-  if (!parent || key in parent) return false
-  parent[key] = entry
-  const path = [...parentPath, key]
-  return preservesConfiguration(schema, tree, candidate, (error, field) => {
-    if (!path.every((part, index) => field[index] === part)) return false
-    if (isParameterTree(entry) && error.keyword === 'required') return true
-    if (!draft || field.length <= path.length || field.at(-1) !== 'value')
-      return false
-    const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
-    return (
-      isParameterLeaf(owner?.[field[field.length - 2]]) &&
-      ['pattern', 'format', 'minLength', 'maxLength', 'enum', 'const'].includes(
-        error.keyword
-      )
+  return (
+    configurationEntryErrors(schema, tree, parentPath, key, entry, draft)
+      ?.errors.length === 0
+  )
+}
+
+/**
+ * Explain new schema failures introduced by a proposed entry.
+ * @param schema The configuration schema.
+ * @param tree The original configuration.
+ * @param parentPath The path of the containing section.
+ * @param key The key to insert.
+ * @param entry The proposed entry.
+ * @param draft Whether to allow unfinished settings within a new section.
+ * @param entrySchema The rule selected in the editor, when known.
+ * @returns A validation error with contextual field guidance, when rejected.
+ */
+export function configurationEntryIssue(
+  schema: ConfigurationSchema,
+  tree: ParameterTree,
+  parentPath: string[],
+  key: string,
+  entry: ParameterNode,
+  draft = false,
+  entrySchema?: ConfigurationSchema
+): ConfigurationValidationError | undefined {
+  const result = configurationEntryErrors(
+    schema,
+    tree,
+    parentPath,
+    key,
+    entry,
+    draft
+  )
+  if (result?.errors.length)
+    return describeValidationErrors(
+      schema,
+      result.errors,
+      result.candidate,
+      entrySchema
     )
-  })
 }
 
 export function preservesConfiguration(
@@ -115,17 +265,26 @@ export function preservesConfiguration(
   candidate: ParameterTree,
   accepts: (error: ErrorObject, path: string[]) => boolean = () => false
 ): boolean {
-  if (!validateTree(candidate)) return false
+  return newConfigurationErrors(schema, tree, candidate, accepts).length === 0
+}
+
+function newConfigurationErrors(
+  schema: ConfigurationSchema,
+  tree: ParameterTree,
+  candidate: ParameterTree,
+  accepts: (error: ErrorObject, path: string[]) => boolean
+): ErrorObject[] {
+  if (!validateTree(candidate)) return validateTree.errors ?? []
   const existing = new Set(
     schemaErrors(schema, tree).map((error) =>
       JSON.stringify([error.keyword, errorPath(error), error.schemaPath])
     )
   )
-  return schemaErrors(schema, candidate).every((error) => {
+  return schemaErrors(schema, candidate).filter((error) => {
     const field = errorPath(error)
     if (existing.has(JSON.stringify([error.keyword, field, error.schemaPath])))
-      return true
-    return accepts(error, field)
+      return false
+    return !accepts(error, field)
   })
 }
 

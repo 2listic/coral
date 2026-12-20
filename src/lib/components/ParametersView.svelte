@@ -20,6 +20,7 @@
   } from '../types/parameterTypes'
   import {
     allowsConfigurationEntry,
+    configurationEntryIssue,
     configurationEntryAlternatives,
     configurationEntryHints,
     configurationEntryRules,
@@ -28,6 +29,7 @@
     preservesConfiguration,
     seedConfigurationSection,
   } from '../parameters/configurationSchema'
+  import ConfigurationError from './ConfigurationError.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
   import {
     isBooleanParameter,
@@ -257,7 +259,7 @@
   let sectionAction = $state<keyof typeof sectionActions>('duplicate')
   const sectionForm = $derived(sectionActions[sectionAction])
   let sectionName = $state('')
-  let sectionError = $state('')
+  let sectionError = $state.raw<Error>()
   let sectionKey = ''
   let sectionPath: string[] = []
   const editorId = $props.id()
@@ -329,7 +331,7 @@
     sectionAction = action
     sectionName =
       action === 'rename' ? key : action === 'duplicate' ? `${key}_copy` : ''
-    sectionError = ''
+    sectionError = undefined
     getModal(sectionModalId)?.open()
   }
 
@@ -574,7 +576,7 @@
       }
       getModal(sectionModalId)?.close()
     } catch (error) {
-      sectionError = error instanceof Error ? error.message : String(error)
+      sectionError = error instanceof Error ? error : new Error(String(error))
     }
   }
 
@@ -611,12 +613,13 @@
       }
     }
     if (configurationSchema !== undefined) {
+      if (settingChoice?.name && settingChoice.name !== name)
+        throw new Error(`Enter “${settingChoice.name}” for the field name.`)
       if (
-        (settingChoice?.name && settingChoice.name !== name) ||
-        (settingChoice?.pattern &&
-          !new RegExp(settingChoice.pattern, 'u').test(name))
+        settingChoice?.pattern &&
+        !new RegExp(settingChoice.pattern, 'u').test(name)
       )
-        throw new Error('Choose a name allowed by the configuration schema.')
+        throw new Error(`The field name must match ${settingChoice.pattern}.`)
       if (
         !allowsConfigurationEntry(
           configurationSchema,
@@ -628,19 +631,16 @@
         )
       ) {
         delete entry.__extra
-        if (
-          !allowsConfigurationEntry(
-            configurationSchema,
-            next,
-            sectionPath,
-            name,
-            entry,
-            section
-          )
+        const issue = configurationEntryIssue(
+          configurationSchema,
+          next,
+          sectionPath,
+          name,
+          entry,
+          section,
+          settingChoice?.schema
         )
-          throw new Error(
-            `The configuration schema does not allow “${name}” here with these settings.`
-          )
+        if (issue) throw issue
       }
     }
     parent[name] = entry
@@ -1185,15 +1185,15 @@
         type="text"
         class="section-input"
         bind:value={sectionName}
-        oninput={() => (sectionError = '')}
-        aria-invalid={sectionError !== ''}
+        oninput={() => (sectionError = undefined)}
+        aria-invalid={!!sectionError}
         aria-describedby={sectionError ? sectionErrorId : undefined}
       />
     </label>
     {#if (typedAdditions || configurationSchema !== undefined) && sectionAction === 'add-parameter' && settingType === 'selection'}
       <SelectionFields
         selection={settingSelection}
-        onEdit={() => (sectionError = '')}
+        onEdit={() => (sectionError = undefined)}
       />
     {:else if configurationSchema !== undefined && sectionAction === 'add-parameter'}
       <label class="section-field">
@@ -1211,9 +1211,9 @@
         {/if}
       </label>
     {/if}
-    {#if sectionError}<p id={sectionErrorId} role="alert">
-        {sectionError}
-      </p>{/if}
+    {#if sectionError}
+      <ConfigurationError error={sectionError} id={sectionErrorId} />
+    {/if}
     <div class="section-actions">
       <Button onclick={() => getModal(sectionModalId)?.close()}>Cancel</Button>
       <Button type="submit" variant="action">
