@@ -76,6 +76,17 @@ it('reads an exposed artifact from its nested producer', () => {
         },
       ],
     },
+    {
+      path: [{ key: 'organ', name: 'Organ' }],
+      items: [
+        {
+          kind: 'file_input',
+          label: 'Mesh input',
+          nodePath: ['organ', '1'],
+          optional: false,
+        },
+      ],
+    },
   ])
 })
 

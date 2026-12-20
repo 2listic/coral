@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { shell } from 'electron'
 import {
   BrowserWindow,
   dialog,
@@ -16,6 +17,7 @@ import {
 import {
   executionVersion,
   type BackendAssociation,
+  type DashboardInputFile,
   type ExecutionReply,
   type LocalWorkflowTarget,
   type LocalWorkflowSource,
@@ -32,6 +34,7 @@ import type {
 } from '../../src/lib/types/settingsFile.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
+import { localInputFile, stageLocalInput } from './dashboardInputFiles.js'
 import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
 import {
   createWorkflowLink,
@@ -71,6 +74,7 @@ type BackendSession = {
   workflowConfiguration?: true
   profile?: BackendSettingsDocument
   identity?: SettingsTarget
+  configuration?: RegistryDocument['__backend']['configuration']
   watched: Set<string>
 }
 
@@ -92,6 +96,7 @@ const acceptRegistry = (
       : session
   next.revision = revision
   next.identity = registry.__backend
+  next.configuration = registry.__backend.configuration
   next.operations = operations ?? []
   next.configurationFile = registry.__backend.configuration_file
   next.workflowConfiguration = registry.__backend.workflow_configuration
@@ -303,6 +308,53 @@ export function registerWorkflowService(
       registries: SavedWorkflow['registries'],
       scope: string
     ) => saveLinkedWorkflow(link, group, registries, scope, checkDocument)
+  )
+
+  ipcMain.handle(
+    'workflow:input-file-status',
+    async (_event, file: DashboardInputFile) => {
+      const target = await localInputFile((scoped ?? active)?.configuration, file)
+      if (!target) return 'unavailable'
+      return target.existing ? 'available' : 'missing'
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:choose-input-file',
+    async (event, file: DashboardInputFile) => {
+      const session = scoped ?? active
+      const revision = session?.revision
+      const target = await localInputFile(session?.configuration, file)
+      if (!target)
+        throw new Error(
+          'Select a local backend with a single directory for this input.'
+        )
+      const options: OpenDialogOptions = {
+        title:
+          'Select input file' +
+          (typeof file.label === 'string' ? ' · ' + file.label : ''),
+        defaultPath: target.existing ?? target.root,
+        properties: ['openFile'],
+      }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const { canceled, filePaths } = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+      if (canceled || !filePaths[0]) return null
+      if (session !== (scoped ?? active) || revision !== session?.revision)
+        throw new Error('The active backend has changed. Reopen the dashboard.')
+      return stageLocalInput(target, filePaths[0])
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:open-input-file',
+    async (_event, file: DashboardInputFile) => {
+      const target = await localInputFile((scoped ?? active)?.configuration, file)
+      if (!target?.existing) throw new Error('The input file is unavailable.')
+      const error = await shell.openPath(target.existing)
+      if (error) throw new Error(error)
+    }
   )
 
   const call = async (
