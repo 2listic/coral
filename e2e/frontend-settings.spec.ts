@@ -194,11 +194,10 @@ test('frontend settings validate, persist and switch the root backend', async ({
       .locator('#confirm-action')
       .getByRole('button', { name: 'Delete', exact: true })
       .click()
-    await expect(root.locator('option')).toHaveText([
-      '+',
-      'Workflow directory (Text)',
-    ])
-    await root.selectOption({ label: 'Workflow directory (Text)' })
+    const workflowDirectory =
+      'Workflow directory (Text) — Optional directory initially shown by the native workflow file pickers.'
+    await expect(root.locator('option')).toHaveText(['+', workflowDirectory])
+    await root.selectOption({ label: workflowDirectory })
     await settings.getByRole('button', { name: 'Add', exact: true }).click()
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(settings).toBeHidden()

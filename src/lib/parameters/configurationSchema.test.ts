@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import backendSchema from '../../../backend/configuration.schema.json'
+import parameterTreeSchema from '../../../schemas/parameters.schema.json'
+import type { ConfigurationSchema } from '../types/parameterTypes'
 import {
   allowsConfigurationEntry,
   assertConfiguration,
@@ -6,6 +9,7 @@ import {
   configurationEntryIssue,
   configurationEntryHints,
   configurationEntryRules,
+  configurationFieldHelp,
   configurationKeyChoices,
   preservesConfiguration,
   configurationLeafDefaults,
@@ -251,5 +255,104 @@ describe('registry configuration schema', () => {
         (option) => configurationEntryHints(schema, option).leaf
       )
     ).toEqual([true, false])
+  })
+
+  it('gives each entry its own help, never the shared tree schema text', () => {
+    const leaf = { $ref: `${parameterTreeSchema.$id}#/$defs/leaf` }
+    const rule = {
+      ...schema,
+      properties: {
+        ...schema.properties,
+        Executables: {
+          type: 'object',
+          patternProperties: {
+            '^[a-z]+$': {
+              type: 'object',
+              properties: {
+                target: {
+                  ...leaf,
+                  description: 'Host that runs the program.',
+                  properties: { value: { 'x-coral-keys-of': ['Hosts'] } },
+                },
+                binary: {
+                  description: 'Program to run.',
+                  $ref: '#/$defs/absolutePath',
+                  properties: { value: { examples: ['/usr/bin/python3'] } },
+                },
+                argv: {
+                  type: 'object',
+                  patternProperties: { '^[0-9]+$': leaf },
+                },
+              },
+            },
+          },
+        },
+      },
+      $defs: {
+        ...schema.$defs,
+        absolutePath: {
+          ...leaf,
+          properties: {
+            value: {
+              description: 'An absolute path, starting with /',
+              pattern: '^/',
+            },
+          },
+        },
+      },
+    }
+    const tree = { Hosts: { work: { slots: setting } } }
+
+    expect(
+      configurationFieldHelp(rule, ['Executables', 'tool'], 'binary')
+    ).toEqual({
+      description: 'Program to run.',
+      form: 'An absolute path, starting with /',
+      example: '/usr/bin/python3',
+    })
+    expect(
+      configurationFieldHelp(rule, ['Executables', 'tool'], 'target', tree)
+    ).toEqual({ description: 'Host that runs the program.', choices: ['work'] })
+    expect(configurationFieldHelp(rule, ['Hosts'], 'work')).toEqual({
+      title: 'Host',
+    })
+    expect(
+      configurationFieldHelp(rule, ['Executables', 'tool', 'argv'], '0')
+    ).toEqual({})
+  })
+
+  it('describes the backend configuration without the tree format text', () => {
+    const root = backendSchema as ConfigurationSchema
+    const binary = backendSchema.$defs.executable.properties.binary
+
+    expect(
+      configurationFieldHelp(root, ['Executables', 'tool'], 'binary')
+    ).toEqual({
+      description: binary.description,
+      form: 'An absolute path, starting with /.',
+      example: '/usr/bin/python3',
+    })
+    expect(
+      configurationFieldHelp(root, ['Hosts', 'local', 'ssh'], 'port').form
+    ).toBe('A whole number from 1.')
+    expect(configurationFieldHelp(root, ['Hosts'], 'local').title).toBe('Host')
+    // The root's "no hosts, no executables" condition adds no second rule.
+    expect(
+      configurationEntryRules(root, ['Executables', 'tool', 'environment'])
+    ).toEqual([
+      expect.objectContaining({
+        pattern: '^(?!__extra$)[A-Za-z_][A-Za-z0-9_]*$',
+      }),
+    ])
+    expect(
+      configurationFieldHelp(root, ['Executables', 'tool', 'argv'], '0')
+    ).toEqual({})
+    expect(
+      configurationFieldHelp(
+        root,
+        ['Executables', 'tool', 'environment'],
+        'OMP_NUM_THREADS'
+      )
+    ).toEqual({})
   })
 })

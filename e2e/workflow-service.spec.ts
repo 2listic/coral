@@ -628,7 +628,7 @@ test('Backend Settings validates imports and renames declared sections with thei
         name: 'Add setting to Hosts / hpc',
         exact: true,
       })
-      .selectOption({ label: 'Limits section' })
+      .selectOption({ label: 'Limits (Section) — Limits section' })
     const add = backendSettings.getByRole('button', {
       name: 'Add',
       exact: true,

@@ -17,6 +17,8 @@ const NOT_FIELDS: Record<string, string> = {
   text: 'editor kind; `kind` is a free string',
   artifact_changed: 'diagnostic code; codes are free strings',
   run_policy: 'optional backend-defined stage configuration parameter',
+  title: 'JSON Schema annotation keyword',
+  examples: 'JSON Schema annotation keyword',
 }
 
 describe('workflow contract', () => {
