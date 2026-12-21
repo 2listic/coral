@@ -17,6 +17,26 @@
       "propertyNames": {
         "$ref": "#/$defs/identifier"
       },
+      "properties": {
+        "linked_workflow_profiles": {
+          "description": "Resolved backend profiles for transparent linked groups.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node_path": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/identifier" },
+                "minItems": 1
+              },
+              "document": { "$ref": "backend-settings.schema.json" },
+              "digest": { "$ref": "common.schema.json#/$defs/registryDigest" }
+            },
+            "required": ["node_path", "document"],
+            "additionalProperties": false
+          }
+        }
+      },
       "additionalProperties": {}
     },
     "registry": {

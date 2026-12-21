@@ -27,6 +27,15 @@ the effective tree after applying the overrides to the template. With no
 frontend schema constraint. The backend remains responsible for validating
 configuration it receives.
 
+A string-valued leaf's `value` schema can use the optional editor extension
+`x-coral-keys-of`. Its array of path segments addresses a section from the
+root of the effective ParameterTree. The editor offers that section's
+current property names, excluding `__extra`, as the available values. It
+updates the choices from the active draft and checks the chosen key when
+validating the configuration. A missing or empty section supplies no choices.
+For server-side checks, the backend validates the reference against the
+same document.
+
 When a discovery reply is structurally valid but its root configuration
 fails its published schema, the client must reject the reply and report a
 diagnostic identifying the invalid configuration. When a node template
@@ -196,6 +205,16 @@ before validation or submission and records their node paths and revisions in
 `extensions.linked_workflow_revisions` in the resolved snapshot. Export can
 embed linked graphs. A saved parent with links stores their paths and public
 bindings in place of the expanded graphs.
+
+When a linked group supplies a backend profile, a resolved execution snapshot
+requires the `linked_workflow_profiles` feature and carries
+`extensions.linked_workflow_profiles`. Each entry contains the expanded
+transparent group's `node_path`, its backend settings `document` and, for an
+external profile, its expected `digest`. Profile paths must resolve to distinct
+transparent groups. Nodes use the nearest enclosing linked profile, so targets
+and host aliases can be reused by siblings. A portable child uses the
+destination installation's resources. The root profile owns the run store
+and the run-wide scheduling limits.
 
 ### Optional ports on a placed node
 
