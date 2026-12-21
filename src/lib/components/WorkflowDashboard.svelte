@@ -7,6 +7,7 @@
     canLinkDashboard,
     dashboardKey,
     type DashboardInputSource,
+    parseDashboards,
     readDashboards,
     validGridPosition,
     type ArtifactSource,
@@ -29,6 +30,7 @@
   import {
     dashboardInputControls,
     dashboardInputKey,
+    dashboardLayoutError,
     isDashboardInputControl,
   } from '../dashboard/layout'
   import {
@@ -499,8 +501,10 @@
     selectedRun?: string
   ) {
     const sameDraft = retainedDraft && title === label
-    if (!sameDraft)
-      savedTemplates = subnetworkDashboardTemplates(source.workflow.nodes)
+    if (!sameDraft) {
+      const templates = subnetworkDashboardTemplates(source.workflow.nodes)
+      savedTemplates = await Promise.all(templates.map(readLinkedTemplate))
+    }
     const next = sameDraft ? config : visibleDashboards(source, savedTemplates)
     if (initialView && !Object.hasOwn(next.views, initialView))
       throw new Error(`Unknown dashboard page ${initialView}`)
@@ -533,6 +537,32 @@
     await tick()
     if (!dialog.open) dialog.showModal()
     initializeGrid()
+  }
+
+  async function readLinkedTemplate(template: SubnetworkDashboardTemplate) {
+    const target = template.source
+    if (!target || !window.electron) return template
+    try {
+      const { content, source } = await window.electron.workflow.readLocal(
+        `${target.directory}/${target.fileName}`
+      )
+      if (source.revision === target.revision) return template
+      const document = parseDashboards(
+        JSON.parse(content).extensions?.[dashboardKey]
+      )
+      if (!document || dashboardLayoutError(document)) return template
+      const name = document.views[document.default_view].name
+      const previousName =
+        template.document.views[template.document.default_view].name
+      return {
+        ...template,
+        source,
+        document,
+        label: template.label.slice(0, -previousName.length) + name,
+      }
+    } catch {
+      return template
+    }
   }
 
   function visibleDashboards(
