@@ -362,22 +362,23 @@ Specific value: `1`
 
 <blockquote>
 
-| One of(Option)                                                                  |
-| ------------------------------------------------------------------------------- |
-| [inputs](#views_additionalProperties_panels_items_items_items_oneOf_i0)         |
-| [run_controls](#views_additionalProperties_panels_items_items_items_oneOf_i1)   |
-| [run_status](#views_additionalProperties_panels_items_items_items_oneOf_i2)     |
-| [stages](#views_additionalProperties_panels_items_items_items_oneOf_i3)         |
-| [text](#views_additionalProperties_panels_items_items_items_oneOf_i4)           |
-| [media_preview](#views_additionalProperties_panels_items_items_items_oneOf_i5)  |
-| [open_artifact](#views_additionalProperties_panels_items_items_items_oneOf_i6)  |
-| [csv_plot](#views_additionalProperties_panels_items_items_items_oneOf_i7)       |
-| [dashboard_link](#views_additionalProperties_panels_items_items_items_oneOf_i8) |
-| [slider](#views_additionalProperties_panels_items_items_items_oneOf_i9)         |
-| [toggle](#views_additionalProperties_panels_items_items_items_oneOf_i10)        |
-| [value](#views_additionalProperties_panels_items_items_items_oneOf_i11)         |
-| [file_input](#views_additionalProperties_panels_items_items_items_oneOf_i12)    |
-| [local_video](#views_additionalProperties_panels_items_items_items_oneOf_i13)   |
+| One of(Option)                                                                   |
+| -------------------------------------------------------------------------------- |
+| [inputs](#views_additionalProperties_panels_items_items_items_oneOf_i0)          |
+| [run_controls](#views_additionalProperties_panels_items_items_items_oneOf_i1)    |
+| [run_status](#views_additionalProperties_panels_items_items_items_oneOf_i2)      |
+| [stages](#views_additionalProperties_panels_items_items_items_oneOf_i3)          |
+| [text](#views_additionalProperties_panels_items_items_items_oneOf_i4)            |
+| [media_preview](#views_additionalProperties_panels_items_items_items_oneOf_i5)   |
+| [open_artifact](#views_additionalProperties_panels_items_items_items_oneOf_i6)   |
+| [csv_plot](#views_additionalProperties_panels_items_items_items_oneOf_i7)        |
+| [dashboard_link](#views_additionalProperties_panels_items_items_items_oneOf_i8)  |
+| [slider](#views_additionalProperties_panels_items_items_items_oneOf_i9)          |
+| [toggle](#views_additionalProperties_panels_items_items_items_oneOf_i10)         |
+| [value](#views_additionalProperties_panels_items_items_items_oneOf_i11)          |
+| [file_input](#views_additionalProperties_panels_items_items_items_oneOf_i12)     |
+| [local_video](#views_additionalProperties_panels_items_items_items_oneOf_i13)    |
+| [local_csv_plot](#views_additionalProperties_panels_items_items_items_oneOf_i14) |
 
 <blockquote>
 
@@ -1925,6 +1926,139 @@ Specific value: `"local_video"`
 | Restrictions   |   |
 | -------------- | - |
 | **Min length** | 1 |
+
+</blockquote>
+</details>
+
+</blockquote>
+<blockquote>
+
+###### <a id="views_additionalProperties_panels_items_items_items_oneOf_i14"></a>3.1.3.1.4.1.15. Property `Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > local_csv_plot`
+
+|                           |                        |
+| ------------------------- | ---------------------- |
+| **Type**                  | `object`               |
+| **Required**              | No                     |
+| **Additional properties** | Not allowed            |
+| **Defined in**            | #/$defs/local_csv_plot |
+
+**Description:** Plot a prepared CSV beside the workflow before a run. Paths are relative to the workflow file that owns the dashboard.
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i14_id"></a>3.1.3.1.4.1.15.1. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > id</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | Yes                           |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i14_label"></a>3.1.3.1.4.1.15.2. [Optional] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > label</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | No                            |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i14_kind"></a>3.1.3.1.4.1.15.3. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > kind</strong>  
+
+</summary>
+<blockquote>
+
+|              |         |
+| ------------ | ------- |
+| **Type**     | `const` |
+| **Required** | Yes     |
+
+Specific value: `"local_csv_plot"`
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i14_path"></a>3.1.3.1.4.1.15.4. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > path</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i14_x_column"></a>3.1.3.1.4.1.15.5. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > x_column</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | Yes                           |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i14_y_columns"></a>3.1.3.1.4.1.15.6. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > y_columns</strong>  
+
+</summary>
+<blockquote>
+
+|              |         |
+| ------------ | ------- |
+| **Type**     | `array` |
+| **Required** | Yes     |
+
+|                      | Array restrictions |
+| -------------------- | ------------------ |
+| **Min items**        | 1                  |
+| **Max items**        | N/A                |
+| **Items unicity**    | True               |
+| **Additional items** | False              |
+| **Tuple validation** | See below          |
+
+| Each item of this array must be                                                              | Description |
+| -------------------------------------------------------------------------------------------- | ----------- |
+| [identifier](#views_additionalProperties_panels_items_items_items_oneOf_i14_y_columns_items) | -           |
+
+###### <a id="autogenerated_heading_14"></a>3.1.3.1.4.1.15.6.1. Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 14 > y_columns > identifier
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | No                            |
+| **Same definition as** | [default_view](#default_view) |
 
 </blockquote>
 </details>

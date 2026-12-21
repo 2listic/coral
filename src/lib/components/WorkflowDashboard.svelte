@@ -85,6 +85,7 @@
     onsave,
     onopen,
     onopenvideo,
+    onopencsv,
     localDirectory,
     graphActions,
     onvisibilitychange,
@@ -93,6 +94,7 @@
     graphActions: Snippet<[boolean]>
     localDirectory?: string
     onopenvideo: (_name: string, _content: Blob) => void
+    onopencsv: (_name: string, _content: string) => void
     onvisibilitychange: (_visible: boolean) => void
     beforerun: () => Promise<boolean>
     onsave: (
@@ -137,6 +139,7 @@
     | 'image'
     | 'video'
     | 'local_video'
+    | 'local_csv_plot'
     | 'csv_plot'
     | 'dashboard_link'
     | 'inputs'
@@ -212,7 +215,7 @@
     )
   )
   const view = $derived(config.views[viewId])
-  const videoDirectory = $derived(
+  const sidecarDirectory = $derived(
     view?.linked_source
       ? childTemplates.get(JSON.stringify(view.linked_source.node_path))?.source
           ?.directory
@@ -412,8 +415,8 @@
     if (item.kind === 'inputs') return 'Exposed inputs'
     if (item.kind === 'value') return item.source.port
     if (item.kind === 'file_input') return 'Input file'
-    if (item.kind === 'local_video')
-      return item.path.split('/').at(-1) ?? 'Video'
+    if (item.kind === 'local_video' || item.kind === 'local_csv_plot')
+      return item.path.split('/').at(-1) ?? 'Prepared result'
     return genericLabels[item.kind]
   }
 
@@ -2216,11 +2219,32 @@
                     >
                       {item.text}
                     </p>
+                  {:else if shown && item.kind === 'local_csv_plot'}
+                    {#if sidecarDirectory}
+                      <DashboardArtifact
+                        localCsv={{
+                          directory: sidecarDirectory,
+                          path: item.path,
+                        }}
+                        runId=""
+                        active={false}
+                        label={itemLabel(item)}
+                        mode="csv"
+                        plot={{
+                          xColumn: item.x_column,
+                          yColumns: item.y_columns,
+                        }}
+                        {onopen}
+                        {onopencsv}
+                      />
+                    {:else}<p>
+                        Open the workflow from a local file to see this plot.
+                      </p>{/if}
                   {:else if shown && item.kind === 'local_video'}
-                    {#if videoDirectory}
+                    {#if sidecarDirectory}
                       <DashboardArtifact
                         localVideo={{
-                          directory: videoDirectory,
+                          directory: sidecarDirectory,
                           path: item.path,
                         }}
                         runId=""

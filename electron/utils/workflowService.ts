@@ -36,6 +36,7 @@ import { pickSettingsFile } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
 import { localInputFile, stageLocalInput } from './dashboardInputFiles.js'
 import {
+  readDashboardCsv,
   readDashboardVideo,
   readLocalWorkflow,
   saveLocalWorkflow,
@@ -254,6 +255,12 @@ export function registerWorkflowService(
   )
 
   ipcMain.handle(
+    'workflow:read-dashboard-csv',
+    (_event, directory: string, path: string) =>
+      readDashboardCsv(directory, path)
+  )
+
+  ipcMain.handle(
     'workflow:read-dashboard-video',
     (_event, directory: string, path: string) =>
       readDashboardVideo(directory, path)
@@ -323,7 +330,10 @@ export function registerWorkflowService(
   ipcMain.handle(
     'workflow:input-file-status',
     async (_event, file: DashboardInputFile) => {
-      const target = await localInputFile((scoped ?? active)?.configuration, file)
+      const target = await localInputFile(
+        (scoped ?? active)?.configuration,
+        file
+      )
       if (!target) return 'unavailable'
       return target.existing ? 'available' : 'missing'
     }
@@ -360,7 +370,10 @@ export function registerWorkflowService(
   ipcMain.handle(
     'workflow:open-input-file',
     async (_event, file: DashboardInputFile) => {
-      const target = await localInputFile((scoped ?? active)?.configuration, file)
+      const target = await localInputFile(
+        (scoped ?? active)?.configuration,
+        file
+      )
       if (!target?.existing) throw new Error('The input file is unavailable.')
       const error = await shell.openPath(target.existing)
       if (error) throw new Error(error)

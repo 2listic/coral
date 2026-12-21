@@ -15,7 +15,9 @@
   let {
     source,
     localVideo,
+    localCsv,
     onopenvideo,
+    onopencsv,
     runId,
     active,
     fullWidth = false,
@@ -26,6 +28,8 @@
   }: {
     source?: ArtifactSource
     localVideo?: { directory: string; path: string }
+    localCsv?: { directory: string; path: string }
+    onopencsv?: (_name: string, _content: string) => void
     onopenvideo?: (_name: string, _content: Blob) => void
     runId: string
     active: boolean
@@ -49,6 +53,7 @@
   let artifact = $state<RunArtifact>()
   let downloading = $state(false)
   let error = $state('')
+  let preparedCsv = $state<string>()
   let media = $state<{ url: string; revision: string; blob: Blob }>()
   let series = $state<{ curves: PlotSeries[]; revision: string }>()
   let mediaUrl: string | undefined
@@ -57,7 +62,10 @@
   const canRead = $derived(workflowService.operations.includes('artifact'))
 
   const name = $derived(
-    label ?? source?.name ?? localVideo?.path.split('/').at(-1) ?? 'Video'
+    label ??
+      source?.name ??
+      (localVideo ?? localCsv)?.path.split('/').at(-1) ??
+      (mode === 'csv' ? 'CSV plot' : 'Video')
   )
 
   onMount(() => {
@@ -103,9 +111,34 @@
   })
 
   $effect(() => {
+    if (!localCsv || !plot || !visible || !pageVisible) return
+    const { directory, path } = localCsv
+    const { xColumn, yColumns } = plot
+    const key = JSON.stringify([directory, path, xColumn, yColumns])
+    if (revision === key) return
+    const controller = new AbortController()
+    void window.electron.workflow
+      .readDashboardCsv(directory, path)
+      .then((text) => {
+        if (controller.signal.aborted) return
+        const curves = readCsvPlot(text, xColumn, yColumns)
+        preparedCsv = text
+        revision = key
+        series = { curves, revision }
+        error = ''
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted)
+          error = reason instanceof Error ? reason.message : String(reason)
+      })
+    return () => controller.abort()
+  })
+
+  $effect(() => {
     if (
       !source ||
       localVideo ||
+      localCsv ||
       !visible ||
       !pageVisible ||
       !runId ||
@@ -200,7 +233,9 @@
   const canPreview = $derived(
     localVideo
       ? Boolean(media)
-      : Boolean(artifact && canRead && artifactPreviewKind(artifact))
+      : localCsv
+        ? preparedCsv !== undefined
+        : Boolean(artifact && canRead && artifactPreviewKind(artifact))
   )
   const canOpen = $derived(
     Boolean(
@@ -219,6 +254,10 @@
     video?.pause()
     if (localVideo && media) {
       onopenvideo?.(localVideo.path.split('/').at(-1) ?? name, media.blob)
+      return
+    }
+    if (localCsv && preparedCsv !== undefined) {
+      onopencsv?.(localCsv.path.split('/').at(-1) ?? name, preparedCsv)
       return
     }
     if (!artifact || !source) return
@@ -364,6 +403,10 @@
         xColumn={plot.xColumn}
         label={name}
       />
+    {:else if error}
+      <p role="alert">{error}</p>
+    {:else if localCsv}
+      <p>Loading prepared CSV…</p>
     {:else}
       <p>{runId ? 'Waiting for CSV…' : 'Start a run to see the plot.'}</p>
     {/if}
