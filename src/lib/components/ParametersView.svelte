@@ -24,6 +24,7 @@
     configurationEntryAlternatives,
     configurationEntryHints,
     configurationEntryRules,
+    configurationFieldHelp,
     configurationKeyChoices,
     configurationLeafDefaults,
     configurationSettingType,
@@ -378,19 +379,9 @@
   }
 
   function schemaHelp(path: string[], key: string) {
-    const root = configurationSchema
-    if (root === undefined) return
-    const entries = configurationEntryRules(root, path)
-    const matching =
-      entries.find((entry) => entry.name === key) ??
-      entries.find(
-        (entry) => entry.pattern && new RegExp(entry.pattern, 'u').test(key)
-      ) ??
-      entries.find((entry) => !entry.name && !entry.pattern)
-    if (!matching) return
-    const { hint, value } = configurationEntryHints(root, matching.schema)
-    const description = hint.description ?? value.description
-    return typeof description === 'string' ? description : undefined
+    return configurationSchema === undefined
+      ? undefined
+      : configurationFieldHelp(configurationSchema, path, key).description
   }
 
   function schemaSelections(path: string[], tree: ParameterTree) {
