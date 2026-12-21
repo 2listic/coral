@@ -43,7 +43,7 @@
 
   let root: HTMLDivElement
   let video = $state<HTMLVideoElement>()
-  let loop = $state(false)
+  let loop = $state(true)
   let visible = $state(false)
   let pageVisible = $state(true)
   let artifact = $state<RunArtifact>()
@@ -282,13 +282,14 @@
   {:else if mode === 'video'}
     {#if media}
       <div class="video-preview">
-        <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={video}
           src={media.url}
           aria-label={name}
           data-revision={media.revision}
           {loop}
+          autoplay
+          muted
           playsinline
           preload="metadata"
           onerror={() => {

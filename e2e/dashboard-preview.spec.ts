@@ -341,21 +341,22 @@ test('opens artifact previews and controls inline MP4 playback', async ({}, info
     await expect(playback).toHaveCSS('opacity', '1')
     const play = playback.getByRole('button', { name: 'Play', exact: true })
     const pause = playback.getByRole('button', { name: 'Pause', exact: true })
-    await play.click()
-    await expect
-      .poll(() => video.evaluate((element) => element.currentTime))
-      .toBeGreaterThan(0)
-    await pause.click()
-    await expect(video).toHaveJSProperty('paused', true)
-    await play.dblclick()
     const loop = playback.getByRole('button', {
       name: 'Loop play',
       exact: true,
     })
     await expect(loop).toHaveAttribute('aria-pressed', 'true')
     await expect(video).toHaveJSProperty('loop', true)
+    await expect(video).toHaveJSProperty('muted', true)
+    await expect
+      .poll(() => video.evaluate((element) => element.currentTime))
+      .toBeGreaterThan(0)
+    await pause.click()
+    await expect(video).toHaveJSProperty('paused', true)
     await loop.dblclick()
     await expect(video).toHaveJSProperty('loop', false)
+    await play.dblclick()
+    await expect(video).toHaveJSProperty('loop', true)
 
     const previewFor = (content: Locator) =>
       dashboard
@@ -1173,9 +1174,10 @@ test('opens a linked dashboard view with a prepared MP4 before any run', async (
     await expect(video).toHaveAttribute('src', /^blob:/)
     await expect
       .poll(() =>
-        video.evaluate((element: HTMLVideoElement) => element.readyState)
+        video.evaluate((element: HTMLVideoElement) => element.currentTime)
       )
       .toBeGreaterThan(0)
+    await expect(video).toHaveJSProperty('loop', true)
     await dashboard
       .getByRole('button', { name: 'Preview file', exact: true })
       .click()
