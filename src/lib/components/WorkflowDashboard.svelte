@@ -55,7 +55,6 @@
   } from '../stores/history'
   import {
     dashboardFields,
-    subnetworkInputFields,
     validSliderRange,
     type DashboardField,
   } from '../parameters/dashboardFields'
@@ -326,9 +325,6 @@
     open_artifact: 'Open result',
   }
   const genericKinds = Object.keys(genericLabels) as GenericItem[]
-  const nestedInputs = $derived(
-    workflow ? subnetworkInputFields(workflow, findDefinition) : []
-  )
   const inputFiles = $derived(
     outputSections.flatMap(({ items }) =>
       items.filter((item) => item.kind === 'file_input')

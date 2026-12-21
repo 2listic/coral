@@ -282,7 +282,7 @@
   {:else if mode === 'video'}
     {#if media}
       <div class="video-preview">
-        <!-- svelte-ignore a11y_media_has_caption (workflow artifacts do not provide caption tracks) -->
+        <!-- svelte-ignore a11y_media_has_caption -->
         <video
           bind:this={video}
           src={media.url}
