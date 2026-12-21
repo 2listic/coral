@@ -192,6 +192,7 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
       },
       label: 'parameters / condition',
       leaf: parameter,
+      type: 'selection',
       kind: 'selection',
       choices: ['normal', 'severe'],
     },
