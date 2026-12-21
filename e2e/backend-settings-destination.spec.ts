@@ -323,6 +323,34 @@ test('explains each field from the backend schema', async ({}, info) => {
     await expect(
       addVariable.locator('option').filter({ hasText: /^Text$/ })
     ).toHaveCount(1)
+
+    // An argument has no help of its own: no ⓘ, not the tree format's text.
+    await addToSolver.selectOption({
+      label:
+        'argv (Section) — Ordered arguments numbered consecutively from zero, one string per argument.',
+    })
+    await settings.getByRole('textbox', { name: 'Section name' }).fill('argv')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings
+      .getByRole('combobox', {
+        name: 'Add setting to Executables / solver / argv',
+        exact: true,
+      })
+      .selectOption({ label: 'Text' })
+    await settings.getByRole('textbox', { name: 'Parameter name' }).fill('0')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings
+      .locator('summary')
+      .filter({ hasText: /^argv/ })
+      .locator('span')
+      .first()
+      .click()
+    await expect(
+      settings.getByRole('textbox', { name: '0', exact: true })
+    ).toBeVisible()
+    await expect(
+      settings.getByRole('button', { name: 'About 0', exact: true })
+    ).toHaveCount(0)
   } finally {
     await app.close()
   }
