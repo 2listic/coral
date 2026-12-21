@@ -18,7 +18,18 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
           panels: [
             {
               id: 'notes',
-              items: [{ id: 'description', kind: 'text', text: 'Child notes' }],
+              grid: { x: 0, y: 0, w: 6, h: 12 },
+              items: [
+                { id: 'description', kind: 'text', text: 'Child notes' },
+                {
+                  id: 'curve',
+                  kind: 'local_csv_plot',
+                  label: 'Prepared curve',
+                  path: 'curve.csv',
+                  x_column: 'time',
+                  y_columns: ['pressure'],
+                },
+              ],
             },
           ],
         },
@@ -28,6 +39,7 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
   const childContents = JSON.stringify(template)
   await mkdir(dirname(child), { recursive: true })
   await writeFile(child, childContents)
+  await writeFile(info.outputPath('curve.csv'), 'time,pressure\n0,12\n1,26\n')
   await writeFile(
     parent,
     JSON.stringify({
@@ -120,6 +132,27 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
       .click()
     await editor.getByRole('button', { name: 'Summary', exact: true }).click()
     await expect(editor.getByText('Child notes', { exact: true })).toBeVisible()
+    await editor
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
+      .click()
+
+    await expect(
+      editor.getByRole('img', { name: 'Prepared curve' })
+    ).toBeVisible()
+    await editor
+      .getByRole('button', { name: 'Preview file', exact: true })
+      .click()
+    const preview = page.getByRole('dialog', { name: 'Text result preview' })
+    await expect(preview.getByTestId('text-artifact-content')).toContainText(
+      '1,26'
+    )
+    await preview.getByRole('button', { name: 'Close', exact: true }).click()
+    await editor
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
+      .click()
+
     await editor
       .getByRole('button', { name: 'Rename dashboard', exact: true })
       .click()

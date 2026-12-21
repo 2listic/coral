@@ -1559,6 +1559,7 @@
     localDirectory={activeOrigin?.kind === 'local'
       ? activeOrigin.source.directory
       : undefined}
+    onopencsv={(name, content) => artifactPreview.openLocalCsv(name, content)}
     onopenvideo={(name, content) =>
       artifactPreview.openLocalVideo(name, content)}
   />

@@ -24,6 +24,7 @@
   }>()
   let content = $state<{ text: string; truncated: boolean }>()
   let mediaUrl = $state('')
+  let localCsv = $state<{ name: string; text: string }>()
   let localVideoName = $state<string>()
   let loading = $state(false)
   let downloading = $state(false)
@@ -39,6 +40,7 @@
     if (!kind) return false
     release()
     localVideoName = undefined
+    localCsv = undefined
     const request = new AbortController()
     abort = request
     file = { artifact, runId, source, kind }
@@ -88,7 +90,17 @@
     release()
     file = undefined
     localVideoName = name
+    localCsv = undefined
     mediaUrl = URL.createObjectURL(content)
+    if (!dialog.open) dialog.showModal()
+  }
+
+  export function openLocalCsv(name: string, text: string) {
+    release()
+    file = undefined
+    localVideoName = undefined
+    localCsv = { name, text }
+    mediaUrl = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
     if (!dialog.open) dialog.showModal()
   }
 
@@ -147,6 +159,19 @@
     ></video>
     <div class="actions">
       <a href={mediaUrl} download={localVideoName}>Download</a>
+      <Button onclick={() => dialog.close()}>Close</Button>
+    </div>
+  {:else if localCsv}
+    <h2>{localCsv.name}</h2>
+    {#if localCsv.text.length > previewBytes}<p>
+        Showing the first 128 KiB.
+      </p>{/if}
+    <pre data-testid="text-artifact-content">{localCsv.text.slice(
+        0,
+        previewBytes
+      )}</pre>
+    <div class="actions">
+      <a href={mediaUrl} download={localCsv.name}>Download</a>
       <Button onclick={() => dialog.close()}>Close</Button>
     </div>
   {:else if file}

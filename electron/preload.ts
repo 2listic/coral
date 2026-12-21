@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke('workflow:choose-input-file', file),
     openInputFile: (file: unknown) =>
       ipcRenderer.invoke('workflow:open-input-file', file),
+    readDashboardCsv: (directory: string, path: string) =>
+      ipcRenderer.invoke('workflow:read-dashboard-csv', directory, path),
     readDashboardVideo: (directory: string, path: string) =>
       ipcRenderer.invoke('workflow:read-dashboard-video', directory, path),
     readLocal: (file: string) =>

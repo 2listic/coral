@@ -50,6 +50,12 @@ export type DashboardItem = { id: string; label?: string } & (
   | { kind: 'image' | 'video' | 'open_artifact'; source: ArtifactSource }
   | { kind: 'local_video'; path: string }
   | {
+      kind: 'local_csv_plot'
+      path: string
+      x_column: string
+      y_columns: string[]
+    }
+  | {
       kind: 'csv_plot'
       source: ArtifactSource
       x_column: string

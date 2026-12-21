@@ -173,6 +173,9 @@
         },
         {
           "$ref": "#/$defs/local_video"
+        },
+        {
+          "$ref": "#/$defs/local_csv_plot"
         }
       ]
     },
@@ -450,6 +453,25 @@
         "view_id": {
           "$ref": "#/$defs/identifier",
           "description": "Stable ID of a view in the same dashboard document."
+        }
+      }
+    },
+    "local_csv_plot": {
+      "description": "Plot a prepared CSV beside the workflow before a run. Paths are relative to the workflow file that owns the dashboard.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "path", "x_column", "y_columns"],
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "label": { "$ref": "#/$defs/identifier" },
+        "kind": { "const": "local_csv_plot" },
+        "path": { "type": "string", "minLength": 1 },
+        "x_column": { "$ref": "#/$defs/identifier" },
+        "y_columns": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/identifier" }
         }
       }
     },
