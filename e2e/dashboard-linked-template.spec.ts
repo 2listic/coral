@@ -128,6 +128,12 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
       .fill('Updated in the original')
     await editor.getByRole('button', { name: 'Save name', exact: true }).click()
     await editor.getByRole('button', { name: 'Overview', exact: true }).click()
+    await expect
+      .poll(async () => {
+        const saved = JSON.parse(await readFile(child, 'utf8'))
+        return saved.extensions['dealiix.dashboard.v1'].views.summary.name
+      })
+      .toBe('Updated in the original')
     const updated = JSON.parse(await readFile(child, 'utf8'))
     expect(updated.extensions['dealiix.dashboard.v1'].views.summary.name).toBe(
       'Updated in the original'
@@ -225,6 +231,47 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
       overwritten.extensions['dealiix.dashboard.v1'].views.summary.name
     ).toBe('Keep this edit')
     expect(overwritten.workflow).toEqual(template.workflow)
+
+    await page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
+      .click()
+    await editor
+      .getByRole('button', { name: 'Keep this edit', exact: true })
+      .click()
+    await editor
+      .getByRole('button', { name: 'Rename dashboard', exact: true })
+      .click()
+    await editor
+      .getByRole('textbox', { name: 'Dashboard name' })
+      .fill('Draft to discard')
+    await editor.getByRole('button', { name: 'Save name', exact: true }).click()
+    overwritten.extensions['dealiix.dashboard.v1'].views.summary.name =
+      'Latest version on disk'
+    const latestText = JSON.stringify(overwritten)
+    await writeFile(child, latestText)
+    await editor
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
+      .click()
+    await editor
+      .getByRole('button', { name: 'Reopen file', exact: true })
+      .click()
+    await expect(editor).toBeHidden()
+    expect(await readFile(child, 'utf8')).toBe(latestText)
+    await page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
+      .click()
+    await editor
+      .getByRole('button', {
+        name: 'Latest version on disk',
+        exact: true,
+      })
+      .click()
+    await expect(editor.locator('[aria-current="location"]')).toHaveText(
+      'Latest version on disk'
+    )
   } finally {
     await app.close()
   }
