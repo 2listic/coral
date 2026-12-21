@@ -1,0 +1,58 @@
+name: Publish documentation website
+
+on:
+  workflow_run:
+    workflows: [Documentation website]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  # A skipped fork or failed build must not displace a queued deployment.
+  group: >-
+    publish-documentation-${{ github.ref }}-
+    ${{ github.event.workflow_run.head_repository.id || github.event.repository.id }}-
+    ${{ github.event.workflow_run.conclusion || 'success' }}
+  cancel-in-progress: false
+
+jobs:
+  assemble:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Collect the production site and previews for open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 site/scripts/assemble-pages.py "$RUNNER_TEMP/pages"
+
+      - name: Upload the combined Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/pages
+          retention-days: 30
+
+  deploy:
+    needs: assemble
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
