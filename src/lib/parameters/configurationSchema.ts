@@ -405,6 +405,10 @@ export function configurationEntryRules(
           : entries.filter((entry) => !entry.name && !entry.pattern)
       ).map(({ schema }) => schema)
     })
+    // A conditional branch that names a section without describing it falls
+    // back to `true`, which adds nothing beside the section's own schema.
+    if (schemas.some((schema) => schema !== true))
+      schemas = schemas.filter((schema) => schema !== true)
   }
   return schemas.flatMap((schema) => children(root, schema))
 }
@@ -596,8 +600,26 @@ export function configurationFieldHelp(
   tree?: ParameterTree
 ): ConfigurationFieldHelp {
   const entry = entryForKey(configurationEntryRules(root, path), key)
-  if (entry === undefined) return {}
-  const own = backendRules(root, entry.schema)
+  return entry === undefined
+    ? {}
+    : configurationSchemaHelp(root, entry.schema, tree)
+}
+
+/**
+ * Collects the help a backend's configuration schema gives for the entries
+ * one of its rules describes, such as a choice of the **+** menu.
+ *
+ * @param root - The configuration schema the backend publishes.
+ * @param schema - The rule's schema, from `configurationEntryRules`.
+ * @param tree - The effective tree, needed for choices that name another section's keys.
+ * @returns The rule's help; empty when the schema says nothing about it.
+ */
+export function configurationSchemaHelp(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  tree?: ParameterTree
+): ConfigurationFieldHelp {
+  const own = backendRules(root, schema)
   const values = own.flatMap((rule) => {
     const value = schemaMap(rule.properties).value
     return value === undefined ? [] : backendRules(root, value)
@@ -610,9 +632,7 @@ export function configurationFieldHelp(
         options.every((option) => typeof option === 'string')
     )
   const keyChoices =
-    tree === undefined
-      ? undefined
-      : configurationKeyChoices(root, entry.schema, tree)
+    tree === undefined ? undefined : configurationKeyChoices(root, schema, tree)
   const examples = values.map((rule) => rule.examples).find(Array.isArray)
   return {
     title: firstString(own, 'title'),

@@ -297,6 +297,32 @@ test('explains each field from the backend schema', async ({}, info) => {
     await expect(help).toBeVisible()
     await about.press('Escape')
     await expect(help).toBeHidden()
+
+    await expect(
+      settings.getByRole('textbox', { name: 'binary', exact: true })
+    ).toHaveAttribute('placeholder', '/usr/bin/python3')
+    const addToSolver = settings.getByRole('combobox', {
+      name: 'Add setting to Executables / solver',
+      exact: true,
+    })
+    await expect(addToSolver.locator('option')).toContainText([
+      'display_name (Text) — Name shown for this executable in the palette.',
+    ])
+    await addToSolver.selectOption({
+      label:
+        'environment (Section) — Environment variables passed to the executable and its MPI launcher.',
+    })
+    await settings
+      .getByRole('textbox', { name: 'Section name' })
+      .fill('environment')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    const addVariable = settings.getByRole('combobox', {
+      name: 'Add setting to Executables / solver / environment',
+      exact: true,
+    })
+    await expect(
+      addVariable.locator('option').filter({ hasText: /^Text$/ })
+    ).toHaveCount(1)
   } finally {
     await app.close()
   }

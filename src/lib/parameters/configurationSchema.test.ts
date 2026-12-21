@@ -336,6 +336,14 @@ describe('registry configuration schema', () => {
       configurationFieldHelp(root, ['Hosts', 'local', 'ssh'], 'port').form
     ).toBe('A whole number from 1.')
     expect(configurationFieldHelp(root, ['Hosts'], 'local').title).toBe('Host')
+    // The root's "no hosts, no executables" condition adds no second rule.
+    expect(
+      configurationEntryRules(root, ['Executables', 'tool', 'environment'])
+    ).toEqual([
+      expect.objectContaining({
+        pattern: '^(?!__extra$)[A-Za-z_][A-Za-z0-9_]*$',
+      }),
+    ])
     expect(
       configurationFieldHelp(root, ['Executables', 'tool', 'argv'], '0')
     ).toEqual({})

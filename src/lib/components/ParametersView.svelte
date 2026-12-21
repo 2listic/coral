@@ -26,6 +26,7 @@
     configurationEntryRules,
     configurationFieldHelp,
     configurationKeyChoices,
+    configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
     preservesConfiguration,
@@ -509,9 +510,11 @@
       const { name, pattern } = rule
       if (declaredSettingsOnly && !name) continue
       if (name && name in tree) continue
+      const { title, description } = configurationSchemaHelp(root, rule.schema)
+      // A native option holds one line: the description's first sentence.
+      const summary = description?.split(/(?<=\.)\s/)[0] ?? title
       for (const schema of configurationEntryAlternatives(root, rule.schema)) {
         const { leaf, hint } = configurationEntryHints(root, schema)
-        const title = typeof hint.title === 'string' ? hint.title : undefined
         const preferred =
           configurationSettingType(root, schema) ?? (name ? 'text' : undefined)
         for (const { type, label } of genericChoices) {
@@ -525,7 +528,9 @@
             continue
           const choice = {
             type,
-            label: title ?? (name ? `${name} (${label})` : label),
+            label: name
+              ? `${name} (${label})${summary ? ` — ${summary}` : ''}`
+              : (title ?? label),
             name,
             pattern,
             schema,
@@ -1029,6 +1034,7 @@
                   id={fieldId}
                   type="number"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   min={val.editor?.minimum}
                   max={val.editor?.maximum}
@@ -1049,6 +1055,7 @@
                   id={fieldId}
                   rows="5"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   oninput={(event) => {
                     val.value = event.currentTarget.value
@@ -1060,6 +1067,7 @@
                   id={fieldId}
                   type="text"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
@@ -1541,6 +1549,12 @@
   .add-setting:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  /* The + placeholder is what the closed button draws, so it stays centred;
+     the long entry labels read from the left. */
+  .add-setting option:not(:first-child) {
+    text-align: left;
   }
 
   .section-modal h2 {
