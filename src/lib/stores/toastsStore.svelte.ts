@@ -10,7 +10,7 @@ interface Toast {
 
 type DurationPreferences = Pick<
   FrontendPreferences,
-  'Success notification duration (s)' | 'Error notification duration (s)'
+  'Success notification duration (ms)' | 'Error notification duration (ms)'
 >
 
 let toasts = $state<Toast[]>([])
@@ -18,20 +18,20 @@ let nextId = 0
 let successDuration: number | undefined
 let errorDuration: number | undefined
 
-function milliseconds(seconds: string | undefined) {
-  const duration = Number(seconds)
-  return Number.isInteger(duration) && duration >= 1 && duration <= 300
-    ? duration * 1000
+function notificationDuration(milliseconds: string | undefined) {
+  const duration = Number(milliseconds)
+  return Number.isInteger(duration) && duration >= 1 && duration <= 300_000
+    ? duration
     : undefined
 }
 
 export const toastState = {
   useFrontendDurations(preferences: DurationPreferences) {
-    successDuration = milliseconds(
-      preferences['Success notification duration (s)']?.value
+    successDuration = notificationDuration(
+      preferences['Success notification duration (ms)']?.value
     )
-    errorDuration = milliseconds(
-      preferences['Error notification duration (s)']?.value
+    errorDuration = notificationDuration(
+      preferences['Error notification duration (ms)']?.value
     )
   },
   /**

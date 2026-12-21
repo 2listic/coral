@@ -445,7 +445,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Success_notification_duration_(s)"></a>5. [Optional] Property Frontend settings > Success notification duration (s)</strong>  
+<strong> <a id="Success_notification_duration_(ms)"></a>5. [Optional] Property Frontend settings > Success notification duration (ms)</strong>  
 
 </summary>
 <blockquote>
@@ -457,18 +457,18 @@ Must be one of:
 | **Additional properties** | Any type allowed             |
 | **Defined in**            | #/$defs/notificationDuration |
 
-**Description:** Seconds to display green notifications, including MCP confirmations. Blank uses the original durations.
+**Description:** Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations.
 
 <blockquote>
 
-| All of(Requirement)                                   |
-| ----------------------------------------------------- |
-| [leaf](#Success_notification_duration_(s)_allOf_i0)   |
-| [item 1](#Success_notification_duration_(s)_allOf_i1) |
+| All of(Requirement)                                    |
+| ------------------------------------------------------ |
+| [leaf](#Success_notification_duration_(ms)_allOf_i0)   |
+| [item 1](#Success_notification_duration_(ms)_allOf_i1) |
 
 <blockquote>
 
-### <a id="Success_notification_duration_(s)_allOf_i0"></a>5.1. Property `Frontend settings > Success notification duration (s) > allOf > leaf`
+### <a id="Success_notification_duration_(ms)_allOf_i0"></a>5.1. Property `Frontend settings > Success notification duration (ms) > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -480,7 +480,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="Success_notification_duration_(s)_allOf_i1"></a>5.2. Property `Frontend settings > Success notification duration (s) > allOf > item 1`
+### <a id="Success_notification_duration_(ms)_allOf_i1"></a>5.2. Property `Frontend settings > Success notification duration (ms) > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -490,7 +490,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Success_notification_duration_(s)_allOf_i1_value"></a>5.2.1. [Optional] Property Frontend settings > Success notification duration (s) > allOf > item 1 > value</strong>  
+<strong> <a id="Success_notification_duration_(ms)_allOf_i1_value"></a>5.2.1. [Optional] Property Frontend settings > Success notification duration (ms) > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -501,9 +501,9 @@ Must be one of:
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-| Restrictions                      |                                                                                                                                                             |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Must match regular expression** | ```^(?:[1-9][0-9]?\|[12][0-9]{2}\|300)?$``` [Test](https://regex101.com/?regex=%5E%28%3F%3A%5B1-9%5D%5B0-9%5D%3F%7C%5B12%5D%5B0-9%5D%7B2%7D%7C300%29%3F%24) |
+| Restrictions                      |                                                                                                                                                                               |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^(?:[1-9][0-9]{0,4}\|[12][0-9]{5}\|300000)?$``` [Test](https://regex101.com/?regex=%5E%28%3F%3A%5B1-9%5D%5B0-9%5D%7B0%2C4%7D%7C%5B12%5D%5B0-9%5D%7B5%7D%7C300000%29%3F%24) |
 
 </blockquote>
 </details>
@@ -517,19 +517,19 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Error_notification_duration_(s)"></a>6. [Optional] Property Frontend settings > Error notification duration (s)</strong>  
+<strong> <a id="Error_notification_duration_(ms)"></a>6. [Optional] Property Frontend settings > Error notification duration (ms)</strong>  
 
 </summary>
 <blockquote>
 
-|                           |                                                                         |
-| ------------------------- | ----------------------------------------------------------------------- |
-| **Type**                  | `combining`                                                             |
-| **Required**              | No                                                                      |
-| **Additional properties** | Any type allowed                                                        |
-| **Same definition as**    | [Success notification duration (s)](#Success_notification_duration_(s)) |
+|                           |                                                                           |
+| ------------------------- | ------------------------------------------------------------------------- |
+| **Type**                  | `combining`                                                               |
+| **Required**              | No                                                                        |
+| **Additional properties** | Any type allowed                                                          |
+| **Same definition as**    | [Success notification duration (ms)](#Success_notification_duration_(ms)) |
 
-**Description:** Seconds to display red notifications. Blank uses the original durations.
+**Description:** Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.
 
 </blockquote>
 </details>

@@ -5,6 +5,7 @@ const duration = (value: string) => ({
   value,
   default_value: '',
   documentation: '',
+  pattern: '[Anything]',
 })
 
 describe('notification durations', () => {
@@ -17,7 +18,7 @@ describe('notification durations', () => {
 
   it('keeps the existing durations when frontend preferences are unset', () => {
     toastState.useFrontendDurations({
-      'Success notification duration (s)': duration(''),
+      'Success notification duration (ms)': duration(''),
     })
     toastState.add({ message: 'MCP confirmation', timeout: 2200 })
     toastState.add({ message: 'Default success' })
@@ -29,26 +30,26 @@ describe('notification durations', () => {
 
   it('uses the configured durations for timed confirmations and errors only', () => {
     toastState.useFrontendDurations({
-      'Success notification duration (s)': duration('1'),
-      'Error notification duration (s)': duration('2'),
+      'Success notification duration (ms)': duration('5'),
+      'Error notification duration (ms)': duration('20'),
     })
     toastState.add({ message: 'MCP confirmation', timeout: 2200 })
     toastState.add({ message: 'Error', type: 'error', timeout: 4100 })
     toastState.add({ message: 'Pinned error', type: 'error', timeout: 0 })
     toastState.add({ message: 'Warning', type: 'warning' })
 
-    vi.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(5)
     expect(toastState.current.map(({ message }) => message)).toEqual([
       'Error',
       'Pinned error',
       'Warning',
     ])
-    vi.advanceTimersByTime(1000)
+    vi.advanceTimersByTime(15)
     expect(toastState.current.map(({ message }) => message)).toEqual([
       'Pinned error',
       'Warning',
     ])
-    vi.advanceTimersByTime(8000)
+    vi.advanceTimersByTime(9980)
     expect(toastState.current.map(({ message }) => message)).toEqual([
       'Pinned error',
     ])

@@ -90,15 +90,13 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     draft['Backend configuration file'].value = alternative
     draft.Theme.value = 'dark'
-    // Include the optional schema-defined settings in the complete draft.
-    for (const name of [
-      'Success notification duration (s)',
-      'Error notification duration (s)',
-    ]) {
-      draft[name] = {
-        value: '',
+    // Import saved settings from before the duration unit changed.
+    for (const kind of ['Success', 'Error'] as const) {
+      delete draft[`${kind} notification duration (ms)`]
+      draft[`${kind} notification duration (s)`] = {
+        value: kind === 'Success' ? '2' : '',
         default_value: '',
-        documentation: '',
+        documentation: 'Duration in seconds.',
         pattern: '[Anything]',
         pattern_description: '[Anything]',
       }
@@ -140,6 +138,16 @@ test('frontend settings validate, persist and switch the root backend', async ({
     await expect(settings.getByRole('combobox', { name: 'Theme' })).toHaveValue(
       'dark'
     )
+    const successDuration = settings.getByRole('textbox', {
+      name: 'Success notification duration (ms)',
+    })
+    const errorDuration = settings.getByRole('textbox', {
+      name: 'Error notification duration (ms)',
+    })
+    await expect(successDuration).toHaveValue('2000')
+    await expect(errorDuration).toHaveValue('')
+    await successDuration.fill('5')
+    await errorDuration.fill('20')
     await expect(initialPalette).toBeVisible()
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(settings).toBeHidden()
@@ -154,6 +162,10 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     expect(saved['Backend configuration file'].value).toBe(alternative)
     expect(saved.Theme.value).toBe('dark')
+    expect(saved['Success notification duration (ms)'].value).toBe('5')
+    expect(saved['Error notification duration (ms)'].value).toBe('20')
+    expect(saved).not.toHaveProperty('Success notification duration (s)')
+    expect(saved).not.toHaveProperty('Error notification duration (s)')
 
     await page.getByTitle('Settings', { exact: true }).click()
     await menu
@@ -216,6 +228,12 @@ test('frontend settings validate, persist and switch the root backend', async ({
     await expect(settings.getByRole('textbox', { name: 'Notes' })).toHaveValue(
       'First line\nSecond line'
     )
+    await expect(
+      settings.getByRole('textbox', { name: 'Success notification duration (ms)' })
+    ).toHaveValue('5')
+    await expect(
+      settings.getByRole('textbox', { name: 'Error notification duration (ms)' })
+    ).toHaveValue('20')
   } finally {
     await restarted.close()
   }
