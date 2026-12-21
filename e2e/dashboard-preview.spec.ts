@@ -1083,3 +1083,107 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await app.close()
   }
 })
+
+test('opens a linked dashboard view with a prepared MP4 before any run', async ({}, info) => {
+  const file = info.outputPath('prepared-dashboard.json')
+  const media = info.outputPath('media', 'prepared.mp4')
+  await mkdir(dirname(media), { recursive: true })
+  await writeFile(
+    media,
+    await readFile(resolve('test_files/dashboard-preview/playback.mp4'))
+  )
+  const workflow = JSON.parse(
+    await readFile(resolve('examples/workflows/dashboard-preview.json'), 'utf8')
+  )
+  workflow.extensions = {
+    'dealiix.dashboard.v1': {
+      version: 1,
+      default_view: 'main',
+      views: {
+        main: {
+          name: 'Simulation',
+          panels: [
+            {
+              id: 'links',
+              items: [
+                { id: 'heart', kind: 'dashboard_link', view_id: 'heart' },
+              ],
+            },
+          ],
+        },
+        heart: {
+          name: 'Heart',
+          panels: [
+            {
+              id: 'preview',
+              items: [
+                {
+                  id: 'movie',
+                  kind: 'local_video',
+                  path: 'media/prepared.mp4',
+                  label: 'Prepared heartbeat',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  }
+  await writeFile(file, JSON.stringify(workflow))
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        process.execPath,
+        resolve('test_files/dashboard-preview/backend.cjs'),
+        info.outputPath('runs'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async () => ({
+        canceled: false,
+        filePaths: [path],
+      })
+    }, file)
+    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await page
+      .getByRole('button', { name: 'Import / Export', exact: true })
+      .click()
+    await page
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(page.getByText('Circulation', { exact: true })).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard', exact: true })
+      .click()
+    const dashboard = page.getByRole('dialog', {
+      name: 'prepared-dashboard.json',
+    })
+    await dashboard.getByRole('button', { name: 'Heart', exact: true }).click()
+    const video = dashboard.locator('video').filter({ visible: true })
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await expect
+      .poll(() =>
+        video.evaluate((element: HTMLVideoElement) => element.readyState)
+      )
+      .toBeGreaterThan(0)
+    await dashboard
+      .getByRole('button', { name: 'Preview file', exact: true })
+      .click()
+    const preview = page.getByRole('dialog', { name: 'Video result preview' })
+    await expect(
+      preview.getByRole('heading', { name: 'prepared.mp4' })
+    ).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})

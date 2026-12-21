@@ -35,7 +35,11 @@ import type {
 import { pickSettingsFile } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
 import { localInputFile, stageLocalInput } from './dashboardInputFiles.js'
-import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
+import {
+  readDashboardVideo,
+  readLocalWorkflow,
+  saveLocalWorkflow,
+} from './localWorkflowFiles.js'
 import {
   createWorkflowLink,
   resolveWorkflowLinks,
@@ -247,6 +251,12 @@ export function registerWorkflowService(
 
   ipcMain.handle('workflow:read-local', (_event, file: string) =>
     readLocalWorkflow(file)
+  )
+
+  ipcMain.handle(
+    'workflow:read-dashboard-video',
+    (_event, directory: string, path: string) =>
+      readDashboardVideo(directory, path)
   )
 
   ipcMain.handle(

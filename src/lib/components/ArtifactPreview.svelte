@@ -24,6 +24,7 @@
   }>()
   let content = $state<{ text: string; truncated: boolean }>()
   let mediaUrl = $state('')
+  let localVideoName = $state<string>()
   let loading = $state(false)
   let downloading = $state(false)
   let error = $state('')
@@ -37,6 +38,7 @@
     const kind = artifactPreviewKind(artifact)
     if (!kind) return false
     release()
+    localVideoName = undefined
     const request = new AbortController()
     abort = request
     file = { artifact, runId, source, kind }
@@ -82,6 +84,14 @@
     return true
   }
 
+  export function openLocalVideo(name: string, content: Blob) {
+    release()
+    file = undefined
+    localVideoName = name
+    mediaUrl = URL.createObjectURL(content)
+    if (!dialog.open) dialog.showModal()
+  }
+
   async function download() {
     const current = file
     if (!current || downloading) return
@@ -115,7 +125,7 @@
   bind:this={dialog}
   aria-label={file?.kind === 'image'
     ? 'Image result preview'
-    : file?.kind === 'video'
+    : localVideoName || file?.kind === 'video'
       ? 'Video result preview'
       : 'Text result preview'}
   onclose={() => {
@@ -125,7 +135,21 @@
     if (event.key === 'Escape') event.stopPropagation()
   }}
 >
-  {#if file}
+  {#if localVideoName}
+    <h2>{localVideoName}</h2>
+    <!-- svelte-ignore a11y_media_has_caption (workflow artifacts do not provide caption tracks) -->
+    <video
+      src={mediaUrl}
+      aria-label={localVideoName}
+      controls
+      playsinline
+      preload="metadata"
+    ></video>
+    <div class="actions">
+      <a href={mediaUrl} download={localVideoName}>Download</a>
+      <Button onclick={() => dialog.close()}>Close</Button>
+    </div>
+  {:else if file}
     <h2>{file.artifact.name}</h2>
     {#if loading}<p role="status">Loading preview…</p>{/if}
     {#if content}

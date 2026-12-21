@@ -1321,6 +1321,11 @@
       return true
     }}
     onopen={accessOutput}
+    localDirectory={activeOrigin?.kind === 'local'
+      ? activeOrigin.source.directory
+      : undefined}
+    onopenvideo={(name, content) =>
+      artifactPreview.openLocalVideo(name, content)}
   />
 {/key}
 

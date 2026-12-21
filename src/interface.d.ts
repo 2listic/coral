@@ -51,6 +51,7 @@ export interface ElectronAPI {
     inputFileStatus(file: DashboardInputFile): Promise<DashboardInputFileStatus>
     chooseInputFile(file: DashboardInputFile): Promise<string | null>
     openInputFile(file: DashboardInputFile): Promise<void>
+    readDashboardVideo(directory: string, path: string): Promise<ArrayBuffer>
     readLocal(
       file: string
     ): Promise<{ content: string; source: LocalWorkflowSource }>

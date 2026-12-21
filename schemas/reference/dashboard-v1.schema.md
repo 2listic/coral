@@ -308,6 +308,7 @@ Specific value: `1`
 | [toggle](#views_additionalProperties_panels_items_items_items_oneOf_i10)        |
 | [value](#views_additionalProperties_panels_items_items_items_oneOf_i11)         |
 | [file_input](#views_additionalProperties_panels_items_items_items_oneOf_i12)    |
+| [local_video](#views_additionalProperties_panels_items_items_items_oneOf_i13)   |
 
 <blockquote>
 
@@ -1773,6 +1774,88 @@ Specific value: `"file_input"`
 
 </blockquote>
 </details>
+
+</blockquote>
+</details>
+
+</blockquote>
+<blockquote>
+
+###### <a id="views_additionalProperties_panels_items_items_items_oneOf_i13"></a>3.1.2.1.4.1.14. Property `Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > local_video`
+
+|                           |                     |
+| ------------------------- | ------------------- |
+| **Type**                  | `object`            |
+| **Required**              | No                  |
+| **Additional properties** | Not allowed         |
+| **Defined in**            | #/$defs/local_video |
+
+**Description:** A prepared MP4 preview stored relative to the local workflow document.
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i13_id"></a>3.1.2.1.4.1.14.1. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 13 > id</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | Yes                           |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i13_label"></a>3.1.2.1.4.1.14.2. [Optional] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 13 > label</strong>  
+
+</summary>
+<blockquote>
+
+|                        |                               |
+| ---------------------- | ----------------------------- |
+| **Type**               | `string`                      |
+| **Required**           | No                            |
+| **Same definition as** | [default_view](#default_view) |
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i13_kind"></a>3.1.2.1.4.1.14.3. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 13 > kind</strong>  
+
+</summary>
+<blockquote>
+
+|              |         |
+| ------------ | ------- |
+| **Type**     | `const` |
+| **Required** | Yes     |
+
+Specific value: `"local_video"`
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="views_additionalProperties_panels_items_items_items_oneOf_i13_path"></a>3.1.2.1.4.1.14.4. [Required] Property Workflow dashboards v1 > views > additionalProperties > panels > panels items > items > items items > oneOf > item 13 > path</strong>  
+
+</summary>
+<blockquote>
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
 
 </blockquote>
 </details>
