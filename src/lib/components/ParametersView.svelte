@@ -24,6 +24,7 @@
     configurationEntryAlternatives,
     configurationEntryHints,
     configurationEntryRules,
+    configurationKeyChoices,
     configurationLeafDefaults,
     configurationSettingType,
     preservesConfiguration,
@@ -256,6 +257,9 @@
   let settingType = $state<SettingType>('text')
   let settingValue = $state('')
   let settingSelection = $state<SelectionValue>({ choices: [''], value: '' })
+  const settingKeyChoices = $derived(
+    initialSetting(settingChoice?.schema, settingType).keyChoices
+  )
   let sectionAction = $state<keyof typeof sectionActions>('duplicate')
   const sectionForm = $derived(sectionActions[sectionAction])
   let sectionName = $state('')
@@ -347,37 +351,53 @@
     const defaultLeaf = isParameterLeaf(hints?.hint.default)
       ? hints.hint.default
       : undefined
+    const keyChoices =
+      configurationSchema !== undefined && schema !== undefined
+        ? configurationKeyChoices(configurationSchema, schema, parameters)
+        : undefined
     const choices =
-      Array.isArray(options) &&
+      keyChoices ??
+      (Array.isArray(options) &&
       options.every((option) => typeof option === 'string')
         ? options
-        : (defaultLeaf?.editor?.choices ?? [])
+        : (defaultLeaf?.editor?.choices ?? []))
+    const defaultValue =
+      hints?.value.const ?? hints?.value.default ?? defaultLeaf?.value
     const preset =
-      hints?.value.const ??
-      hints?.value.default ??
-      defaultLeaf?.value ??
-      choices[0]
+      typeof defaultValue === 'string' &&
+      (keyChoices === undefined || keyChoices.includes(defaultValue))
+        ? defaultValue
+        : choices[0]
     const value =
       typeof preset === 'string'
         ? preset
         : type === 'selection'
           ? ''
           : settingTypes[type].value
-    return { value, choices }
+    return { value, choices, keyChoices }
   }
 
-  function schemaSelections(path: string[]) {
+  function schemaSelections(path: string[], tree: ParameterTree) {
     const root = configurationSchema
     const selections: Record<string, string[] | undefined> = Object.create(null)
     if (root === undefined) return selections
-    for (const { name, schema } of configurationEntryRules(root, path)) {
-      if (!name || configurationSettingType(root, schema) !== 'selection')
-        continue
-      const { choices } = initialSetting(schema, 'selection')
-      if (choices.length) {
-        selections[name] = [
-          ...new Set([...(selections[name] ?? []), ...choices]),
-        ]
+    const rules = configurationEntryRules(root, path)
+    for (const [key, leaf] of Object.entries(tree)) {
+      if (!isParameterLeaf(leaf)) continue
+      const matches = rules.filter(
+        ({ name, pattern }) =>
+          name === key || (pattern && new RegExp(pattern, 'u').test(key))
+      )
+      for (const { schema } of matches.length
+        ? matches
+        : rules.filter(({ name, pattern }) => !name && !pattern)) {
+        if (configurationSettingType(root, schema) !== 'selection') continue
+        const { choices, keyChoices } = initialSetting(schema, 'selection')
+        if (keyChoices !== undefined || choices.length) {
+          selections[key] = [
+            ...new Set([...(selections[key] ?? []), ...choices]),
+          ]
+        }
       }
     }
     return selections
@@ -389,8 +409,20 @@
     choices: string[],
     schema?: ConfigurationSchema
   ): ParameterLeaf {
+    const dynamicChoices =
+      configurationSchema !== undefined && schema !== undefined
+        ? configurationKeyChoices(configurationSchema, schema, parameters)
+        : undefined
+    const storedType =
+      type === 'selection' &&
+      dynamicChoices !== undefined &&
+      configurationSchema !== undefined &&
+      schema !== undefined &&
+      configurationEntryHints(configurationSchema, schema).kind !== 'selection'
+        ? 'text'
+        : type
     const setting: ParameterLeaf =
-      type === 'selection'
+      storedType === 'selection'
         ? {
             value,
             default_value: value,
@@ -402,9 +434,9 @@
             value,
             default_value: value,
             documentation: '',
-            editor: { kind: settingTypes[type].kind },
-            pattern: settingTypes[type].pattern,
-            pattern_description: settingTypes[type].pattern,
+            editor: { kind: settingTypes[storedType].kind },
+            pattern: settingTypes[storedType].pattern,
+            pattern_description: settingTypes[storedType].pattern,
             __extra: true,
           }
     if (configurationSchema === undefined || schema === undefined)
@@ -870,7 +902,7 @@
       only: 'all' | 'leaves' | 'sections'
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
-      {@const schemaOptions = schemaSelections(path)}
+      {@const schemaOptions = schemaSelections(path, tree)}
       {@const canAdd =
         !readOnly && configurationSchema === undefined && isOpenSection(path)}
       <!-- Leaves before sections, as deal.II writes parameter files: a section's
@@ -1190,7 +1222,16 @@
         aria-describedby={sectionError ? sectionErrorId : undefined}
       />
     </label>
-    {#if (typedAdditions || configurationSchema !== undefined) && sectionAction === 'add-parameter' && settingType === 'selection'}
+    {#if sectionAction === 'add-parameter' && settingKeyChoices !== undefined}
+      <label class="section-field">
+        <span>Initial value</span>
+        <select class="section-input" bind:value={settingSelection.value}>
+          {#each settingKeyChoices as choice (choice)}
+            <option value={choice}>{choice}</option>
+          {/each}
+        </select>
+      </label>
+    {:else if (typedAdditions || configurationSchema !== undefined) && sectionAction === 'add-parameter' && settingType === 'selection'}
       <SelectionFields
         selection={settingSelection}
         onEdit={() => (sectionError = undefined)}

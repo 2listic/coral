@@ -6,6 +6,8 @@ import {
   configurationEntryIssue,
   configurationEntryHints,
   configurationEntryRules,
+  configurationKeyChoices,
+  preservesConfiguration,
   configurationLeafDefaults,
   seedConfigurationSection,
 } from './configurationSchema'
@@ -43,6 +45,54 @@ const schema = {
 }
 
 describe('registry configuration schema', () => {
+  it('uses the keys of any section in the effective tree as live choices', () => {
+    const field = {
+      type: 'object',
+      properties: { value: { $ref: '#/$defs/queueKey' } },
+    }
+    const root = {
+      $defs: { queueKey: { 'x-coral-keys-of': ['Sources', 'Queues'] } },
+      properties: {
+        Consumers: {
+          patternProperties: {
+            '^[a-z]+$': {
+              properties: { queue: field },
+            },
+          },
+        },
+      },
+    }
+    const queues = { __extra: true, batch: {}, express: {} }
+    const tree = { Sources: { Queues: queues }, Consumers: {} }
+    const job = { queue: { ...setting, value: 'batch' } }
+    expect(configurationKeyChoices(root, field, tree)).toEqual([
+      'batch',
+      'express',
+    ])
+    expect(
+      allowsConfigurationEntry(root, tree, ['Consumers'], 'job', job, true)
+    ).toBe(true)
+    const configured = { ...tree, Consumers: { job } }
+    const removed = {
+      ...configured,
+      Sources: { Queues: { express: {} } },
+    }
+    expect(preservesConfiguration(root, configured, removed)).toBe(false)
+    expect(() => assertConfiguration(removed, root)).toThrow(
+      'Consumers / job / queue / value: choose one of "express"'
+    )
+    expect(
+      allowsConfigurationEntry(
+        root,
+        { Sources: { Queues: {} }, Consumers: {} },
+        ['Consumers'],
+        'job',
+        job,
+        true
+      )
+    ).toBe(false)
+  })
+
   it('validates every leaf and keeps the general fallback', () => {
     const tree = { Hosts: { work: { slots: { ...setting, value: '0' } } } }
     expect(() => assertConfiguration(tree)).not.toThrow()
