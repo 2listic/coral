@@ -96,13 +96,7 @@ for (const { withFile, destination, label } of cases) {
           { timeout: 15000 }
         )
         .toBe(true)
-      await app.evaluate(({ dialog }, file) => {
-        dialog.showOpenDialog = async () => ({
-          canceled: false,
-          filePaths: [file],
-        })
-      }, network)
-      await menu('Import / Export', 'Import Graph')
+      await page.getByTestId('import-graph-input').setInputFiles(network)
       await expect(page.getByText('New graph was loaded').last()).toBeVisible()
       await menu('Settings', 'Backend Settings')
       const settings = page.locator('#settings-modal')
