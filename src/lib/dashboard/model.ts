@@ -80,6 +80,15 @@ export type DashboardDocument = {
   views: Record<string, DashboardView>
 }
 
+type WidgetKindRule = { const?: string; enum?: string[] }
+const widgetDefinitions = schema.$defs as Record<string, {
+  properties?: { kind?: WidgetKindRule }
+}>
+export const dashboardWidgetKinds = schema.$defs.item.oneOf.flatMap(({ $ref }) => {
+  const rule = widgetDefinitions[$ref.slice('#/$defs/'.length)]?.properties?.kind
+  return rule?.enum ?? (rule?.const ? [rule.const] : [])
+})
+
 const validates = new Ajv2020().compile<DashboardDocument>(schema)
 const unique = (entries: { id: string }[]) =>
   new Set(entries.map(({ id }) => id)).size === entries.length

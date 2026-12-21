@@ -26,7 +26,7 @@ type Output =
     }
   | { kind: 'file_input'; nodePath: string[]; label: string; optional: boolean }
 
-const fileNode = (node: Node) =>
+export const isDashboardFileNode = (node: Node) =>
   ORCHESTRATOR_FILE_NODES.has(node.type) ||
   /^mock::(?:Generic|Local|Remote)File$/.test(node.type)
 const keys = (path: Path) => path.map(({ key }) => key)
@@ -144,7 +144,7 @@ export function dashboardOutputSections(
       }
 
       const definition = findDefinition(node.type)
-      if (fileNode(node)) {
+      if (isDashboardFileNode(node)) {
         const label = node.name || definition?.display_name || name
         const port = definition?.arguments?.[definition.outputs?.[0] ?? -1]
         if (!visible(port?.port_id ?? port?.name ?? 'Read by')) return []
