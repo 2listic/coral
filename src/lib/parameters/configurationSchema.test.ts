@@ -314,7 +314,7 @@ describe('registry configuration schema', () => {
       configurationFieldHelp(rule, ['Executables', 'tool'], 'target', tree)
     ).toEqual({ description: 'Host that runs the program.', choices: ['work'] })
     expect(configurationFieldHelp(rule, ['Hosts'], 'work')).toEqual({
-      description: 'Host',
+      title: 'Host',
     })
     expect(
       configurationFieldHelp(rule, ['Executables', 'tool', 'argv'], '0')
@@ -335,9 +335,7 @@ describe('registry configuration schema', () => {
     expect(
       configurationFieldHelp(root, ['Hosts', 'local', 'ssh'], 'port').form
     ).toBe('A whole number from 1.')
-    expect(configurationFieldHelp(root, ['Hosts'], 'local').description).toBe(
-      'Host'
-    )
+    expect(configurationFieldHelp(root, ['Hosts'], 'local').title).toBe('Host')
     expect(
       configurationFieldHelp(root, ['Executables', 'tool', 'argv'], '0')
     ).toEqual({})

@@ -568,7 +568,9 @@ export function configurationLeafDefaults(
 
 /** The help a configuration editor shows for one entry. */
 export type ConfigurationFieldHelp = {
-  /** What the entry is for: its `description`, else its `title`. */
+  /** Its display name, such as "Host" for an entry of Hosts. */
+  title?: string
+  /** What the entry is for. */
   description?: string
   /** The form its value takes: the `description` of its `value`. */
   form?: string
@@ -613,7 +615,8 @@ export function configurationFieldHelp(
       : configurationKeyChoices(root, entry.schema, tree)
   const examples = values.map((rule) => rule.examples).find(Array.isArray)
   return {
-    description: firstString(own, 'description') ?? firstString(own, 'title'),
+    title: firstString(own, 'title'),
+    description: firstString(own, 'description'),
     form: firstString(values, 'description'),
     choices: keyChoices ?? enumChoices,
     example: examples?.find((example) => typeof example === 'string'),

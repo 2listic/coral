@@ -30,8 +30,10 @@
     configurationSettingType,
     preservesConfiguration,
     seedConfigurationSection,
+    type ConfigurationFieldHelp,
   } from '../parameters/configurationSchema'
   import ConfigurationError from './ConfigurationError.svelte'
+  import FieldHelp from './FieldHelp.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
   import {
     isBooleanParameter,
@@ -378,10 +380,10 @@
     return { value, choices, keyChoices }
   }
 
-  function schemaHelp(path: string[], key: string) {
+  function fieldHelp(path: string[], key: string): ConfigurationFieldHelp {
     return configurationSchema === undefined
-      ? undefined
-      : configurationFieldHelp(configurationSchema, path, key).description
+      ? {}
+      : configurationFieldHelp(configurationSchema, path, key, parameters)
   }
 
   function schemaSelections(path: string[], tree: ParameterTree) {
@@ -938,7 +940,9 @@
         {@const canReset =
           !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
-          {@const documentation = val.documentation || schemaHelp(path, key)}
+          {@const help = fieldHelp(path, key)}
+          {@const documentation =
+            val.documentation || help.description || help.title}
           {@const exposure = exposureAt([...path, key])}
           {@const inputLocked = readOnly || Boolean(exposure?.input)}
           {@const inputType =
@@ -955,12 +959,13 @@
           {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
           <div class="param-leaf">
-            {#if documentation}
-              <span
-                class="param-doc"
-                class:extra={val.__extra}
-                title={documentation}>i</span
-              >
+            {#if documentation || help.form || help.example}
+              <FieldHelp
+                name={key}
+                text={documentation}
+                {help}
+                extra={val.__extra}
+              />
             {:else}
               <span class="param-doc-space"></span>
             {/if}
@@ -1108,9 +1113,16 @@
             </span>
           </div>
         {:else}
+          {@const help = fieldHelp(path, key)}
           <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
             <summary class:extra={isExtraNode(val)}>
-              <span title={schemaHelp(path, key)}>{key}</span>
+              <span>{key}</span>
+              {#if help.title && help.title.toLowerCase() !== key.toLowerCase()}
+                <span class="section-title">{help.title}</span>
+              {/if}
+              {#if help.description}
+                <FieldHelp name={key} text={help.description} {help} />
+              {/if}
               {#if !declaredSettingsOnly}
                 <button
                   type="button"
@@ -1398,8 +1410,7 @@
   }
 
   summary.extra,
-  .param-name.extra,
-  .param-doc.extra {
+  .param-name.extra {
     color: var(--link-color);
   }
 
@@ -1489,18 +1500,9 @@
     flex: 0 0 1.2rem;
   }
 
-  .param-doc {
-    flex: 0 0 auto;
-    width: 1.2rem;
-    height: 1.2rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--primary-color);
-    border: 1px solid var(--xy-edge-stroke, #555);
-    font-size: 0.7rem;
-    /* cursor: help; */
+  .section-title {
+    font-weight: normal;
+    opacity: 0.7;
   }
 
   .section-modal {
