@@ -1078,6 +1078,7 @@
     --ternary-color: #262626;
     --secondary-color: #ebebeb;
     color: var(--ternary-color);
+    transition-property: box-shadow, border-color, filter;
   }
 
   .custom-node[data-run-state='running'] {
