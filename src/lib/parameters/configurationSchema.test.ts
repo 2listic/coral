@@ -284,6 +284,69 @@ describe('registry configuration schema', () => {
     )
   })
 
+  it('accepts a plugin_id only beside a plugin', () => {
+    const root = backendSchema as ConfigurationSchema
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const problems = (entries: Record<string, string>) =>
+      configurationProblems(
+        {
+          Hosts: { local: {} },
+          Executables: {
+            tool: {
+              target: leaf('local'),
+              binary: leaf('/usr/bin/coral'),
+              node_id: leaf('Tool'),
+              ...Object.fromEntries(
+                Object.entries(entries).map(([key, value]) => [
+                  key,
+                  leaf(value),
+                ])
+              ),
+            },
+          },
+        },
+        root
+      ).filter(({ path }) => path[0] === 'Executables')
+
+    expect(problems({ plugin_id: 'immersx' })).toEqual([
+      {
+        path: ['Executables', 'tool', 'plugin_id'],
+        message: 'Empty unless plugin is set.',
+      },
+    ])
+    expect(problems({ plugin: '', plugin_id: 'immersx' })).toEqual([
+      {
+        path: ['Executables', 'tool', 'plugin_id'],
+        message: 'Empty unless plugin is set.',
+      },
+    ])
+    expect(
+      problems({ plugin: '/opt/immersx.so', plugin_id: 'immersx' })
+    ).toEqual([])
+    expect(problems({ plugin_id: '' })).toEqual([])
+    expect(
+      problems({ plugin: '/opt/immersx.so', plugin_id: 'immersx coral' })
+    ).toEqual([
+      {
+        path: ['Executables', 'tool', 'plugin_id'],
+        message:
+          'Letters, digits, _, . and -, starting with a letter or digit.',
+      },
+    ])
+    // The help comes from the field's own rule, not from the conditional one.
+    expect(
+      configurationFieldHelp(root, ['Executables', 'tool'], 'plugin_id')
+    ).toEqual({
+      description: 'Logical plugin identity reported for the executable scope.',
+      form: 'Letters, digits, _, . and -, starting with a letter or digit.',
+    })
+  })
+
   it('creates required fields in nested sections without inventing their values', () => {
     const leaf = {
       value: '',
