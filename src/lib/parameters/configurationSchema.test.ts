@@ -327,8 +327,14 @@ describe('registry configuration schema', () => {
 
     expect(
       configurationFieldHelp(root, ['Executables', 'tool'], 'binary')
-        .description
-    ).toBe(binary.description)
+    ).toEqual({
+      description: binary.description,
+      form: 'An absolute path, starting with /.',
+      example: '/usr/bin/python3',
+    })
+    expect(
+      configurationFieldHelp(root, ['Hosts', 'local', 'ssh'], 'port').form
+    ).toBe('A whole number from 1.')
     expect(configurationFieldHelp(root, ['Hosts'], 'local').description).toBe(
       'Host'
     )

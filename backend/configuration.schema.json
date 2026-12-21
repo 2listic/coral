@@ -68,21 +68,37 @@
     },
     "absolutePath": {
       "$ref": "#/$defs/leaf",
-      "properties": { "value": { "pattern": "^/[^\\u0000\\r\\n]*$" } }
+      "properties": {
+        "value": {
+          "description": "An absolute path, starting with /.",
+          "pattern": "^/[^\\u0000\\r\\n]*$"
+        }
+      }
     },
     "optionalPath": {
       "$ref": "#/$defs/leaf",
-      "properties": { "value": { "pattern": "^(?:/[^\\u0000\\r\\n]*)?$" } }
+      "properties": {
+        "value": {
+          "description": "An absolute path, starting with /, or empty.",
+          "pattern": "^(?:/[^\\u0000\\r\\n]*)?$"
+        }
+      }
     },
     "positiveInteger": {
       "$ref": "#/$defs/leaf",
       "properties": {
-        "value": { "pattern": "^[0-9]{0,9}[1-9][0-9]*$", "maxLength": 10 }
+        "value": {
+          "description": "A whole number from 1.",
+          "pattern": "^[0-9]{0,9}[1-9][0-9]*$",
+          "maxLength": 10
+        }
       }
     },
     "boolean": {
       "$ref": "#/$defs/leaf",
-      "properties": { "value": { "enum": ["true", "false"] } }
+      "properties": {
+        "value": { "description": "true or false.", "enum": ["true", "false"] }
+      }
     },
     "host": {
       "title": "Host",
@@ -94,7 +110,11 @@
           "description": "SSH hostname or address. Leave empty for direct local execution.",
           "$ref": "#/$defs/leaf",
           "properties": {
-            "value": { "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.:-]*)?$" }
+            "value": {
+              "description": "A hostname or IP address, or empty.",
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.:-]*)?$",
+              "examples": ["cluster.example.org"]
+            }
           }
         },
         "workdir": { "description": "Absolute directory on this host for persistent workflow inputs and published outputs.", "$ref": "#/$defs/absolutePath" },
@@ -136,7 +156,10 @@
           "description": "Account used to connect to the SSH host.",
           "$ref": "#/$defs/leaf",
           "properties": {
-            "value": { "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$" }
+            "value": {
+              "description": "Letters, digits, _, . and -, not starting with . or -; or empty.",
+              "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"
+            }
           }
         },
         "port": { "description": "TCP port of the SSH service.", "$ref": "#/$defs/positiveInteger" },
@@ -166,7 +189,11 @@
         "__extra": { "type": "boolean" },
         "nodes": { "description": "Maximum number of Slurm compute nodes requested for a parallel stage.", "$ref": "#/$defs/positiveInteger" },
         "partition": { "description": "Slurm partition to request for jobs on this host.", "$ref": "#/$defs/leaf" },
-        "time_limit": { "description": "Slurm wall-clock limit, such as 01:00:00.", "$ref": "#/$defs/leaf" }
+        "time_limit": {
+          "description": "Slurm wall-clock limit, such as 01:00:00.",
+          "$ref": "#/$defs/leaf",
+          "properties": { "value": { "examples": ["01:00:00"] } }
+        }
       },
       "additionalProperties": false
     },
@@ -188,7 +215,11 @@
         "__extra": { "type": "boolean" },
         "target": { "description": "Name of the configured host where this generator writes its output.", "$ref": "#/$defs/leaf" },
         "template": { "description": "Absolute path on the target to a JSON, PRM or YAML template. Leave empty for a blank configuration.", "$ref": "#/$defs/optionalPath" },
-        "filename": { "description": "Name and format of the file produced by the generator, such as simulation.yaml.", "$ref": "#/$defs/leaf" },
+        "filename": {
+          "description": "Name and format of the file produced by the generator, such as simulation.yaml.",
+          "$ref": "#/$defs/leaf",
+          "properties": { "value": { "examples": ["simulation.yaml"] } }
+        },
         "dependency_ports": { "description": "Publish After and Completed ports to express ordering without passing data.", "$ref": "#/$defs/boolean" }
       },
       "additionalProperties": false
@@ -203,13 +234,19 @@
           "description": "Execution host configured in the Hosts section.",
           "properties": { "value": { "x-coral-keys-of": ["Hosts"] } }
         },
-        "binary": { "description": "Absolute path on the selected host to the executable.", "$ref": "#/$defs/absolutePath" },
+        "binary": {
+          "description": "Absolute path on the selected host to the executable.",
+          "$ref": "#/$defs/absolutePath",
+          "properties": { "value": { "examples": ["/usr/bin/python3"] } }
+        },
         "node_id": {
           "description": "Stable registry identifier for the node. Keep it unchanged when renaming the entry.",
           "$ref": "#/$defs/leaf",
           "properties": {
             "value": {
-              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$"
+              "description": "Letters, digits, _ and -, starting with a letter; parts may be joined by ::.",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$",
+              "examples": ["immersx::coral"]
             }
           }
         },
@@ -218,6 +255,7 @@
           "$ref": "#/$defs/leaf",
           "properties": {
             "value": {
+              "description": "Letters, digits, _ and -, starting with a letter; parts may be joined by ::.",
               "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$"
             }
           }
