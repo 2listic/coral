@@ -4,6 +4,9 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses')
 module.exports = {
   packagerConfig: {
     asar: true,
+    ...(process.platform === 'darwin' && {
+      icon: './electron/assets/coral.icns',
+    }),
   },
   rebuildConfig: {},
   makers: [
