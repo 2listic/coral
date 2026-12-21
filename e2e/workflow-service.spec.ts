@@ -555,9 +555,9 @@ test('Backend Settings validates imports and renames declared sections with thei
     })
     await label.fill('Rejected by schema')
     await save.click()
-    await expect(backendSettings.getByRole('alert')).toContainText(
-      'Label / value'
-    )
+    await expect(label).toHaveAttribute('aria-invalid', 'true')
+    await expect(label).toBeFocused()
+    await expect(backendSettings.getByText('1 problem')).toBeVisible()
     expect(await readFile(profile, 'utf8')).toEqual(initial)
     await label.fill('Invalid')
     await save.click()
@@ -735,10 +735,9 @@ test('Backend Settings validates imports and renames declared sections with thei
     await additions.selectOption({ label: 'timeout (Double)' })
     await add.click()
     await save.click()
-    await expect(backendSettings.getByRole('alert')).toContainText(
-      'Executables / local_solver / binary / value'
-    )
+    await expect(binary).toHaveAttribute('aria-invalid', 'true')
     await binary.fill('/bin/echo')
+    await expect(binary).not.toHaveAttribute('aria-invalid')
     await binary.press('Tab')
     await nodeId.fill('LocalSolver')
     await nodeId.press('Tab')

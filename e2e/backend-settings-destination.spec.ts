@@ -349,3 +349,76 @@ test('explains each field from the backend schema', async ({}, info) => {
     await app.close()
   }
 })
+
+test('shows the problems beside their fields once Save is pressed', async ({}, info) => {
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: info.outputPath('configuration'),
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    const addSection = async (name: string, type: string, under: string) => {
+      await settings
+        .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
+        .selectOption({ label: type })
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await addSection('local', 'Host', 'Hosts')
+    await addSection('solver', 'Executable', 'Executables')
+    await settings
+      .locator('summary')
+      .filter({ hasText: /^solver/ })
+      .locator('span')
+      .first()
+      .click()
+    const binary = settings.getByRole('textbox', {
+      name: 'binary',
+      exact: true,
+    })
+    // The footer count sits beside its link; section headers have their own.
+    const showFirst = settings.getByRole('button', { name: 'Show the first' })
+    const count = settings.locator('p').filter({
+      has: page.getByRole('button', { name: 'Show the first' }),
+    })
+
+    // Nothing is marked while the user fills the new entries in.
+    await expect(binary).not.toHaveAttribute('aria-invalid')
+    await expect(showFirst).toHaveCount(0)
+
+    await settings
+      .getByRole('button', { name: /^Save to / })
+      .first()
+      .click()
+    await expect(binary).toHaveAttribute('aria-invalid', 'true')
+    const problemId = await binary.getAttribute('aria-describedby')
+    await expect(settings.locator(`[id="${problemId}"]`)).toHaveText(
+      'An absolute path, starting with /.'
+    )
+    const before = Number((await count.textContent())?.match(/\d+/)?.[0])
+
+    // The problems follow the edits: a fixed field loses its message at once.
+    await binary.fill('/usr/bin/python3')
+    await expect(binary).not.toHaveAttribute('aria-invalid')
+    await expect(settings.locator(`[id="${problemId}"]`)).toHaveCount(0)
+    await expect(count).toHaveText(new RegExp(`^${before - 1} problems?`))
+  } finally {
+    await app.close()
+  }
+})

@@ -57,8 +57,12 @@
   },
   "required": ["runs_directory", "Hosts", "Executables"],
   "additionalProperties": false,
-  "if": { "properties": { "Hosts": { "propertyNames": { "const": "__extra" } } } },
-  "then": { "properties": { "Executables": { "propertyNames": { "const": "__extra" } } } },
+  "if": {
+    "properties": { "Hosts": { "propertyNames": { "const": "__extra" } } }
+  },
+  "then": {
+    "properties": { "Executables": { "propertyNames": { "const": "__extra" } } }
+  },
   "$defs": {
     "leaf": {
       "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
@@ -105,7 +109,10 @@
       "type": "object",
       "properties": {
         "__extra": { "type": "boolean" },
-        "display_name": { "description": "Host label in the node palette. Leave empty to use the host entry name.", "$ref": "#/$defs/leaf" },
+        "display_name": {
+          "description": "Host label in the node palette. Leave empty to use the host entry name.",
+          "$ref": "#/$defs/leaf"
+        },
         "address": {
           "description": "SSH hostname or address. Leave empty for direct local execution.",
           "$ref": "#/$defs/leaf",
@@ -117,20 +124,47 @@
             }
           }
         },
-        "workdir": { "description": "Absolute directory on this host for persistent workflow inputs and published outputs.", "$ref": "#/$defs/absolutePath" },
-        "rundir": { "description": "Absolute directory on this host for stage files, organized by run and node.", "$ref": "#/$defs/absolutePath" },
-        "workflowdir": { "description": "Default workflow collection directory on this host and value of {workflowdir}.", "$ref": "#/$defs/optionalPath" },
-        "parameter_directory": { "description": "Additional directory on this host where declared parameter resources may be opened.", "$ref": "#/$defs/optionalPath" },
-        "visualizer_root": { "description": "Host directory shared with the visualizer. Files under it can be opened by relative path.", "$ref": "#/$defs/optionalPath" },
-        "visualizer_url": { "description": "HTTP(S) base URL of the visualizer for this host. Requires visualizer_root.", "$ref": "#/$defs/leaf" },
+        "workdir": {
+          "description": "Absolute directory on this host for persistent workflow inputs and published outputs.",
+          "$ref": "#/$defs/absolutePath"
+        },
+        "rundir": {
+          "description": "Absolute directory on this host for stage files, organized by run and node.",
+          "$ref": "#/$defs/absolutePath"
+        },
+        "workflowdir": {
+          "description": "Default workflow collection directory on this host and value of {workflowdir}.",
+          "$ref": "#/$defs/optionalPath"
+        },
+        "parameter_directory": {
+          "description": "Additional directory on this host where declared parameter resources may be opened.",
+          "$ref": "#/$defs/optionalPath"
+        },
+        "visualizer_root": {
+          "description": "Host directory shared with the visualizer. Files under it can be opened by relative path.",
+          "$ref": "#/$defs/optionalPath"
+        },
+        "visualizer_url": {
+          "description": "HTTP(S) base URL of the visualizer for this host. Requires visualizer_root.",
+          "$ref": "#/$defs/leaf"
+        },
         "scheduler": {
           "description": "Use none for direct execution or slurm for scheduled batch jobs.",
           "$ref": "#/$defs/leaf",
           "properties": { "value": { "enum": ["none", "slurm"] } }
         },
-        "ssh": { "description": "Connection parameters for an SSH host.", "$ref": "#/$defs/ssh" },
-        "mpi": { "description": "Host defaults for launching stages with multiple ranks.", "$ref": "#/$defs/mpi" },
-        "slurm": { "description": "Allocation defaults for this host when scheduler is slurm.", "$ref": "#/$defs/slurm" },
+        "ssh": {
+          "description": "Connection parameters for an SSH host.",
+          "$ref": "#/$defs/ssh"
+        },
+        "mpi": {
+          "description": "Host defaults for launching stages with multiple ranks.",
+          "$ref": "#/$defs/mpi"
+        },
+        "slurm": {
+          "description": "Allocation defaults for this host when scheduler is slurm.",
+          "$ref": "#/$defs/slurm"
+        },
         "workflow_locations": {
           "description": "Named workflow collections available for browsing, opening and optionally saving.",
           "title": "Workflow locations",
@@ -162,9 +196,18 @@
             }
           }
         },
-        "port": { "description": "TCP port of the SSH service.", "$ref": "#/$defs/positiveInteger" },
-        "identity_file": { "description": "Absolute path on the orchestrator machine to the SSH identity file.", "$ref": "#/$defs/optionalPath" },
-        "known_hosts_file": { "description": "Absolute path on the orchestrator machine to the SSH known-hosts file.", "$ref": "#/$defs/optionalPath" }
+        "port": {
+          "description": "TCP port of the SSH service.",
+          "$ref": "#/$defs/positiveInteger"
+        },
+        "identity_file": {
+          "description": "Absolute path on the orchestrator machine to the SSH identity file.",
+          "$ref": "#/$defs/optionalPath"
+        },
+        "known_hosts_file": {
+          "description": "Absolute path on the orchestrator machine to the SSH known-hosts file.",
+          "$ref": "#/$defs/optionalPath"
+        }
       },
       "additionalProperties": false
     },
@@ -173,7 +216,10 @@
       "type": "object",
       "properties": {
         "__extra": { "type": "boolean" },
-        "launcher": { "description": "Launcher command on the host. Defaults to mpirun for direct execution and srun under Slurm.", "$ref": "#/$defs/leaf" },
+        "launcher": {
+          "description": "Launcher command on the host. Defaults to mpirun for direct execution and srun under Slurm.",
+          "$ref": "#/$defs/leaf"
+        },
         "coral_mode": {
           "description": "Use backend to launch CORAL under MPI, or application to let CORAL start MPI for its application.",
           "$ref": "#/$defs/leaf",
@@ -187,8 +233,14 @@
       "type": "object",
       "properties": {
         "__extra": { "type": "boolean" },
-        "nodes": { "description": "Maximum number of Slurm compute nodes requested for a parallel stage.", "$ref": "#/$defs/positiveInteger" },
-        "partition": { "description": "Slurm partition to request for jobs on this host.", "$ref": "#/$defs/leaf" },
+        "nodes": {
+          "description": "Maximum number of Slurm compute nodes requested for a parallel stage.",
+          "$ref": "#/$defs/positiveInteger"
+        },
+        "partition": {
+          "description": "Slurm partition to request for jobs on this host.",
+          "$ref": "#/$defs/leaf"
+        },
         "time_limit": {
           "description": "Slurm wall-clock limit, such as 01:00:00.",
           "$ref": "#/$defs/leaf",
@@ -202,9 +254,18 @@
       "type": "object",
       "properties": {
         "__extra": { "type": "boolean" },
-        "directory": { "description": "Absolute directory on this host containing workflow files. Defaults to the host workflowdir.", "$ref": "#/$defs/absolutePath" },
-        "label": { "description": "Name shown for this collection in the workflow picker.", "$ref": "#/$defs/leaf" },
-        "writable": { "description": "Allow saving and updating workflows in this collection. The default is read-only.", "$ref": "#/$defs/boolean" }
+        "directory": {
+          "description": "Absolute directory on this host containing workflow files. Defaults to the host workflowdir.",
+          "$ref": "#/$defs/absolutePath"
+        },
+        "label": {
+          "description": "Name shown for this collection in the workflow picker.",
+          "$ref": "#/$defs/leaf"
+        },
+        "writable": {
+          "description": "Allow saving and updating workflows in this collection. The default is read-only.",
+          "$ref": "#/$defs/boolean"
+        }
       },
       "additionalProperties": false
     },
@@ -213,14 +274,23 @@
       "type": "object",
       "properties": {
         "__extra": { "type": "boolean" },
-        "target": { "description": "Name of the configured host where this generator writes its output.", "$ref": "#/$defs/leaf" },
-        "template": { "description": "Absolute path on the target to a JSON, PRM or YAML template. Leave empty for a blank configuration.", "$ref": "#/$defs/optionalPath" },
+        "target": {
+          "description": "Name of the configured host where this generator writes its output.",
+          "$ref": "#/$defs/leaf"
+        },
+        "template": {
+          "description": "Absolute path on the target to a JSON, PRM or YAML template. Leave empty for a blank configuration.",
+          "$ref": "#/$defs/optionalPath"
+        },
         "filename": {
           "description": "Name and format of the file produced by the generator, such as simulation.yaml.",
           "$ref": "#/$defs/leaf",
           "properties": { "value": { "examples": ["simulation.yaml"] } }
         },
-        "dependency_ports": { "description": "Publish After and Completed ports to express ordering without passing data.", "$ref": "#/$defs/boolean" }
+        "dependency_ports": {
+          "description": "Publish After and Completed ports to express ordering without passing data.",
+          "$ref": "#/$defs/boolean"
+        }
       },
       "additionalProperties": false
     },
@@ -260,19 +330,64 @@
             }
           }
         },
-        "display_name": { "description": "Name shown for this executable in the palette.", "$ref": "#/$defs/leaf" },
-        "palette_section": { "description": "Top-level palette section for this node.", "$ref": "#/$defs/leaf" },
-        "palette_subsection": { "description": "Palette subgroup, overriding the host label used by default.", "$ref": "#/$defs/leaf" },
-        "class_name": { "description": "Class used to organize this executable in the registry and palette.", "$ref": "#/$defs/leaf" },
-        "overload_group": { "description": "Name of the overload family containing this implementation.", "$ref": "#/$defs/leaf" },
-        "variant_name": { "description": "Label shown for this implementation within its overload family.", "$ref": "#/$defs/leaf" },
-        "plugin": { "description": "Absolute path to the CORAL plugin on the selected host.", "$ref": "#/$defs/optionalPath" },
-        "plugin_id": { "description": "Logical plugin identity reported for the executable scope.", "$ref": "#/$defs/leaf" },
-        "mpi_enabled": { "description": "Enable MPI by default for new instances of this executable.", "$ref": "#/$defs/boolean" },
-        "mpi_processes": { "description": "Default number of MPI ranks requested for this executable.", "$ref": "#/$defs/positiveInteger" },
-        "allow_exclusive": { "description": "Allow an instance to request exclusive execution on its target.", "$ref": "#/$defs/boolean" },
-        "dependency_ports": { "description": "Publish After and Completed ports to express ordering without passing data.", "$ref": "#/$defs/boolean" },
-        "script_directory": { "description": "Absolute directory on the target containing scripts that this executable can run.", "$ref": "#/$defs/optionalPath" },
+        "display_name": {
+          "description": "Name shown for this executable in the palette.",
+          "$ref": "#/$defs/leaf"
+        },
+        "palette_section": {
+          "description": "Top-level palette section for this node.",
+          "$ref": "#/$defs/leaf"
+        },
+        "palette_subsection": {
+          "description": "Palette subgroup, overriding the host label used by default.",
+          "$ref": "#/$defs/leaf"
+        },
+        "class_name": {
+          "description": "Class used to organize this executable in the registry and palette.",
+          "$ref": "#/$defs/leaf"
+        },
+        "overload_group": {
+          "description": "Name of the overload family containing this implementation.",
+          "$ref": "#/$defs/leaf"
+        },
+        "variant_name": {
+          "description": "Label shown for this implementation within its overload family.",
+          "$ref": "#/$defs/leaf"
+        },
+        "plugin": {
+          "description": "Absolute path to the CORAL plugin on the selected host.",
+          "$ref": "#/$defs/optionalPath"
+        },
+        "plugin_id": {
+          "description": "Logical plugin identity reported for the executable scope.",
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "description": "Letters, digits, _, . and -, starting with a letter or digit.",
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.-]*)?$"
+            }
+          }
+        },
+        "mpi_enabled": {
+          "description": "Enable MPI by default for new instances of this executable.",
+          "$ref": "#/$defs/boolean"
+        },
+        "mpi_processes": {
+          "description": "Default number of MPI ranks requested for this executable.",
+          "$ref": "#/$defs/positiveInteger"
+        },
+        "allow_exclusive": {
+          "description": "Allow an instance to request exclusive execution on its target.",
+          "$ref": "#/$defs/boolean"
+        },
+        "dependency_ports": {
+          "description": "Publish After and Completed ports to express ordering without passing data.",
+          "$ref": "#/$defs/boolean"
+        },
+        "script_directory": {
+          "description": "Absolute directory on the target containing scripts that this executable can run.",
+          "$ref": "#/$defs/optionalPath"
+        },
         "argv": {
           "title": "Command arguments",
           "description": "Ordered arguments numbered consecutively from zero, one string per argument.",
@@ -293,8 +408,14 @@
           },
           "additionalProperties": false
         },
-        "instance_file_ports": { "description": "Allow each instance to declare its own file inputs and outputs.", "$ref": "#/$defs/boolean" },
-        "instance_argv": { "description": "Allow each instance to replace the entire default argument list.", "$ref": "#/$defs/boolean" },
+        "instance_file_ports": {
+          "description": "Allow each instance to declare its own file inputs and outputs.",
+          "$ref": "#/$defs/boolean"
+        },
+        "instance_argv": {
+          "description": "Allow each instance to replace the entire default argument list.",
+          "$ref": "#/$defs/boolean"
+        },
         "inputs": {
           "description": "Typed file and scalar inputs declared by this executable.",
           "$ref": "#/$defs/ports",
@@ -319,10 +440,35 @@
             }
           }
         },
-        "config": { "description": "Default nested settings editable in the instance configuration.", "$ref": "#/$defs/tree" }
+        "config": {
+          "description": "Default nested settings editable in the instance configuration.",
+          "$ref": "#/$defs/tree"
+        }
       },
       "required": ["target", "binary", "node_id"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "anyOf": [
+          { "not": { "required": ["plugin"] } },
+          {
+            "properties": {
+              "plugin": { "properties": { "value": { "maxLength": 0 } } }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "plugin_id": {
+            "properties": {
+              "value": {
+                "description": "Empty unless plugin is set.",
+                "maxLength": 0
+              }
+            }
+          }
+        }
+      }
     },
     "ports": {
       "title": "Declared ports",
@@ -347,17 +493,32 @@
             }
           }
         },
-        "path": { "description": "Path of a file produced by this output, relative to the stage run directory unless absolute.", "$ref": "#/$defs/leaf" },
-        "choices": { "description": "JSON array of allowed strings for a selection port.", "$ref": "#/$defs/leaf" },
+        "path": {
+          "description": "Path of a file produced by this output, relative to the stage run directory unless absolute.",
+          "$ref": "#/$defs/leaf"
+        },
+        "choices": {
+          "description": "JSON array of allowed strings for a selection port.",
+          "$ref": "#/$defs/leaf"
+        },
         "from": {
           "description": "Location of the JSON value returned by a scalar output.",
           "title": "Scalar output source",
           "type": "object",
           "properties": {
             "__extra": { "type": "boolean" },
-            "stdout_json": { "description": "JSON Pointer selecting a value from the executable’s JSON standard output.", "$ref": "#/$defs/leaf" },
-            "file": { "description": "JSON file produced by the executable that contains the scalar result.", "$ref": "#/$defs/leaf" },
-            "json_pointer": { "description": "JSON Pointer selecting the scalar result in the output file.", "$ref": "#/$defs/leaf" }
+            "stdout_json": {
+              "description": "JSON Pointer selecting a value from the executable’s JSON standard output.",
+              "$ref": "#/$defs/leaf"
+            },
+            "file": {
+              "description": "JSON file produced by the executable that contains the scalar result.",
+              "$ref": "#/$defs/leaf"
+            },
+            "json_pointer": {
+              "description": "JSON Pointer selecting the scalar result in the output file.",
+              "$ref": "#/$defs/leaf"
+            }
           },
           "additionalProperties": false,
           "if": { "required": ["stdout_json"] },

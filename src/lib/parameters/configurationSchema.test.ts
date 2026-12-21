@@ -11,6 +11,8 @@ import {
   configurationEntryRules,
   configurationFieldHelp,
   configurationKeyChoices,
+  configurationKeyRules,
+  configurationProblems,
   preservesConfiguration,
   configurationLeafDefaults,
   seedConfigurationSection,
@@ -183,6 +185,192 @@ describe('registry configuration schema', () => {
         value: 'short',
       })
     ).toBeUndefined()
+  })
+
+  it('lists each problem at the entry it concerns', () => {
+    const rule = {
+      ...schema,
+      $defs: {
+        ...schema.$defs,
+        host: {
+          ...schema.$defs.host,
+          properties: {
+            ...schema.$defs.host.properties,
+            queue: {
+              description: 'Queue used when submitting jobs to this host.',
+              properties: { value: { enum: ['short', 'long'] } },
+            },
+          },
+        },
+      },
+    }
+    const queue = { ...setting, value: 'invalid' }
+    const tree = {
+      Hosts: {
+        work: { slots: { ...setting, value: '0' }, queue },
+        spare: {},
+        'big one': { slots: setting },
+      },
+    }
+
+    const problems = configurationProblems(tree, rule)
+    expect(problems).toHaveLength(4)
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        {
+          path: ['Hosts', 'work', 'slots'],
+          message: 'must match pattern "^[1-9][0-9]*$"',
+        },
+        {
+          path: ['Hosts', 'work', 'queue'],
+          message: 'choose one of "short", "long"',
+        },
+        {
+          path: ['Hosts', 'spare', 'slots'],
+          message: 'slots is required',
+        },
+        {
+          path: ['Hosts', 'big one'],
+          message: 'not allowed here',
+        },
+      ])
+    )
+    expect(
+      configurationProblems({ Hosts: { work: { slots: setting } } }, rule)
+    ).toEqual([])
+  })
+
+  it('words the problems of a new executable by its schema', () => {
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: leaf(''),
+          binary: leaf('python3'),
+          outputs: { result: { type: leaf('int') } },
+        },
+      },
+    }
+    const problems = configurationProblems(
+      tree,
+      backendSchema as ConfigurationSchema
+    ).filter(({ path }) => path[0] === 'Executables')
+
+    expect(problems).toHaveLength(4)
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        {
+          path: ['Executables', 'tool', 'binary'],
+          message: 'An absolute path, starting with /.',
+        },
+        {
+          path: ['Executables', 'tool', 'node_id'],
+          message: 'node_id is required',
+        },
+        {
+          path: ['Executables', 'tool', 'target'],
+          message: 'choose one of "local"',
+        },
+        {
+          path: ['Executables', 'tool', 'outputs', 'result', 'from'],
+          message: 'from is required',
+        },
+      ])
+    )
+  })
+
+  it('accepts a plugin_id only beside a plugin', () => {
+    const root = backendSchema as ConfigurationSchema
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const problems = (entries: Record<string, string>) =>
+      configurationProblems(
+        {
+          Hosts: { local: {} },
+          Executables: {
+            tool: {
+              target: leaf('local'),
+              binary: leaf('/usr/bin/coral'),
+              node_id: leaf('Tool'),
+              ...Object.fromEntries(
+                Object.entries(entries).map(([key, value]) => [
+                  key,
+                  leaf(value),
+                ])
+              ),
+            },
+          },
+        },
+        root
+      ).filter(({ path }) => path[0] === 'Executables')
+
+    expect(problems({ plugin_id: 'immersx' })).toEqual([
+      {
+        path: ['Executables', 'tool', 'plugin_id'],
+        message: 'Empty unless plugin is set.',
+      },
+    ])
+    expect(problems({ plugin: '', plugin_id: 'immersx' })).toEqual([
+      {
+        path: ['Executables', 'tool', 'plugin_id'],
+        message: 'Empty unless plugin is set.',
+      },
+    ])
+    expect(
+      problems({ plugin: '/opt/immersx.so', plugin_id: 'immersx' })
+    ).toEqual([])
+    expect(problems({ plugin_id: '' })).toEqual([])
+    expect(
+      problems({ plugin: '/opt/immersx.so', plugin_id: 'immersx coral' })
+    ).toEqual([
+      {
+        path: ['Executables', 'tool', 'plugin_id'],
+        message:
+          'Letters, digits, _, . and -, starting with a letter or digit.',
+      },
+    ])
+    // The help comes from the field's own rule, not from the conditional one.
+    expect(
+      configurationFieldHelp(root, ['Executables', 'tool'], 'plugin_id')
+    ).toEqual({
+      description: 'Logical plugin identity reported for the executable scope.',
+      form: 'Letters, digits, _, . and -, starting with a letter or digit.',
+    })
+  })
+
+  it('picks the rules that apply to a key', () => {
+    const named = { name: 'mesh', schema: { title: 'named' } }
+    const patterned = { pattern: '^m', schema: { title: 'patterned' } }
+    const other = { schema: { title: 'other' } }
+    const rules = [patterned, named, other]
+
+    // Every rule naming or matching the key applies, in the section's order.
+    expect(configurationKeyRules(rules, 'mesh')).toEqual([patterned, named])
+    expect(configurationKeyRules(rules, 'mode')).toEqual([patterned])
+    // The rule for other keys applies only when none names or matches it.
+    expect(configurationKeyRules(rules, 'solver')).toEqual([other])
+    expect(configurationKeyRules([named, patterned], 'solver')).toEqual([])
+    // The help prefers the rule naming the key to a pattern listed first.
+    const patternFirst: ConfigurationSchema = {
+      allOf: [
+        { patternProperties: { '^m': { title: 'patterned' } } },
+        { properties: { mesh: { title: 'named' } } },
+      ],
+    }
+    expect(
+      configurationEntryRules(patternFirst, []).map(({ schema }) => schema)
+    ).toEqual([{ title: 'patterned' }, { title: 'named' }, true])
+    expect(configurationFieldHelp(patternFirst, [], 'mesh').title).toBe('named')
   })
 
   it('creates required fields in nested sections without inventing their values', () => {

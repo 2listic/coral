@@ -26,12 +26,14 @@
     configurationEntryRules,
     configurationFieldHelp,
     configurationKeyChoices,
+    configurationKeyRules,
     configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
     preservesConfiguration,
     seedConfigurationSection,
     type ConfigurationFieldHelp,
+    type ConfigurationProblem,
   } from '../parameters/configurationSchema'
   import ConfigurationError from './ConfigurationError.svelte'
   import FieldHelp from './FieldHelp.svelte'
@@ -81,6 +83,8 @@
     primitive?: boolean
     /** Title of the card holding the fields outside any section; none when omitted. */
     rootHeading?: string
+    /** Failures of the tree, each shown under the entry it concerns. */
+    problems?: ConfigurationProblem[]
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -103,8 +107,66 @@
     exposures = [],
     primitive = false,
     rootHeading,
+    problems = [],
     onExposureChange,
   }: Props = $props()
+
+  let view = $state<HTMLDivElement>()
+
+  // A problem shows on the deepest entry of its path that exists, so a
+  // required entry still missing is reported on its section.
+  const shownProblems = $derived(
+    problems.map(({ path, message }) => {
+      let node: unknown = parameters
+      let depth = 0
+      while (
+        depth < path.length &&
+        isParameterTree(node) &&
+        Object.hasOwn(node, path[depth])
+      )
+        node = node[path[depth++]]
+      return { path: path.slice(0, depth), message }
+    })
+  )
+
+  const problemsAt = (path: string[]) => [
+    ...new Set(
+      shownProblems
+        .filter(
+          (problem) =>
+            problem.path.length === path.length &&
+            path.every((part, index) => problem.path[index] === part)
+        )
+        .map(({ message }) => message)
+    ),
+  ]
+
+  /** Problems on a section and on everything inside it. */
+  const problemsWithin = (path: string[]) =>
+    shownProblems.filter((problem) =>
+      path.every((part, index) => problem.path[index] === part)
+    ).length
+
+  /**
+   * Opens the sections around the first problem on screen, scrolls to it and
+   * focuses the field or section it describes.
+   */
+  export function showFirstProblem() {
+    const problem = view?.querySelector<HTMLElement>('.field-problems')
+    if (!problem) return
+    for (
+      let section = problem.closest('details');
+      section;
+      section = section.parentElement?.closest('details') ?? null
+    )
+      section.open = true
+    problem.scrollIntoView({ block: 'center' })
+    view
+      ?.querySelector<HTMLElement>(
+        `[aria-describedby="${CSS.escape(problem.id)}"]`
+      )
+      ?.focus({ preventScroll: true })
+  }
 
   const isHiddenEntry = (path: string[], key: string) =>
     primitive && path.length === 0 && key === 'value'
@@ -394,13 +456,7 @@
     const rules = configurationEntryRules(root, path)
     for (const [key, leaf] of Object.entries(tree)) {
       if (!isParameterLeaf(leaf)) continue
-      const matches = rules.filter(
-        ({ name, pattern }) =>
-          name === key || (pattern && new RegExp(pattern, 'u').test(key))
-      )
-      for (const { schema } of matches.length
-        ? matches
-        : rules.filter(({ name, pattern }) => !name && !pattern)) {
+      for (const { schema } of configurationKeyRules(rules, key)) {
         if (configurationSettingType(root, schema) !== 'selection') continue
         const { choices, keyChoices } = initialSetting(schema, 'selection')
         if (keyChoices !== undefined || choices.length) {
@@ -856,7 +912,7 @@
   }
 </script>
 
-<div class="parameters-view">
+<div class="parameters-view" bind:this={view}>
   <div class="tree">
     {#snippet exposureHeader()}
       <div class="exposure-header" aria-hidden="true">
@@ -894,6 +950,12 @@
           {/each}
         </select>
       {/if}
+    {/snippet}
+
+    {#snippet problemList(messages: string[], id: string)}
+      <ul class="field-problems" {id}>
+        {#each messages as message (message)}<li>{message}</li>{/each}
+      </ul>
     {/snippet}
 
     {#snippet resetSetting(path: string[], key: string)}
@@ -963,7 +1025,11 @@
           {/if}
           {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
-          <div class="param-leaf">
+          {@const rowProblems = problemsAt([...path, key])}
+          {@const problemId = rowProblems.length
+            ? `${fieldId}-problems`
+            : undefined}
+          <div class="param-leaf" class:invalid={!!problemId}>
             {#if documentation || help.form || help.example}
               <FieldHelp
                 name={key}
@@ -1015,6 +1081,8 @@
                   parameterSelectionOptions(tree, val)}
                 <select
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
                   value={val.value}
                   disabled={inputLocked}
                   onchange={(e) => {
@@ -1032,6 +1100,8 @@
               {:else if inputType === 'number'}
                 <input
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
                   type="number"
                   value={val.value}
                   placeholder={help.example}
@@ -1053,6 +1123,8 @@
               {:else if val.editor?.kind === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
                 <textarea
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
                   rows="5"
                   value={val.value}
                   placeholder={help.example}
@@ -1065,6 +1137,8 @@
               {:else}
                 <input
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
                   type="text"
                   value={val.value}
                   placeholder={help.example}
@@ -1120,13 +1194,36 @@
               {/if}
             </span>
           </div>
+          {#if problemId}
+            {@render problemList(rowProblems, problemId)}
+          {/if}
         {:else}
           {@const help = fieldHelp(path, key)}
-          <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
-            <summary class:extra={isExtraNode(val)}>
+          {@const sectionPath = [...path, key]}
+          {@const ownProblems = problemsAt(sectionPath)}
+          {@const problemCount = problemsWithin(sectionPath)}
+          {@const problemId = ownProblems.length
+            ? `${editorId}-section-${encodeURIComponent(JSON.stringify(sectionPath))}-problems`
+            : undefined}
+          <details
+            class:card={depth === 0}
+            class:has-problems={problemCount > 0}
+            use:setInitialOpen={depth < 1}
+          >
+            <summary
+              class:extra={isExtraNode(val)}
+              aria-describedby={problemId}
+            >
               <span>{key}</span>
               {#if help.title && help.title.toLowerCase() !== key.toLowerCase()}
                 <span class="section-title">{help.title}</span>
+              {/if}
+              {#if problemCount}
+                <span class="problem-count"
+                  >{problemCount === 1
+                    ? '1 problem'
+                    : `${problemCount} problems`}</span
+                >
               {/if}
               {#if help.description}
                 <FieldHelp name={key} text={help.description} {help} />
@@ -1180,6 +1277,9 @@
               </span>
             </summary>
             <div class="section-content">
+              {#if problemId}
+                {@render problemList(ownProblems, problemId)}
+              {/if}
               {@render renderEntries(
                 val as ParameterTree,
                 depth + 1,
@@ -1213,6 +1313,9 @@
     {/snippet}
 
     <!-- Top level: one card for the fields outside any section, then one card per section. -->
+    {#if problemsAt([]).length}
+      {@render problemList(problemsAt([]), `${editorId}-problems`)}
+    {/if}
     {#if hasRootLeaves}
       <div class="card">
         {#if rootHeading}<h3 class="card-heading">{rootHeading}</h3>{/if}
@@ -1506,6 +1609,33 @@
 
   .param-doc-space {
     flex: 0 0 1.2rem;
+  }
+
+  .param-leaf.invalid input[type='text'],
+  .param-leaf.invalid input[type='number'],
+  .param-leaf.invalid select,
+  .param-leaf.invalid textarea {
+    border-color: var(--problem-color);
+  }
+
+  /* Indented past the help button, under the field name. */
+  .field-problems {
+    margin: 0 0.25rem 0.35rem 1.95rem;
+    padding: 0;
+    list-style: none;
+    color: var(--problem-color);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  details.has-problems > summary {
+    box-shadow: inset 3px 0 0 var(--problem-color);
+  }
+
+  .problem-count {
+    color: var(--problem-color);
+    font-size: 0.85rem;
+    font-weight: normal;
   }
 
   .section-title {

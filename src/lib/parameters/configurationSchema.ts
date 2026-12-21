@@ -17,54 +17,6 @@ import {
   parameterTreeAtPath,
 } from './parameterFileFormat'
 
-function validator() {
-  return new Ajv2020({ strict: false, allErrors: true })
-    .addKeyword(configurationKeyKeyword)
-    .addSchema(parameterTreeSchema)
-}
-
-const validateTree = validator().getSchema(parameterTreeSchema.$id)!
-const validators = new WeakMap<object, ReturnType<Ajv2020['compile']>>()
-
-function schemaErrors(
-  schema: ConfigurationSchema,
-  tree: ParameterTree
-): ErrorObject[] {
-  if (typeof schema === 'boolean')
-    return schema
-      ? []
-      : [
-          {
-            instancePath: '',
-            schemaPath: '',
-            keyword: 'false schema',
-            params: {},
-            message: 'is disallowed',
-          },
-        ]
-  let validate = validators.get(schema)
-  if (!validate) {
-    validate = validator().compile(schema)
-    validators.set(schema, validate)
-  }
-  return validate(tree) ? [] : (validate.errors ?? [])
-}
-
-function errorPath(error: ErrorObject): string[] {
-  const path = error.instancePath
-    .split('/')
-    .slice(1)
-    .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
-  const key =
-    error.params.missingProperty ??
-    error.params.additionalProperty ??
-    error.params.unevaluatedProperty ??
-    error.params.propertyName ??
-    error.propertyName
-  if (typeof key === 'string') path.push(key)
-  return path
-}
-
 /** A validation failure with the schema's optional documentation link. */
 export class ConfigurationValidationError extends Error {
   constructor(
@@ -75,132 +27,70 @@ export class ConfigurationValidationError extends Error {
   }
 }
 
-function documentationUrl(schema: SchemaObject): string | undefined {
-  const externalDocs = schema.externalDocs
-  const urls = [
-    schema.documentation_url,
-    externalDocs && typeof externalDocs === 'object' && 'url' in externalDocs
-      ? externalDocs.url
-      : undefined,
-  ]
-  return urls.find(
-    (url): url is string =>
-      typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
-  )
+/** One schema failure of a configuration, placed at the entry it concerns. */
+export type ConfigurationProblem = {
+  /** The entry's path: a leaf whose value fails, a section, or an entry still missing. */
+  path: string[]
+  /** What the entry must be: the failing rule's own description when it has one. */
+  message: string
 }
 
-function describeValidationErrors(
-  root: ConfigurationSchema,
-  errors: ErrorObject[],
-  tree: ParameterTree,
-  entrySchema?: ConfigurationSchema
-): ConfigurationValidationError {
-  const urls: string[] = []
-  const messages = errors.map((error) => {
-    const path = errorPath(error)
-    const schemaPath = error.schemaPath.split('/')
-    schemaPath.pop()
-    const owner =
-      path.length < 2
-        ? undefined
-        : parameterTreeAtPath(tree, path.slice(0, -2))?.[path[path.length - 2]]
-    const fieldPath = isParameterLeaf(owner) ? path.slice(0, -1) : path
-    const key = fieldPath.at(-1)
-    const fields =
-      key === undefined
-        ? []
-        : configurationEntryRules(root, fieldPath.slice(0, -1)).filter(
-            ({ name, pattern }) =>
-              name === key || (pattern && new RegExp(pattern, 'u').test(key))
-          )
-    const details = [
-      localReference(root, schemaPath.join('/')),
-      entrySchema,
-      ...fields.map(({ schema }) => schema),
-    ]
-      .filter(isSchema)
-      .flatMap((schema) => rules(root, schema))
-    const node =
-      key === undefined
-        ? undefined
-        : parameterTreeAtPath(tree, fieldPath.slice(0, -1))?.[key]
-    const description =
-      details.find(
-        ({ description }) =>
-          typeof description === 'string' && description.trim()
-      )?.description ?? (isParameterLeaf(node) ? node.documentation : undefined)
-    const url = details.map(documentationUrl).find(Boolean)
-    if (url) urls.push(url)
-    let expected = error.message
-    if (error.keyword === 'enum')
-      expected = `choose one of ${error.params.allowedValues
-        .map((value: unknown) => JSON.stringify(value))
-        .join(', ')}`
-    else if (error.keyword === 'const')
-      expected = `enter ${JSON.stringify(error.params.allowedValue)}`
-    return [`${path.join(' / ') || 'Configuration'}: ${expected}`, description]
-      .filter(Boolean)
-      .join('. ')
-  })
-  return new ConfigurationValidationError(
-    [...new Set(messages)].join('\n'),
-    urls[0]
-  )
+export type ConfigurationEntryRule = {
+  name?: string
+  pattern?: string
+  schema: ConfigurationSchema
 }
 
+/** The help a configuration editor shows for one entry. */
+export type ConfigurationFieldHelp = {
+  /** Its display name, such as "Host" for an entry of Hosts. */
+  title?: string
+  /** What the entry is for. */
+  description?: string
+  /** The form its value takes: the `description` of its `value`. */
+  form?: string
+  /** Its allowed values: an `x-coral-keys-of` section's names, else the `enum` of its `value`. */
+  choices?: string[]
+  /** The first of its `value`'s `examples`. */
+  example?: string
+}
+
+/**
+ * Checks a configuration against the tree format and its schema.
+ *
+ * @param tree - The configuration to check.
+ * @param schema - The configuration schema; without it only the tree format is checked.
+ * @returns Nothing; it returns only when the configuration is valid.
+ * @throws {ConfigurationValidationError} Listing every problem, each with its
+ *   entry's description, and the first documentation link the rules give.
+ */
 export function assertConfiguration(
   tree: ParameterTree,
   schema?: ConfigurationSchema
 ) {
-  if (!validateTree(tree))
-    throw describeValidationErrors(
-      parameterTreeSchema,
-      validateTree.errors ?? [],
-      tree
-    )
-  if (schema === undefined) return
-  const errors = schemaErrors(schema, tree)
-  if (errors.length) throw describeValidationErrors(schema, errors, tree)
+  const problems = treeProblems(tree, schema)
+  if (problems.length) throw validationError(problems)
 }
 
-/** Validate an insertion against the full schema. New sections can be filled in the draft. */
-function configurationEntryErrors(
-  schema: ConfigurationSchema,
+/**
+ * Lists every failure of a configuration, each at the entry it concerns, so an
+ * editor can show it beside that entry.
+ *
+ * @param tree - The configuration, unsaved edits included.
+ * @param schema - The configuration schema; without it only the tree format is checked.
+ * @returns The problems, once per entry and message; empty when the tree is valid.
+ */
+export function configurationProblems(
   tree: ParameterTree,
-  parentPath: string[],
-  key: string,
-  entry: ParameterNode,
-  draft = false
-) {
-  const candidate = structuredClone(tree)
-  const parent = parameterTreeAtPath(candidate, parentPath)
-  if (!parent || key in parent) return
-  parent[key] = entry
-  const path = [...parentPath, key]
-  const errors = newConfigurationErrors(
-    schema,
-    tree,
-    candidate,
-    (error, field) => {
-      if (!path.every((part, index) => field[index] === part)) return false
-      if (isParameterTree(entry) && error.keyword === 'required') return true
-      if (!draft || field.length <= path.length || field.at(-1) !== 'value')
-        return false
-      const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
-      return (
-        isParameterLeaf(owner?.[field[field.length - 2]]) &&
-        [
-          'pattern',
-          'format',
-          'minLength',
-          'maxLength',
-          'enum',
-          'const',
-        ].includes(error.keyword)
-      )
-    }
-  )
-  return { errors, candidate }
+  schema?: ConfigurationSchema
+): ConfigurationProblem[] {
+  const seen = new Set<string>()
+  return treeProblems(tree, schema).flatMap(({ path, message }) => {
+    const key = JSON.stringify([path, message])
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [{ path, message }]
+  })
 }
 
 /**
@@ -256,14 +146,21 @@ export function configurationEntryIssue(
     draft
   )
   if (result?.errors.length)
-    return describeValidationErrors(
-      schema,
-      result.errors,
-      result.candidate,
-      entrySchema
+    return validationError(
+      describeProblems(schema, result.errors, result.candidate, entrySchema)
     )
 }
 
+/**
+ * Checks that an edit adds no schema failure: failures the original already
+ * had are ignored, so an edit can go on while other entries are unfinished.
+ *
+ * @param schema - The configuration schema.
+ * @param tree - The configuration before the edit.
+ * @param candidate - The configuration after the edit.
+ * @param accepts - Lets a new failure through, given the failure and its entry's path.
+ * @returns Whether the candidate has no new failure that `accepts` rejects.
+ */
 export function preservesConfiguration(
   schema: ConfigurationSchema,
   tree: ParameterTree,
@@ -271,6 +168,573 @@ export function preservesConfiguration(
   accepts: (error: ErrorObject, path: string[]) => boolean = () => false
 ): boolean {
   return newConfigurationErrors(schema, tree, candidate, accepts).length === 0
+}
+
+/**
+ * Lists the rules for the entries a section may hold, conditional and
+ * alternative branches included, so an editor can offer every entry the
+ * schema allows there.
+ *
+ * @param root - The configuration schema.
+ * @param path - The section's path; each part follows the rules naming or
+ *   matching it, else the rule for other keys.
+ * @returns One rule per named entry, per key pattern, and one for other keys
+ *   unless the schema forbids them.
+ */
+export function configurationEntryRules(
+  root: ConfigurationSchema,
+  path: string[]
+) {
+  let schemas = [root]
+  for (const segment of path) {
+    schemas = schemas.flatMap((schema) =>
+      configurationKeyRules(children(root, schema), segment).map(
+        (rule) => rule.schema
+      )
+    )
+    // A conditional branch that names a section without describing it falls
+    // back to `true`, which adds nothing beside the section's own schema.
+    if (schemas.some((schema) => schema !== true))
+      schemas = schemas.filter((schema) => schema !== true)
+  }
+  return schemas.flatMap((schema) => children(root, schema))
+}
+
+/**
+ * Picks the rules that apply to a key among a section's rules.
+ *
+ * @param rules - The section's rules, from `configurationEntryRules`.
+ * @param key - The entry's name.
+ * @returns The rules naming the key or matching it with their pattern; when
+ *   none does, the rule for other keys, if the section allows them.
+ */
+export function configurationKeyRules(
+  rules: ConfigurationEntryRule[],
+  key: string
+): ConfigurationEntryRule[] {
+  const matching = rules.filter(
+    ({ name, pattern }) =>
+      name === key || (pattern && new RegExp(pattern, 'u').test(key))
+  )
+  return matching.length
+    ? matching
+    : rules.filter(({ name, pattern }) => !name && !pattern)
+}
+
+/**
+ * Merges an entry's rules (references and `allOf`, the most local winning)
+ * into the fields an editor needs to seed it; Ajv still does the validation.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @returns `leaf` (whether the entry holds a `value`), `fields` (its fields'
+ *   schemas by name), `hint` (the merged keywords), `value` (the `value`
+ *   field's schema), `kind` (its `editor.kind`) and `required` (its required
+ *   field names).
+ */
+export function configurationEntryHints(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema
+) {
+  // Apply local constraints after inherited hints so a generic reference
+  // does not replace a field's enum or default.
+  const constraints = rules(root, schema).reverse()
+  const fields = Object.assign(
+    {},
+    ...constraints.map((rule) => schemaMap(rule.properties))
+  ) as Record<string, ConfigurationSchema>
+  const required = new Set(
+    constraints.flatMap((rule) =>
+      Array.isArray(rule.required) ? rule.required : []
+    )
+  )
+  const leaf = Object.hasOwn(fields, 'value') || required.has('value')
+  const hint = Object.assign({}, ...constraints) as SchemaObject
+  const value = typeof fields.value === 'object' ? fields.value : {}
+  const editor =
+    typeof fields.editor === 'object' ? schemaMap(fields.editor.properties) : {}
+  const kind = typeof editor.kind === 'object' ? editor.kind.const : undefined
+  return { leaf, fields, hint, value, kind, required }
+}
+
+/**
+ * Lists the choices of a value that names an entry of another section
+ * (`x-coral-keys-of`).
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @param tree - The effective tree, unsaved edits included: the choices are
+ *   its section's current names.
+ * @returns The section's names, kept to the value's `enum` when it has one;
+ *   undefined when the value names no section.
+ */
+export function configurationKeyChoices(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  tree: ParameterTree
+): string[] | undefined {
+  const source = configurationChoiceSource(root, schema)
+  if (source === undefined) return
+  const { enum: choices } = configurationEntryHints(root, schema).value
+  const keys = sectionKeys(tree, source)
+  return Array.isArray(choices)
+    ? keys.filter((key) => choices.includes(key))
+    : keys
+}
+
+/**
+ * Picks the editor control for an entry's value, from its choices, its
+ * deal.II `pattern_description`, its `editor.kind` or its `enum`.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @returns `selection`, `bool`, `file`, `directory`, `integer`, `double`,
+ *   `multiline` or `text`; undefined when the schema names none.
+ */
+export function configurationSettingType(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema
+) {
+  const { fields, kind, value } = configurationEntryHints(root, schema)
+  const pattern =
+    typeof fields.pattern_description === 'object'
+      ? fields.pattern_description.const
+      : undefined
+  if (configurationChoiceSource(root, schema) !== undefined) return 'selection'
+  if (pattern === '[Bool]' || kind === 'boolean') return 'bool'
+  if (pattern === '[FileName]') return 'file'
+  if (pattern === '[DirectoryName]') return 'directory'
+  if (typeof pattern === 'string' && pattern.startsWith('[Integer'))
+    return 'integer'
+  if (typeof pattern === 'string' && pattern.startsWith('[Double'))
+    return 'double'
+  if (kind === 'integer') return 'integer'
+  if (kind === 'number') return 'double'
+  if (kind === 'multiline') return 'multiline'
+  if (kind === 'text') return 'text'
+  if (kind === 'selection' || Array.isArray(value.enum))
+    return Array.isArray(value.enum) &&
+      value.enum.length === 2 &&
+      value.enum.includes('true') &&
+      value.enum.includes('false') &&
+      kind !== 'selection'
+      ? 'bool'
+      : 'selection'
+}
+
+/**
+ * Splits a section's rule into the forms it may take (`anyOf` or `oneOf`),
+ * so the **+** menu can offer each one.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @returns One rule per form, each joined with the entry's own rule; the rule
+ *   alone for a leaf or a section with a single form.
+ */
+export function configurationEntryAlternatives(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema
+): ConfigurationSchema[] {
+  if (configurationEntryHints(root, schema).leaf) return [schema]
+  for (const rule of rules(root, schema)) {
+    const alternatives = rule.anyOf ?? rule.oneOf
+    if (Array.isArray(alternatives))
+      return alternatives
+        .filter((alternative) => isSchema(alternative) && alternative !== false)
+        .map((alternative) => ({ allOf: [schema, alternative] }))
+  }
+  return [schema]
+}
+
+/**
+ * Builds a new section from its rule: its `default` when that is a section,
+ * then every required entry still missing.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The section's rule.
+ * @param leaf - Builds a required leaf from its rule.
+ * @param seen - The rules already being seeded above, so a rule that contains
+ *   itself ends with an empty section.
+ * @returns The seeded section; subsections are seeded the same way.
+ */
+export function seedConfigurationSection(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  leaf: (schema: ConfigurationSchema) => ParameterLeaf,
+  seen = new Set<ConfigurationSchema>()
+): ParameterTree {
+  if (seen.has(schema)) return {}
+  const { fields, hint, required } = configurationEntryHints(root, schema)
+  const section = isParameterTree(hint.default)
+    ? structuredClone(hint.default)
+    : {}
+  const ancestors = new Set(seen).add(schema)
+  for (const key of required) {
+    if (typeof key !== 'string' || Object.hasOwn(section, key)) continue
+    const child = fields[key]
+    if (key === '__extra' || child === false) continue
+    const entry =
+      child !== undefined && !configurationEntryHints(root, child).leaf
+        ? seedConfigurationSection(root, child, leaf, ancestors)
+        : leaf(child ?? true)
+    Object.defineProperty(section, key, {
+      value: entry,
+      writable: true,
+      configurable: true,
+      enumerable: true,
+    })
+  }
+  return section
+}
+
+/**
+ * Fits a new leaf to its rule.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The leaf's rule.
+ * @param leaf - The leaf the editor built.
+ * @returns The rule's `default` leaf when it has one, else the leaf without
+ *   the fields the rule forbids; then every field with a `const` or `default`
+ *   takes that value.
+ */
+export function configurationLeafDefaults(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  leaf: ParameterLeaf
+): ParameterLeaf {
+  const { fields, hint } = configurationEntryHints(root, schema)
+  const result = isParameterLeaf(hint.default)
+    ? structuredClone(hint.default)
+    : hint.additionalProperties === false
+      ? (Object.fromEntries(
+          Object.entries(leaf).filter(([field]) => Object.hasOwn(fields, field))
+        ) as ParameterLeaf)
+      : { ...leaf }
+  for (const [field, constraints] of Object.entries(fields))
+    if (
+      typeof constraints === 'object' &&
+      (Object.hasOwn(constraints, 'const') ||
+        Object.hasOwn(constraints, 'default'))
+    )
+      Object.assign(result, {
+        [field]: constraints.const ?? constraints.default,
+      })
+  return result
+}
+
+/**
+ * Collects the help a backend's configuration schema gives for one entry.
+ *
+ * @param root - The configuration schema the backend publishes.
+ * @param path - The path of the section holding the entry.
+ * @param key - The entry's name in that section.
+ * @param tree - The effective tree, needed for choices that name another section's keys.
+ * @returns The entry's help; empty when the schema says nothing about it.
+ */
+export function configurationFieldHelp(
+  root: ConfigurationSchema,
+  path: string[],
+  key: string,
+  tree?: ParameterTree
+): ConfigurationFieldHelp {
+  const rules = configurationKeyRules(configurationEntryRules(root, path), key)
+  // A rule naming the key wins over a pattern that also matches it.
+  const entry = rules.find(({ name }) => name === key) ?? rules[0]
+  return entry === undefined
+    ? {}
+    : configurationSchemaHelp(root, entry.schema, tree)
+}
+
+/**
+ * Collects the help a backend's configuration schema gives for the entries
+ * one of its rules describes, such as a choice of the **+** menu.
+ *
+ * @param root - The configuration schema the backend publishes.
+ * @param schema - The rule's schema, from `configurationEntryRules`.
+ * @param tree - The effective tree, needed for choices that name another section's keys.
+ * @returns The rule's help; empty when the schema says nothing about it.
+ */
+export function configurationSchemaHelp(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  tree?: ParameterTree
+): ConfigurationFieldHelp {
+  const own = backendRules(root, schema)
+  const values = own.flatMap((rule) => {
+    const value = schemaMap(rule.properties).value
+    return value === undefined ? [] : backendRules(root, value)
+  })
+  const enumChoices = values
+    .map((rule) => rule.enum)
+    .find(
+      (options): options is string[] =>
+        Array.isArray(options) &&
+        options.every((option) => typeof option === 'string')
+    )
+  const keyChoices =
+    tree === undefined ? undefined : configurationKeyChoices(root, schema, tree)
+  const examples = values.map((rule) => rule.examples).find(Array.isArray)
+  return {
+    title: firstString(own, 'title'),
+    description: firstString(own, 'description'),
+    form: firstString(values, 'description'),
+    choices: keyChoices ?? enumChoices,
+    example: examples?.find((example) => typeof example === 'string'),
+  }
+}
+
+// ── Private helpers ──
+
+const validateTree = validator().getSchema(parameterTreeSchema.$id)!
+const validators = new WeakMap<object, ReturnType<Ajv2020['compile']>>()
+
+// Every schema object of the shared ParameterTree schema: its descriptions
+// explain the tree format ("Current string value sent to the backend."), not
+// the backend's entries, so help never quotes them.
+const parameterTreeSchemas = new WeakSet<object>()
+collectSchemaObjects(parameterTreeSchema, parameterTreeSchemas)
+
+// Failures of a value: the failing rule describes the value's form.
+const valueKeywords = new Set([
+  'pattern',
+  'format',
+  'minLength',
+  'maxLength',
+  'enum',
+  'const',
+  'type',
+])
+
+type SchemaObject = Exclude<ConfigurationSchema, boolean>
+const isSchema = (value: unknown): value is ConfigurationSchema =>
+  typeof value === 'boolean' ||
+  (typeof value === 'object' && value !== null && !Array.isArray(value))
+const schemaMap = (value: unknown): Record<string, ConfigurationSchema> =>
+  value && typeof value === 'object'
+    ? Object.fromEntries(
+        Object.entries(value).filter(([, schema]) => isSchema(schema))
+      )
+    : {}
+
+type DescribedProblem = ConfigurationProblem & {
+  /** Where the failure lies, as the joined message names it, e.g. `binary / value`. */
+  location: string
+  /** What the entry is for, added to the joined message, which has no field help beside it. */
+  description?: string
+  documentationUrl?: string
+}
+
+function validator() {
+  // verbose: each failure carries its rule (`parentSchema`), whose description words the problem.
+  return new Ajv2020({ strict: false, allErrors: true, verbose: true })
+    .addKeyword(configurationKeyKeyword)
+    .addSchema(parameterTreeSchema)
+}
+
+function schemaErrors(
+  schema: ConfigurationSchema,
+  tree: ParameterTree
+): ErrorObject[] {
+  if (typeof schema === 'boolean')
+    return schema
+      ? []
+      : [
+          {
+            instancePath: '',
+            schemaPath: '',
+            keyword: 'false schema',
+            params: {},
+            message: 'is disallowed',
+          },
+        ]
+  let validate = validators.get(schema)
+  if (!validate) {
+    validate = validator().compile(schema)
+    validators.set(schema, validate)
+  }
+  return validate(tree) ? [] : (validate.errors ?? [])
+}
+
+function errorPath(error: ErrorObject): string[] {
+  const path = error.instancePath
+    .split('/')
+    .slice(1)
+    .map((part) => part.replaceAll('~1', '/').replaceAll('~0', '~'))
+  const key =
+    error.params.missingProperty ??
+    error.params.additionalProperty ??
+    error.params.unevaluatedProperty ??
+    error.params.propertyName ??
+    error.propertyName
+  if (typeof key === 'string') path.push(key)
+  return path
+}
+
+/** The tree format is checked first: the schema's rules assume it. */
+function treeProblems(
+  tree: ParameterTree,
+  schema?: ConfigurationSchema
+): DescribedProblem[] {
+  if (!validateTree(tree))
+    return describeProblems(
+      parameterTreeSchema,
+      validateTree.errors ?? [],
+      tree
+    )
+  if (schema === undefined) return []
+  return describeProblems(schema, schemaErrors(schema, tree), tree)
+}
+
+function describeProblems(
+  root: ConfigurationSchema,
+  errors: ErrorObject[],
+  tree: ParameterTree,
+  entrySchema?: ConfigurationSchema
+): DescribedProblem[] {
+  // An `if` failure only repeats the failure of the branch it selected.
+  return errors
+    .flatMap((error) => (error.keyword === 'if' ? [] : [error]))
+    .map((error) => {
+      const path = errorPath(error)
+      // The rule that failed (Ajv's verbose mode); the shared tree format's
+      // rules describe the file format, not the backend's entries.
+      const rule =
+        isSchema(error.parentSchema) &&
+        typeof error.parentSchema === 'object' &&
+        !parameterTreeSchemas.has(error.parentSchema)
+          ? error.parentSchema
+          : undefined
+      const owner =
+        path.length < 2
+          ? undefined
+          : parameterTreeAtPath(tree, path.slice(0, -2))?.[
+              path[path.length - 2]
+            ]
+      const fieldPath = isParameterLeaf(owner) ? path.slice(0, -1) : path
+      const key = fieldPath.at(-1)
+      const fields =
+        key === undefined
+          ? []
+          : configurationKeyRules(
+              configurationEntryRules(root, fieldPath.slice(0, -1)),
+              key
+            )
+      const entryRules = [entrySchema, ...fields.map(({ schema }) => schema)]
+        .filter(isSchema)
+        .flatMap((schema) => backendRules(root, schema))
+      const details = [...(rule ? [rule] : []), ...entryRules]
+      const node =
+        key === undefined
+          ? undefined
+          : parameterTreeAtPath(tree, fieldPath.slice(0, -1))?.[key]
+      const description =
+        firstString(entryRules, 'description') ??
+        (isParameterLeaf(node) && node.documentation
+          ? node.documentation
+          : undefined)
+      const form = valueKeywords.has(error.keyword)
+        ? firstString(rule ? [rule] : [], 'description')
+        : undefined
+      return {
+        path: fieldPath,
+        location: path.join(' / ') || 'Configuration',
+        message: form ?? plainMessage(error),
+        description,
+        documentationUrl: details.map(documentationUrl).find(Boolean),
+      }
+    })
+}
+
+function validationError(
+  problems: DescribedProblem[]
+): ConfigurationValidationError {
+  return new ConfigurationValidationError(
+    [
+      ...new Set(
+        problems.map(
+          ({ location, message, description }) =>
+            `${location}: ${sentences([message, description === message ? undefined : description])}`
+        )
+      ),
+    ].join('\n'),
+    problems.find(({ documentationUrl }) => documentationUrl)?.documentationUrl
+  )
+}
+
+/** A failure in plain words, for a rule without a description of its own. */
+function plainMessage(error: ErrorObject): string {
+  if (error.keyword === 'enum')
+    return `choose one of ${error.params.allowedValues
+      .map((value: unknown) => JSON.stringify(value))
+      .join(', ')}`
+  if (error.keyword === 'const')
+    return `enter ${JSON.stringify(error.params.allowedValue)}`
+  if (error.keyword === 'required')
+    return `${error.params.missingProperty} is required`
+  if (error.keyword === 'additionalProperties') return 'not allowed here'
+  return error.message ?? 'invalid'
+}
+
+/** Joins texts as sentences, each ending with its own full stop. */
+function sentences(texts: (string | undefined)[]) {
+  return texts
+    .filter((text): text is string => !!text?.trim())
+    .map((text) => (/[.!?]$/.test(text) ? text : `${text}.`))
+    .join(' ')
+}
+
+function documentationUrl(schema: SchemaObject): string | undefined {
+  const externalDocs = schema.externalDocs
+  const urls = [
+    schema.documentation_url,
+    externalDocs && typeof externalDocs === 'object' && 'url' in externalDocs
+      ? externalDocs.url
+      : undefined,
+  ]
+  return urls.find(
+    (url): url is string =>
+      typeof url === 'string' && /^https?:\/\//i.test(url) && URL.canParse(url)
+  )
+}
+
+/** Validate an insertion against the full schema. New sections can be filled in the draft. */
+function configurationEntryErrors(
+  schema: ConfigurationSchema,
+  tree: ParameterTree,
+  parentPath: string[],
+  key: string,
+  entry: ParameterNode,
+  draft = false
+) {
+  const candidate = structuredClone(tree)
+  const parent = parameterTreeAtPath(candidate, parentPath)
+  if (!parent || key in parent) return
+  parent[key] = entry
+  const path = [...parentPath, key]
+  const errors = newConfigurationErrors(
+    schema,
+    tree,
+    candidate,
+    (error, field) => {
+      if (!path.every((part, index) => field[index] === part)) return false
+      if (isParameterTree(entry) && error.keyword === 'required') return true
+      if (!draft || field.length <= path.length || field.at(-1) !== 'value')
+        return false
+      const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
+      return (
+        isParameterLeaf(owner?.[field[field.length - 2]]) &&
+        [
+          'pattern',
+          'format',
+          'minLength',
+          'maxLength',
+          'enum',
+          'const',
+        ].includes(error.keyword)
+      )
+    }
+  )
+  return { errors, candidate }
 }
 
 function newConfigurationErrors(
@@ -292,17 +756,6 @@ function newConfigurationErrors(
     return !accepts(error, field)
   })
 }
-
-type SchemaObject = Exclude<ConfigurationSchema, boolean>
-const isSchema = (value: unknown): value is ConfigurationSchema =>
-  typeof value === 'boolean' ||
-  (typeof value === 'object' && value !== null && !Array.isArray(value))
-const schemaMap = (value: unknown): Record<string, ConfigurationSchema> =>
-  value && typeof value === 'object'
-    ? Object.fromEntries(
-        Object.entries(value).filter(([, schema]) => isSchema(schema))
-      )
-    : {}
 
 function localReference(
   root: ConfigurationSchema,
@@ -356,12 +809,6 @@ function rules(
   ]
 }
 
-export type ConfigurationEntryRule = {
-  name?: string
-  pattern?: string
-  schema: ConfigurationSchema
-}
-
 function children(
   root: ConfigurationSchema,
   schema: ConfigurationSchema
@@ -386,57 +833,9 @@ function children(
   return entries
 }
 
-export function configurationEntryRules(
-  root: ConfigurationSchema,
-  path: string[]
-) {
-  let schemas = [root]
-  for (const segment of path) {
-    schemas = schemas.flatMap((schema) => {
-      const entries = children(root, schema)
-      const matching = entries.filter(
-        (entry) =>
-          entry.name === segment ||
-          (entry.pattern && new RegExp(entry.pattern, 'u').test(segment))
-      )
-      return (
-        matching.length
-          ? matching
-          : entries.filter((entry) => !entry.name && !entry.pattern)
-      ).map(({ schema }) => schema)
-    })
-    // A conditional branch that names a section without describing it falls
-    // back to `true`, which adds nothing beside the section's own schema.
-    if (schemas.some((schema) => schema !== true))
-      schemas = schemas.filter((schema) => schema !== true)
-  }
-  return schemas.flatMap((schema) => children(root, schema))
-}
-
-/** Fields useful for seeding an entry while leaving full validation to Ajv. */
-export function configurationEntryHints(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema
-) {
-  // Apply local constraints after inherited hints so a generic reference
-  // does not replace a field's enum or default.
-  const constraints = rules(root, schema).reverse()
-  const fields = Object.assign(
-    {},
-    ...constraints.map((rule) => schemaMap(rule.properties))
-  ) as Record<string, ConfigurationSchema>
-  const required = new Set(
-    constraints.flatMap((rule) =>
-      Array.isArray(rule.required) ? rule.required : []
-    )
-  )
-  const leaf = Object.hasOwn(fields, 'value') || required.has('value')
-  const hint = Object.assign({}, ...constraints) as SchemaObject
-  const value = typeof fields.value === 'object' ? fields.value : {}
-  const editor =
-    typeof fields.editor === 'object' ? schemaMap(fields.editor.properties) : {}
-  const kind = typeof editor.kind === 'object' ? editor.kind.const : undefined
-  return { leaf, fields, hint, value, kind, required }
+/** The rules of a schema, most local first, without the shared tree schema's. */
+function backendRules(root: ConfigurationSchema, schema: ConfigurationSchema) {
+  return rules(root, schema).filter((rule) => !parameterTreeSchemas.has(rule))
 }
 
 function configurationChoiceSource(
@@ -454,223 +853,10 @@ function configurationChoiceSource(
   return Array.isArray(path) ? path : undefined
 }
 
-/** Choices come from the current effective tree, including unsaved edits. */
-export function configurationKeyChoices(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema,
-  tree: ParameterTree
-): string[] | undefined {
-  const source = configurationChoiceSource(root, schema)
-  if (source === undefined) return
-  const { enum: choices } = configurationEntryHints(root, schema).value
-  const keys = sectionKeys(tree, source)
-  return Array.isArray(choices)
-    ? keys.filter((key) => choices.includes(key))
-    : keys
-}
-
-export function configurationSettingType(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema
-) {
-  const { fields, kind, value } = configurationEntryHints(root, schema)
-  const pattern =
-    typeof fields.pattern_description === 'object'
-      ? fields.pattern_description.const
-      : undefined
-  if (configurationChoiceSource(root, schema) !== undefined) return 'selection'
-  if (pattern === '[Bool]' || kind === 'boolean') return 'bool'
-  if (pattern === '[FileName]') return 'file'
-  if (pattern === '[DirectoryName]') return 'directory'
-  if (typeof pattern === 'string' && pattern.startsWith('[Integer'))
-    return 'integer'
-  if (typeof pattern === 'string' && pattern.startsWith('[Double'))
-    return 'double'
-  if (kind === 'integer') return 'integer'
-  if (kind === 'number') return 'double'
-  if (kind === 'multiline') return 'multiline'
-  if (kind === 'text') return 'text'
-  if (kind === 'selection' || Array.isArray(value.enum))
-    return Array.isArray(value.enum) &&
-      value.enum.length === 2 &&
-      value.enum.includes('true') &&
-      value.enum.includes('false') &&
-      kind !== 'selection'
-      ? 'bool'
-      : 'selection'
-}
-
-export function configurationEntryAlternatives(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema
-): ConfigurationSchema[] {
-  if (configurationEntryHints(root, schema).leaf) return [schema]
-  for (const rule of rules(root, schema)) {
-    const alternatives = rule.anyOf ?? rule.oneOf
-    if (Array.isArray(alternatives))
-      return alternatives
-        .filter((alternative) => isSchema(alternative) && alternative !== false)
-        .map((alternative) => ({ allOf: [schema, alternative] }))
-  }
-  return [schema]
-}
-
-export function seedConfigurationSection(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema,
-  leaf: (schema: ConfigurationSchema) => ParameterLeaf,
-  seen = new Set<ConfigurationSchema>()
-): ParameterTree {
-  if (seen.has(schema)) return {}
-  const { fields, hint, required } = configurationEntryHints(root, schema)
-  const section = isParameterTree(hint.default)
-    ? structuredClone(hint.default)
-    : {}
-  const ancestors = new Set(seen).add(schema)
-  for (const key of required) {
-    if (typeof key !== 'string' || Object.hasOwn(section, key)) continue
-    const child = fields[key]
-    if (key === '__extra' || child === false) continue
-    const entry =
-      child !== undefined && !configurationEntryHints(root, child).leaf
-        ? seedConfigurationSection(root, child, leaf, ancestors)
-        : leaf(child ?? true)
-    Object.defineProperty(section, key, {
-      value: entry,
-      writable: true,
-      configurable: true,
-      enumerable: true,
-    })
-  }
-  return section
-}
-
-export function configurationLeafDefaults(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema,
-  leaf: ParameterLeaf
-): ParameterLeaf {
-  const { fields, hint } = configurationEntryHints(root, schema)
-  const result = isParameterLeaf(hint.default)
-    ? structuredClone(hint.default)
-    : hint.additionalProperties === false
-      ? (Object.fromEntries(
-          Object.entries(leaf).filter(([field]) => Object.hasOwn(fields, field))
-        ) as ParameterLeaf)
-      : { ...leaf }
-  for (const [field, constraints] of Object.entries(fields))
-    if (
-      typeof constraints === 'object' &&
-      (Object.hasOwn(constraints, 'const') ||
-        Object.hasOwn(constraints, 'default'))
-    )
-      Object.assign(result, {
-        [field]: constraints.const ?? constraints.default,
-      })
-  return result
-}
-
-/** The help a configuration editor shows for one entry. */
-export type ConfigurationFieldHelp = {
-  /** Its display name, such as "Host" for an entry of Hosts. */
-  title?: string
-  /** What the entry is for. */
-  description?: string
-  /** The form its value takes: the `description` of its `value`. */
-  form?: string
-  /** Its allowed values: an `x-coral-keys-of` section's names, else the `enum` of its `value`. */
-  choices?: string[]
-  /** The first of its `value`'s `examples`. */
-  example?: string
-}
-
-/**
- * Collects the help a backend's configuration schema gives for one entry.
- *
- * @param root - The configuration schema the backend publishes.
- * @param path - The path of the section holding the entry.
- * @param key - The entry's name in that section.
- * @param tree - The effective tree, needed for choices that name another section's keys.
- * @returns The entry's help; empty when the schema says nothing about it.
- */
-export function configurationFieldHelp(
-  root: ConfigurationSchema,
-  path: string[],
-  key: string,
-  tree?: ParameterTree
-): ConfigurationFieldHelp {
-  const entry = entryForKey(configurationEntryRules(root, path), key)
-  return entry === undefined
-    ? {}
-    : configurationSchemaHelp(root, entry.schema, tree)
-}
-
-/**
- * Collects the help a backend's configuration schema gives for the entries
- * one of its rules describes, such as a choice of the **+** menu.
- *
- * @param root - The configuration schema the backend publishes.
- * @param schema - The rule's schema, from `configurationEntryRules`.
- * @param tree - The effective tree, needed for choices that name another section's keys.
- * @returns The rule's help; empty when the schema says nothing about it.
- */
-export function configurationSchemaHelp(
-  root: ConfigurationSchema,
-  schema: ConfigurationSchema,
-  tree?: ParameterTree
-): ConfigurationFieldHelp {
-  const own = backendRules(root, schema)
-  const values = own.flatMap((rule) => {
-    const value = schemaMap(rule.properties).value
-    return value === undefined ? [] : backendRules(root, value)
-  })
-  const enumChoices = values
-    .map((rule) => rule.enum)
-    .find(
-      (options): options is string[] =>
-        Array.isArray(options) &&
-        options.every((option) => typeof option === 'string')
-    )
-  const keyChoices =
-    tree === undefined ? undefined : configurationKeyChoices(root, schema, tree)
-  const examples = values.map((rule) => rule.examples).find(Array.isArray)
-  return {
-    title: firstString(own, 'title'),
-    description: firstString(own, 'description'),
-    form: firstString(values, 'description'),
-    choices: keyChoices ?? enumChoices,
-    example: examples?.find((example) => typeof example === 'string'),
-  }
-}
-
-// ── Private helpers ──
-
-// Every schema object of the shared ParameterTree schema: its descriptions
-// explain the tree format ("Current string value sent to the backend."), not
-// the backend's entries, so help never quotes them.
-const parameterTreeSchemas = new WeakSet<object>()
-collectSchemaObjects(parameterTreeSchema, parameterTreeSchemas)
-
 function collectSchemaObjects(value: unknown, into: WeakSet<object>) {
   if (!value || typeof value !== 'object' || into.has(value)) return
   into.add(value)
   for (const child of Object.values(value)) collectSchemaObjects(child, into)
-}
-
-/** The rules of a schema, most local first, without the shared tree schema's. */
-function backendRules(root: ConfigurationSchema, schema: ConfigurationSchema) {
-  return rules(root, schema).filter((rule) => !parameterTreeSchemas.has(rule))
-}
-
-/** The rule for a key: its fixed name, else a matching pattern, else the fallback. */
-function entryForKey(entries: ConfigurationEntryRule[], key: string) {
-  return (
-    entries.find((entry) => entry.name === key) ??
-    entries.find(
-      (entry) => entry.pattern && new RegExp(entry.pattern, 'u').test(key)
-    ) ??
-    entries.find((entry) => !entry.name && !entry.pattern)
-  )
 }
 
 function firstString(schemas: SchemaObject[], keyword: string) {
