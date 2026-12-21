@@ -214,6 +214,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       path: info.outputPath('gridstack-dashboard.png'),
       scale: 'css',
     })
+    await panel.getByRole('region', { name: 'Dashboard grid' }).hover()
     await panel
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Graph editor', exact: true })
