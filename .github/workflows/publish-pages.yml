@@ -12,7 +12,11 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: publish-documentation-website
+  # A skipped fork or failed build must not displace a queued deployment.
+  group: >-
+    publish-documentation-${{ github.ref }}-
+    ${{ github.event.workflow_run.head_repository.id || github.event.repository.id }}-
+    ${{ github.event.workflow_run.conclusion || 'success' }}
   cancel-in-progress: false
 
 jobs:
