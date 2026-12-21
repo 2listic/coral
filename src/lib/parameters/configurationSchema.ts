@@ -18,7 +18,8 @@ import {
 } from './parameterFileFormat'
 
 function validator() {
-  return new Ajv2020({ strict: false, allErrors: true })
+  // verbose: each failure carries its rule (`parentSchema`), whose description words the problem.
+  return new Ajv2020({ strict: false, allErrors: true, verbose: true })
     .addKeyword(configurationKeyKeyword)
     .addSchema(parameterTreeSchema)
 }
@@ -93,15 +94,28 @@ function documentationUrl(schema: SchemaObject): string | undefined {
 export type ConfigurationProblem = {
   /** The entry's path: a leaf whose value fails, a section, or an entry still missing. */
   path: string[]
-  /** What the failing rule expects, then the entry's description when it has one. */
+  /** What the entry must be: the failing rule's own description when it has one. */
   message: string
 }
 
 type DescribedProblem = ConfigurationProblem & {
   /** Where the failure lies, as the joined message names it, e.g. `binary / value`. */
   location: string
+  /** What the entry is for, added to the joined message, which has no field help beside it. */
+  description?: string
   documentationUrl?: string
 }
+
+// Failures of a value: the failing rule describes the value's form.
+const valueKeywords = new Set([
+  'pattern',
+  'format',
+  'minLength',
+  'maxLength',
+  'enum',
+  'const',
+  'type',
+])
 
 function describeValidationErrors(
   root: ConfigurationSchema,
@@ -118,7 +132,10 @@ function validationError(
   return new ConfigurationValidationError(
     [
       ...new Set(
-        problems.map(({ location, message }) => `${location}: ${message}`)
+        problems.map(
+          ({ location, message, description }) =>
+            `${location}: ${sentences([message, description === message ? undefined : description])}`
+        )
       ),
     ].join('\n'),
     problems.find(({ documentationUrl }) => documentationUrl)?.documentationUrl
@@ -131,53 +148,58 @@ function describeProblems(
   tree: ParameterTree,
   entrySchema?: ConfigurationSchema
 ): DescribedProblem[] {
-  return errors.map((error) => {
-    const path = errorPath(error)
-    const schemaPath = error.schemaPath.split('/')
-    schemaPath.pop()
-    const owner =
-      path.length < 2
-        ? undefined
-        : parameterTreeAtPath(tree, path.slice(0, -2))?.[path[path.length - 2]]
-    const fieldPath = isParameterLeaf(owner) ? path.slice(0, -1) : path
-    const key = fieldPath.at(-1)
-    const fields =
-      key === undefined
-        ? []
-        : configurationEntryRules(root, fieldPath.slice(0, -1)).filter(
-            ({ name, pattern }) =>
-              name === key || (pattern && new RegExp(pattern, 'u').test(key))
-          )
-    const details = [
-      localReference(root, schemaPath.join('/')),
-      entrySchema,
-      ...fields.map(({ schema }) => schema),
-    ]
-      .filter(isSchema)
-      .flatMap((schema) => rules(root, schema))
-    const node =
-      key === undefined
-        ? undefined
-        : parameterTreeAtPath(tree, fieldPath.slice(0, -1))?.[key]
-    const description =
-      details.find(
-        ({ description }) =>
-          typeof description === 'string' && description.trim()
-      )?.description ?? (isParameterLeaf(node) ? node.documentation : undefined)
-    let expected = error.message
-    if (error.keyword === 'enum')
-      expected = `choose one of ${error.params.allowedValues
-        .map((value: unknown) => JSON.stringify(value))
-        .join(', ')}`
-    else if (error.keyword === 'const')
-      expected = `enter ${JSON.stringify(error.params.allowedValue)}`
-    return {
-      path: fieldPath,
-      location: path.join(' / ') || 'Configuration',
-      message: [expected, description].filter(Boolean).join('. '),
-      documentationUrl: details.map(documentationUrl).find(Boolean),
-    }
-  })
+  // An `if` failure only repeats the failure of the branch it selected.
+  return errors
+    .flatMap((error) => (error.keyword === 'if' ? [] : [error]))
+    .map((error) => {
+      const path = errorPath(error)
+      // The rule that failed (Ajv's verbose mode); the shared tree format's
+      // rules describe the file format, not the backend's entries.
+      const rule =
+        isSchema(error.parentSchema) &&
+        typeof error.parentSchema === 'object' &&
+        !parameterTreeSchemas.has(error.parentSchema)
+          ? error.parentSchema
+          : undefined
+      const owner =
+        path.length < 2
+          ? undefined
+          : parameterTreeAtPath(tree, path.slice(0, -2))?.[
+              path[path.length - 2]
+            ]
+      const fieldPath = isParameterLeaf(owner) ? path.slice(0, -1) : path
+      const key = fieldPath.at(-1)
+      const fields =
+        key === undefined
+          ? []
+          : configurationEntryRules(root, fieldPath.slice(0, -1)).filter(
+              ({ name, pattern }) =>
+                name === key || (pattern && new RegExp(pattern, 'u').test(key))
+            )
+      const entryRules = [entrySchema, ...fields.map(({ schema }) => schema)]
+        .filter(isSchema)
+        .flatMap((schema) => backendRules(root, schema))
+      const details = [...(rule ? [rule] : []), ...entryRules]
+      const node =
+        key === undefined
+          ? undefined
+          : parameterTreeAtPath(tree, fieldPath.slice(0, -1))?.[key]
+      const description =
+        firstString(entryRules, 'description') ??
+        (isParameterLeaf(node) && node.documentation
+          ? node.documentation
+          : undefined)
+      const form = valueKeywords.has(error.keyword)
+        ? firstString(rule ? [rule] : [], 'description')
+        : undefined
+      return {
+        path: fieldPath,
+        location: path.join(' / ') || 'Configuration',
+        message: form ?? plainMessage(error),
+        description,
+        documentationUrl: details.map(documentationUrl).find(Boolean),
+      }
+    })
 }
 
 export function assertConfiguration(
@@ -732,6 +754,28 @@ function entryForKey(entries: ConfigurationEntryRule[], key: string) {
     ) ??
     entries.find((entry) => !entry.name && !entry.pattern)
   )
+}
+
+/** A failure in plain words, for a rule without a description of its own. */
+function plainMessage(error: ErrorObject): string {
+  if (error.keyword === 'enum')
+    return `choose one of ${error.params.allowedValues
+      .map((value: unknown) => JSON.stringify(value))
+      .join(', ')}`
+  if (error.keyword === 'const')
+    return `enter ${JSON.stringify(error.params.allowedValue)}`
+  if (error.keyword === 'required')
+    return `${error.params.missingProperty} is required`
+  if (error.keyword === 'additionalProperties') return 'not allowed here'
+  return error.message ?? 'invalid'
+}
+
+/** Joins texts as sentences, each ending with its own full stop. */
+function sentences(texts: (string | undefined)[]) {
+  return texts
+    .filter((text): text is string => !!text?.trim())
+    .map((text) => (/[.!?]$/.test(text) ? text : `${text}.`))
+    .join(' ')
 }
 
 function firstString(schemas: SchemaObject[], keyword: string) {
