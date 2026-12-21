@@ -24,13 +24,17 @@
     configurationEntryAlternatives,
     configurationEntryHints,
     configurationEntryRules,
+    configurationFieldHelp,
     configurationKeyChoices,
+    configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
     preservesConfiguration,
     seedConfigurationSection,
+    type ConfigurationFieldHelp,
   } from '../parameters/configurationSchema'
   import ConfigurationError from './ConfigurationError.svelte'
+  import FieldHelp from './FieldHelp.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
   import {
     isBooleanParameter,
@@ -377,20 +381,10 @@
     return { value, choices, keyChoices }
   }
 
-  function schemaHelp(path: string[], key: string) {
-    const root = configurationSchema
-    if (root === undefined) return
-    const entries = configurationEntryRules(root, path)
-    const matching =
-      entries.find((entry) => entry.name === key) ??
-      entries.find(
-        (entry) => entry.pattern && new RegExp(entry.pattern, 'u').test(key)
-      ) ??
-      entries.find((entry) => !entry.name && !entry.pattern)
-    if (!matching) return
-    const { hint, value } = configurationEntryHints(root, matching.schema)
-    const description = hint.description ?? value.description
-    return typeof description === 'string' ? description : undefined
+  function fieldHelp(path: string[], key: string): ConfigurationFieldHelp {
+    return configurationSchema === undefined
+      ? {}
+      : configurationFieldHelp(configurationSchema, path, key, parameters)
   }
 
   function schemaSelections(path: string[], tree: ParameterTree) {
@@ -516,9 +510,11 @@
       const { name, pattern } = rule
       if (declaredSettingsOnly && !name) continue
       if (name && name in tree) continue
+      const { title, description } = configurationSchemaHelp(root, rule.schema)
+      // A native option holds one line: the description's first sentence.
+      const summary = description?.split(/(?<=\.)\s/)[0] ?? title
       for (const schema of configurationEntryAlternatives(root, rule.schema)) {
         const { leaf, hint } = configurationEntryHints(root, schema)
-        const title = typeof hint.title === 'string' ? hint.title : undefined
         const preferred =
           configurationSettingType(root, schema) ?? (name ? 'text' : undefined)
         for (const { type, label } of genericChoices) {
@@ -532,7 +528,9 @@
             continue
           const choice = {
             type,
-            label: title ?? (name ? `${name} (${label})` : label),
+            label: name
+              ? `${name} (${label})${summary ? ` — ${summary}` : ''}`
+              : (title ?? label),
             name,
             pattern,
             schema,
@@ -947,7 +945,9 @@
         {@const canReset =
           !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
-          {@const documentation = val.documentation || schemaHelp(path, key)}
+          {@const help = fieldHelp(path, key)}
+          {@const documentation =
+            val.documentation || help.description || help.title}
           {@const exposure = exposureAt([...path, key])}
           {@const inputLocked = readOnly || Boolean(exposure?.input)}
           {@const inputType =
@@ -964,12 +964,13 @@
           {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
           <div class="param-leaf">
-            {#if documentation}
-              <span
-                class="param-doc"
-                class:extra={val.__extra}
-                title={documentation}>i</span
-              >
+            {#if documentation || help.form || help.example}
+              <FieldHelp
+                name={key}
+                text={documentation}
+                {help}
+                extra={val.__extra}
+              />
             {:else}
               <span class="param-doc-space"></span>
             {/if}
@@ -1033,6 +1034,7 @@
                   id={fieldId}
                   type="number"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   min={val.editor?.minimum}
                   max={val.editor?.maximum}
@@ -1053,6 +1055,7 @@
                   id={fieldId}
                   rows="5"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   oninput={(event) => {
                     val.value = event.currentTarget.value
@@ -1064,6 +1067,7 @@
                   id={fieldId}
                   type="text"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
@@ -1117,9 +1121,16 @@
             </span>
           </div>
         {:else}
+          {@const help = fieldHelp(path, key)}
           <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
             <summary class:extra={isExtraNode(val)}>
-              <span title={schemaHelp(path, key)}>{key}</span>
+              <span>{key}</span>
+              {#if help.title && help.title.toLowerCase() !== key.toLowerCase()}
+                <span class="section-title">{help.title}</span>
+              {/if}
+              {#if help.description}
+                <FieldHelp name={key} text={help.description} {help} />
+              {/if}
               {#if !declaredSettingsOnly}
                 <button
                   type="button"
@@ -1407,8 +1418,7 @@
   }
 
   summary.extra,
-  .param-name.extra,
-  .param-doc.extra {
+  .param-name.extra {
     color: var(--link-color);
   }
 
@@ -1498,18 +1508,9 @@
     flex: 0 0 1.2rem;
   }
 
-  .param-doc {
-    flex: 0 0 auto;
-    width: 1.2rem;
-    height: 1.2rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--primary-color);
-    border: 1px solid var(--xy-edge-stroke, #555);
-    font-size: 0.7rem;
-    /* cursor: help; */
+  .section-title {
+    font-weight: normal;
+    opacity: 0.7;
   }
 
   .section-modal {
@@ -1548,6 +1549,12 @@
   .add-setting:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  /* The + placeholder is what the closed button draws, so it stays centred;
+     the long entry labels read from the left. */
+  .add-setting option:not(:first-child) {
+    text-align: left;
   }
 
   .section-modal h2 {

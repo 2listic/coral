@@ -240,3 +240,118 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
     await app.close()
   }
 })
+
+test('explains each field from the backend schema', async ({}, info) => {
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: info.outputPath('configuration'),
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    const addSection = async (name: string, type: string, under: string) => {
+      await settings
+        .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
+        .selectOption({ label: type })
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await addSection('local', 'Host', 'Hosts')
+    await addSection('solver', 'Executable', 'Executables')
+    const solver = settings.locator('summary').filter({ hasText: /^solver/ })
+    await expect(solver).toContainText('Executable')
+    await solver.locator('span').first().click()
+
+    const about = settings.getByRole('button', {
+      name: 'About binary',
+      exact: true,
+    })
+    const help = settings.getByRole('tooltip')
+    await expect(help).toHaveCount(0)
+    await about.hover()
+    await expect(help).toBeVisible()
+    await expect(help).toContainText(
+      'Absolute path on the selected host to the executable.'
+    )
+    await expect(help).toContainText('An absolute path, starting with /.')
+    await expect(help).toContainText('e.g. /usr/bin/python3')
+    await page.mouse.move(0, 0)
+    await expect(help).toBeHidden()
+
+    await about.focus()
+    await expect(help).toBeVisible()
+    await about.press('Escape')
+    await expect(help).toBeHidden()
+
+    await expect(
+      settings.getByRole('textbox', { name: 'binary', exact: true })
+    ).toHaveAttribute('placeholder', '/usr/bin/python3')
+    const addToSolver = settings.getByRole('combobox', {
+      name: 'Add setting to Executables / solver',
+      exact: true,
+    })
+    await expect(addToSolver.locator('option')).toContainText([
+      'display_name (Text) — Name shown for this executable in the palette.',
+    ])
+    await addToSolver.selectOption({
+      label:
+        'environment (Section) — Environment variables passed to the executable and its MPI launcher.',
+    })
+    await settings
+      .getByRole('textbox', { name: 'Section name' })
+      .fill('environment')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    const addVariable = settings.getByRole('combobox', {
+      name: 'Add setting to Executables / solver / environment',
+      exact: true,
+    })
+    await expect(
+      addVariable.locator('option').filter({ hasText: /^Text$/ })
+    ).toHaveCount(1)
+
+    // An argument has no help of its own: no ⓘ, not the tree format's text.
+    await addToSolver.selectOption({
+      label:
+        'argv (Section) — Ordered arguments numbered consecutively from zero, one string per argument.',
+    })
+    await settings.getByRole('textbox', { name: 'Section name' }).fill('argv')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings
+      .getByRole('combobox', {
+        name: 'Add setting to Executables / solver / argv',
+        exact: true,
+      })
+      .selectOption({ label: 'Text' })
+    await settings.getByRole('textbox', { name: 'Parameter name' }).fill('0')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings
+      .locator('summary')
+      .filter({ hasText: /^argv/ })
+      .locator('span')
+      .first()
+      .click()
+    await expect(
+      settings.getByRole('textbox', { name: '0', exact: true })
+    ).toBeVisible()
+    await expect(
+      settings.getByRole('button', { name: 'About 0', exact: true })
+    ).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})

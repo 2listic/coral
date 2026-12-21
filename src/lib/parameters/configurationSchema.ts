@@ -405,6 +405,10 @@ export function configurationEntryRules(
           : entries.filter((entry) => !entry.name && !entry.pattern)
       ).map(({ schema }) => schema)
     })
+    // A conditional branch that names a section without describing it falls
+    // back to `true`, which adds nothing beside the section's own schema.
+    if (schemas.some((schema) => schema !== true))
+      schemas = schemas.filter((schema) => schema !== true)
   }
   return schemas.flatMap((schema) => children(root, schema))
 }
@@ -564,4 +568,113 @@ export function configurationLeafDefaults(
         [field]: constraints.const ?? constraints.default,
       })
   return result
+}
+
+/** The help a configuration editor shows for one entry. */
+export type ConfigurationFieldHelp = {
+  /** Its display name, such as "Host" for an entry of Hosts. */
+  title?: string
+  /** What the entry is for. */
+  description?: string
+  /** The form its value takes: the `description` of its `value`. */
+  form?: string
+  /** Its allowed values: an `x-coral-keys-of` section's names, else the `enum` of its `value`. */
+  choices?: string[]
+  /** The first of its `value`'s `examples`. */
+  example?: string
+}
+
+/**
+ * Collects the help a backend's configuration schema gives for one entry.
+ *
+ * @param root - The configuration schema the backend publishes.
+ * @param path - The path of the section holding the entry.
+ * @param key - The entry's name in that section.
+ * @param tree - The effective tree, needed for choices that name another section's keys.
+ * @returns The entry's help; empty when the schema says nothing about it.
+ */
+export function configurationFieldHelp(
+  root: ConfigurationSchema,
+  path: string[],
+  key: string,
+  tree?: ParameterTree
+): ConfigurationFieldHelp {
+  const entry = entryForKey(configurationEntryRules(root, path), key)
+  return entry === undefined
+    ? {}
+    : configurationSchemaHelp(root, entry.schema, tree)
+}
+
+/**
+ * Collects the help a backend's configuration schema gives for the entries
+ * one of its rules describes, such as a choice of the **+** menu.
+ *
+ * @param root - The configuration schema the backend publishes.
+ * @param schema - The rule's schema, from `configurationEntryRules`.
+ * @param tree - The effective tree, needed for choices that name another section's keys.
+ * @returns The rule's help; empty when the schema says nothing about it.
+ */
+export function configurationSchemaHelp(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  tree?: ParameterTree
+): ConfigurationFieldHelp {
+  const own = backendRules(root, schema)
+  const values = own.flatMap((rule) => {
+    const value = schemaMap(rule.properties).value
+    return value === undefined ? [] : backendRules(root, value)
+  })
+  const enumChoices = values
+    .map((rule) => rule.enum)
+    .find(
+      (options): options is string[] =>
+        Array.isArray(options) &&
+        options.every((option) => typeof option === 'string')
+    )
+  const keyChoices =
+    tree === undefined ? undefined : configurationKeyChoices(root, schema, tree)
+  const examples = values.map((rule) => rule.examples).find(Array.isArray)
+  return {
+    title: firstString(own, 'title'),
+    description: firstString(own, 'description'),
+    form: firstString(values, 'description'),
+    choices: keyChoices ?? enumChoices,
+    example: examples?.find((example) => typeof example === 'string'),
+  }
+}
+
+// ── Private helpers ──
+
+// Every schema object of the shared ParameterTree schema: its descriptions
+// explain the tree format ("Current string value sent to the backend."), not
+// the backend's entries, so help never quotes them.
+const parameterTreeSchemas = new WeakSet<object>()
+collectSchemaObjects(parameterTreeSchema, parameterTreeSchemas)
+
+function collectSchemaObjects(value: unknown, into: WeakSet<object>) {
+  if (!value || typeof value !== 'object' || into.has(value)) return
+  into.add(value)
+  for (const child of Object.values(value)) collectSchemaObjects(child, into)
+}
+
+/** The rules of a schema, most local first, without the shared tree schema's. */
+function backendRules(root: ConfigurationSchema, schema: ConfigurationSchema) {
+  return rules(root, schema).filter((rule) => !parameterTreeSchemas.has(rule))
+}
+
+/** The rule for a key: its fixed name, else a matching pattern, else the fallback. */
+function entryForKey(entries: ConfigurationEntryRule[], key: string) {
+  return (
+    entries.find((entry) => entry.name === key) ??
+    entries.find(
+      (entry) => entry.pattern && new RegExp(entry.pattern, 'u').test(key)
+    ) ??
+    entries.find((entry) => !entry.name && !entry.pattern)
+  )
+}
+
+function firstString(schemas: SchemaObject[], keyword: string) {
+  return schemas
+    .map((schema) => schema[keyword])
+    .find((value): value is string => typeof value === 'string')
 }

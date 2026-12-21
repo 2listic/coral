@@ -36,6 +36,8 @@ validating the configuration. A missing or empty section supplies no choices.
 For server-side checks, the backend validates the reference against the
 same document.
 
+Editors show a configuration schema's annotations as help for the entry they describe: the entry's `title` names it, its `description` says what it is for, and its `value` schema's `description` and first string in `examples` give the form of the value and an example. A leaf's own `documentation` takes precedence over the entry's `description`. Annotations of the general parameter-tree schema describe the tree format, not the entry, and are not shown as help.
+
 When a discovery reply is structurally valid but its root configuration
 fails its published schema, the client must reject the reply and report a
 diagnostic identifying the invalid configuration. When a node template
