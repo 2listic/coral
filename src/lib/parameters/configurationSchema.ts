@@ -1,5 +1,10 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020'
+import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
+import {
+  configurationKeyKeyword,
+  keysOf,
+  sectionKeys,
+} from '../../../protocol/configurationKeys'
 import type {
   ConfigurationSchema,
   ParameterLeaf,
@@ -13,9 +18,9 @@ import {
 } from './parameterFileFormat'
 
 function validator() {
-  return new Ajv2020({ strict: false, allErrors: true }).addSchema(
-    parameterTreeSchema
-  )
+  return new Ajv2020({ strict: false, allErrors: true })
+    .addKeyword(configurationKeyKeyword)
+    .addSchema(parameterTreeSchema)
 }
 
 const validateTree = validator().getSchema(parameterTreeSchema.$id)!
@@ -430,6 +435,36 @@ export function configurationEntryHints(
   return { leaf, fields, hint, value, kind, required }
 }
 
+function configurationChoiceSource(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema
+): string[] | undefined {
+  const { value } = configurationEntryHints(root, schema)
+  const path = rules(root, value)
+    .map((rule) => rule[keysOf])
+    .find(
+      (candidate) =>
+        Array.isArray(candidate) &&
+        candidate.every((key) => typeof key === 'string')
+    )
+  return Array.isArray(path) ? path : undefined
+}
+
+/** Choices come from the current effective tree, including unsaved edits. */
+export function configurationKeyChoices(
+  root: ConfigurationSchema,
+  schema: ConfigurationSchema,
+  tree: ParameterTree
+): string[] | undefined {
+  const source = configurationChoiceSource(root, schema)
+  if (source === undefined) return
+  const { enum: choices } = configurationEntryHints(root, schema).value
+  const keys = sectionKeys(tree, source)
+  return Array.isArray(choices)
+    ? keys.filter((key) => choices.includes(key))
+    : keys
+}
+
 export function configurationSettingType(
   root: ConfigurationSchema,
   schema: ConfigurationSchema
@@ -439,6 +474,7 @@ export function configurationSettingType(
     typeof fields.pattern_description === 'object'
       ? fields.pattern_description.const
       : undefined
+  if (configurationChoiceSource(root, schema) !== undefined) return 'selection'
   if (pattern === '[Bool]' || kind === 'boolean') return 'bool'
   if (pattern === '[FileName]') return 'file'
   if (pattern === '[DirectoryName]') return 'directory'

@@ -149,3 +149,94 @@ for (const { withFile, destination, label } of cases) {
     }
   })
 }
+
+test('offers executable targets from the draft hosts', async ({}, info) => {
+  const xdg = info.outputPath('configuration')
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: xdg,
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    const addHost = settings.getByRole('combobox', {
+      name: 'Add setting to Hosts',
+      exact: true,
+    })
+    const addExecutable = settings.getByRole('combobox', {
+      name: 'Add setting to Executables',
+      exact: true,
+    })
+    const addSection = async (
+      label: string,
+      type: string,
+      select = addHost
+    ) => {
+      await select.selectOption({ label: type })
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(label)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await expect(addExecutable).toBeDisabled()
+    await addSection('local', 'Host')
+    await expect(addExecutable).toBeEnabled()
+    await addSection('worker', 'Host')
+    const workerSummary = settings
+      .locator('summary')
+      .filter({ hasText: /^worker/ })
+    await workerSummary.locator('span').first().click()
+    const worker = workerSummary.locator('..')
+    for (const field of ['workdir', 'rundir']) {
+      const directory = worker.getByLabel(field, { exact: true })
+      await directory.fill(info.outputPath('worker', field))
+      await directory.press('Tab')
+    }
+    await addSection('solver', 'Executable', addExecutable)
+    await settings.locator('summary').filter({ hasText: 'solver' }).click()
+    const target = settings.getByRole('combobox', {
+      name: 'target',
+      exact: true,
+    })
+    await expect(target.locator('option')).toHaveText(['local', 'worker'])
+    await target.selectOption('local')
+    await expect(
+      settings.getByRole('button', {
+        name: 'Delete section local',
+        exact: true,
+      })
+    ).toHaveCount(0)
+    await settings
+      .getByRole('button', { name: 'Rename section worker', exact: true })
+      .click()
+    await settings
+      .getByRole('textbox', { name: 'New section name' })
+      .fill('compute')
+    await settings.getByRole('button', { name: 'Rename', exact: true }).click()
+    await expect(target.locator('option')).toHaveText(['local', 'compute'])
+    await settings
+      .getByRole('button', { name: 'Delete section compute', exact: true })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await expect(target.locator('option')).toHaveText(['local'])
+    await expect(target).toHaveValue('local')
+  } finally {
+    await app.close()
+  }
+})
