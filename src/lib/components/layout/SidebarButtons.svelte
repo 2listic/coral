@@ -20,6 +20,7 @@
     LocalWorkflowTarget,
     RunArtifact,
     RunArtifactSource,
+    WorkflowDocument,
     WorkflowSource,
     SavedWorkflow,
   } from '../../types/executionService'
@@ -661,7 +662,7 @@
     return { ...network, version: 1 as const }
   }
 
-  const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
+  const workflowExecutionKey = (network: WorkflowDocument) =>
     JSON.stringify(network.workflow, function (key, value: unknown) {
       // Canvas labels, placement and serialization timestamps do not affect the run.
       if (
@@ -672,6 +673,14 @@
       if (this.workflow && key === 'date_time_utc') return undefined
       return value
     })
+
+  const submitDashboardRun = (draft: WorkflowDocument) =>
+    canvasRunState.track(
+      graphStackState.generation,
+      workflowExecutionKey(draft),
+      'submit',
+      () => workflowService.submit(draft, undefined, true)
+    )
 
   /**
    * Says why the dashboard cannot open now.
@@ -694,7 +703,13 @@
           : activeOrigin?.kind === 'archive'
             ? activeOrigin.source.name
             : graphStackState.currentLabel
-      await dashboard?.open(snapshotWorkflow(), label, configure)
+      await dashboard?.open(
+        snapshotWorkflow(),
+        label,
+        configure,
+        undefined,
+        canvasRunState.runId(graphStackState.generation)
+      )
     })
   }
 
@@ -1530,6 +1545,7 @@
     {graphActions}
     onvisibilitychange={(visible) => (dashboardOpen = visible)}
     beforerun={prepareWorkflowRun}
+    submitrun={submitDashboardRun}
     onsave={saveDashboard}
     onopen={accessOutput}
     localDirectory={activeOrigin?.kind === 'local'

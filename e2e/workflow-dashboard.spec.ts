@@ -1,13 +1,17 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
 test('runs a draft from exposed inputs and keeps the prepared workflow defaults', async ({}, info) => {
   const profile = info.outputPath('profile.json')
   const file = info.outputPath('dashboard-mock.json')
   await mkdir(dirname(profile), { recursive: true })
-  await copyFile(resolve('examples/workflows/dashboard-mock.json'), file)
-  const original = await readFile(file, 'utf8')
+  const fixture = JSON.parse(
+    await readFile(resolve('examples/workflows/dashboard-mock.json'), 'utf8')
+  )
+  fixture.workflow.nodes['0'].configuration.wait_ms = '6500'
+  const original = JSON.stringify(fixture)
+  await writeFile(file, original)
   await writeFile(
     profile,
     JSON.stringify({
@@ -78,6 +82,20 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     )
     await expect(panel.getByLabel('run_policy')).toHaveCount(0)
     await panel.getByRole('button', { name: 'Start run' }).click()
+    await expect(panel.getByRole('status')).toContainText('running')
+    const activeRunId = await panel.locator('code').innerText()
+    await panel
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Graph editor', exact: true })
+      .click()
+    await expect(panel).toBeHidden()
+    const stage = page.getByRole('group', {
+      name: 'Prepared stage',
+      exact: true,
+    })
+    await expect(stage).toHaveAttribute('data-run-state', 'running')
+    await open()
+    await expect(panel.getByRole('status')).toContainText(activeRunId)
     await expect(panel.getByRole('status')).toContainText('succeeded', {
       timeout: 30000,
     })

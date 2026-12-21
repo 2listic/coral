@@ -53,6 +53,7 @@
     type DashboardInputFile,
     type DashboardInputFileStatus,
     type RunArtifact,
+    type RunStatus,
     type WorkflowDocument,
   } from '../types/executionService'
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
@@ -96,6 +97,7 @@
     graphActions,
     onvisibilitychange,
     beforerun,
+    submitrun,
   }: {
     graphActions: Snippet<[boolean]>
     localDirectory?: string
@@ -103,6 +105,7 @@
     onopencsv: (_name: string, _content: string) => void
     onvisibilitychange: (_visible: boolean) => void
     beforerun: () => Promise<boolean>
+    submitrun: (_draft: WorkflowDocument) => Promise<RunStatus>
     onsave: (
       _dashboard: DashboardDocument,
       _before: DashboardDocument,
@@ -1473,7 +1476,7 @@
               throw new Error('Reopen the dashboard to select the input again.')
             leaf.value = value
           }
-          const result = await workflowService.submit(draft, undefined, true)
+          const result = await submitrun(draft)
           selectRun(result.run_id)
           break
         } catch (reason) {
