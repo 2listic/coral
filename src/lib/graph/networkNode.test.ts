@@ -38,6 +38,8 @@ import {
   setGroupExposure,
 } from './groupExposure'
 import { createOverloadNodeDefinition } from '../registry/overloadResolution'
+import { groupPortLabels } from './groupPortLabels'
+import { parameterHandle } from './handleIds'
 
 const makeCanvasNode = (
   id: string,
@@ -131,6 +133,48 @@ describe('networkNode utilities', () => {
       inputs: [{ node: '5', port: 'triangulation' }],
       outputs: [{ node: '5', port: 'triangulation' }],
     })
+  })
+
+  it('shows parameter group handles as field paths while retaining their IDs', () => {
+    const input = parameterHandle('input', ['parameters', 'end_s'])
+    const output = parameterHandle('output', ['results', 'pressure'])
+    const group = createNetworkNodeDefinition('Simulation Parameters', [], [])
+    group.group_ports = { inputs: [`3:${input}`], outputs: [`3:${output}`] }
+    group.group_bindings = {
+      inputs: [{ node: '3', port: input }],
+      outputs: [{ node: '3', port: output }],
+    }
+    group.inputs = [0]
+    group.outputs = [1]
+    group.arguments = [
+      {
+        connection_type: ConnectionType.INPUT,
+        name: `3:${input}`,
+        type: Type.DOUBLE,
+      },
+      {
+        connection_type: ConnectionType.OUTPUT,
+        name: `3:${output}`,
+        type: Type.DOUBLE,
+      },
+    ]
+
+    expect(groupPortLabels(group, 'inputs')[0]?.label).toBe(
+      'parameters / end_s'
+    )
+    expect(groupPortLabels(group, 'outputs')[0]?.label).toBe(
+      'results / pressure'
+    )
+    expect(group.group_ports).toEqual({
+      inputs: [`3:${input}`],
+      outputs: [`3:${output}`],
+    })
+
+    group.group_ports.outputs = ['Outlet pressure']
+    group.arguments[1].name = 'Outlet pressure'
+    expect(
+      groupPortLabels(group, 'outputs')[0]?.label ?? group.arguments[1].name
+    ).toBe('Outlet pressure')
   })
 
   it('finds no boundary ports in an empty graph', () => {
