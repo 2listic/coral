@@ -71,6 +71,7 @@ it('resolves nested sources, pins their revisions and persists a reference-only 
       ],
     },
   })
+  expect(executionWorkflow(resolved)).not.toHaveProperty('required_features')
 })
 
 it('links the advertised interface and uses its backend without importing standalone inputs', async () => {
@@ -101,6 +102,7 @@ it('links the advertised interface and uses its backend without importing standa
   const group = resolved.workflow.nodes[0]
   expect(group.workflow).toEqual(content.workflow)
   expect(executionWorkflow(resolved)).toMatchObject({
+    required_features: ['linked_workflow_profiles'],
     extensions: {
       linked_workflow_profiles: [{ node_path: ['0'], document: profile }],
     },
