@@ -36,6 +36,11 @@ import {
   rememberWorkflowMetadata,
   validateGraphData,
 } from '../graph/graphParser'
+import { dashboardKey, parseDashboards } from '../dashboard/model'
+import {
+  dashboardReferenceDiagnostics,
+  newDashboardReferenceError,
+} from '../dashboard/references'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
   isSubGraphNodeDefinition,
@@ -382,6 +387,33 @@ export const workflowService = {
     )
     const { network } = openWorkflow(document, definitions, true)
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    if (checkpoint) {
+      const layout = parseDashboards(network.extensions?.[dashboardKey])
+      if (layout) {
+        const diagnostics = dashboardReferenceDiagnostics(
+          layout,
+          network,
+          (type) => definitions[type] as StandardNodeDefinition | undefined
+        )
+        if (diagnostics.some(({ severity }) => severity === 'error')) {
+          const before = snapshotRootWorkflow()
+          const previous = parseDashboards(before.extensions?.[dashboardKey])
+          const priorRegistry: Record<string, unknown> = editorRegistry()
+          const issue = newDashboardReferenceError(
+            diagnostics,
+            previous
+              ? dashboardReferenceDiagnostics(
+                  previous,
+                  before,
+                  (type) =>
+                    priorRegistry[type] as StandardNodeDefinition | undefined
+                )
+              : []
+          )
+          if (issue) throw new Error(issue.message)
+        }
+      }
+    }
     const nodes = nodesFromProtocolToFlow(
       network.workflow.nodes,
       (type) => definitions[type] as StandardNodeDefinition

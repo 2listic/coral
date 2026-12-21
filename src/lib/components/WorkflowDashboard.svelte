@@ -26,6 +26,12 @@
     dashboardArtifactCatalog,
     dashboardPortCatalog,
   } from '../dashboard/catalog'
+  import {
+    dashboardArtifactKey as artifactKey,
+    dashboardFileDisplay as displayForFile,
+    dashboardReferenceDiagnostics,
+    newDashboardReferenceError,
+  } from '../dashboard/references'
   import { parameterAtPath } from '../parameters/parameterPorts'
   import {
     dashboardInputControls,
@@ -363,16 +369,6 @@
       ? dashboardPortCatalog(workflow, findDefinition, outputSections)
       : []
   )
-
-  function artifactKey({ node_path, name }: ArtifactSource) {
-    return JSON.stringify([node_path, name])
-  }
-
-  function displayForFile(name = '') {
-    if (/\.(png|jpe?g|gif|webp)$/i.test(name)) return 'image'
-    if (/\.csv$/i.test(name)) return 'csv_plot'
-    if (/\.mp4$/i.test(name)) return 'video'
-  }
 
   function toolLabel(tool: PaletteTool) {
     switch (tool.kind) {
@@ -1376,14 +1372,21 @@
       error = 'Configure the X and Y columns for each CSV plot before saving.'
       return false
     }
+    const before = JSON.parse(savedLayout) as DashboardDocument
+    if (workflow) {
+      const issue = newDashboardReferenceError(
+        dashboardReferenceDiagnostics(layout, workflow, findDefinition),
+        dashboardReferenceDiagnostics(before, workflow, findDefinition)
+      )
+      if (issue) {
+        error = issue.message
+        return false
+      }
+    }
     error = ''
     saving = true
     try {
-      const saved = await onsave(
-        layout,
-        JSON.parse(savedLayout) as DashboardDocument,
-        savedTemplates
-      )
+      const saved = await onsave(layout, before, savedTemplates)
       if (!saved) {
         error = 'Could not save dashboard changes. Try again.'
         return false

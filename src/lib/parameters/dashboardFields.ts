@@ -42,9 +42,16 @@ export type FindInputDefinition = (
 export function dashboardFields(
   network: WorkflowDocument,
   selected?: DashboardInputSource[],
-  findDefinition?: FindInputDefinition
+  findDefinition?: FindInputDefinition,
+  options?: { includeOccupied: boolean }
 ): InputGroup[] {
-  return collectFields(network.workflow, [], findDefinition, selected)
+  return collectFields(
+    network.workflow,
+    [],
+    findDefinition,
+    selected,
+    options?.includeOccupied ? { includeOccupied: true } : undefined
+  )
 }
 
 /** Find exposed inputs on individual nested nodes, even when their parent has no public port for them. */
@@ -98,6 +105,7 @@ function collectFields(
   boundary?: {
     exposed?: GroupBindings['inputs']
     blocked?: GroupBindings['inputs']
+    includeOccupied?: boolean
   },
   includeNested = false
 ): InputGroup[] {
@@ -124,10 +132,11 @@ function collectFields(
     const connected = incoming.get(key)
     const blocked = boundary?.blocked?.filter((binding) => binding.node === id)
     const connectedTo = (port: string | undefined, handle?: string) =>
-      (handle !== undefined && connected?.has(handle)) ||
-      blocked?.some(
-        (binding) => binding.port === port || binding.port === handle
-      )
+      !boundary?.includeOccupied &&
+      ((handle !== undefined && connected?.has(handle)) ||
+        blocked?.some(
+          (binding) => binding.port === port || binding.port === handle
+        ))
     const visible = (port: string | undefined, handle?: string) =>
       !permitted ||
       permitted.some(
@@ -152,6 +161,7 @@ function collectFields(
           findDefinition,
           descendants,
           {
+            includeOccupied: boundary?.includeOccupied,
             blocked: inputs.filter((_binding, index) =>
               connectedTo(portAt(index), `input-${index}`)
             ),
