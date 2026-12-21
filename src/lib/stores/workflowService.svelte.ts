@@ -1,3 +1,4 @@
+import { carryRunOverrides } from '../dashboard/runOverrides'
 import { pendingSubmit } from './pendingSubmit'
 import { linkedWorkflows } from './linkedWorkflows.svelte'
 import { snapshotRootWorkflow } from './graphNavigation.svelte'
@@ -771,9 +772,10 @@ export const workflowService = {
 
   async submit(
     network: WorkflowDocument,
-    consent?: string
+    consent?: string,
+    retainRunInputs = false
   ): Promise<RunStatus> {
-    const reply = await graphRequest('submit', network, consent)
+    const reply = await graphRequest('submit', network, consent, retainRunInputs)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
     return record(reply.result)
@@ -1030,7 +1032,8 @@ function validateLinkedNetwork(
 async function graphRequest(
   operation: 'validate' | 'submit',
   network: WorkflowDocument,
-  consent?: string
+  consent?: string,
+  retainRunInputs = false
 ) {
   if (profileBlocked)
     throw new Error('Select a compatible backend profile to run this workflow.')
@@ -1039,13 +1042,17 @@ async function graphRequest(
       'Select a backend that supports workflow validation or execution'
     )
   const { configuration_digest, registry_digest } = registry.__backend
+  const inputs = retainRunInputs && linkedWorkflows.hasLinks
+    ? { base: workflowService.saveDocument(snapshotRootWorkflow()), draft: workflowService.saveDocument(network) }
+    : undefined
   if (linkedWorkflows.hasLinks) {
     await linkedWorkflows.sync()
     network = { ...snapshotRootWorkflow(), extensions: network.extensions }
   }
-  const saved = await linkedWorkflows.forExecution(
+  let saved = await linkedWorkflows.forExecution(
     workflowService.saveDocument(network)
   )
+  if (inputs) saved = carryRunOverrides(inputs.base, inputs.draft, saved)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
   const attempt = await pendingSubmit(registry.__backend.id, args, consent)

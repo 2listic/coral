@@ -1366,7 +1366,7 @@
               throw new Error('Reopen the dashboard to select the input again.')
             leaf.value = value
           }
-          const result = await workflowService.submit(draft)
+          const result = await workflowService.submit(draft, undefined, true)
           selectRun(result.run_id)
           break
         } catch (reason) {
