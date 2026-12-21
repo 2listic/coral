@@ -11,6 +11,7 @@ import {
   configurationEntryRules,
   configurationFieldHelp,
   configurationKeyChoices,
+  configurationKeyRules,
   configurationProblems,
   preservesConfiguration,
   configurationLeafDefaults,
@@ -345,6 +346,31 @@ describe('registry configuration schema', () => {
       description: 'Logical plugin identity reported for the executable scope.',
       form: 'Letters, digits, _, . and -, starting with a letter or digit.',
     })
+  })
+
+  it('picks the rules that apply to a key', () => {
+    const named = { name: 'mesh', schema: { title: 'named' } }
+    const patterned = { pattern: '^m', schema: { title: 'patterned' } }
+    const other = { schema: { title: 'other' } }
+    const rules = [patterned, named, other]
+
+    // Every rule naming or matching the key applies, in the section's order.
+    expect(configurationKeyRules(rules, 'mesh')).toEqual([patterned, named])
+    expect(configurationKeyRules(rules, 'mode')).toEqual([patterned])
+    // The rule for other keys applies only when none names or matches it.
+    expect(configurationKeyRules(rules, 'solver')).toEqual([other])
+    expect(configurationKeyRules([named, patterned], 'solver')).toEqual([])
+    // The help prefers the rule naming the key to a pattern listed first.
+    const patternFirst: ConfigurationSchema = {
+      allOf: [
+        { patternProperties: { '^m': { title: 'patterned' } } },
+        { properties: { mesh: { title: 'named' } } },
+      ],
+    }
+    expect(
+      configurationEntryRules(patternFirst, []).map(({ schema }) => schema)
+    ).toEqual([{ title: 'patterned' }, { title: 'named' }, true])
+    expect(configurationFieldHelp(patternFirst, [], 'mesh').title).toBe('named')
   })
 
   it('creates required fields in nested sections without inventing their values', () => {

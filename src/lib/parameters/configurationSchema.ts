@@ -146,11 +146,8 @@ export function configurationEntryIssue(
     draft
   )
   if (result?.errors.length)
-    return describeValidationErrors(
-      schema,
-      result.errors,
-      result.candidate,
-      entrySchema
+    return validationError(
+      describeProblems(schema, result.errors, result.candidate, entrySchema)
     )
 }
 
@@ -190,25 +187,38 @@ export function configurationEntryRules(
 ) {
   let schemas = [root]
   for (const segment of path) {
-    schemas = schemas.flatMap((schema) => {
-      const entries = children(root, schema)
-      const matching = entries.filter(
-        (entry) =>
-          entry.name === segment ||
-          (entry.pattern && new RegExp(entry.pattern, 'u').test(segment))
+    schemas = schemas.flatMap((schema) =>
+      configurationKeyRules(children(root, schema), segment).map(
+        (rule) => rule.schema
       )
-      return (
-        matching.length
-          ? matching
-          : entries.filter((entry) => !entry.name && !entry.pattern)
-      ).map(({ schema }) => schema)
-    })
+    )
     // A conditional branch that names a section without describing it falls
     // back to `true`, which adds nothing beside the section's own schema.
     if (schemas.some((schema) => schema !== true))
       schemas = schemas.filter((schema) => schema !== true)
   }
   return schemas.flatMap((schema) => children(root, schema))
+}
+
+/**
+ * Picks the rules that apply to a key among a section's rules.
+ *
+ * @param rules - The section's rules, from `configurationEntryRules`.
+ * @param key - The entry's name.
+ * @returns The rules naming the key or matching it with their pattern; when
+ *   none does, the rule for other keys, if the section allows them.
+ */
+export function configurationKeyRules(
+  rules: ConfigurationEntryRule[],
+  key: string
+): ConfigurationEntryRule[] {
+  const matching = rules.filter(
+    ({ name, pattern }) =>
+      name === key || (pattern && new RegExp(pattern, 'u').test(key))
+  )
+  return matching.length
+    ? matching
+    : rules.filter(({ name, pattern }) => !name && !pattern)
 }
 
 /**
@@ -427,7 +437,9 @@ export function configurationFieldHelp(
   key: string,
   tree?: ParameterTree
 ): ConfigurationFieldHelp {
-  const entry = entryForKey(configurationEntryRules(root, path), key)
+  const rules = configurationKeyRules(configurationEntryRules(root, path), key)
+  // A rule naming the key wins over a pattern that also matches it.
+  const entry = rules.find(({ name }) => name === key) ?? rules[0]
   return entry === undefined
     ? {}
     : configurationSchemaHelp(root, entry.schema, tree)
@@ -603,9 +615,9 @@ function describeProblems(
       const fields =
         key === undefined
           ? []
-          : configurationEntryRules(root, fieldPath.slice(0, -1)).filter(
-              ({ name, pattern }) =>
-                name === key || (pattern && new RegExp(pattern, 'u').test(key))
+          : configurationKeyRules(
+              configurationEntryRules(root, fieldPath.slice(0, -1)),
+              key
             )
       const entryRules = [entrySchema, ...fields.map(({ schema }) => schema)]
         .filter(isSchema)
@@ -631,15 +643,6 @@ function describeProblems(
         documentationUrl: details.map(documentationUrl).find(Boolean),
       }
     })
-}
-
-function describeValidationErrors(
-  root: ConfigurationSchema,
-  errors: ErrorObject[],
-  tree: ParameterTree,
-  entrySchema?: ConfigurationSchema
-): ConfigurationValidationError {
-  return validationError(describeProblems(root, errors, tree, entrySchema))
 }
 
 function validationError(
@@ -833,17 +836,6 @@ function children(
 /** The rules of a schema, most local first, without the shared tree schema's. */
 function backendRules(root: ConfigurationSchema, schema: ConfigurationSchema) {
   return rules(root, schema).filter((rule) => !parameterTreeSchemas.has(rule))
-}
-
-/** The rule for a key: its fixed name, else a matching pattern, else the fallback. */
-function entryForKey(entries: ConfigurationEntryRule[], key: string) {
-  return (
-    entries.find((entry) => entry.name === key) ??
-    entries.find(
-      (entry) => entry.pattern && new RegExp(entry.pattern, 'u').test(key)
-    ) ??
-    entries.find((entry) => !entry.name && !entry.pattern)
-  )
 }
 
 function configurationChoiceSource(
