@@ -377,6 +377,22 @@
     return { value, choices, keyChoices }
   }
 
+  function schemaHelp(path: string[], key: string) {
+    const root = configurationSchema
+    if (root === undefined) return
+    const entries = configurationEntryRules(root, path)
+    const matching =
+      entries.find((entry) => entry.name === key) ??
+      entries.find(
+        (entry) => entry.pattern && new RegExp(entry.pattern, 'u').test(key)
+      ) ??
+      entries.find((entry) => !entry.name && !entry.pattern)
+    if (!matching) return
+    const { hint, value } = configurationEntryHints(root, matching.schema)
+    const description = hint.description ?? value.description
+    return typeof description === 'string' ? description : undefined
+  }
+
   function schemaSelections(path: string[], tree: ParameterTree) {
     const root = configurationSchema
     const selections: Record<string, string[] | undefined> = Object.create(null)
@@ -931,6 +947,7 @@
         {@const canReset =
           !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
+          {@const documentation = val.documentation || schemaHelp(path, key)}
           {@const exposure = exposureAt([...path, key])}
           {@const inputLocked = readOnly || Boolean(exposure?.input)}
           {@const inputType =
@@ -947,11 +964,11 @@
           {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
           <div class="param-leaf">
-            {#if val.documentation}
+            {#if documentation}
               <span
                 class="param-doc"
                 class:extra={val.__extra}
-                title={val.documentation}>i</span
+                title={documentation}>i</span
               >
             {:else}
               <span class="param-doc-space"></span>
@@ -963,7 +980,7 @@
               for={toggle ? undefined : fieldId}
               class="param-name"
               class:extra={val.__extra}
-              title={val.documentation || undefined}>{key}</svelte:element
+              title={documentation}>{key}</svelte:element
             >
             {#if dropdownColumn}
               <span class="dropdown-cell">
@@ -983,7 +1000,7 @@
               {#if toggle}
                 <ToggleSwitch
                   ariaLabel={key}
-                  title={val.documentation || undefined}
+                  title={documentation}
                   size="small"
                   checked={val.value === 'true'}
                   disabled={inputLocked}
@@ -1102,7 +1119,7 @@
         {:else}
           <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
             <summary class:extra={isExtraNode(val)}>
-              <span>{key}</span>
+              <span title={schemaHelp(path, key)}>{key}</span>
               {#if !declaredSettingsOnly}
                 <button
                   type="button"
