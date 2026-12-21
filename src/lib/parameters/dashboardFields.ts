@@ -254,6 +254,7 @@ function editableFields(
         minimum:
           leaf.editor?.minimum ??
           (candidate.type === 'unsigned int' ? 0 : undefined),
+        type: candidate.type,
         kind,
         choices,
       },
