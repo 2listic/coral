@@ -55,6 +55,15 @@ export type ConfigurationFieldHelp = {
   example?: string
 }
 
+/**
+ * Checks a configuration against the tree format and its schema.
+ *
+ * @param tree - The configuration to check.
+ * @param schema - The configuration schema; without it only the tree format is checked.
+ * @returns Nothing; it returns only when the configuration is valid.
+ * @throws {ConfigurationValidationError} Listing every problem, each with its
+ *   entry's description, and the first documentation link the rules give.
+ */
 export function assertConfiguration(
   tree: ParameterTree,
   schema?: ConfigurationSchema
@@ -145,6 +154,16 @@ export function configurationEntryIssue(
     )
 }
 
+/**
+ * Checks that an edit adds no schema failure: failures the original already
+ * had are ignored, so an edit can go on while other entries are unfinished.
+ *
+ * @param schema - The configuration schema.
+ * @param tree - The configuration before the edit.
+ * @param candidate - The configuration after the edit.
+ * @param accepts - Lets a new failure through, given the failure and its entry's path.
+ * @returns Whether the candidate has no new failure that `accepts` rejects.
+ */
 export function preservesConfiguration(
   schema: ConfigurationSchema,
   tree: ParameterTree,
@@ -154,6 +173,17 @@ export function preservesConfiguration(
   return newConfigurationErrors(schema, tree, candidate, accepts).length === 0
 }
 
+/**
+ * Lists the rules for the entries a section may hold, conditional and
+ * alternative branches included, so an editor can offer every entry the
+ * schema allows there.
+ *
+ * @param root - The configuration schema.
+ * @param path - The section's path; each part follows the rules naming or
+ *   matching it, else the rule for other keys.
+ * @returns One rule per named entry, per key pattern, and one for other keys
+ *   unless the schema forbids them.
+ */
 export function configurationEntryRules(
   root: ConfigurationSchema,
   path: string[]
@@ -181,7 +211,17 @@ export function configurationEntryRules(
   return schemas.flatMap((schema) => children(root, schema))
 }
 
-/** Fields useful for seeding an entry while leaving full validation to Ajv. */
+/**
+ * Merges an entry's rules (references and `allOf`, the most local winning)
+ * into the fields an editor needs to seed it; Ajv still does the validation.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @returns `leaf` (whether the entry holds a `value`), `fields` (its fields'
+ *   schemas by name), `hint` (the merged keywords), `value` (the `value`
+ *   field's schema), `kind` (its `editor.kind`) and `required` (its required
+ *   field names).
+ */
 export function configurationEntryHints(
   root: ConfigurationSchema,
   schema: ConfigurationSchema
@@ -207,7 +247,17 @@ export function configurationEntryHints(
   return { leaf, fields, hint, value, kind, required }
 }
 
-/** Choices come from the current effective tree, including unsaved edits. */
+/**
+ * Lists the choices of a value that names an entry of another section
+ * (`x-coral-keys-of`).
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @param tree - The effective tree, unsaved edits included: the choices are
+ *   its section's current names.
+ * @returns The section's names, kept to the value's `enum` when it has one;
+ *   undefined when the value names no section.
+ */
 export function configurationKeyChoices(
   root: ConfigurationSchema,
   schema: ConfigurationSchema,
@@ -222,6 +272,15 @@ export function configurationKeyChoices(
     : keys
 }
 
+/**
+ * Picks the editor control for an entry's value, from its choices, its
+ * deal.II `pattern_description`, its `editor.kind` or its `enum`.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @returns `selection`, `bool`, `file`, `directory`, `integer`, `double`,
+ *   `multiline` or `text`; undefined when the schema names none.
+ */
 export function configurationSettingType(
   root: ConfigurationSchema,
   schema: ConfigurationSchema
@@ -253,6 +312,15 @@ export function configurationSettingType(
       : 'selection'
 }
 
+/**
+ * Splits a section's rule into the forms it may take (`anyOf` or `oneOf`),
+ * so the **+** menu can offer each one.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The entry's rule.
+ * @returns One rule per form, each joined with the entry's own rule; the rule
+ *   alone for a leaf or a section with a single form.
+ */
 export function configurationEntryAlternatives(
   root: ConfigurationSchema,
   schema: ConfigurationSchema
@@ -268,6 +336,17 @@ export function configurationEntryAlternatives(
   return [schema]
 }
 
+/**
+ * Builds a new section from its rule: its `default` when that is a section,
+ * then every required entry still missing.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The section's rule.
+ * @param leaf - Builds a required leaf from its rule.
+ * @param seen - The rules already being seeded above, so a rule that contains
+ *   itself ends with an empty section.
+ * @returns The seeded section; subsections are seeded the same way.
+ */
 export function seedConfigurationSection(
   root: ConfigurationSchema,
   schema: ConfigurationSchema,
@@ -298,6 +377,16 @@ export function seedConfigurationSection(
   return section
 }
 
+/**
+ * Fits a new leaf to its rule.
+ *
+ * @param root - The configuration schema.
+ * @param schema - The leaf's rule.
+ * @param leaf - The leaf the editor built.
+ * @returns The rule's `default` leaf when it has one, else the leaf without
+ *   the fields the rule forbids; then every field with a `const` or `default`
+ *   takes that value.
+ */
 export function configurationLeafDefaults(
   root: ConfigurationSchema,
   schema: ConfigurationSchema,
