@@ -7,7 +7,6 @@
     canLinkDashboard,
     dashboardKey,
     type DashboardInputSource,
-    declaredArtifacts,
     readDashboards,
     validGridPosition,
     type ArtifactSource,
@@ -22,6 +21,10 @@
     dashboardNodeAtPath,
     dashboardOutputSections,
   } from '../dashboard/workflowPorts'
+  import {
+    dashboardArtifactCatalog,
+    dashboardPortCatalog,
+  } from '../dashboard/catalog'
   import { parameterAtPath } from '../parameters/parameterPorts'
   import {
     dashboardInputControls,
@@ -52,7 +55,6 @@
   } from '../stores/history'
   import {
     dashboardFields,
-    dashboardInputSections,
     subnetworkInputFields,
     validSliderRange,
     type DashboardField,
@@ -118,7 +120,13 @@
   type FileDisplay = 'open_artifact' | 'image' | 'video' | 'csv_plot'
   type GenericItem = Exclude<
     ItemKind,
-    'image' | 'video' | 'csv_plot' | 'dashboard_link' | 'inputs' | 'value' | 'file_input'
+    | 'image'
+    | 'video'
+    | 'csv_plot'
+    | 'dashboard_link'
+    | 'inputs'
+    | 'value'
+    | 'file_input'
   >
   type PaletteTool =
     | { kind: 'panel' }
@@ -258,28 +266,14 @@
           sliderEnd !== undefined &&
           validSliderRange(destinationField, sliderStart, sliderEnd)))
   )
-  const declared = $derived.by(() => {
-    if (!workflow) return []
-    const files = declaredArtifacts(workflow.workflow, findDefinition)
-    const bySource = new SvelteMap(
-      files.map((file) => [artifactKey(file.source), file])
-    )
-    for (const { path, items } of outputSections) {
-      for (const item of items) {
-        if (item.kind !== 'file_output') continue
-        bySource.set(artifactKey(item.source), {
-          source: item.source,
-          label: [
-            ...path.map(({ name }) => name),
-            item.nodeName,
-            item.source.name,
-          ].join(' / '),
-          nodeName: item.nodeName,
-        })
-      }
-    }
-    return [...bySource.values()]
-  })
+  const outputSections = $derived(
+    workflow ? dashboardOutputSections(workflow, findDefinition) : []
+  )
+  const declared = $derived(
+    workflow
+      ? dashboardArtifactCatalog(workflow, findDefinition, outputSections)
+      : []
+  )
   const artifactNames = $derived(
     new Map(
       declared.map(({ source, nodeName }) => [artifactKey(source), nodeName])
@@ -330,9 +324,6 @@
   const nestedInputs = $derived(
     workflow ? subnetworkInputFields(workflow, findDefinition) : []
   )
-  const outputSections = $derived(
-    workflow ? dashboardOutputSections(workflow, findDefinition) : []
-  )
   const inputFiles = $derived(
     outputSections.flatMap(({ items }) =>
       items.filter((item) => item.kind === 'file_input')
@@ -346,76 +337,11 @@
       ])
     )
   )
-  const portSections = $derived.by(() => {
-    const sections = new SvelteMap<
-      string,
-      {
-        path: { key: string; name: string }[]
-        inputs: Exclude<PaletteTool, { kind: 'panel' }>[]
-        outputs: Exclude<PaletteTool, { kind: 'panel' }>[]
-      }
-    >()
-    if (!workflow) return []
-    const section = (path: { key: string; name: string }[]) => {
-      const key = JSON.stringify(path.map((part) => part.key))
-      let found = sections.get(key)
-      if (!found) {
-        if (path.length) section(path.slice(0, -1))
-        found = { path, inputs: [], outputs: [] }
-        sections.set(key, found)
-      }
-      return found
-    }
-    for (const { path, groups } of dashboardInputSections(
-      workflow,
-      findDefinition
-    )) {
-      const scope = path.length
-        ? path.map(({ name }) => name).join(' / ') + ' / '
-        : ''
-      for (const { name, fields } of groups) {
-        for (const field of fields) {
-          section(path).inputs.push({
-            kind: 'inputs',
-            fields: [field.source],
-            label: `${name.slice(scope.length)} · ${field.label}`,
-          })
-        }
-      }
-    }
-    for (const { path, items } of outputSections) {
-      for (const item of items) {
-        if (item.kind === 'file_input')
-          section(path).inputs.push({
-            kind: 'file_input',
-            source: { node_path: item.nodePath },
-            label: item.label,
-          })
-        else if (item.kind === 'file_output')
-          section(path).outputs.push({
-            kind: 'file',
-            source: item.source,
-            label: item.label,
-          })
-        else section(path).outputs.push(item)
-      }
-    }
-    const ordered = [...sections].map(([key, value]) => ({ key, ...value }))
-    const children = new SvelteMap<string, typeof ordered>()
-    for (const entry of ordered) {
-      const key = JSON.stringify(entry.path.slice(0, -1).map(({ key }) => key))
-      if (!entry.path.length) continue
-      const siblings = children.get(key) ?? []
-      siblings.push(entry)
-      children.set(key, siblings)
-    }
-    const flatten = (parents: typeof ordered): typeof ordered =>
-      parents.flatMap((entry) => [
-        entry,
-        ...flatten(children.get(entry.key) ?? []),
-      ])
-    return flatten(ordered.filter((entry) => entry.path.length === 0))
-  })
+  const portSections = $derived(
+    workflow
+      ? dashboardPortCatalog(workflow, findDefinition, outputSections)
+      : []
+  )
 
   function artifactKey({ node_path, name }: ArtifactSource) {
     return JSON.stringify([node_path, name])
