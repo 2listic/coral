@@ -29,8 +29,9 @@ def workflow_group_members(network):
             ]
 
 
-def report_group_states(nodes, groups, *, require_all=False):
+def report_group_states(nodes, groups, *, require_all=False, started=()):
     """Include a group's execution state among the states of its members."""
+    started = set(started)
     for qid, members in groups:
         children = [nodes[member] for member in members if member in nodes]
         if not children or (require_all and len(children) != len(members)):
@@ -40,6 +41,11 @@ def report_group_states(nodes, groups, *, require_all=False):
             phase for phase in ("failed", "running", "queued", "cancelled", "succeeded", "skipped")
             if phase in phases
         )
+        if not started.isdisjoint(members):
+            started.add(qid)
+            # A group remains active between stages after execution has begun.
+            if state == "queued":
+                state = "running"
         record = {"qualified_id": qid, "state": state}
         if state == "failed":
             error = next(
