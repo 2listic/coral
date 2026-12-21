@@ -62,6 +62,15 @@
           {request.alternativeText}
         </Button>
       {/if}
+      {#if request?.overwriteText}
+        <Button
+          variant="delete"
+          size="small"
+          onclick={() => respond('overwrite')}
+        >
+          {request.overwriteText}
+        </Button>
+      {/if}
       <Button
         variant={request?.confirmVariant ?? 'default'}
         size="small"

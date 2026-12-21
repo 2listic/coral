@@ -167,6 +167,10 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
       .getByRole('button', { name: 'Panel', exact: true })
       .click()
     await back.click()
+    await expect(dashboard).toBeHidden()
+    await actions
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
+      .click()
     await expect(dashboard.getByRole('alert')).toContainText(
       'add an item to every panel'
     )

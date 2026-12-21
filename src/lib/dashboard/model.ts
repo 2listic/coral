@@ -63,7 +63,11 @@ export type DashboardPanel = {
   grid?: GridPosition
   items: DashboardItem[]
 }
-export type DashboardView = { name: string; panels: DashboardPanel[] }
+export type DashboardView = {
+  name: string
+  panels: DashboardPanel[]
+  linked_source?: { node_path: string[]; view_id: string }
+}
 export type DashboardDocument = {
   version: 1
   default_view: string
