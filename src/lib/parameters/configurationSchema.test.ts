@@ -222,22 +222,66 @@ describe('registry configuration schema', () => {
         },
         {
           path: ['Hosts', 'work', 'queue'],
-          message:
-            'choose one of "short", "long". Queue used when submitting jobs to this host.',
+          message: 'choose one of "short", "long"',
         },
         {
           path: ['Hosts', 'spare', 'slots'],
-          message: "must have required property 'slots'",
+          message: 'slots is required',
         },
         {
           path: ['Hosts', 'big one'],
-          message: 'must NOT have additional properties',
+          message: 'not allowed here',
         },
       ])
     )
     expect(
       configurationProblems({ Hosts: { work: { slots: setting } } }, rule)
     ).toEqual([])
+  })
+
+  it('words the problems of a new executable by its schema', () => {
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: leaf(''),
+          binary: leaf('python3'),
+          outputs: { result: { type: leaf('int') } },
+        },
+      },
+    }
+    const problems = configurationProblems(
+      tree,
+      backendSchema as ConfigurationSchema
+    ).filter(({ path }) => path[0] === 'Executables')
+
+    expect(problems).toHaveLength(4)
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        {
+          path: ['Executables', 'tool', 'binary'],
+          message: 'An absolute path, starting with /.',
+        },
+        {
+          path: ['Executables', 'tool', 'node_id'],
+          message: 'node_id is required',
+        },
+        {
+          path: ['Executables', 'tool', 'target'],
+          message: 'choose one of "local"',
+        },
+        {
+          path: ['Executables', 'tool', 'outputs', 'result', 'from'],
+          message: 'from is required',
+        },
+      ])
+    )
   })
 
   it('creates required fields in nested sections without inventing their values', () => {
