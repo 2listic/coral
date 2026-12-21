@@ -3,7 +3,9 @@ import starlight from '@astrojs/starlight'
 import { unified } from '@astrojs/markdown-remark'
 import { linkFromGuide, syncGuides } from './scripts/guides.mjs'
 
-const base = `/${process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'coral'}`
+const preview = process.env.CORAL_PREVIEW_PR
+const project = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'coral'
+const base = `/${project}${preview ? `/pr${preview}` : ''}`
 const github = 'https://github.com/2listic/coral'
 
 export default defineConfig({
@@ -17,6 +19,7 @@ export default defineConfig({
     starlight({
       title: 'Coral',
       description: 'Build, run, and inspect scientific workflows with Coral.',
+      head: preview ? [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }] : [],
       favicon: '/coral-orange.svg',
       social: [{ icon: 'github', label: 'GitHub', href: github }],
       customCss: ['@fontsource-variable/space-grotesk', './src/styles/site.css'],
