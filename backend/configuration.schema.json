@@ -360,7 +360,13 @@
         },
         "plugin_id": {
           "description": "Logical plugin identity reported for the executable scope.",
-          "$ref": "#/$defs/leaf"
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "description": "Letters, digits, _, . and -, starting with a letter or digit.",
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.-]*)?$"
+            }
+          }
         },
         "mpi_enabled": {
           "description": "Enable MPI by default for new instances of this executable.",
@@ -440,7 +446,29 @@
         }
       },
       "required": ["target", "binary", "node_id"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "anyOf": [
+          { "not": { "required": ["plugin"] } },
+          {
+            "properties": {
+              "plugin": { "properties": { "value": { "maxLength": 0 } } }
+            }
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "plugin_id": {
+            "properties": {
+              "value": {
+                "description": "Empty unless plugin is set.",
+                "maxLength": 0
+              }
+            }
+          }
+        }
+      }
     },
     "ports": {
       "title": "Declared ports",
