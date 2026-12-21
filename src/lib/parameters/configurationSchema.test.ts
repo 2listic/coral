@@ -11,6 +11,7 @@ import {
   configurationEntryRules,
   configurationFieldHelp,
   configurationKeyChoices,
+  configurationProblems,
   preservesConfiguration,
   configurationLeafDefaults,
   seedConfigurationSection,
@@ -183,6 +184,60 @@ describe('registry configuration schema', () => {
         value: 'short',
       })
     ).toBeUndefined()
+  })
+
+  it('lists each problem at the entry it concerns', () => {
+    const rule = {
+      ...schema,
+      $defs: {
+        ...schema.$defs,
+        host: {
+          ...schema.$defs.host,
+          properties: {
+            ...schema.$defs.host.properties,
+            queue: {
+              description: 'Queue used when submitting jobs to this host.',
+              properties: { value: { enum: ['short', 'long'] } },
+            },
+          },
+        },
+      },
+    }
+    const queue = { ...setting, value: 'invalid' }
+    const tree = {
+      Hosts: {
+        work: { slots: { ...setting, value: '0' }, queue },
+        spare: {},
+        'big one': { slots: setting },
+      },
+    }
+
+    const problems = configurationProblems(tree, rule)
+    expect(problems).toHaveLength(4)
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        {
+          path: ['Hosts', 'work', 'slots'],
+          message: 'must match pattern "^[1-9][0-9]*$"',
+        },
+        {
+          path: ['Hosts', 'work', 'queue'],
+          message:
+            'choose one of "short", "long". Queue used when submitting jobs to this host.',
+        },
+        {
+          path: ['Hosts', 'spare', 'slots'],
+          message: "must have required property 'slots'",
+        },
+        {
+          path: ['Hosts', 'big one'],
+          message: 'must NOT have additional properties',
+        },
+      ])
+    )
+    expect(
+      configurationProblems({ Hosts: { work: { slots: setting } } }, rule)
+    ).toEqual([])
   })
 
   it('creates required fields in nested sections without inventing their values', () => {

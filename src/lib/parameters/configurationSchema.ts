@@ -89,14 +89,49 @@ function documentationUrl(schema: SchemaObject): string | undefined {
   )
 }
 
+/** One schema failure of a configuration, placed at the entry it concerns. */
+export type ConfigurationProblem = {
+  /** The entry's path: a leaf whose value fails, a section, or an entry still missing. */
+  path: string[]
+  /** What the failing rule expects, then the entry's description when it has one. */
+  message: string
+}
+
+type DescribedProblem = ConfigurationProblem & {
+  /** Where the failure lies, as the joined message names it, e.g. `binary / value`. */
+  location: string
+  documentationUrl?: string
+}
+
 function describeValidationErrors(
   root: ConfigurationSchema,
   errors: ErrorObject[],
   tree: ParameterTree,
   entrySchema?: ConfigurationSchema
 ): ConfigurationValidationError {
-  const urls: string[] = []
-  const messages = errors.map((error) => {
+  return validationError(describeProblems(root, errors, tree, entrySchema))
+}
+
+function validationError(
+  problems: DescribedProblem[]
+): ConfigurationValidationError {
+  return new ConfigurationValidationError(
+    [
+      ...new Set(
+        problems.map(({ location, message }) => `${location}: ${message}`)
+      ),
+    ].join('\n'),
+    problems.find(({ documentationUrl }) => documentationUrl)?.documentationUrl
+  )
+}
+
+function describeProblems(
+  root: ConfigurationSchema,
+  errors: ErrorObject[],
+  tree: ParameterTree,
+  entrySchema?: ConfigurationSchema
+): DescribedProblem[] {
+  return errors.map((error) => {
     const path = errorPath(error)
     const schemaPath = error.schemaPath.split('/')
     schemaPath.pop()
@@ -129,8 +164,6 @@ function describeValidationErrors(
         ({ description }) =>
           typeof description === 'string' && description.trim()
       )?.description ?? (isParameterLeaf(node) ? node.documentation : undefined)
-    const url = details.map(documentationUrl).find(Boolean)
-    if (url) urls.push(url)
     let expected = error.message
     if (error.keyword === 'enum')
       expected = `choose one of ${error.params.allowedValues
@@ -138,29 +171,57 @@ function describeValidationErrors(
         .join(', ')}`
     else if (error.keyword === 'const')
       expected = `enter ${JSON.stringify(error.params.allowedValue)}`
-    return [`${path.join(' / ') || 'Configuration'}: ${expected}`, description]
-      .filter(Boolean)
-      .join('. ')
+    return {
+      path: fieldPath,
+      location: path.join(' / ') || 'Configuration',
+      message: [expected, description].filter(Boolean).join('. '),
+      documentationUrl: details.map(documentationUrl).find(Boolean),
+    }
   })
-  return new ConfigurationValidationError(
-    [...new Set(messages)].join('\n'),
-    urls[0]
-  )
 }
 
 export function assertConfiguration(
   tree: ParameterTree,
   schema?: ConfigurationSchema
 ) {
+  const problems = treeProblems(tree, schema)
+  if (problems.length) throw validationError(problems)
+}
+
+/**
+ * Lists every failure of a configuration, each at the entry it concerns, so an
+ * editor can show it beside that entry.
+ *
+ * @param tree - The configuration, unsaved edits included.
+ * @param schema - The configuration schema; without it only the tree format is checked.
+ * @returns The problems, once per entry and message; empty when the tree is valid.
+ */
+export function configurationProblems(
+  tree: ParameterTree,
+  schema?: ConfigurationSchema
+): ConfigurationProblem[] {
+  const seen = new Set<string>()
+  return treeProblems(tree, schema).flatMap(({ path, message }) => {
+    const key = JSON.stringify([path, message])
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [{ path, message }]
+  })
+}
+
+/** The tree format is checked first: the schema's rules assume it. */
+function treeProblems(
+  tree: ParameterTree,
+  schema?: ConfigurationSchema
+): DescribedProblem[] {
   if (!validateTree(tree))
-    throw describeValidationErrors(
+    return describeProblems(
       parameterTreeSchema,
       validateTree.errors ?? [],
       tree
     )
-  if (schema === undefined) return
-  const errors = schemaErrors(schema, tree)
-  if (errors.length) throw describeValidationErrors(schema, errors, tree)
+  if (schema === undefined) return []
+  return describeProblems(schema, schemaErrors(schema, tree), tree)
 }
 
 /** Validate an insertion against the full schema. New sections can be filled in the draft. */
