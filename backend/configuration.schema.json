@@ -51,6 +51,8 @@
   },
   "required": ["runs_directory", "Hosts", "Executables"],
   "additionalProperties": false,
+  "if": { "properties": { "Hosts": { "propertyNames": { "const": "__extra" } } } },
+  "then": { "properties": { "Executables": { "propertyNames": { "const": "__extra" } } } },
   "$defs": {
     "leaf": {
       "$ref": "https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf"
@@ -185,7 +187,11 @@
       "type": "object",
       "properties": {
         "__extra": { "type": "boolean" },
-        "target": { "$ref": "#/$defs/leaf" },
+        "target": {
+          "$ref": "#/$defs/leaf",
+          "description": "Execution host configured in the Hosts section.",
+          "properties": { "value": { "x-coral-keys-of": ["Hosts"] } }
+        },
         "binary": { "$ref": "#/$defs/absolutePath" },
         "node_id": {
           "$ref": "#/$defs/leaf",
