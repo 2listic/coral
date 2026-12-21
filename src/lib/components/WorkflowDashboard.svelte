@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, type Snippet } from 'svelte'
-  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+  import { SvelteSet } from 'svelte/reactivity'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -34,9 +34,11 @@
   import {
     dashboardTemplates,
     importSubnetworkDashboard,
+    mountLinkedDashboardViews,
     subnetworkDashboardTemplates,
     templateDashboard,
     type DashboardTemplate,
+    type SubnetworkDashboardTemplate,
   } from '../dashboard/templates'
   import {
     WorkflowRequestError,
@@ -47,6 +49,7 @@
   } from '../types/executionService'
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
+  import { toastState } from '../stores/toastsStore.svelte'
   import {
     recordHistory,
     stepHistory,
@@ -90,7 +93,11 @@
     onopenvideo: (_name: string, _content: Blob) => void
     onvisibilitychange: (_visible: boolean) => void
     beforerun: () => Promise<boolean>
-    onsave: (_dashboard: DashboardDocument) => Promise<boolean>
+    onsave: (
+      _dashboard: DashboardDocument,
+      _before: DashboardDocument,
+      _templates: SubnetworkDashboardTemplate[]
+    ) => Promise<DashboardDocument | false>
     onopen: (
       _artifact: RunArtifact,
       _runId: string,
@@ -114,6 +121,8 @@
   let workflow = $state.raw<WorkflowDocument>()
   let title = $state('')
   let config = $state(readDashboards(undefined))
+  let retainedDraft = false
+  let savedTemplates: SubnetworkDashboardTemplate[] = []
   const confirmationModalId = 'dashboard-confirm-action'
   let savedLayout = ''
   let viewId = $state('')
@@ -201,6 +210,12 @@
     )
   )
   const view = $derived(config.views[viewId])
+  const videoDirectory = $derived(
+    view?.linked_source
+      ? childTemplates.get(JSON.stringify(view.linked_source.node_path))?.source
+          ?.directory
+      : localDirectory
+  )
   const findDefinition = (type: string) =>
     isNodeInRegistry(type) ? getNodeData(type) : undefined
   const controls = $derived(dashboardInputControls(config))
@@ -483,7 +498,10 @@
     initialView?: string,
     selectedRun?: string
   ) {
-    const next = readDashboards(source.extensions?.[dashboardKey])
+    const sameDraft = retainedDraft && title === label
+    if (!sameDraft)
+      savedTemplates = subnetworkDashboardTemplates(source.workflow.nodes)
+    const next = sameDraft ? config : visibleDashboards(source, savedTemplates)
     if (initialView && !Object.hasOwn(next.views, initialView))
       throw new Error(`Unknown dashboard page ${initialView}`)
     destroyGrid()
@@ -494,20 +512,44 @@
     if (selectedRun) selectRun(selectedRun)
     title = label
     editing = configure
-    config = next
-    resetLayoutHistory(next)
-    viewId = initialView ?? config.default_view
-    viewTrail =
-      viewId === config.default_view ? [viewId] : [config.default_view, viewId]
+    if (!sameDraft) {
+      config = next
+      resetLayoutHistory(next)
+      retainedDraft = false
+      error = ''
+    }
+    if (!sameDraft || initialView) {
+      viewId = initialView ?? config.default_view
+      viewTrail =
+        viewId === config.default_view
+          ? [viewId]
+          : [config.default_view, viewId]
+    }
     nameDraft = undefined
     placement = undefined
     endDrag()
-    error = ''
     shown = true
     onvisibilitychange(true)
     await tick()
     if (!dialog.open) dialog.showModal()
     initializeGrid()
+  }
+
+  function visibleDashboards(
+    source: WorkflowDocument,
+    templates: SubnetworkDashboardTemplate[]
+  ) {
+    const fields = dashboardFields(source, undefined, findDefinition).flatMap(
+      ({ fields }) => fields.map(({ source: field }) => field)
+    )
+    return mountLinkedDashboardViews(
+      readDashboards(source.extensions?.[dashboardKey]),
+      templates,
+      (path) =>
+        fields.filter(({ node_path }) =>
+          path.every((id, index) => node_path[index] === id)
+        )
+    )
   }
 
   export function draftOpen() {
@@ -521,7 +563,8 @@
       sourceGraph = graph
       workflow = { ...source, workflow: structuredClone(source.workflow) }
     }
-    const next = readDashboards(source.extensions?.[dashboardKey])
+    savedTemplates = subnetworkDashboardTemplates(source.workflow.nodes)
+    const next = visibleDashboards(source, savedTemplates)
     if (JSON.stringify(config) === JSON.stringify(next)) return
     await editGrid(() => {
       config = next
@@ -717,17 +760,17 @@
     editGrid(() => {
       editing = !editing
       nameDraft = undefined
-      error = ''
     })
 
   async function goToView(path: string[]) {
-    if (saving || (path.length < viewTrail.length && !(await saveChanges())))
-      return
+    if (saving) return
+    const failed = path.length < viewTrail.length && !(await saveChanges())
     await editGrid(() => {
-      viewTrail = path
-      viewId = path[path.length - 1]
+      const available = path.filter((id) => Object.hasOwn(config.views, id))
+      viewTrail = available.length ? available : [config.default_view]
+      viewId = viewTrail[viewTrail.length - 1]
       nameDraft = undefined
-      error = ''
+      if (!failed) error = ''
     })
     dialog.scrollTop = 0
     canvas?.scrollTo(0, 0)
@@ -950,8 +993,14 @@
       switch (tool.kind) {
         case 'template': {
           const view_id = crypto.randomUUID()
+          const created = templateDashboard(tool.template)
+          if (view.linked_source)
+            created.linked_source = {
+              node_path: view.linked_source.node_path,
+              view_id,
+            }
           insertItem({ id, kind: 'dashboard_link', view_id }, destination, {
-            [view_id]: templateDashboard(tool.template),
+            [view_id]: created,
           })
           return
         }
@@ -1297,11 +1346,25 @@
     error = ''
     saving = true
     try {
-      if (!(await onsave(layout))) {
+      const saved = await onsave(
+        layout,
+        JSON.parse(savedLayout) as DashboardDocument,
+        savedTemplates
+      )
+      if (!saved) {
         error = 'Could not save dashboard changes. Try again.'
         return false
       }
-      savedLayout = serialized
+      if (JSON.stringify(saved) !== serialized)
+        await editGrid(() => {
+          config = saved
+          const available = viewTrail.filter((id) =>
+            Object.hasOwn(config.views, id)
+          )
+          viewTrail = available.length ? available : [config.default_view]
+          viewId = viewTrail[viewTrail.length - 1]
+        })
+      savedLayout = JSON.stringify(saved)
       return true
     } catch (reason) {
       error = reason instanceof Error ? reason.message : String(reason)
@@ -1312,7 +1375,15 @@
   }
 
   async function closeToWorkflow() {
-    if (await saveChanges()) dialog.close()
+    if (saving) return
+    retainedDraft = !(await saveChanges())
+    if (retainedDraft)
+      toastState.add({
+        message:
+          'Dashboard draft kept. Open the dashboard editor to continue editing.',
+        type: 'warning',
+      })
+    dialog.close()
   }
 
   function selectRun(id: string) {
@@ -2116,10 +2187,10 @@
                       {item.text}
                     </p>
                   {:else if shown && item.kind === 'local_video'}
-                    {#if localDirectory}
+                    {#if videoDirectory}
                       <DashboardArtifact
                         localVideo={{
-                          directory: localDirectory,
+                          directory: videoDirectory,
                           path: item.path,
                         }}
                         runId=""

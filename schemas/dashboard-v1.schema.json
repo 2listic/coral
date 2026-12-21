@@ -38,6 +38,20 @@
         "name": {
           "$ref": "#/$defs/identifier"
         },
+        "linked_source": {
+          "type": "object",
+          "description": "Dashboard stored in the referenced linked workflow.",
+          "properties": {
+            "node_path": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/identifier" }
+            },
+            "view_id": { "$ref": "#/$defs/identifier" }
+          },
+          "required": ["node_path", "view_id"],
+          "additionalProperties": false
+        },
         "panels": {
           "type": "array",
           "description": "Panels in reading order. Panel IDs must be unique in the view.",

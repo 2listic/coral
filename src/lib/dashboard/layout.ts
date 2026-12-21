@@ -9,6 +9,53 @@ import type {
 export const dashboardKey = 'dealiix.dashboard.v1'
 export const dashboardColumns = 12
 
+/** Apply dashboard edits to the version currently on disk. */
+export function mergeDashboardLayout(
+  base: DashboardDocument,
+  edited: DashboardDocument,
+  current: DashboardDocument,
+  overwrite = false
+): DashboardDocument {
+  const same = (left: unknown, right: unknown) =>
+    JSON.stringify(left) === JSON.stringify(right)
+  const merged = structuredClone(current)
+  for (const id of new Set([
+    ...Object.keys(base.views),
+    ...Object.keys(edited.views),
+  ])) {
+    const before = Object.hasOwn(base.views, id) ? base.views[id] : undefined
+    const after = Object.hasOwn(edited.views, id) ? edited.views[id] : undefined
+    const saved = Object.hasOwn(current.views, id)
+      ? current.views[id]
+      : undefined
+    if (same(before, after)) continue
+    if (!overwrite && !same(saved, before) && !same(saved, after))
+      throw new Error(
+        `Dashboard “${before?.name ?? after?.name ?? id}” changed on disk. Your edits are still open.`
+      )
+    if (after)
+      Object.defineProperty(merged.views, id, {
+        value: after,
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      })
+    else delete merged.views[id]
+  }
+  if (base.default_view !== edited.default_view) {
+    if (
+      !overwrite &&
+      current.default_view !== base.default_view &&
+      current.default_view !== edited.default_view
+    )
+      throw new Error(
+        'The default dashboard changed on disk. Your edits are still open.'
+      )
+    merged.default_view = edited.default_view
+  }
+  return merged
+}
+
 /** A link can reuse a named view, provided it cannot lead back to its parent. */
 export function canLinkDashboard(
   views: DashboardDocument['views'],

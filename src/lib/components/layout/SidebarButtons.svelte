@@ -21,6 +21,7 @@
     RunArtifact,
     RunArtifactSource,
     WorkflowSource,
+    SavedWorkflow,
   } from '../../types/executionService'
   import { linkedWorkflows } from '../../stores/linkedWorkflows.svelte'
   import { editorSource } from '../../../../protocol/workflow.mjs'
@@ -60,7 +61,22 @@
   import WorkflowDashboard from '../WorkflowDashboard.svelte'
   import ArtifactPreview from '../ArtifactPreview.svelte'
   import { artifactPreviewKind } from '../../dashboard/artifactPreview'
-  import { dashboardKey, type DashboardDocument } from '../../dashboard/model'
+  import {
+    dashboardKey,
+    parseDashboards,
+    readDashboards,
+    type DashboardDocument,
+  } from '../../dashboard/model'
+  import {
+    dashboardLayoutError,
+    mergeDashboardLayout,
+  } from '../../dashboard/layout'
+  import {
+    dashboardReferences,
+    linkedDashboardEdits,
+    mountLinkedDashboardViews,
+    type SubnetworkDashboardTemplate,
+  } from '../../dashboard/templates'
 
   let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
     $props()
@@ -822,11 +838,15 @@
     includeProfile = false,
     dashboards,
     root = false,
+    newFileOnly = false,
+    overwriteRevision,
   }: {
     downloadCopy?: boolean
     includeProfile?: boolean
     dashboards?: DashboardDocument
     root?: boolean
+    newFileOnly?: boolean
+    overwriteRevision?: string
   } = {}) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack && !root) {
@@ -871,7 +891,9 @@
           (graphStackState.canGoBack && !root)
         )
           return false
-        const network = root ? snapshotRootWorkflow() : snapshotWorkflow(dashboards)
+        const network = root
+          ? snapshotRootWorkflow()
+          : snapshotWorkflow(dashboards)
         const document = await workflowService.saveLocalDocument(
           network,
           target,
@@ -890,7 +912,7 @@
             null,
             2
           ),
-          origin?.source.revision
+          newFileOnly ? null : (overwriteRevision ?? origin?.source.revision)
         )
         if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
@@ -901,6 +923,45 @@
         return true
       })
     } catch (error) {
+      if (origin?.kind === 'local' && isWorkflowSaveConflict(error)) {
+        const latest = await readDashboardFile(origin.source)
+        const answer = await resolveSaveConflict(origin.source.fileName)
+        if (generation !== graphStackState.generation) return false
+        if (answer === 'confirm') {
+          savingGraph = false
+          return await handleGraphSave({
+            downloadCopy: true,
+            includeProfile: true,
+            dashboards,
+            root,
+            newFileOnly: true,
+          })
+        }
+        if (answer === 'alternative') {
+          await runAction(async () => {
+            const opened = await readDashboardFile(origin.source)
+            const previous = { kind: 'local', source: opened.source } as const
+            const network = await workflowService.openSavedDocument(
+              JSON.parse(opened.content),
+              previous
+            )
+            await importGraphData(
+              network as Parameters<typeof importGraphData>[0],
+              previous
+            )
+          })
+        }
+        if (answer === 'overwrite') {
+          savingGraph = false
+          return await handleGraphSave({
+            includeProfile,
+            dashboards,
+            root,
+            overwriteRevision: latest.source.revision,
+          })
+        }
+        return false
+      }
       console.error('Failed to save graph:', error)
       toastState.add({
         message:
@@ -930,6 +991,162 @@
     if (generation !== graphStackState.generation) return false
     firstRunGeneration = undefined
     return true
+  }
+
+  async function saveDashboardFile(
+    target: LocalWorkflowSource,
+    before: DashboardDocument,
+    layout: DashboardDocument
+  ) {
+    const { content, source } = await readDashboardFile(target)
+    const document = JSON.parse(content) as SavedWorkflow & {
+      extensions?: Record<string, unknown>
+    }
+    if (!document.workflow?.nodes || !document.workflow.edges)
+      throw new Error(
+        'The saved file is no longer a Coral workflow. Your edits are still open.'
+      )
+    const current = readDashboards(document.extensions?.[dashboardKey])
+    try {
+      const merged = mergeDashboardLayout(before, layout, current)
+      const error = dashboardLayoutError(merged)
+      if (
+        !parseDashboards(merged) ||
+        (error && error !== dashboardLayoutError(current))
+      )
+        throw new Error(
+          error ??
+            'The dashboard changes conflict with the saved layout. Your edits are still open.'
+        )
+      document.extensions = { ...document.extensions, [dashboardKey]: merged }
+      const saved = await window.electron.workflow.saveLocal(
+        source,
+        JSON.stringify(document, null, 2),
+        source.revision
+      )
+      return { source: saved, dashboard: merged }
+    } catch (error) {
+      if (!isWorkflowSaveConflict(error)) throw error
+      const latest = await readDashboardFile(target)
+      const latestDocument = JSON.parse(latest.content) as typeof document
+      const latestLayout = readDashboards(
+        latestDocument.extensions?.[dashboardKey]
+      )
+      const answer = await resolveSaveConflict(source.fileName)
+      if (answer === 'cancel') throw error
+      if (answer === 'overwrite') {
+        const merged = mergeDashboardLayout(before, layout, latestLayout, true)
+        const diagnostic = dashboardLayoutError(merged)
+        if (
+          !parseDashboards(merged) ||
+          (diagnostic && diagnostic !== dashboardLayoutError(latestLayout))
+        )
+          throw new Error(diagnostic ?? 'The dashboard layout is invalid.')
+        latestDocument.extensions = {
+          ...latestDocument.extensions,
+          [dashboardKey]: merged,
+        }
+        const saved = await window.electron.workflow.saveLocal(
+          latest.source,
+          JSON.stringify(latestDocument, null, 2),
+          latest.source.revision
+        )
+        return { source: saved, dashboard: merged }
+      }
+      if (answer === 'confirm') {
+        const copyName = source.fileName.replace(/(\.json)?$/i, '-copy.json')
+        const copy = (await window.electron.invoke('pick-save-path', {
+          defaultPath: `${source.directory}/${copyName}`,
+        })) as LocalWorkflowTarget | undefined
+        if (!copy) throw error
+        const output = {
+          ...document,
+          extensions: { ...document.extensions, [dashboardKey]: layout },
+        }
+        await window.electron.workflow.saveLocal(
+          copy,
+          JSON.stringify(output, null, 2),
+          null
+        )
+        toastState.add({ message: `Dashboard copy saved as ${copy.fileName}` })
+      }
+      return {
+        source: latest.source,
+        dashboard: latestLayout,
+      }
+    }
+  }
+
+  function readDashboardFile(source: LocalWorkflowTarget) {
+    return window.electron.workflow.readLocal(
+      `${source.directory}/${source.fileName}`
+    )
+  }
+
+  function isWorkflowSaveConflict(error: unknown) {
+    return error instanceof Error && /changed on disk/u.test(error.message)
+  }
+
+  function resolveSaveConflict(fileName: string) {
+    return chooseAction({
+      title: 'Workflow changed on disk',
+      message: `${fileName} was updated after you opened it.`,
+      confirmText: 'Save a copy',
+      alternativeText: 'Reopen file',
+      overwriteText: 'Overwrite',
+      cancelText: 'Keep draft',
+    })
+  }
+
+  async function saveDashboard(
+    layout: DashboardDocument,
+    before: DashboardDocument,
+    templates: SubnetworkDashboardTemplate[]
+  ) {
+    const generation = graphStackState.generation
+    const origin = activeOrigin
+    const baseline = dashboardReferences(before)
+    let parent = dashboardReferences(layout, baseline)
+    for (const edit of linkedDashboardEdits(before, layout, templates)) {
+      const saved = await saveDashboardFile(
+        edit.source,
+        edit.base,
+        edit.document
+      )
+      for (const template of templates) {
+        if (
+          template.source?.directory === edit.source.directory &&
+          template.source?.fileName === edit.source.fileName
+        ) {
+          template.source = saved.source
+          template.document = saved.dashboard
+        }
+      }
+    }
+    if (JSON.stringify(parent) !== JSON.stringify(baseline)) {
+      const newLink = Object.entries(parent.views).some(
+        ([id, view]) => view.linked_source && !baseline.views[id]?.linked_source
+      )
+      if (origin?.kind === 'local' && !newLink) {
+        const saved = await saveDashboardFile(origin.source, baseline, parent)
+        rememberGraphOrigin({ kind: 'local', source: saved.source }, generation)
+        parent = saved.dashboard
+      } else if (origin && !(await handleGraphSave({ dashboards: parent })))
+        return false as const
+    }
+    if (generation !== graphStackState.generation) return false as const
+    dashboardLayout = { generation, layout: parent }
+    return mountLinkedDashboardViews(parent, templates, (path) =>
+      Object.values(layout.views).flatMap(({ linked_source, panels }) =>
+        JSON.stringify(linked_source?.node_path) === JSON.stringify(path)
+          ? panels.flatMap(({ items }) =>
+              items.flatMap((item) =>
+                item.kind === 'inputs' ? (item.fields ?? []) : []
+              )
+            )
+          : []
+      )
+    )
   }
 </script>
 
@@ -1313,13 +1530,7 @@
     {graphActions}
     onvisibilitychange={(visible) => (dashboardOpen = visible)}
     beforerun={prepareWorkflowRun}
-    onsave={async (layout) => {
-      const generation = graphStackState.generation
-      if (activeOrigin && !(await handleGraphSave({ dashboards: layout }))) return false
-      if (generation !== graphStackState.generation) return false
-      dashboardLayout = { generation, layout }
-      return true
-    }}
+    onsave={saveDashboard}
     onopen={accessOutput}
     localDirectory={activeOrigin?.kind === 'local'
       ? activeOrigin.source.directory
