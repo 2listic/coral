@@ -26,6 +26,7 @@
     configurationEntryRules,
     configurationFieldHelp,
     configurationKeyChoices,
+    configurationKeyRules,
     configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
@@ -455,13 +456,7 @@
     const rules = configurationEntryRules(root, path)
     for (const [key, leaf] of Object.entries(tree)) {
       if (!isParameterLeaf(leaf)) continue
-      const matches = rules.filter(
-        ({ name, pattern }) =>
-          name === key || (pattern && new RegExp(pattern, 'u').test(key))
-      )
-      for (const { schema } of matches.length
-        ? matches
-        : rules.filter(({ name, pattern }) => !name && !pattern)) {
+      for (const { schema } of configurationKeyRules(rules, key)) {
         if (configurationSettingType(root, schema) !== 'selection') continue
         const { choices, keyChoices } = initialSetting(schema, 'selection')
         if (keyChoices !== undefined || choices.length) {
