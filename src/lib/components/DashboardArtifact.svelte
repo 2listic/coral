@@ -14,6 +14,8 @@
 
   let {
     source,
+    localVideo,
+    onopenvideo,
     runId,
     active,
     fullWidth = false,
@@ -22,7 +24,9 @@
     onopen,
     plot,
   }: {
-    source: ArtifactSource
+    source?: ArtifactSource
+    localVideo?: { directory: string; path: string }
+    onopenvideo?: (_name: string, _content: Blob) => void
     runId: string
     active: boolean
     fullWidth?: boolean
@@ -52,6 +56,10 @@
   const canList = $derived(workflowService.operations.includes('outputs'))
   const canRead = $derived(workflowService.operations.includes('artifact'))
 
+  const name = $derived(
+    label ?? source?.name ?? localVideo?.path.split('/').at(-1) ?? 'Video'
+  )
+
   onMount(() => {
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
@@ -70,7 +78,34 @@
   })
 
   $effect(() => {
+    if (!localVideo || !visible || !pageVisible) return
+    const { directory, path } = localVideo
+    const key = JSON.stringify([directory, path])
+    if (revision === key) return
+    const controller = new AbortController()
+    void window.electron.workflow
+      .readDashboardVideo(directory, path)
+      .then((bytes) => {
+        if (controller.signal.aborted) return
+        const blob = new Blob([bytes], { type: 'video/mp4' })
+        if (mediaUrl) URL.revokeObjectURL(mediaUrl)
+        const url = URL.createObjectURL(blob)
+        mediaUrl = url
+        revision = key
+        media = { url, revision, blob }
+        error = ''
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          error = 'The prepared MP4 is unavailable.'
+      })
+    return () => controller.abort()
+  })
+
+  $effect(() => {
     if (
+      !source ||
+      localVideo ||
       !visible ||
       !pageVisible ||
       !runId ||
@@ -163,7 +198,9 @@
   })
 
   const canPreview = $derived(
-    Boolean(artifact && canRead && artifactPreviewKind(artifact))
+    localVideo
+      ? Boolean(media)
+      : Boolean(artifact && canRead && artifactPreviewKind(artifact))
   )
   const canOpen = $derived(
     Boolean(
@@ -179,8 +216,12 @@
   )
 
   function openPreview() {
-    if (!artifact) return
     video?.pause()
+    if (localVideo && media) {
+      onopenvideo?.(localVideo.path.split('/').at(-1) ?? name, media.blob)
+      return
+    }
+    if (!artifact || !source) return
     const cachedMedia =
       media?.revision === artifact.artifact_revision ? media?.blob : undefined
     onopen(artifact, runId, source, cachedMedia)
@@ -204,7 +245,7 @@
   }
 
   async function access() {
-    if (!artifact) return
+    if (!artifact || !source) return
     if (canOpen) {
       openPreview()
       return
@@ -232,11 +273,7 @@
 <div class="artifact" bind:this={root}>
   {#if mode === 'image'}
     {#if media}
-      <img
-        src={media.url}
-        alt={label ?? source.name}
-        data-revision={media.revision}
-      />
+      <img src={media.url} alt={name} data-revision={media.revision} />
     {:else}
       <p>
         {runId ? 'Waiting for preview…' : 'Start a run to see the preview.'}
@@ -249,7 +286,7 @@
         <video
           bind:this={video}
           src={media.url}
-          aria-label={label ?? source.name}
+          aria-label={name}
           data-revision={media.revision}
           {loop}
           playsinline
@@ -311,6 +348,10 @@
         </div>
       </div>
       {#if error}<p role="alert">{error}</p>{/if}
+    {:else if localVideo}
+      {#if error}<p role="alert">{error}</p>{:else}<p>
+          Loading prepared video…
+        </p>{/if}
     {:else}
       <p>{runId ? 'Waiting for video…' : 'Start a run to see the video.'}</p>
     {/if}
@@ -320,7 +361,7 @@
         series={series.curves}
         revision={series.revision}
         xColumn={plot.xColumn}
-        label={label ?? source.name}
+        label={name}
       />
     {:else}
       <p>{runId ? 'Waiting for CSV…' : 'Start a run to see the plot.'}</p>

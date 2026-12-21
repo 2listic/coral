@@ -156,6 +156,9 @@
         },
         {
           "$ref": "#/$defs/file_input"
+        },
+        {
+          "$ref": "#/$defs/local_video"
         }
       ]
     },
@@ -388,6 +391,18 @@
         }
       },
       "required": ["id", "kind", "source"],
+      "additionalProperties": false
+    },
+    "local_video": {
+      "description": "A prepared MP4 preview stored relative to the local workflow document.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/identifier" },
+        "label": { "$ref": "#/$defs/identifier" },
+        "kind": { "const": "local_video" },
+        "path": { "type": "string", "minLength": 1 }
+      },
+      "required": ["id", "kind", "path"],
       "additionalProperties": false
     },
     "open_artifact": {

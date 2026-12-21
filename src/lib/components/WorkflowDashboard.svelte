@@ -80,11 +80,15 @@
   let {
     onsave,
     onopen,
+    onopenvideo,
+    localDirectory,
     graphActions,
     onvisibilitychange,
     beforerun,
   }: {
     graphActions: Snippet<[boolean]>
+    localDirectory?: string
+    onopenvideo: (_name: string, _content: Blob) => void
     onvisibilitychange: (_visible: boolean) => void
     beforerun: () => Promise<boolean>
     onsave: (_dashboard: DashboardDocument) => Promise<boolean>
@@ -122,6 +126,7 @@
     ItemKind,
     | 'image'
     | 'video'
+    | 'local_video'
     | 'csv_plot'
     | 'dashboard_link'
     | 'inputs'
@@ -394,6 +399,8 @@
     if (item.kind === 'inputs') return 'Exposed inputs'
     if (item.kind === 'value') return item.source.port
     if (item.kind === 'file_input') return 'Input file'
+    if (item.kind === 'local_video')
+      return item.path.split('/').at(-1) ?? 'Video'
     return genericLabels[item.kind]
   }
 
@@ -2112,6 +2119,25 @@
                     >
                       {item.text}
                     </p>
+                  {:else if shown && item.kind === 'local_video'}
+                    {#if localDirectory}
+                      <DashboardArtifact
+                        localVideo={{
+                          directory: localDirectory,
+                          path: item.path,
+                        }}
+                        runId=""
+                        active={false}
+                        label={itemLabel(item)}
+                        mode="video"
+                        {onopen}
+                        {onopenvideo}
+                      />
+                    {:else}
+                      <p>
+                        Open the workflow from a local file to see this video.
+                      </p>
+                    {/if}
                   {:else if shown && (item.kind === 'image' || item.kind === 'video' || item.kind === 'open_artifact')}
                     {#key runId}
                       <DashboardArtifact
