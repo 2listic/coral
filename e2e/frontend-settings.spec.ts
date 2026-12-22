@@ -103,6 +103,7 @@ test('frontend settings validate, persist and switch the root backend', async ({
         pattern_description: '[Anything]',
       }
     }
+    draft.Shortcuts = {}
     draft.Presentation = {
       'Show preview': {
         value: 'true',

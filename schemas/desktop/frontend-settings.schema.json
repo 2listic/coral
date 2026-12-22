@@ -42,6 +42,23 @@
         { "properties": { "value": { "enum": ["pulse", "spin"] } } }
       ]
     },
+    "Shortcuts": {
+      "description": "Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.",
+      "type": "object",
+      "properties": {
+        "Undo": { "$ref": "#/$defs/historyShortcut" },
+        "Redo": { "$ref": "#/$defs/historyShortcut" },
+        "Delete": {
+          "allOf": [
+            { "$ref": "../parameters.schema.json#/$defs/leaf" },
+            { "properties": { "value": { "enum": ["Backspace", "Delete"] } } }
+          ]
+        },
+        "Multi-select": { "$ref": "#/$defs/selectionModifier" },
+        "Selection box": { "$ref": "#/$defs/selectionModifier" }
+      },
+      "additionalProperties": false
+    },
     "VTK visualizer URL": {
       "$ref": "../parameters.schema.json#/$defs/leaf"
     },
@@ -63,6 +80,18 @@
     ]
   },
   "$defs": {
+    "historyShortcut": {
+      "allOf": [
+        { "$ref": "../parameters.schema.json#/$defs/leaf" },
+        { "properties": { "value": { "pattern": "^Mod[+](Shift[+])?[A-Z]$" } } }
+      ]
+    },
+    "selectionModifier": {
+      "allOf": [
+        { "$ref": "../parameters.schema.json#/$defs/leaf" },
+        { "properties": { "value": { "enum": ["Mod", "Shift", "Alt"] } } }
+      ]
+    },
     "notificationDuration": {
       "allOf": [
         { "$ref": "../parameters.schema.json#/$defs/leaf" },
