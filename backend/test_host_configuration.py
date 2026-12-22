@@ -81,11 +81,29 @@ class HostConfigurationTest(unittest.TestCase):
             plan(graph, config, registry, None)
 
         settings["Executables"]["Program"]["scheduler"] = "none"
-        with self.assertRaisesRegex(Error, "unknown settings.*scheduler"):
+        with self.assertRaisesRegex(Error, "Executables / Program / scheduler: This entry is not allowed"):
             configuration(tree(settings))
         del settings["Executables"]["Program"]["scheduler"]
         settings["workflow_locations"] = {}
-        with self.assertRaisesRegex(Error, "under Hosts"):
+        with self.assertRaisesRegex(Error, "workflow_locations: This entry is not allowed"):
+            configuration(tree(settings))
+
+    def test_rename_patterns_match_the_section_names_accepted_on_save(self):
+        settings = {
+            "runs_directory": "/tmp/records",
+            "Hosts": {"a" * 64: {"workdir": "/tmp/work", "rundir": "/tmp/runs"}},
+            "Executables": {},
+            "Parameters": {},
+        }
+        config = configuration(tree(settings))
+        rules = describe(config, {})["__backend"]["configuration_section_renames"]
+        patterns = {rule["path"][0]: rule["key_pattern"] for rule in rules}
+        self.assertRegex("a" * 64, patterns["Hosts"])
+        self.assertNotRegex("a" * 65, patterns["Hosts"])
+        for section in ("Executables", "Parameters"):
+            self.assertRegex("a" * 65, patterns[section])
+        settings["Hosts"]["a" * 65] = settings["Hosts"].pop("a" * 64)
+        with self.assertRaisesRegex(Error, "Hosts / a{65}: .*At most 64 characters"):
             configuration(tree(settings))
 
     def test_host_references_survive_section_renames(self):
@@ -124,7 +142,7 @@ class HostConfigurationTest(unittest.TestCase):
 
         resolve(settings)
         settings["Hosts"]["renamed"] = settings["Hosts"].pop("alpha")
-        with self.assertRaisesRegex(Error, "target must name a Hosts section"):
+        with self.assertRaisesRegex(Error, "Executables / temporary_name / target: Choose a host defined in Hosts"):
             configuration(tree(settings))
         settings["Executables"]["permanent_name"] = settings["Executables"].pop("temporary_name")
         settings["Executables"]["permanent_name"]["target"] = "renamed"

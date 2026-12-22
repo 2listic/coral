@@ -4,7 +4,6 @@ import json
 import re
 from pathlib import PurePosixPath
 
-PORT_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 REFERENCE = re.compile(r"\{(inputs|outputs|config)\.([^{}]+)\}")
 TYPES = {"file": "orchestrator::file", "int": "int", "double": "double",
          "bool": "bool", "string": "std::string", "selection": "selection"}
@@ -40,51 +39,25 @@ def relative_path(path):
 
 
 def parse_interface(spec, label):
-    from json_values import pointer_parts, selection_options
+    """Resolve a schema-validated interface and check references across ports."""
+    from json_values import selection_options
     from protocol import Error
 
     def fail(message):
         return Error("invalid_configuration", f"{label}: {message}")
 
-    ports = {}
-    for side in ("inputs", "outputs"):
-        ports[side] = {}
-        definitions = spec.get(side, {})
-        if not isinstance(definitions, dict):
-            raise fail(f"{side} must be an object")
-        for name, entry in definitions.items():
-            if not PORT_NAME.fullmatch(name) or not isinstance(entry, dict):
+    ports = {"inputs": {}, "outputs": {}}
+    for side in ports:
+        for name, entry in spec.get(side, {}).items():
+            if name.endswith("\n"):
                 raise fail(f"invalid {side} declaration {name!r}")
-            kind = entry.get("type")
-            if not isinstance(kind, str) or kind not in TYPES:
-                raise fail(f"{side}.{name} has an unknown type")
-            fields = {"type"}
+            kind = entry["type"]
             result = {"type": TYPES[kind]}
             if kind == "selection":
-                fields.add("choices")
-                result["choices"] = selection_options(entry.get("choices", ""), label)
-            if side == "outputs" and kind == "file":
-                fields.add("path")
-                path = entry.get("path")
-                if not relative_path(path):
-                    raise fail(f"outputs.{name}.path must be a relative file path")
-                result["path"] = path
-            elif side == "outputs":
-                fields.add("from")
-                source = entry.get("from")
-                if not isinstance(source, dict) or source.keys() not in (
-                    {"stdout_json"}, {"file", "json_pointer"}
-                ):
-                    raise fail(f"outputs.{name}.from must declare stdout_json or file and json_pointer")
-                if "file" in source and not (isinstance(source["file"], str) and PORT_NAME.fullmatch(source["file"])):
-                    raise fail(f"outputs.{name}.from.file must name a file output")
-                pointer = source.get("stdout_json", source.get("json_pointer"))
-                if not isinstance(pointer, str):
-                    raise fail(f"outputs.{name}.from must specify a JSON Pointer")
-                pointer_parts(pointer, label)
-                result["from"] = source
-            if entry.keys() - fields:
-                raise fail(f"unknown settings on {side}.{name}")
+                result["choices"] = selection_options(entry["choices"], label)
+            if side == "outputs":
+                field = "path" if kind == "file" else "from"
+                result[field] = entry[field]
             ports[side][name] = result
 
     file_paths = [port["path"] for port in ports["outputs"].values() if "path" in port]

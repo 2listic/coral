@@ -16,7 +16,10 @@
       "title": "Maximum parallel stages",
       "$ref": "#/$defs/positiveInteger",
       "properties": {
-        "value": { "pattern": "^0*(?:[1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$" }
+        "value": {
+          "description": "A whole number from 1 to 128.",
+          "pattern": "^0*(?:[1-9]|[1-9][0-9]|1[01][0-9]|12[0-8])$(?!\\n)"
+        }
       }
     },
     "json_selection_choices": {
@@ -29,30 +32,33 @@
       "title": "Hosts",
       "type": "object",
       "properties": { "__extra": { "type": "boolean" } },
-      "patternProperties": {
-        "^[A-Za-z][A-Za-z0-9_-]{0,63}$": { "$ref": "#/$defs/host" }
+      "propertyNames": {
+        "pattern": "^(?:__extra|[A-Za-z][A-Za-z0-9_-]{0,63})$(?!\\n)",
+        "description": "Letters, digits, _ and -, starting with a letter. At most 64 characters."
       },
-      "additionalProperties": false
+      "additionalProperties": { "$ref": "#/$defs/host" }
     },
     "Executables": {
       "description": "Programs available as nodes, with a host, command and graph interface.",
       "title": "Executables",
       "type": "object",
       "properties": { "__extra": { "type": "boolean" } },
-      "patternProperties": {
-        "^[A-Za-z][A-Za-z0-9_-]*$": { "$ref": "#/$defs/executable" }
+      "propertyNames": {
+        "pattern": "^(?:__extra|[A-Za-z][A-Za-z0-9_-]*)$(?!\\n)",
+        "description": "Letters, digits, _ and -, starting with a letter."
       },
-      "additionalProperties": false
+      "additionalProperties": { "$ref": "#/$defs/executable" }
     },
     "Parameters": {
       "description": "Named generators that write solver settings in JSON, PRM or YAML.",
       "title": "Parameter generators",
       "type": "object",
       "properties": { "__extra": { "type": "boolean" } },
-      "patternProperties": {
-        "^[A-Za-z][A-Za-z0-9_-]*$": { "$ref": "#/$defs/parameterGenerator" }
+      "propertyNames": {
+        "pattern": "^(?:__extra|[A-Za-z][A-Za-z0-9_-]*)$(?!\\n)",
+        "description": "Letters, digits, _ and -, starting with a letter."
       },
-      "additionalProperties": false
+      "additionalProperties": { "$ref": "#/$defs/parameterGenerator" }
     }
   },
   "required": ["runs_directory", "Hosts", "Executables"],
@@ -61,7 +67,14 @@
     "properties": { "Hosts": { "propertyNames": { "const": "__extra" } } }
   },
   "then": {
-    "properties": { "Executables": { "propertyNames": { "const": "__extra" } } }
+    "properties": {
+      "Executables": {
+        "propertyNames": {
+          "const": "__extra",
+          "description": "Define a host in Hosts before adding an executable."
+        }
+      }
+    }
   },
   "$defs": {
     "leaf": {
@@ -75,7 +88,7 @@
       "properties": {
         "value": {
           "description": "An absolute path, starting with /.",
-          "pattern": "^/[^\\u0000\\r\\n]*$"
+          "pattern": "^/[^\\u0000\\r\\n]*$(?!\\n)"
         }
       }
     },
@@ -84,7 +97,7 @@
       "properties": {
         "value": {
           "description": "An absolute path, starting with /, or empty.",
-          "pattern": "^(?:/[^\\u0000\\r\\n]*)?$"
+          "pattern": "^(?:/[^\\u0000\\r\\n]*)?$(?!\\n)"
         }
       }
     },
@@ -93,7 +106,7 @@
       "properties": {
         "value": {
           "description": "A JSON Pointer such as /result, or empty for the whole JSON value.",
-          "pattern": "^(?:/(?:[^~]|~[01])*)?$",
+          "pattern": "^(?:/(?:[^~]|~[01])*)?$(?!\\n)",
           "examples": ["/result"]
         }
       }
@@ -102,8 +115,8 @@
       "$ref": "#/$defs/leaf",
       "properties": {
         "value": {
-          "description": "A whole number from 1.",
-          "pattern": "^[0-9]{0,9}[1-9][0-9]*$",
+          "description": "A whole number from 1, with at most 10 digits.",
+          "pattern": "^[0-9]{0,9}[1-9][0-9]*$(?!\\n)",
           "maxLength": 10
         }
       }
@@ -129,7 +142,7 @@
           "properties": {
             "value": {
               "description": "A hostname or IP address, or empty.",
-              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.:-]*)?$",
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.:-]*)?$(?!\\n)",
               "examples": ["cluster.example.org"]
             }
           }
@@ -180,12 +193,11 @@
           "title": "Workflow locations",
           "type": "object",
           "properties": { "__extra": { "type": "boolean" } },
-          "patternProperties": {
-            "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
-              "$ref": "#/$defs/workflowLocation"
-            }
+          "propertyNames": {
+            "pattern": "^(?:__extra|[A-Za-z][A-Za-z0-9_-]{0,63})$(?!\\n)",
+            "description": "Letters, digits, _ and -, starting with a letter. At most 64 characters."
           },
-          "additionalProperties": false
+          "additionalProperties": { "$ref": "#/$defs/workflowLocation" }
         }
       },
       "required": ["workdir", "rundir"],
@@ -202,7 +214,7 @@
           "properties": {
             "value": {
               "description": "Letters, digits, _, . and -, not starting with . or -; or empty.",
-              "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"
+              "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*)?$(?!\\n)"
             }
           }
         },
@@ -312,7 +324,12 @@
         "target": {
           "$ref": "#/$defs/leaf",
           "description": "Execution host configured in the Hosts section.",
-          "properties": { "value": { "x-coral-keys-of": ["Hosts"] } }
+          "properties": {
+            "value": {
+              "description": "Choose a host defined in Hosts.",
+              "x-coral-keys-of": ["Hosts"]
+            }
+          }
         },
         "binary": {
           "description": "Absolute path on the selected host to the executable.",
@@ -325,7 +342,7 @@
           "properties": {
             "value": {
               "description": "Letters, digits, _ and -, starting with a letter; parts may be joined by ::.",
-              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$",
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$(?!\\n)",
               "examples": ["immersx::coral"]
             }
           }
@@ -336,7 +353,7 @@
           "properties": {
             "value": {
               "description": "Letters, digits, _ and -, starting with a letter; parts may be joined by ::.",
-              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$"
+              "pattern": "^[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*$(?!\\n)"
             }
           }
         },
@@ -374,7 +391,7 @@
           "properties": {
             "value": {
               "description": "Letters, digits, _, . and -, starting with a letter or digit.",
-              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.-]*)?$"
+              "pattern": "^(?:[A-Za-z0-9][A-Za-z0-9_.-]*)?$(?!\\n)"
             }
           }
         },
@@ -509,7 +526,7 @@
           "properties": {
             "value": {
               "description": "A relative file path: no leading /, no empty, . or .. parts, no { } or \\.",
-              "pattern": "^(?!\\.\\.?(?:/|$))[^/\\u0000\\r\\n{}\\\\]+(?:/(?!\\.\\.?(?:/|$))[^/\\u0000\\r\\n{}\\\\]+)*$",
+              "pattern": "^(?!\\.\\.?(?:/|$))[^/\\u0000\\r\\n{}\\\\]+(?:/(?!\\.\\.?(?:/|$))[^/\\u0000\\r\\n{}\\\\]+)*$(?!\\n)",
               "examples": ["result.json"]
             }
           }
@@ -520,7 +537,7 @@
           "properties": {
             "value": {
               "description": "A JSON array of distinct options.",
-              "pattern": "^\\s*\\[[\\s\\S]*\\]\\s*$",
+              "pattern": "^\\s*\\[[\\s\\S]*\\]\\s*$(?!\\n)",
               "examples": ["[\"fast\", \"accurate\"]"]
             }
           }
@@ -550,7 +567,7 @@
               "properties": {
                 "value": {
                   "description": "The name of a file output of this executable: letters, digits and _, not starting with a digit.",
-                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$(?!\\n)"
                 }
               }
             },
