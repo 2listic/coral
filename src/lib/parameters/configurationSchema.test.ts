@@ -371,6 +371,35 @@ describe('registry configuration schema', () => {
     expect(tree.Executables.other).not.toHaveProperty('node_id')
   })
 
+  it('offers a new output port before the fields its type requires', () => {
+    const root = backendSchema as ConfigurationSchema
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: leaf('local'),
+          binary: leaf('/usr/bin/python3'),
+          node_id: leaf('tool'),
+          outputs: {},
+        },
+      },
+    }
+    const outputs = ['Executables', 'tool', 'outputs']
+    const allows = (entry: ParameterTree) =>
+      allowsConfigurationEntry(root, tree, outputs, 'result', entry, true)
+
+    expect(allows({ type: leaf('file') })).toBe(true)
+    expect(allows({ type: leaf('int') })).toBe(true)
+    // A field the type forbids still blocks the entry.
+    expect(allows({ type: leaf('int'), path: leaf('out.json') })).toBe(false)
+  })
+
   it('accepts a plugin_id only beside a plugin', () => {
     const root = backendSchema as ConfigurationSchema
     const leaf = (value: string) => ({

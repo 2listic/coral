@@ -801,7 +801,12 @@ function configurationEntryErrors(
     candidate,
     (error, field) => {
       if (!path.every((part, index) => field[index] === part)) return false
-      if (isParameterTree(entry) && error.keyword === 'required') return true
+      // An `if` failure only repeats its branch's failures, judged on their own.
+      if (
+        isParameterTree(entry) &&
+        (error.keyword === 'required' || error.keyword === 'if')
+      )
+        return true
       if (!draft || field.length <= path.length || field.at(-1) !== 'value')
         return false
       const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
