@@ -12,7 +12,6 @@ from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-from urllib.parse import quote
 
 from execution import (
     Machine, SlurmHold, SlurmQueue, materialize, slurm_input_failure, stage_argv, stream_copy,
@@ -29,6 +28,10 @@ CLI = Path(__file__).with_name("orchestrator")
 
 def stage(name, **fields):
     return {"type": f"orchestrator::{name}", "node_type": "void_function", **fields}
+
+
+def config_port(port_id, path, kind, **metadata):
+    return {"port_id": port_id, "name": path[-1], "configuration_path": path, "type": kind, **metadata}
 
 
 def linkage(source, target):
@@ -184,26 +187,28 @@ class OrchestratorTest(unittest.TestCase):
         )
 
     def test_coral_elementary_values_accept_defaults_and_native_connections(self):
+        from instance_ports import lower_native_ports
         from parameter_files import lower_coral_values
 
         kind = "std::vector<double>"
-        declaration = {"path": ["value"], "type": kind, "input": True, "output": False}
+        registry = {kind: {"type": kind, "node_type": "elementary_constructor",
+                           "arguments": [], "inputs": [], "outputs": [-1]}}
         nodes = {
             "0": {"type": kind, "qualified_id": "0", "value": "[1.0]"},
             "1": {"type": kind, "qualified_id": "1", "value": "[]",
-                  "configuration": {"value": leaf("[2.0]", "[Anything]", "")},
-                  "configuration_exposures": {"exposures": [declaration]}},
+                  "configuration": {"value": leaf("[2.0]", "[Anything]", "")}},
             "2": {"type": kind, "qualified_id": "2", "value": "[]",
                   "configuration": {"value": leaf("[3.0]", "[Anything]", "")}},
             "3": {"type": "Consumer", "qualified_id": "3"},
         }
         edges = {
             "0": {"source": 0, "source_output": 0, "target": 1,
-                  "target_handle": "parameter-input-%5B%22value%22%5D"},
+                  "target_handle": "value"},
             "1": {"source": 1, "source_output": 0, "target": 3, "target_input": 0},
         }
-        lower_coral_values({"nodes": nodes, "edges": edges},
-                           {kind: {"node_type": "elementary_constructor"}}, {})
+        workflow = {"nodes": nodes, "edges": edges}
+        lower_native_ports({"workflow": workflow}, registry)
+        lower_coral_values(workflow, registry, {})
         self.assertEqual(nodes["2"]["value"], "[3.0]")
         self.assertNotIn("configuration_exposures", nodes["1"])
         self.assertEqual(edges, {"1": {"source": 0, "source_output": 0,
@@ -278,17 +283,14 @@ printf 'message to stderr' >&2
                 "pointer": leaf(f"/results/0/{field}", "[Anything]", ""), **options
             })
             edges[str(index)] = linkage(1, index)
-        handle = "parameter-input-" + quote('["value"]', safe="")
-        for number, (source, coral_type, parameter_type, default) in enumerate(
-            ((2, "double", "double", "0"), (6, "std::string", "string", ""), (7, "double", "double", "0")),
+        handle = "value"
+        for number, (source, coral_type, default) in enumerate(
+            ((2, "double", "0"), (6, "std::string", ""), (7, "double", "0")),
             start=7,
         ):
             nodes[str(number)] = {
                 "type": coral_type,
                 "configuration": {"value": leaf(default, "[Anything]", "")},
-                "configuration_exposures": {"exposures": [
-                    {"path": ["value"], "type": parameter_type, "input": True, "output": False},
-                ]},
             }
             edges[str(number)] = {"source": source, "source_output": 0, "target": number, "target_handle": handle}
         self.write_graph(nodes, edges)
@@ -1779,14 +1781,13 @@ printf 'message to stderr' >&2
 
     def test_exposed_parameter_values_materialize_without_a_runtime_dependency(self):
         path = ["parameters", "Degree"]
-        port = quote(json.dumps(path), safe="")
         nodes = {
             str(index): stage("Parameters", configuration={"parameters": {"Degree": leaf(value, "[Integer]", "")}},
-                              configuration_exposures={"exposures": [{"path": path, "type": "int", "input": index == 1, "output": index == 0}]})
+                              instance_ports={"inputs" if index == 1 else "outputs": [config_port("degree", path, "int")]})
             for index, value in enumerate(("3", "7"))
         }
         self.write_graph(nodes, {"0": {
-            "source": 0, "target": 1, "source_handle": f"parameter-output-{port}", "target_handle": f"parameter-input-{port}",
+            "source": 0, "target": 1, "source_handle": "degree", "target_handle": "degree",
         }})
         result = self.invoke("run", self.network)
         record = self.runs / result["run_id"]
@@ -1817,19 +1818,20 @@ printf 'message to stderr' >&2
             self.assertEqual(definition["configuration"]["value"]["value"], default)
             path = ["parameters", port_type]
             parameters[port_type] = leaf("unused", "[Anything]", "")
-            ports.append({"path": path, "type": port_type, "input": True, "output": False})
+            port_id = port_type.replace(" ", "_")
+            ports.append(config_port(port_id, path, port_type))
             nodes[str(index)] = {"type": type_name, "value": supplied}
             edges[str(index)] = {
                 "source": index,
                 "source_output": 0,
                 "target": 0,
-                "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
+                "target_handle": port_id,
             }
         self.assertEqual(registry["bool"]["display_name"], "bool")
         nodes["0"] = stage(
             "Parameters",
             configuration={"parameters": parameters},
-            configuration_exposures={"exposures": ports},
+            instance_ports={"inputs": ports},
         )
         self.write_graph(nodes, edges)
         result = self.invoke("run", self.network)
@@ -1915,21 +1917,18 @@ printf 'message to stderr' >&2
         self.assertEqual(checked["nodes"]["2"]["input_value"], 4294967295)
 
     def test_primitive_formulas_follow_typed_configuration_edges(self):
-        def primitive(kind, value, expression, *, linked=True):
+        def primitive(kind, value, expression):
             return {
                 "type": "std::string" if kind == "string" else kind,
                 "configuration": {"value": leaf(value, "[Anything]", ""),
                                   "output_value": leaf(expression, "[Anything]", "")},
-                **({"configuration_exposures": {"exposures": [{
-                    "path": ["value"], "type": kind, "input": True, "output": False,
-                }]}} if linked else {}),
             }
 
         def value_edge(source, target, param=None):
             return {
                 "source": source, "target": target,
-                "target_handle": "parameter-input-" + quote('["value"]', safe=""),
-                **({"source_handle": "parameter-output-" + quote(json.dumps(["parameters", param]), safe="")}
+                "target_handle": "value",
+                **({"source_handle": param}
                    if param else {"source_output": 0}),
             }
 
@@ -1938,14 +1937,14 @@ printf 'message to stderr' >&2
                 "filename": leaf("ciao", "[Anything]", ""),
                 "suffix": leaf("step1", "[Anything]", ""),
                 "enabled": leaf("false", "[Bool]", ""),
-            }}, configuration_exposures={"exposures": [
-                {"path": ["parameters", param], "type": kind, "input": False, "output": True}
+            }}, instance_ports={"outputs": [
+                config_port(param, ["parameters", param], kind)
                 for param, kind in (("suffix", "string"), ("enabled", "bool"))
             ]}),
             "1": primitive("string", "fallback", "{input_node1.config.filename}_{value}.pvd"),
             "2": primitive("string", "fallback", "prefix/{value}"),
             "3": primitive("bool", "true", '{value} | {input_node1.config.filename} == "ciao"'),
-            "4": primitive("int", "2", "{value}0", linked=False),
+            "4": primitive("int", "2", "{value}0"),
             "5": primitive("int", "3", "{value}"),
         }
         edges = {str(k): edge for k, edge in enumerate((
@@ -1989,14 +1988,13 @@ printf 'message to stderr' >&2
                 "choice": leaf("alternate", "[Anything]", ""),
             }),
             "1": stage("Parameters", configuration={"parameters": {"Case": condition}},
-                       configuration_exposures={"exposures": [
-                           {"path": path, "type": "selection", "choices": ["baseline", "alternate"],
-                            "input": True, "output": False},
+                       instance_ports={"inputs": [
+                           config_port("case", path, "selection", choices=["baseline", "alternate"]),
                        ]}),
         }
         edges = {"0": {
             "source": 0, "source_output": 0, "target": 1,
-            "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
+            "target_handle": "case",
         }}
         self.write_graph(nodes, edges)
         result = self.invoke("run", self.network)
@@ -2045,9 +2043,7 @@ printf 'message to stderr' >&2
         self.write_profile(profile)
         success = stage(
             "Success", configuration={"Case": condition},
-            configuration_exposures={"exposures": [{
-                "path": ["Case"], "type": "string", "input": True, "output": False,
-            }]},
+            instance_ports={"inputs": [config_port("case", ["Case"], "string")]},
         )
         arguments = [
             ("After", "orchestrator::dependency", "input"),
@@ -2116,28 +2112,37 @@ printf 'message to stderr' >&2
             name: native_registry if target == template else {}
             for name, target in config.targets.items()
         })
+        from canonical_workflow import resolve
+        from public_registry import public_registry
+
+        public = public_registry(registry)
+        def signature(item):
+            return {side: item[side] for side in ("inputs", "outputs")}
+
+        stage_type = "orchestrator::Coral"
         path = ["Time", "Initial"]
-        child = {
-            "workflow": {"nodes": {"4": {
-                "type": "std::string", "value": source.name,
-                "parameter_bindings": {"exposures": [{
-                    "path": path, "type": "string", "input": True, "output": False,
-                }]},
-            }}, "edges": {}}
-        }
-        self.write_graph(
-            {
-                "0": {"type": "std::string", "value": "0.25"},
-                "1": {"type": "orchestrator::Coral", "node_type": "network", "value": child},
+        child = {"kind": "registered", "type": "std::string", "value": source.name,
+                 "parameter_resource": True, "instance_ports": {"inputs": [
+                     config_port("initial", path, "string"),
+                 ]}}
+        graph = {
+            "version": 1, "registry": "root",
+            "registries": {
+                "root": {name: signature(public[name]) for name in ("std::string", stage_type)},
+                "coral": {"std::string": signature(public[stage_type]["value"]["registry"]["std::string"])},
             },
-            {"0": {
-                "source": 0, "source_output": 0, "target": 1,
-                "target_handle": "parameter-input-" + quote(json.dumps(["$workflow", "4", *path])),
-            }},
-        )
-        document = read(self.network)
+            "workflow": {"nodes": {
+                "0": {"kind": "registered", "type": "std::string", "value": "0.25"},
+                "1": {"kind": "delegated", "type": stage_type, "registry": "coral",
+                      "inputs": {"start": {"node": "4", "port": "initial"}},
+                      "workflow": {"nodes": {"4": child}, "edges": {}}},
+            }, "edges": {"0": {
+                "source": {"node": "0", "port": "self"}, "target": {"node": "1", "port": "start"},
+            }}},
+        }
+        document, _ = resolve(graph, registry)
         _, stages, dependencies, definitions, occupied, _ = plan(
-            document, config, registry, None
+            document, config, registry, None, canonical=True
         )
         files = materialize(stages["1"], definitions["1"], occupied)
         output = json.loads(files["parameter-1_4.json"])
@@ -2162,7 +2167,33 @@ printf 'message to stderr' >&2
 
         document["workflow"]["nodes"]["0"] = {"type": "int", "value": "2"}
         with self.assertRaisesRegex(Error, "incompatible"):
-            plan(document, config, registry, None)
+            plan(document, config, registry, None, canonical=True)
+
+    def test_named_poisson_examples_materialize_single_and_chained_resources(self):
+        from instance_ports import lower_native_ports
+        from parameter_files import stage_parameter_files
+        from protocol import check
+
+        examples = CLI.parent.parent / "examples"
+        # The full ImmersX template is generated by the plugin. Only this leaf is edited.
+        template = ("subsection ImmersX Coral Poisson\n  subsection Domain\n"
+                    "    set Initial refinement = 0\n  end\nend\n")
+        def load(name):
+            if name == "poisson_2d.prm":
+                return template
+            return (examples / "parameters" / name).read_text()
+
+        for suffix, value in (("parameter-file", 2), ("chained-parameter-files", 4)):
+            with self.subTest(suffix=suffix):
+                network = read(examples / "graphs" / f"immersx-poisson-2d-{suffix}.json")
+                check("network", network, "invalid_network")
+                self.assertEqual(network["workflow"]["edges"]["10"]["target_handle"], "initial_refinement")
+                lower_native_ports(network, {})
+                artifacts = {}
+                stage_parameter_files(network, load, {}, artifacts, set(), {})
+                self.assertIn(f"set Initial refinement = {value}", artifacts["parameter-2.prm"])
+                self.assertNotIn("10", network["workflow"]["edges"])
+                check("network-execution", network, "invalid_network")
 
     def test_delegated_coral_strings_resolve_connected_file_aliases(self):
         tree = self.read_profile()
@@ -2260,13 +2291,11 @@ printf 'message to stderr' >&2
             "1": file_node("default.txt", input_file=True, kind="LocalFile"),
             "2": stage("Copy"),
         }
-        nodes["1"]["configuration_exposures"] = {"exposures": [
-            {"path": ["path"], "type": "string", "input": True, "output": False},
-        ]}
+        nodes["1"]["instance_ports"] = {"inputs": [config_port("path", ["path"], "string")]}
         edges = {
             "0": {
                 "source": 0, "source_output": 0, "target": 1,
-                "target_handle": "parameter-input-" + quote(json.dumps(["path"]), safe=""),
+                "target_handle": "path",
             },
             "1": file_edge(1, 2, produced=False),
         }
@@ -2298,21 +2327,16 @@ printf 'message to stderr' >&2
             "0": stage(
                 "Success",
                 configuration={"Path": leaf("default.json", "[Anything]", "")},
-                configuration_exposures={"exposures": [
-                    {"path": path, "type": "string", "input": True, "output": False},
-                ]},
+                instance_ports={"inputs": [config_port("path", path, "string")]},
             ),
             "1": file_node("copied.json", output_file=True, location="rundir", kind="LocalFile"),
         }
-        nodes["1"]["configuration_exposures"] = {"exposures": [
-            {"path": ["path"], "type": "string", "input": False, "output": True},
-        ]}
+        nodes["1"]["instance_ports"] = {"outputs": [config_port("path", ["path"], "string")]}
         edges = {
             "0": file_edge(0, 1, produced=True),
             "1": {
                 "source": 1, "target": 0,
-                "source_handle": "parameter-output-" + quote(json.dumps(["path"]), safe=""),
-                "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
+                "source_handle": "path", "target_handle": "path",
             },
         }
         self.write_graph(nodes, edges)

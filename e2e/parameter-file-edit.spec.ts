@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { parameterHandle } from '../src/lib/graph/handleIds'
 
 test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}, info) => {
   const profile = info.outputPath('backend.json')
@@ -53,7 +52,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
           node_type: 'elementary_constructor',
           name: 'Application request',
           value: 'demo-controls',
-          parameter_bindings: { exposures: [] },
+          parameter_resource: true,
           position: { x: 100, y: 100 },
         },
       },
@@ -132,7 +131,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     const openChild = () => parent.getByTitle('Open subnetwork').click()
     const back = () =>
       page.getByRole('button', { name: 'Back', exact: true }).click()
-    const timeStep = parameterHandle('input', ['Time step'])
+    const timeStep = 'time_step'
     const parentInput = parent
       .locator('.input-port')
       .filter({ hasText: 'Time step' })

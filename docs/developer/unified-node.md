@@ -80,7 +80,7 @@ Pinning merges [finalizeOverloadNode](../../src/lib/registry/overloadResolution.
 
 ### Leaving the canvas
 
-[lowerOverloadFamilies](../../src/lib/registry/overloadResolution.ts) runs first in `parseGraphToProtocol` ([graphParser.ts](../../src/lib/graph/graphParser.ts)) and in `analyzeNetworkBoundary` ([networkNode.ts](../../src/lib/graph/networkNode.ts)). It replaces each family with its one remaining variant, keeping the node's id, position, `name`, `value` and `parameter_bindings`. This covers save, run, download, adding the canvas as a pipeline stage, and creating, leaving or renaming a subnetwork.
+[lowerOverloadFamilies](../../src/lib/registry/overloadResolution.ts) runs first in `parseGraphToProtocol` ([graphParser.ts](../../src/lib/graph/graphParser.ts)) and in `analyzeNetworkBoundary` ([networkNode.ts](../../src/lib/graph/networkNode.ts)). It replaces each family with its one remaining variant, keeping the node's id, position, `name`, `value` and named configuration ports. This covers save, run, download, adding the canvas as a pipeline stage, and creating, leaving or renaming a subnetwork.
 
 It throws `UnresolvedOverloadError` when a family has more or fewer than one variant left, or when an edge on a family fits none of its variants. The message names the family and, when they all have one, its variants' `variant_name`; each caller prefixes it with the refused action ("Cannot export graph", "Cannot leave the subnetwork", …).
 

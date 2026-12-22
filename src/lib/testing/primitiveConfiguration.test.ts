@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
 import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
 import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
-import { parameterHandle } from '../graph/handleIds'
 import { bundledEditorRegistry } from '../stores/registryStore.svelte'
 import type { WorkflowDocument } from '../types/executionService'
 import { NodeType } from '../types/nodeTypes'
@@ -40,11 +39,6 @@ it('round-trips a connected primitive value port and output expression independe
           configuration: {
             value: leaf('fallback'),
             output_value: leaf('{value}.pvd'),
-          },
-          configuration_exposures: {
-            exposures: [
-              { path: ['value'], type: 'string', input: true, output: false },
-            ],
           },
         },
       },
@@ -111,7 +105,7 @@ it('keeps the edges of a native graph saved and reopened offline with the bundle
   expect(saveWorkflow(opened, offline)).toEqual(saved)
 })
 
-it('opens a saved primitive value exposure without it, and rejects an edge through it', () => {
+it('rejects an instance port shadowing a primitive value input', () => {
   const saved = saveWorkflow(
     {
       workflow: {
@@ -126,22 +120,96 @@ it('opens a saved primitive value exposure without it, and rejects an edge throu
   )
   saved.workflow.nodes['1'] = {
     ...(saved.workflow.nodes['1'] as object),
-    configuration_exposures: {
-      exposures: [
-        { path: ['value'], type: 'string', input: true, output: false },
+    instance_ports: {
+      inputs: [
+        {
+          port_id: 'value',
+          name: 'Value',
+          type: 'string',
+          configuration_path: ['value'],
+        },
       ],
     },
   }
-  const opened = openWorkflow(saved, registry, true).network
-  expect(opened.workflow.nodes['1']).not.toHaveProperty(
-    'configuration_exposures'
-  )
-
-  saved.workflow.edges['0'] = {
-    source: { node: '0', port: 'self' },
-    target: { node: '1', port: parameterHandle('input', ['value']) },
-  }
   expect(() => openWorkflow(saved, registry, true)).toThrow(
-    "Reconnect this edge to the primitive's value port"
+    /duplicate configuration port/
   )
+})
+
+it('retains both endpoints when a stage setting is renamed and reopened', () => {
+  const definitions = {
+    ...registry,
+    Stage: {
+      type: 'Stage',
+      node_type: NodeType.VOID_FUNCTION,
+      arguments: [],
+      inputs: [],
+      outputs: [],
+      configuration: {
+        Solver: { Step: leaf('initial'), Interval: leaf('final') },
+      },
+      configuration_exposable: true,
+    },
+  }
+  const network: WorkflowDocument = {
+    workflow: {
+      nodes: {
+        0: { type: 'std::string', value: 'override' },
+        1: {
+          type: 'Stage',
+          configuration: { Solver: { Step: leaf('initial') } },
+          configuration_exposures: {
+            exposures: [
+              {
+                path: ['Solver', 'Step'],
+                type: 'string',
+                input: true,
+                input_port_id: 'step',
+                output: true,
+                output_port_id: 'effective_step',
+              },
+            ],
+          },
+        },
+        2: { type: 'std::string', value: 'fallback' },
+      },
+      edges: {
+        0: { source: 0, source_output: 0, target: 1, target_handle: 'step' },
+        1: {
+          source: 1,
+          source_handle: 'effective_step',
+          target: 2,
+          target_input: 0,
+        },
+      },
+    },
+  }
+  const saved = saveWorkflow(network, definitions)
+  const reopened = openWorkflow(saved, definitions, true).network
+  const stage = reopened.workflow.nodes['1']
+  stage.configuration = { Solver: { Interval: leaf('final') } }
+  stage.configuration_exposures!.exposures[0].path = ['Solver', 'Interval']
+  const renamed = saveWorkflow(reopened, definitions)
+  expect(renamed.workflow.edges).toEqual(saved.workflow.edges)
+  expect(renamed.workflow.nodes['1']).toMatchObject({
+    instance_ports: {
+      inputs: [
+        {
+          port_id: 'step',
+          name: 'Interval',
+          configuration_path: ['Solver', 'Interval'],
+        },
+      ],
+      outputs: [
+        {
+          port_id: 'effective_step',
+          name: 'Interval',
+          configuration_path: ['Solver', 'Interval'],
+        },
+      ],
+    },
+  })
+  expect(
+    saveWorkflow(openWorkflow(renamed, definitions, true).network, definitions)
+  ).toEqual(renamed)
 })

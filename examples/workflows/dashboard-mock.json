@@ -42,31 +42,31 @@
           "enabled": "true",
           "outcome": "success"
         },
-        "configuration_exposures": {
-          "exposures": [
+        "instance_ports": {
+          "inputs": [
             {
-              "path": ["message"],
+              "port_id": "message",
+              "name": "message",
               "type": "string",
-              "input": true,
-              "output": false
+              "configuration_path": ["message"]
             },
             {
-              "path": ["iterations"],
+              "port_id": "iterations",
+              "name": "iterations",
               "type": "int",
-              "input": true,
-              "output": false
+              "configuration_path": ["iterations"]
             },
             {
-              "path": ["enabled"],
+              "port_id": "enabled",
+              "name": "enabled",
               "type": "bool",
-              "input": true,
-              "output": false
+              "configuration_path": ["enabled"]
             },
             {
-              "path": ["outcome"],
+              "port_id": "outcome",
+              "name": "outcome",
               "type": "selection",
-              "input": true,
-              "output": false,
+              "configuration_path": ["outcome"],
               "choices": ["success", "missing_output"]
             }
           ]

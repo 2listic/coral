@@ -7,6 +7,7 @@ const CONTRACT = 'schemas/workflow-contract-v1.md'
 
 // Backticked words of the contract that are not schema fields, with the reason for each.
 const NOT_FIELDS: Record<string, string> = {
+  self: 'declared primitive output ID',
   true: 'JSON literal',
   false: 'JSON literal',
   null: 'JSON literal',
@@ -50,7 +51,10 @@ describe('workflow contract', () => {
 
 /** Snake_case words written alone in backticks in the contract. */
 function contractNames(): Set<string> {
-  const text = readFileSync(join(ROOT, CONTRACT), 'utf8')
+  const text = readFileSync(join(ROOT, CONTRACT), 'utf8').replace(
+    /^```[^\n]*$/gm,
+    ''
+  )
   return new Set(
     [...text.matchAll(/`([^`]+)`/g)]
       .map((match) => match[1])

@@ -1,13 +1,12 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { parameterHandle } from '../src/lib/graph/handleIds'
 
 test('bool renders a saved boolean on the canvas and submits changes', async ({}, info) => {
   const helper = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend.json')
   const network = info.outputPath('workflow.json')
-  const targetHandle = parameterHandle('input', ['Enabled'])
+  const targetHandle = 'enabled'
   await mkdir(dirname(profile), { recursive: true })
   await writeFile(profile, '{}')
   await writeFile(
@@ -33,9 +32,14 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
           1: {
             type: 'independent::Check',
             position: { x: 350, y: 70 },
-            configuration_exposures: {
-              exposures: [
-                { path: ['Enabled'], type: 'bool', input: true, output: false },
+            instance_ports: {
+              inputs: [
+                {
+                  port_id: 'enabled',
+                  name: 'Enabled',
+                  configuration_path: ['Enabled'],
+                  type: 'bool',
+                },
               ],
             },
           },
@@ -73,6 +77,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
           inputs: {}, outputs: {},
           configuration_exposable: true,
           configuration: {
+            Active: { value:'true',default_value:'true',documentation:'',pattern:'[Bool]',pattern_description:'[Bool]' },
             Enabled: { value: 'true', default_value: 'true', documentation: '',
               pattern: '[Bool]', pattern_description: '[Bool]' },
           },
@@ -81,6 +86,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
     } else if (operation === 'submit') {
       const { nodes, edges } = request.network.workflow
       if (nodes['0'].name !== 'Enable check' || nodes['0'].configuration?.value !== 'false' ||
+          nodes['1'].instance_ports?.inputs[0].configuration_path[0]!=='Active' ||
           Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
         throw Error('Expected the updated bool wired to the boolean input')
       }
@@ -117,6 +123,19 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       sidebar.getByTestId('sidebar-node').filter({ hasText: 'bool' })
     ).toBeVisible()
     await choose('Import / Export', 'Import Graph')
+    const port = page.locator('.parameter-handle[data-handleid="enabled"]')
+    await expect(port).toHaveCount(1)
+    await expect(page.getByText('Enabled', { exact: true })).toBeVisible()
+    // A settings rename changes the displayed leaf, not either endpoint.
+    const renamed = JSON.parse(await readFile(network, 'utf8'))
+    const field = renamed.workflow.nodes[1].instance_ports.inputs[0]
+    field.name = 'Active'
+    field.configuration_path = ['Active']
+    await writeFile(network, JSON.stringify(renamed))
+    await choose('Import / Export', 'Import Graph')
+    await expect(page.getByText('Active', { exact: true })).toBeVisible()
+    await expect(port).toHaveCount(1)
+    await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
     const option = page.getByRole('group', { name: 'Bool', exact: true })
     const checked = option.getByRole('checkbox', { name: 'Toggle Bool' })
     await expect(checked).toBeChecked()

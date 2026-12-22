@@ -104,8 +104,9 @@ class PublicContractTest(unittest.TestCase):
         self.assertEqual(output["type"], "selection")
         selection = node("Selection", kind="registered", choices=["always"], value="always")
         consumer = node("Stage", kind="registered", configuration={"run_policy": "always"},
-                        configuration_exposures={"exposures": [
-                            {"path": ["run_policy"], "type": "selection", "choices": ["always", "if_missing"], "input": True, "output": False},
+                        instance_ports={"inputs": [
+                            {"port_id": "run_policy", "name": "Run policy", "configuration_path": ["run_policy"],
+                             "type": "selection", "choices": ["always", "if_missing"]},
                         ]})
         document = {
             "version": 1, "registry": "root",
@@ -115,7 +116,7 @@ class PublicContractTest(unittest.TestCase):
             }},
             "workflow": {"nodes": {"0": selection, "1": consumer}, "edges": {"0": {
                 "source": {"node": "0", "port": output_id},
-                "target": {"node": "1", "port": "parameter-input-%5B%22run_policy%22%5D"},
+                "target": {"node": "1", "port": "run_policy"},
             }}},
         }
         self.assertTrue(result("validate", network=document, **revisions)["valid"])
@@ -123,7 +124,7 @@ class PublicContractTest(unittest.TestCase):
         self.assertTrue(result("validate", network=document, **revisions)["valid"])
         document["workflow"]["nodes"]["1"] = {
             "kind": "group", "workflow": {"nodes": {"0": consumer}, "edges": {}},
-            "inputs": {"policy": {"node": "0", "port": "parameter-input-%5B%22run_policy%22%5D"}},
+            "inputs": {"policy": {"node": "0", "port": "run_policy"}},
             "outputs": {},
         }
         document["workflow"]["edges"]["0"]["target"]["port"] = "policy"
@@ -148,8 +149,8 @@ class PublicContractTest(unittest.TestCase):
             }
 
         exposed = node("Stage", kind="registered", configuration={"exclusive": "true"},
-                       configuration_exposures={"exposures": [
-                           {"path": ["exclusive"], "type": "bool", "input": False, "output": True},
+                       instance_ports={"outputs": [
+                           {"port_id": "exclusive", "name": "Exclusive", "configuration_path": ["exclusive"], "type": "bool"},
                        ]})
         runtime = into_value(node("Executable", kind="registered"), "Duration", "double", 1.5)
         accepted = {
@@ -157,7 +158,7 @@ class PublicContractTest(unittest.TestCase):
                                   next(iter(registry["double"]["outputs"])), "double", 1.5),
             "configuration output": into_value(node("Selection", kind="registered", choices=["always"], value="always"),
                                                output_id, "std::string", "unset"),
-            "virtual parameter output": into_value(exposed, "parameter-output-%5B%22exclusive%22%5D", "bool", False),
+            "virtual parameter output": into_value(exposed, "exclusive", "bool", False),
             "runtime value": runtime,
         }
         for name, network in accepted.items():

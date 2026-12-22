@@ -45,6 +45,10 @@ export type ParameterPortType = string
 
 /** Frontend-only exposure metadata for one parameter-file leaf. */
 export type ParameterExposure = {
+  input_port_id?: string
+  output_port_id?: string
+  input_name?: string
+  output_name?: string
   choices?: string[]
   path: string[]
   type: ParameterPortType
@@ -425,6 +429,7 @@ export type SubGraphNodeDefinition = {
   stable_id?: string
   type: string
   node_type: NodeType.NETWORK
+  configuration_exposures?: ParameterFileMetadata
   configuration?: ParameterTree
   parameter_resource?: ParameterResource
   configuration_schema?: import('./parameterTypes').ConfigurationSchema

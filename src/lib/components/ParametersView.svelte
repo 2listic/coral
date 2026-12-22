@@ -314,6 +314,7 @@
       const current = exposureAt(selectionPath)
       const next = exposures.filter((item) => item !== current)
       next.push({
+        ...current,
         path: selectionPath,
         type: 'selection',
         input: true,

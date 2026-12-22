@@ -249,10 +249,50 @@ class HardeningTest(unittest.TestCase):
         target["configuration"]["solver"].update(count=3, method="unknown")
         self.rejected(doc, registry, "invalid_parameters", ["typed"])
         target["configuration"]["solver"]["method"] = "CG"
-        target["configuration_exposures"] = {"exposures": [
-            {"path": ["solver", "count"], "type": "string", "input": True, "output": False},
+        target["instance_ports"] = {"inputs": [
+            {"port_id": "count", "name": "Count", "type": "string", "configuration_path": ["solver", "count"]},
         ]}
         self.rejected(doc, registry, "invalid_parameters", ["typed"])
+
+    def test_named_ports_survive_a_renamed_leaf_and_export_the_effective_value(self):
+        edges = [edge("input", "self", "solver", "degree"),
+                 edge("solver", "degree", "output", "value")]
+        for section, name in (("Mesh", "Degree"), ("Space", "Order")):
+            config = {section: {name: 2}}
+            self.executable("Stage", 'test "$1" = 40', config=config, argv=["{config." + section + "." + name + "}"])
+            registry = self.send("describe")["result"]
+            port = {"port_id": "degree", "name": name, "configuration_path": [section, name], "type": "int"}
+            nodes = [
+                node("int", id="input", value=4, configuration={"output_value": "{value}0"}),
+                stage("Stage", id="solver", configuration=config, instance_ports={"inputs": [port], "outputs": [port]}),
+                node("int", id="output", value=0),
+            ]
+            doc = self.document(registry, nodes, edges)
+            saved = self.root / "example.network.json"
+            write(saved, doc)
+            args = {"network": read(saved), **self.publication(registry)}
+            reply = self.send("submit", **args)
+            self.assertIn("result", reply, reply)
+            run = reply["result"]["run_id"]
+            finished = self.finished(run)
+            self.assertEqual(finished["state"], "succeeded", finished)
+            self.assertEqual(finished["nodes"]["2"]["input_value"], 40)
+            snapshot = read(self.records / run / "workflow.json")
+            self.assertEqual(snapshot, doc)
+            self.assertEqual(snapshot["workflow"]["edges"]["0"]["target"]["port"], "degree")
+
+    def test_reject_ambiguous_named_ports_and_legacy_fields(self):
+        self.executable("Stage", config={"count": 2})
+        registry = self.send("describe")["result"]
+        port = {"port_id": "count", "name": "Count", "type": "int", "configuration_path": ["count"]}
+        for second in (port, {**port, "port_id": "count_2"}, {**port, "port_id": "After"}):
+            doc = self.document(registry, [stage("Stage", instance_ports={"inputs": [port, second]})])
+            self.rejected(doc, registry, "incompatible_port", ["0"])
+        for field in ("configuration_exposures", "parameter_bindings"):
+            legacy = {field: {"exposures": []}, "configuration": {}}
+            for doc in (self.document(registry, [stage("Stage", **legacy)]),
+                        {"workflow": {"nodes": {"0": {"type": "orchestrator::Stage", **legacy}}, "edges": {}}}):
+                self.rejected(doc, registry, "invalid_request")
 
     def test_selection_domain_and_multiple_inputs_sharing_a_file(self):
         self.config["json_selection_choices"] = setting('["CG","LU"]')

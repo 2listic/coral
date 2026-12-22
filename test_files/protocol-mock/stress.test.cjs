@@ -82,18 +82,13 @@ const graph = (nodes, edges = []) => ({
   nodes: table(nodes),
   edges: table(edges),
 })
-const expose = (key, input, type = 'string', extra = {}) => ({
-  path: [key],
-  input,
-  output: !input,
+const expose = (name, type = 'string', extra = {}) => ({
+  port_id: name,
+  name,
+  configuration_path: [name],
   type,
   ...extra,
 })
-const handle = (key, input = true) =>
-  'parameter-' +
-  (input ? 'input' : 'output') +
-  '-' +
-  encodeURIComponent(JSON.stringify([key]))
 function saved(registry, nodes, edges) {
   const signatures = {}
   for (const { type } of nodes) {
@@ -117,8 +112,9 @@ test('preflight and submission distinguish invalid graphs from static file feedb
   const client = fixture(t)
   const registry = client.result('describe')
   const twoWay = {
-    configuration_exposures: {
-      exposures: [{ ...expose('log_message', true), output: true }],
+    instance_ports: {
+      inputs: [expose('log_message')],
+      outputs: [expose('log_message')],
     },
   }
   const cases = [
@@ -139,7 +135,7 @@ test('preflight and submission distinguish invalid graphs from static file feedb
       [
         stage('bad', {
           configuration: {},
-          configuration_exposures: { exposures: [expose('missing', true)] },
+          instance_ports: { inputs: [expose('missing')] },
         }),
       ],
     ],
@@ -194,18 +190,8 @@ test('preflight and submission distinguish invalid graphs from static file feedb
       'cyclic_network',
       [stage('bad', twoWay), stage('peer', twoWay)],
       [
-        edge(
-          'bad',
-          handle('log_message', false),
-          'peer',
-          handle('log_message')
-        ),
-        edge(
-          'peer',
-          handle('log_message', false),
-          'bad',
-          handle('log_message')
-        ),
+        edge('bad', 'log_message', 'peer', 'log_message'),
+        edge('peer', 'log_message', 'bad', 'log_message'),
       ],
     ],
     [
@@ -244,7 +230,7 @@ test('preflight and submission distinguish invalid graphs from static file feedb
   // cycles when their endpoints are resolved to the children.
   for (const [out, input] of [
     ['Completed', 'After'],
-    [handle('log_message', false), handle('log_message')],
+    ['log_message', 'log_message'],
   ]) {
     const network = saved(
       registry,
@@ -271,16 +257,16 @@ test('preflight and submission distinguish invalid graphs from static file feedb
     registry,
     [
       stage('writer', {
-        configuration_exposures: { exposures: [expose('log_message', true)] },
+        instance_ports: { inputs: [expose('log_message')] },
       }),
       {
         ...file('result', 'trace.csv'),
-        configuration_exposures: { exposures: [expose('path', false)] },
+        instance_ports: { outputs: [expose('path')] },
       },
     ],
     [
       edge('writer', 'Artifacts', 'result', 'Produced by'),
-      edge('result', handle('path', false), 'writer', handle('log_message')),
+      edge('result', 'path', 'writer', 'log_message'),
     ]
   )
   const args = { network, ...revision(registry) }
@@ -374,8 +360,8 @@ function human(registry, mode = 'solve', outcome = 'success') {
     })
   const systemic = solver('systemic', { outcome })
   const brain = solver('brain', { mode: 'replay' })
-  brain.configuration_exposures = {
-    exposures: [expose('mode', true, 'selection', { choices })],
+  brain.instance_ports = {
+    inputs: [expose('mode', 'selection', { choices })],
   }
   brain.run_when = { path: ['mode'], equals: 'solve' }
   const liver = solver('liver')
@@ -389,14 +375,14 @@ function human(registry, mode = 'solve', outcome = 'success') {
     lung,
     alveoli,
   ]
-  const edges = [edge('switch', 'Choice', 'brain', handle('mode'))]
+  const edges = [edge('switch', 'Choice', 'brain', 'mode')]
   for (const id of ['start', 'end']) {
     const value = id === 'start' ? 0.101 : 0.104
     nodes.push(stage(id, { type: 'double', value }))
     for (const node of [systemic, lung]) {
-      node.configuration_exposures ??= { exposures: [] }
-      node.configuration_exposures.exposures.push(expose(id, true, 'double'))
-      edges.push(edge(id, 'self', node.id, handle(id)))
+      node.instance_ports ??= { inputs: [] }
+      node.instance_ports.inputs.push(expose(id, 'double'))
+      edges.push(edge(id, 'self', node.id, id))
     }
   }
   function connect(writer, path, readers = []) {
@@ -1123,15 +1109,15 @@ test('nested group bindings retain the used port signature and omit inherited va
   const ids = ['outer.左', 'inner/0', 'producer_🧪']
   const producer = stage(ids[2], {
     configuration: { log_message: 'edited' },
-    configuration_exposures: { exposures: [expose('start', true, 'double')] },
+    instance_ports: { inputs: [expose('start', 'double')] },
   })
   const network = saved(
     registry,
     [
       group(ids[0], group(ids[1], producer)),
       stage('consumer', {
-        configuration_exposures: {
-          exposures: [expose('start', true, 'double')],
+        instance_ports: {
+          inputs: [expose('start', 'double')],
         },
       }),
       stage('untouched'),
@@ -1153,10 +1139,7 @@ test('nested group bindings retain the used port signature and omit inherited va
     const [leafNode] = Object.values(inner.workflow.nodes)
     assert.equal(leafNode.id, ids[2])
     assert.deepEqual(leafNode.configuration, { log_message: 'edited' })
-    assert.deepEqual(
-      leafNode.configuration_exposures,
-      producer.configuration_exposures
-    )
+    assert.deepEqual(leafNode.instance_ports, producer.instance_ports)
     assert.deepEqual(roundTrip.workflow.nodes[1].configuration, {})
     assert.equal(
       Object.hasOwn(roundTrip.workflow.nodes[2], 'configuration'),
@@ -1222,8 +1205,8 @@ test('saved Stage message exposures still run with edited values', async (t) => 
     stage('prepared_stage', {
       type: 'mock::Stage',
       configuration: { message: 'Baseline', iterations: '2' },
-      configuration_exposures: {
-        exposures: [expose('message', true), expose('iterations', true, 'int')],
+      instance_ports: {
+        inputs: [expose('message'), expose('iterations', 'int')],
       },
     }),
   ])

@@ -26,8 +26,16 @@
     },
     "node": {
       "required": ["qualified_id"],
+      "properties": {
+        "instance_ports": {
+          "additionalProperties": {
+            "items": { "not": { "required": ["configuration_path"] } }
+          }
+        }
+      },
       "not": {
         "anyOf": [
+          { "required": ["parameter_resource"] },
           { "required": ["parameter_bindings"] },
           { "required": ["configuration_exposures"] }
         ]

@@ -21,9 +21,11 @@ import {
 import { groupPortKey } from './groupExposure'
 import { parseGraphToProtocol } from './graphParser'
 import { getRegistryBackend } from '../stores/registryStore.svelte'
-import { edgeHandle, portName, portIndex, parameterHandle } from './handleIds'
+import { edgeHandle, portName, portIndex } from './handleIds'
 import {
   parameterExposureArgument,
+  parameterPortId,
+  parameterExposureForHandle,
   parameterInputExposures,
   parameterOutputExposures,
 } from '../parameters/parameterPorts'
@@ -69,7 +71,7 @@ export function isShareableGroupOutput(
   handle: string,
   used: number
 ): boolean {
-  if (handle.startsWith('parameter-output-')) return true
+  if (parameterExposureForHandle(data, handle, 'output')) return true
   const argument = data.outputs[portIndex(data, 'outputs', handle)]
   const limit = data.arguments[argument]?.max_connections
   return argument !== undefined && (limit == null || used < limit)
@@ -234,9 +236,10 @@ export const analyzeNetworkBoundary = (
     nodeId: string,
     argument: StandardNodeDefinition['arguments'][number],
     handle: string,
-    direction: 'input' | 'output'
+    direction: 'input' | 'output',
+    path: string[]
   ) => {
-    const key = `${nodeId}:parameter:${handle.slice(('parameter-' + direction + '-').length)}`
+    const key = `${nodeId}:parameter:${JSON.stringify(path)}`
     const existing = freeConnectionsMap[key]
     if (existing) {
       if (direction === 'input') existing.isFreeInput = true
@@ -373,12 +376,10 @@ export const analyzeNetworkBoundary = (
       })
     }
 
-    // Parameter ports are frontend-only, but a free one must still become a
-    // normal subgraph boundary port. The stable path handle is retained in
-    // the internal mapping so entering/exiting a subgraph preserves edges.
+    // Instance ports retain their IDs across group boundaries.
     const standardData = nodeData as StandardNodeDefinition
     for (const exposure of parameterInputExposures(standardData)) {
-      const handle = parameterHandle('input', exposure.path)
+      const handle = parameterPortId(exposure, 'input')
       const isConnected = currentEdges.some(
         (edge) => edge.target === node.id && edge.targetHandle === handle
       )
@@ -387,12 +388,13 @@ export const analyzeNetworkBoundary = (
           node.id,
           parameterExposureArgument(exposure),
           handle,
-          'input'
+          'input',
+          exposure.path
         )
       }
     }
     for (const exposure of parameterOutputExposures(standardData)) {
-      const handle = parameterHandle('output', exposure.path)
+      const handle = parameterPortId(exposure, 'output')
       const isConnected = currentEdges.some(
         (edge) => edge.source === node.id && edge.sourceHandle === handle
       )
@@ -401,7 +403,8 @@ export const analyzeNetworkBoundary = (
           node.id,
           parameterExposureArgument(exposure),
           handle,
-          'output'
+          'output',
+          exposure.path
         )
       }
     }

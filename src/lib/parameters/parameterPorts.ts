@@ -9,7 +9,11 @@ import {
   type ParameterPortType,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { portIndex, parameterHandlePath } from '../graph/handleIds'
+import { portIndex, portName } from '../graph/handleIds'
+import {
+  configurationExposures,
+  configurationInstancePorts,
+} from '../../../protocol/workflow.mjs'
 import {
   isBooleanParameter,
   isParameterLeaf,
@@ -28,13 +32,10 @@ export const isConfigurationInput = (
   data: NodeDefinitions,
   handle: string | null | undefined
 ): boolean => {
-  const port = parameterHandlePath(handle)
-  if (!port) return configurationInputPath(data, handle) !== undefined
-  return (
-    port.direction === 'input' &&
-    'configuration_exposures' in data &&
-    Boolean(data.configuration_exposures)
-  )
+  const port = parameterExposureForHandle(data, handle, 'input')
+  if (port)
+    return 'configuration_exposures' in data && !!data.configuration_exposures
+  return configurationInputPath(data, handle) !== undefined
 }
 
 /**
@@ -47,8 +48,8 @@ export const configurationInputPath = (
   data: NodeDefinitions,
   handle: string | null | undefined
 ): string[] | undefined => {
-  const port = parameterHandlePath(handle)
-  if (port) return port.direction === 'input' ? port.path : undefined
+  const port = parameterExposureForHandle(data, handle, 'input')
+  if (port) return port.path
   if (!handle) return undefined
   return data.arguments?.[
     data.inputs?.[portIndex(data, 'inputs', handle)] ?? -1
@@ -105,6 +106,7 @@ export function parameterExposureForField(
               'string')
             : parameterPortType(leaf.pattern_description))))
   return {
+    ...previous,
     path: [...path],
     ...(choices && { choices: [...choices] }),
     type,
@@ -141,7 +143,34 @@ export const findParameterExposure = (
       exposure.path.every((segment, index) => segment === path[index])
   )
 
-/** Normalises metadata from older or hand-written graph files. */
+/** Allocate an ID only on first exposure. The leaf path and visible label may change independently. */
+export function assignParameterPortIds(
+  data: NodeDefinitions,
+  exposures: ParameterExposure[]
+) {
+  const reserved = (side: 'inputs' | 'outputs') =>
+    (data[side] ?? []).map((_, i) => portName(data, side, i))
+  return configurationExposures(
+    configurationInstancePorts(exposures, {
+      inputs: reserved('inputs'),
+      outputs: reserved('outputs'),
+    })
+  )
+}
+
+export function parameterPortId(
+  exposure: ParameterExposure,
+  direction: 'input' | 'output'
+) {
+  const id = exposure[`${direction}_port_id`]
+  if (!id)
+    throw new Error(
+      `Missing ${direction} port ID for ${parameterPathLabel(exposure.path)}.`
+    )
+  return id
+}
+
+/** Clone internal editor metadata without deriving an ID from the current path. */
 export const normalizeParameterExposures = (
   exposures: unknown
 ): ParameterExposure[] => {
@@ -161,6 +190,14 @@ export const normalizeParameterExposures = (
     return [
       {
         path: [...value.path],
+        ...(value.input &&
+          value.input_port_id && { input_port_id: value.input_port_id }),
+        ...(value.output &&
+          value.output_port_id && { output_port_id: value.output_port_id }),
+        ...(value.input &&
+          value.input_name && { input_name: value.input_name }),
+        ...(value.output &&
+          value.output_name && { output_name: value.output_name }),
         ...(type === 'selection' &&
           value.choices && { choices: [...value.choices] }),
         type,
@@ -200,7 +237,7 @@ export const parameterExposureArgument = (
 /**
  * Collects the node's file and configuration ports.
  * @param data - Canvas node data enriched with its registry capabilities.
- * @returns Typed parameter ports with their stable handle paths.
+ * @returns Typed parameter ports and the configuration paths they address.
  */
 export const nodeParameterExposures = (
   data:
@@ -264,15 +301,14 @@ export const groupExposuresBySection = (
 }
 
 export const parameterExposureForHandle = (
-  data: StandardNodeDefinition,
+  data: Parameters<typeof nodeParameterExposures>[0],
   handle: string | null | undefined,
   direction: 'input' | 'output'
 ): ParameterExposure | null => {
-  const parsed = parameterHandlePath(handle)
-  if (!parsed || parsed.direction !== direction) return null
-  const exposures =
-    direction === 'input'
-      ? parameterInputExposures(data)
-      : parameterOutputExposures(data)
-  return findParameterExposure(exposures, parsed.path) ?? null
+  if (!handle) return null
+  return (
+    nodeParameterExposures(data).find(
+      (entry) => entry[direction] && entry[`${direction}_port_id`] === handle
+    ) ?? null
+  )
 }

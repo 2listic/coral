@@ -48,7 +48,6 @@ import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
 } from './graphParser'
-import { parameterHandle } from './handleIds'
 import { protocolErrors } from '../testing/protocolSchemas'
 
 describe('validateGraphData', () => {
@@ -555,8 +554,20 @@ describe('parameter-node graph persistence', () => {
             type: 'consumer',
             configuration_exposures: {
               exposures: [
-                { path: enabled, type: 'bool', input: true, output: false },
-                { path: iterations, type: 'int', input: true, output: false },
+                {
+                  path: enabled,
+                  input_port_id: 'enabled',
+                  type: 'bool',
+                  input: true,
+                  output: false,
+                },
+                {
+                  path: iterations,
+                  input_port_id: 'iterations',
+                  type: 'int',
+                  input: true,
+                  output: false,
+                },
               ],
             },
           },
@@ -566,13 +577,13 @@ describe('parameter-node graph persistence', () => {
             source: 0,
             source_output: 0,
             target: 1,
-            target_handle: parameterHandle('input', enabled),
+            target_handle: 'enabled',
           },
           1: {
             source: 0,
             source_output: 0,
             target: 1,
-            target_handle: parameterHandle('input', iterations),
+            target_handle: 'iterations',
           },
         },
       },
@@ -584,8 +595,8 @@ describe('parameter-node graph persistence', () => {
   })
 
   it('round-trips exposure metadata and stable virtual handles', () => {
-    const inputHandle = parameterHandle('input', ['Solver', 'Tolerance'])
-    const outputHandle = parameterHandle('output', ['Solver', 'Tolerance'])
+    const inputHandle = 'tolerance'
+    const outputHandle = 'tolerance_readback'
     const nodes = [
       {
         id: '1',
@@ -601,6 +612,8 @@ describe('parameter-node graph persistence', () => {
             exposures: [
               {
                 path: ['Solver', 'Tolerance'],
+                input_port_id: 'tolerance',
+                output_port_id: 'tolerance_readback',
                 type: 'double',
                 input: true,
                 output: true,
@@ -656,6 +669,8 @@ describe('parameter-node graph persistence', () => {
     const savedNode = graph.workflow.nodes['1'] as any
     expect(savedNode.parameter_bindings.exposures[0]).toEqual({
       path: ['Solver', 'Tolerance'],
+      input_port_id: 'tolerance',
+      output_port_id: 'tolerance_readback',
       type: 'double',
       input: true,
       output: true,

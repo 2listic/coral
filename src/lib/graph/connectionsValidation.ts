@@ -27,17 +27,13 @@ import {
   isTypeCompatible,
 } from '../types/nodeTypes'
 import type { NodeDefinitions } from '../types/nodeTypes'
-import {
-  edgeHandle,
-  portIndex,
-  portName,
-  parameterHandlePath,
-} from './handleIds'
+import { edgeHandle, portIndex, portName } from './handleIds'
 import { getNodeData } from '../stores/registryStore.svelte'
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
 import {
   configurationInputPath,
+  parameterExposureForHandle,
   isConfigurationInput,
 } from '../parameters/parameterPorts'
 import { graphStackState } from '../stores/graphStack.svelte'
@@ -217,8 +213,7 @@ export const canvasOutputTypeCandidates = (
   const node = nodes.find((candidate) => candidate.id === nodeId)
   if (!node) return []
 
-  const parameter = parameterHandlePath(handleId)
-  if (parameter?.direction === 'output') {
+  if (parameterExposureForHandle(node.data, handleId, 'output')) {
     const outputType = getOutputTypeAndName(node, handleId)?.connectionType
     return outputType ? [outputType] : []
   }

@@ -34,7 +34,6 @@ import {
   createOverloadFamilies,
   createOverloadNodeDefinition,
 } from '../registry/overloadResolution'
-import { parameterHandle } from './handleIds'
 
 const registry = nativeRegistry as unknown as RegisteredNodes
 // The bundled registry as the store serves it, with each primitive's `value` port.
@@ -552,7 +551,7 @@ describe('canvasNodeUtils', () => {
   })
 
   it('only offers scalar literal nodes for exposed parameter inputs', () => {
-    const targetHandle = parameterHandle('input', ['Solver', 'Tolerance'])
+    const targetHandle = 'tolerance'
     const targetNode = {
       id: 'parameter',
       type: NodeType.ELEMENTARY_CONSTRUCTOR,
@@ -563,6 +562,7 @@ describe('canvasNodeUtils', () => {
           exposures: [
             {
               path: ['Solver', 'Tolerance'],
+              input_port_id: 'tolerance',
               type: 'string',
               input: true,
               output: false,
@@ -596,14 +596,22 @@ describe('canvasNodeUtils', () => {
       data: {
         type: 'mock::Configured',
         configuration_exposures: {
-          exposures: [{ path, type: 'int', input: true, output: false }],
+          exposures: [
+            {
+              path,
+              input_port_id: 'iterations',
+              type: 'int',
+              input: true,
+              output: false,
+            },
+          ],
         },
       },
     }
     const resolved = resolveConnectionAndCompatibleNodes(
       {
         nodeId: target.id,
-        handleId: parameterHandle('input', path),
+        handleId: 'iterations',
         handleType: 'target',
       },
       target,

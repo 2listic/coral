@@ -13,7 +13,8 @@ import {
   groupPortUses,
   setGroupExposure,
 } from './groupExposure'
-import { edgeHandle, parameterHandlePath } from './handleIds'
+import { edgeHandle } from './handleIds'
+import { parameterExposureForHandle } from '../parameters/parameterPorts'
 import {
   createNetworkNodeDefinition,
   internalGroupHandles,
@@ -72,7 +73,13 @@ export function stageInterface(
         ({ id, data }) => (data.stable_id ?? id) === endpoint.node
       )
       // A configuration port is named after its parameter, any other port after its node.
-      const parameter = parameterHandlePath(endpoint.port)?.path.at(-1)
+      const parameter =
+        child &&
+        parameterExposureForHandle(
+          child.data as NodeDefinitions,
+          endpoint.port,
+          'input'
+        )?.path.at(-1)
       label = uniqueLabel(
         parameter ??
           (child

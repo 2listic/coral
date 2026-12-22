@@ -41,14 +41,14 @@ import {
   instanceFilePortKey,
   setGroupExposure,
 } from '../graph/groupExposure'
-import {
-  edgeHandle,
-  parameterHandle,
-  parameterHandlePath,
-} from '../graph/handleIds'
-import { portName } from '../graph/handleIds'
+import { edgeHandle, portName } from '../graph/handleIds'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
-import { configurationInputPath, findParameterExposure } from './parameterPorts'
+import {
+  configurationInputPath,
+  findParameterExposure,
+  nodeParameterExposures,
+  parameterPortId,
+} from './parameterPorts'
 
 /**
  * Returns the handle of a primitive's `value` input.
@@ -151,7 +151,28 @@ export const staleParameterEdges = (
   nodeId: string,
   exposures: ParameterExposure[],
   edges = getEdges()
-): Edge[] => edges.filter((edge) => isStale(edge, nodeId, exposures))
+): Edge[] => {
+  const node = getNodes().find((item) => item.id === nodeId)
+  if (!node) return []
+  const previous = nodeParameterExposures(node.data as NodeDefinitions)
+  const removed = (direction: 'input' | 'output') => {
+    const ids = new Set(
+      previous
+        .filter((entry) => entry[direction])
+        .map((entry) => parameterPortId(entry, direction))
+    )
+    for (const entry of exposures)
+      if (entry[direction]) ids.delete(parameterPortId(entry, direction))
+    return ids
+  }
+  const inputs = removed('input')
+  const outputs = removed('output')
+  return edges.filter(
+    (edge) =>
+      (edge.target === nodeId && inputs.has(edgeHandle(edge, 'target'))) ||
+      (edge.source === nodeId && outputs.has(edgeHandle(edge, 'source')))
+  )
+}
 
 type ParameterScope = GraphContext['current'] &
   Pick<GraphContext, 'lockedGroupPorts'>
@@ -172,10 +193,12 @@ export function checkParameterExposureChange(
   scope = currentParameterScope()
 ) {
   for (const before of previous) {
-    const after = findParameterExposure(next, before.path)
     for (const direction of ['input', 'output'] as const) {
       if (!before[direction]) continue
-      const handle = parameterHandle(direction, before.path)
+      const handle = parameterPortId(before, direction)
+      const after = next.find(
+        (item) => item[direction] && item[`${direction}_port_id`] === handle
+      )
       const forwarded =
         getGroupExposure(
           node,
@@ -209,9 +232,10 @@ export function checkParameterExposureChange(
       if (after[direction] && (!sameDomain || !before?.[direction]))
         checkSelectionConnections(
           node,
-          parameterHandle(direction, after.path),
+          parameterPortId(after, direction),
           after.choices,
-          scope
+          scope,
+          direction === 'output'
         )
     }
   }
@@ -234,6 +258,7 @@ export const setNodeParameterExposures = (
     | 'configuration_exposures' = 'parameter_bindings'
 ): void => {
   if (!getNodes().some((node) => node.id === nodeId)) return
+  const stale = new Set(staleParameterEdges(nodeId, exposures))
   graphHistoryState.checkpoint()
   setNodes(
     getNodes().map((node) =>
@@ -256,7 +281,7 @@ export const setNodeParameterExposures = (
         : node
     )
   )
-  setEdges(getEdges().filter((edge) => !isStale(edge, nodeId, exposures)))
+  setEdges(getEdges().filter((edge) => !stale.has(edge)))
   clearConnectionCache()
 }
 
@@ -265,9 +290,9 @@ export function checkSelectionConnections(
   node: Node,
   handle: string,
   choices: string[],
-  scope: ParameterScope = currentParameterScope()
+  scope: ParameterScope = currentParameterScope(),
+  output = true
 ): void {
-  const output = parameterHandlePath(handle)?.direction !== 'input'
   const previous = selectionDomain(
     node.data as NodeDefinitions,
     handle,
@@ -454,12 +479,13 @@ export const saveNodeConfiguration = (
     next = { ...next, data: { ...next.data, ...filePorts } }
   }
 
+  const stale = new Set(exposures ? staleParameterEdges(nodeId, exposures) : [])
   graphHistoryState.checkpoint()
   setNodes(getNodes().map((node) => (node.id === nodeId ? next : node)))
   if (changes.size || exposures) {
     setEdges(
       getEdges().flatMap((edge) => {
-        if (exposures && isStale(edge, nodeId, exposures)) return []
+        if (stale.has(edge)) return []
         const source = edgeHandle(edge, 'source')
         const target = edgeHandle(edge, 'target')
         const sourceHandle =
@@ -487,23 +513,6 @@ export const saveNodeConfiguration = (
     )
   }
   if (filePorts || exposures) clearConnectionCache()
-}
-
-const isStale = (
-  edge: Edge,
-  nodeId: string,
-  exposures: ParameterExposure[]
-): boolean => {
-  const target =
-    edge.target === nodeId ? parameterHandlePath(edge.targetHandle) : null
-  const source =
-    edge.source === nodeId ? parameterHandlePath(edge.sourceHandle) : null
-  return (
-    (target?.direction === 'input' &&
-      !findParameterExposure(exposures, target.path)?.input) ||
-    (source?.direction === 'output' &&
-      !findParameterExposure(exposures, source.path)?.output)
-  )
 }
 
 const nodeName = (node: Node): string =>

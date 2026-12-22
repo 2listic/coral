@@ -28,7 +28,7 @@ import {
   primitiveConfiguration,
 } from '../parameters/primitiveConfiguration'
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
-import { portIndex, portName, parameterHandlePath } from './handleIds'
+import { portIndex, portName } from './handleIds'
 import {
   configurationInputPath,
   isConfigurationInput,
@@ -63,7 +63,11 @@ export function selectionDomain(
   handle: string,
   side: GroupPortDirection
 ): string[] | undefined {
-  const virtual = parameterHandlePath(handle)
+  const virtual = parameterExposureForHandle(
+    data,
+    handle,
+    side === 'inputs' ? 'input' : 'output'
+  )
   if (virtual && 'configuration' in data && data.configuration) {
     const leaf = parameterAtPath(data.configuration, virtual.path)
     const parent = parameterTreeAtPath(
@@ -73,12 +77,7 @@ export function selectionDomain(
     if (leaf && parent && isSelectionParameter(leaf))
       return parameterSelectionOptions(parent, leaf)
   }
-  if (virtual)
-    return parameterExposureForHandle(
-      data as StandardNodeDefinition,
-      handle,
-      virtual.direction
-    )?.choices
+  if (virtual) return virtual.choices
   const port =
     data.arguments?.[data[side]?.[portIndex(data, side, handle)] ?? -1]
   if (port?.type !== 'selection') return undefined
@@ -618,7 +617,7 @@ export const acceptsConnectionSource = (
   if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
   if (!targetPath || runtimeTarget) return true
   return Boolean(
-    parameterHandlePath(source.handle) ||
+    parameterExposureForHandle(source.data, source.handle, 'output') ||
       output?.configuration_path ||
       selectionDomain(source.data, source.handle, 'outputs') ||
       source.data.node_type === NodeType.ELEMENTARY_CONSTRUCTOR ||
@@ -632,7 +631,11 @@ function connectionParameterPath(
   handle: string,
   direction: GroupPortDirection
 ) {
-  const exposed = parameterHandlePath(handle)
+  const exposed = parameterExposureForHandle(
+    data,
+    handle,
+    direction === 'inputs' ? 'input' : 'output'
+  )
   if (exposed) return exposed.path
   const index = data[direction]?.[portIndex(data, direction, handle)]
   // A primitive's output, `-1` or its published `self` argument, carries its value.

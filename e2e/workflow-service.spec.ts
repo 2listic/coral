@@ -98,8 +98,8 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
           node.configuration?.run_policy !== 'always' ||
           node.configuration?.parameters?.['Time step'] !== '0.002' ||
           node.configuration?.parameters?.['Solver settings']?.['Solver kind'] !== 'direct' ||
-          node.configuration_exposures.exposures[0].type !== 'bool' ||
-          !node.configuration_exposures.exposures[0].input ||
+          node.instance_ports.inputs[0].type !== 'bool' ||
+          node.instance_ports.inputs[0].port_id !== 'enabled' ||
           enabled !== 'true' || request.configuration_digest !== digest() ||
           request.registry_digest !== registry_digest) throw Error('Expected the saved exposed graph and both revisions')
       result = { run_id, revision: 1, state: 'queued', nodes: {} }
