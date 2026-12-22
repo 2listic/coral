@@ -1,658 +1,282 @@
-/**
- * Unit tests for graphNavigation.svelte.ts — the high-level subnetwork
- * navigation actions (enterSubnetwork, loadParentGraph, renameCurrentSubnetwork).
- *
- * Strategy
- * --------
- * All store and utility dependencies are mocked so that tests exercise only the
- * navigation logic itself, without a real Svelte runtime, Electron IPC, or file
- * system. A single `mockState` object acts as a shared in-memory "world":
- *
- *   - `currentNodes` / `currentEdges`   — the live canvas (what the user sees)
- *   - `networkNodes` / `networkNodeData` — the subnetwork registry
- *   - `protocolNodes` / `protocolEdges` — the inner graph returned by the parser
- *   - spy functions for every store mutation and utility call
- *
- * The tests follow a pattern of: seed mockState → call navigation action(s) →
- * assert on spy calls and resulting canvas state.
- */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it } from 'vitest'
+import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
+import { createCanvasNode, createCustomEdge } from '../graph/canvasNodeUtils'
+import { importGraphFromProtocol } from '../graph/graphParser'
+import {
+  getGroupExposure,
+  groupPortLock,
+  setGroupExposure,
+} from '../graph/groupExposure'
+import { createNetworkNodeDefinition } from '../graph/networkNode'
+import { createOverloadNodeDefinition } from '../registry/overloadResolution'
 import {
   ConnectionType,
   NodeType,
   Type,
   TypeField,
+  type Network,
   type SubGraphNodeDefinition,
 } from '../types/nodeTypes'
+import {
+  enterSubnetwork,
+  loadParentGraph,
+  renameCurrentSubnetwork,
+  snapshotRootWorkflow,
+} from './graphNavigation.svelte'
+import { graphStackState } from './graphStack.svelte'
+import {
+  getEdgesSnapshot,
+  getNodesSnapshot,
+  setEdges,
+  setNodes,
+} from './nodes.svelte'
+import {
+  getStoredNetworkNodes,
+  setNetworkNodes,
+  setServiceRegistry,
+} from './registryStore.svelte'
 
-/**
- * Shared in-memory state and spies, hoisted so they are available inside all
- * `vi.mock` factory functions that run before imports are resolved.
- *
- * Spy implementations for `setNodes`/`setEdges` also write back to
- * `currentNodes`/`currentEdges`, so that subsequent `getNodesSnapshot` /
- * `getEdgesSnapshot` calls (inside the module under test) observe the updated
- * canvas as they would in production.
- */
-const mockState = vi.hoisted(() => ({
-  currentNodes: [] as any[],
-  currentEdges: [] as any[],
-  networkNodes: new Set<string>(),
-  networkNodeData: {} as Record<string, SubGraphNodeDefinition>,
-  protocolNodes: [] as any[],
-  protocolEdges: [] as any[],
-  addNetworkNode: vi.fn(),
-  removeNetworkNode: vi.fn(),
-  setNodes: vi.fn((nodes: any[]) => {
-    mockState.currentNodes = structuredClone(nodes)
-  }),
-  setEdges: vi.fn((edges: any[]) => {
-    mockState.currentEdges = structuredClone(edges)
-  }),
-  updateLastNodeId: vi.fn(),
-  createNetworkNodeDefinition: vi.fn(),
-  toastAdd: vi.fn(),
-}))
-
-/**
- * Returns a project with `id: null` so `graphStackState.currentLabel` resolves
- * to 'Unsaved Project' at the root level, making breadcrumb assertions stable.
- */
-vi.mock('./currentProjectStore.svelte.js', () => ({
-  currentProjectState: {
-    get id() {
-      return null
-    },
-    get name() {
-      return 'Test Project'
-    },
+const input = {
+  connection_type: ConnectionType.INPUT,
+  name: 'levels',
+  type: Type.INT,
+  port_id: 'n',
+}
+const registry = {
+  __backend: { id: 'coral' },
+  int: {
+    type: 'int',
+    node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
+    arguments: [
+      {
+        ...input,
+        name: 'value',
+        port_id: 'value',
+        configuration_path: ['value'],
+      },
+    ],
+    inputs: [0],
+    outputs: [-1],
+    value: '0',
   },
-}))
-
-/**
- * Canvas store: snapshot functions read from `mockState`, write functions
- * delegate to the spies that also update `mockState` so later snapshots
- * reflect the new canvas contents.
- */
-vi.mock('./nodes.svelte', () => ({
-  getEdgesSnapshot: vi.fn(() => structuredClone(mockState.currentEdges)),
-  getNodesSnapshot: vi.fn(() => structuredClone(mockState.currentNodes)),
-  setEdges: mockState.setEdges,
-  setNodes: mockState.setNodes,
-  updateLastNodeId: mockState.updateLastNodeId,
-}))
-
-/**
- * Network-node registry: lookups read from `mockState.networkNodes` /
- * `mockState.networkNodeData`; mutations are plain spies.
- */
-vi.mock('./registryStore.svelte', () => ({
-  addNetworkNode: mockState.addNetworkNode,
-  getNetworkNodeDefinition: vi.fn(
-    (name: string) => mockState.networkNodeData[name]
-  ),
-  isNodeInNetworkNodes: vi.fn((name: string) =>
-    mockState.networkNodes.has(name)
-  ),
-  removeNetworkNode: mockState.removeNetworkNode,
-}))
-
-/**
- * `createNetworkNodeDefinition` is a plain spy; each test sets its return
- * value via `.mockReturnValue(...)` to control what the rebuilt definition looks like.
- */
-vi.mock('../graph/networkNode', () => ({
-  createNetworkNodeDefinition: mockState.createNetworkNodeDefinition,
-}))
-
-/**
- * `isNetworkCanvasNode` is kept real (via `importActual`) because it is a
- * type-guard that gates whether `enterSubnetwork` proceeds. Mocking it to
- * always return true/false would make navigation tests meaningless.
- * All other canvas utilities from this module are unused in these tests.
- */
-vi.mock('../graph/networkNodeCanvas', async () => {
-  const actual = await vi.importActual<
-    typeof import('../graph/networkNodeCanvas')
-  >('../graph/networkNodeCanvas')
+  sink: {
+    type: 'sink',
+    node_type: NodeType.VOID_FUNCTION,
+    arguments: [input],
+    inputs: [0],
+    outputs: [],
+  },
+}
+const header = {
+  backend: { id: 'coral' },
+  version: 1,
+  author: '',
+  date_time_utc: '',
+}
+function nativeGroup(): SubGraphNodeDefinition {
   return {
-    isNetworkCanvasNode: actual.isNetworkCanvasNode,
-  }
-})
-
-/**
- * Graph parser: both conversion functions return clones of the protocol-format
- * arrays in `mockState`, simulating what the real parser would produce when
- * loading a subnetwork's inner workflow.
- */
-vi.mock('../graph/graphParser', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../graph/graphParser')>()),
-  nodesFromProtocolToFlow: vi.fn(() =>
-    structuredClone(mockState.protocolNodes)
-  ),
-  edgesFromProtocolToFlow: vi.fn(() =>
-    structuredClone(mockState.protocolEdges)
-  ),
-}))
-
-/** Captures `toastState.add(...)` calls so tests can assert on user-facing feedback. */
-vi.mock('./toastsStore.svelte.js', () => ({
-  toastState: {
-    add: mockState.toastAdd,
-  },
-}))
-
-/**
- * Builds a minimal empty @xyflow network (subnetwork) node.
- *
- * @param id - Canvas node ID (string, as used by @xyflow).
- * @param name - Subnetwork name used to look up its definition in the registry.
- * @param extra - Optional partial overrides merged into the node's data field.
- */
-const makeNetworkCanvasNode = (
-  id: string,
-  name: string,
-  extra: Partial<SubGraphNodeDefinition> = {}
-) => ({
-  id,
-  type: NodeType.NETWORK,
-  position: { x: 0, y: 0 },
-  data: {
     type: TypeField.CORAL_NETWORK,
     node_type: NodeType.NETWORK,
-    name,
+    name: 'Sub',
     arguments: [],
     inputs: [],
     outputs: [],
     value: {
-      author: 'test',
-      date_time_utc: '',
-      version: 1,
-      workflow: { nodes: {}, edges: {} },
+      ...header,
+      workflow: {
+        nodes: {
+          0: { type: 'int', value: '3' },
+          7: { type: 'sink', stable_id: 'setting' },
+        },
+        edges: {},
+      },
     },
-    is_valid: true,
-    ...extra,
-  } as SubGraphNodeDefinition,
+  }
+}
+function importNative(group = nativeGroup(), target_input = 1) {
+  return importGraphFromProtocol({
+    ...header,
+    workflow: {
+      nodes: { 0: { type: 'int', value: '5' }, 1: group, 2: { type: 'sink' } },
+      edges: {
+        0: { source: 0, source_output: 0, target: 1, target_input },
+        1: { source: 1, source_output: 0, target: 2, target_input: 0 },
+      },
+    },
+  })
+}
+const position = { x: 0, y: 0 }
+beforeEach(() => {
+  graphStackState.reset()
+  setNodes([])
+  setEdges([])
+  setServiceRegistry(registry)
 })
 
-describe('graphNavigationState', () => {
-  /**
-   * Resets all shared state and spies before each test.
-   *
-   * `vi.resetModules()` is required because `graphNavigation.svelte.ts` and
-   * `graphStack.svelte.ts` hold module-level `$state` (the navigation stack).
-   * Without a module reset, stack entries from one test would leak into the next.
-   * Each test therefore does a fresh dynamic `import()` to get a clean instance.
-   *
-   * `mockClear()` resets call counts without clearing return values; `mockReset()`
-   * additionally clears any `mockReturnValue(...)` set in a previous test.
-   */
-  beforeEach(async () => {
-    vi.resetModules()
-    mockState.currentNodes = []
-    mockState.currentEdges = []
-    mockState.networkNodes = new Set()
-    mockState.networkNodeData = {}
-    mockState.protocolNodes = []
-    mockState.protocolEdges = []
-    mockState.addNetworkNode.mockReset()
-    mockState.removeNetworkNode.mockReset()
-    mockState.setNodes.mockClear()
-    mockState.setEdges.mockClear()
-    mockState.updateLastNodeId.mockClear()
-    mockState.createNetworkNodeDefinition.mockReset()
-    mockState.toastAdd.mockReset()
-    // Load the fresh module graph before timing the canvas operations.
-    await import('./graphNavigation.svelte')
+it('locks native bindings and remaps surviving edges identically on save and Back', async () => {
+  expect((await importNative()).invalidEdges).toEqual([])
+  await enterSubnetwork('1')
+  const [literal, sink] = getNodesSnapshot()
+  const locks = graphStackState.getTopContext()?.lockedGroupPorts
+  expect(groupPortLock(locks, sink, 'input-0')?.port).toBe('["setting","n"]')
+  expect(groupPortLock(locks, literal, 'output-0')?.port).toBe('["0","self"]')
+  expect(groupPortLock(locks, literal, 'input-0')).toBeUndefined()
+  expect(getGroupExposure(literal, 'input-0')).toBe('["0","value"]')
+  setNodes([setGroupExposure(literal, 'input-0', undefined), sink])
+  const saved = saveWorkflow(snapshotRootWorkflow(), registry)
+  await loadParentGraph()
+  expect(graphStackState.canGoBack).toBe(false)
+  expect(getEdgesSnapshot()).toHaveLength(2)
+  expect(
+    getEdgesSnapshot().find((edge) => edge.target === '1')?.targetHandle
+  ).toBe('input-0')
+  expect(saveWorkflow(snapshotRootWorkflow(), registry).workflow).toEqual(
+    saved.workflow
+  )
+  const { network } = openWorkflow(saved, registry, true)
+  expect(
+    (await importGraphFromProtocol(network as Network)).invalidEdges
+  ).toEqual([])
+  expect(saveWorkflow(snapshotRootWorkflow(), registry).workflow).toEqual(
+    saved.workflow
+  )
+  await enterSubnetwork('1')
+  expect(getGroupExposure(getNodesSnapshot()[0], 'input-0')).toBeUndefined()
+})
+
+it('keeps declared positions when the active registry adds a free value input', async () => {
+  const group = nativeGroup()
+  group.arguments = [input]
+  group.inputs = [0]
+  expect((await importNative(group, 0)).invalidEdges).toEqual([])
+  expect(getNodesSnapshot()[1].data.group_bindings).toMatchObject({
+    inputs: [
+      { node: 'setting', port: 'n' },
+      { node: '0', port: 'value' },
+    ],
   })
+  await enterSubnetwork('1')
+  await loadParentGraph()
+  expect(
+    getEdgesSnapshot().find((edge) => edge.target === '1')?.targetHandle
+  ).toBe('input-1')
+})
 
-  it('removes the parent network node when leaving an empty subnetwork', async () => {
-    // Parent canvas: subnetwork node '5' ("Sub") connected to a regular node '1'.
-    const parentNode = makeNetworkCanvasNode('5', 'Sub')
-    mockState.currentNodes = [
-      parentNode,
-      {
-        id: '1',
-        type: NodeType.ELEMENTARY_CONSTRUCTOR,
-        position: { x: 0, y: 0 },
-        data: { type: 'std::string' },
-      },
-    ]
-    mockState.currentEdges = [
-      {
-        id: 'e1',
-        source: '1',
-        sourceHandle: 'output-0',
-        target: '5',
-        targetHandle: 'input-0',
-      },
-    ]
-    // Registry knows about "Sub"; the inner graph is empty (all nodes deleted).
-    mockState.networkNodes = new Set(['Sub'])
-    mockState.networkNodeData.Sub = parentNode.data
-    mockState.protocolNodes = []
-    mockState.protocolEdges = []
+it('refuses to drop an externally connected mark during a snapshot or Back', async () => {
+  await importNative()
+  await enterSubnetwork('1')
+  setNodes([])
+  expect(() => snapshotRootWorkflow()).toThrow(/Restore the exposed port/)
+  await loadParentGraph()
+  expect(graphStackState.canGoBack).toBe(true)
+  expect(graphStackState.getParentContext()?.current.edges).toHaveLength(2)
+})
 
-    // Dynamic imports are required because vi.resetModules() was called in beforeEach,
-    // giving each test a fresh module instance with a clean navigation stack.
-    const { enterSubnetwork, loadParentGraph } = await import(
-      './graphNavigation.svelte'
-    )
-    const { graphStackState } = await import('./graphStack.svelte')
-
-    // Enter the subnetwork, then immediately go back — simulates a user who
-    // deleted every node inside before navigating back.
-    await enterSubnetwork('5')
-    await loadParentGraph()
-
-    // Empty subnetwork: registry entry must be removed.
-    expect(mockState.removeNetworkNode).toHaveBeenCalledWith('Sub')
-    // Only node '1' survives; node '5' and its edge are stripped from the parent.
-    expect(mockState.currentNodes.map((node) => node.id)).toEqual(['1'])
-    expect(mockState.currentEdges).toEqual([])
-    // User sees a toast explaining why the subnetwork node disappeared.
-    expect(mockState.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'Removed empty subnetwork "Sub"',
-      })
-    )
-    // Stack is back to root — there is no parent to go back to.
-    expect(graphStackState.canGoBack).toBe(false)
+it('normalizes palette networks and keeps edits local to each instance', async () => {
+  await setNetworkNodes({
+    Sub: { ...nativeGroup(), stable_id: 'prior-instance' },
   })
+  const [template] = getStoredNetworkNodes()
+  expect(template.group_bindings?.inputs).toHaveLength(2)
+  const a = createCanvasNode(template, position)
+  const b = createCanvasNode(template, position)
+  expect(a.data.stable_id).toBeUndefined()
+  expect(a.data.value).not.toBe(b.data.value)
+  setNodes([a, b])
+  await enterSubnetwork(a.id)
+  await renameCurrentSubnetwork('Edited')
+  setNodes([])
+  await loadParentGraph()
+  expect(getNodesSnapshot().map((node) => node.data)).toMatchObject([
+    {
+      name: 'Edited',
+      group_bindings: { inputs: [], outputs: [] },
+      value: { workflow: { nodes: {} } },
+    },
+    { name: 'Sub', group_bindings: template.group_bindings },
+  ])
+  expect(getStoredNetworkNodes()[0]).toEqual(template)
+  await enterSubnetwork(b.id)
+  expect(getNodesSnapshot()).toHaveLength(2)
+})
 
-  it('renames all instances and removes stale edges', async () => {
-    // Parent canvas has two instances that share the name being changed.
-    const parentNode = makeNetworkCanvasNode('5', 'OldName')
-    const siblingNode = makeNetworkCanvasNode('6', 'OldName')
-    const sourceNode = (id: string) => ({
-      id,
-      type: NodeType.ELEMENTARY_CONSTRUCTOR,
-      position: { x: 0, y: 0 },
-      data: {
-        type: 'StringSource',
-        arguments: [
-          {
-            connection_type: 'output',
-            name: 'value',
-            type: 'std::string',
-          },
-        ],
-        inputs: [],
-        outputs: [0],
-      },
-    })
-    mockState.currentNodes = [
-      parentNode,
-      siblingNode,
-      sourceNode('1'),
-      sourceNode('2'),
-    ]
-    mockState.currentEdges = [
+it('keeps a group edge to a family with a matching variant', async () => {
+  const space = {
+    type: 'Space',
+    node_type: NodeType.EMPTY_CONSTRUCTOR,
+    arguments: [],
+    inputs: [],
+    outputs: [-1],
+    output_type: 'SpaceView<2>',
+  }
+  setServiceRegistry({ ...registry, Space: space })
+  const fieldCandidate = (dim: number) => ({
+    type: `field<${dim}>`,
+    output_type: `Field<${dim}>`,
+    arguments: [
       {
-        id: 'valid',
-        source: '1',
-        sourceHandle: 'output-0',
-        target: '5',
-        targetHandle: 'input-0',
+        connection_type: ConnectionType.INPUT,
+        name: 'space',
+        type: `SpaceView<${dim}>` as Type,
       },
-      {
-        id: 'stale',
-        source: '2',
-        sourceHandle: 'output-0',
-        target: '6',
-        targetHandle: 'input-1',
-      },
-    ]
-    mockState.networkNodes = new Set(['OldName'])
-    mockState.networkNodeData.OldName = parentNode.data
-    // The inner graph has one node, so the subnetwork is non-empty after entering.
-    mockState.protocolNodes = [
-      {
-        id: '7',
-        type: NodeType.ELEMENTARY_CONSTRUCTOR,
-        position: { x: 10, y: 20 },
-        data: { type: 'std::string' },
-      },
-    ]
-    mockState.protocolEdges = []
-    // `createNetworkNodeDefinition` returns a definition carrying the new name so
-    // the rename logic can detect the change and swap registry entries.
-    mockState.createNetworkNodeDefinition.mockReturnValue({
-      type: TypeField.CORAL_NETWORK,
-      node_type: NodeType.NETWORK,
-      name: 'Renamed',
-      arguments: [
-        {
-          connection_type: 'input',
-          name: 'value',
-          type: 'std::string',
-        },
-      ],
-      inputs: [0],
-      outputs: [],
-      value: {
-        author: 'test',
-        date_time_utc: '',
-        version: 1,
-        workflow: { nodes: {}, edges: {} },
-      },
-      is_valid: true,
-    })
-
-    const { enterSubnetwork, renameCurrentSubnetwork } = await import(
-      './graphNavigation.svelte'
-    )
-    const { graphStackState } = await import('./graphStack.svelte')
-
-    // Enter the subnetwork, then rename in-place (no navigation back).
-    await enterSubnetwork('5')
-    await renameCurrentSubnetwork('Renamed')
-
-    // Old registry entry removed, new one registered under the new name.
-    expect(mockState.removeNetworkNode).toHaveBeenCalledWith('OldName')
-    expect(mockState.addNetworkNode).toHaveBeenCalledWith(
-      'Renamed',
-      expect.objectContaining({ name: 'Renamed' })
-    )
-    // Breadcrumb and every parent instance reflect the new name immediately.
-    expect(graphStackState.currentLabel).toBe('Renamed')
-    const parentContext = graphStackState.getParentContext()
-    const instances = parentContext?.current.nodes.filter(
-      (node) => node.type === NodeType.NETWORK
-    )
-    expect(instances?.map((node) => (node.data as any).name)).toEqual([
-      'Renamed',
-      'Renamed',
-    ])
-    expect(instances?.map((node) => (node.data as any).arguments)).toEqual([
-      [
-        {
-          connection_type: 'input',
-          name: 'value',
-          type: 'std::string',
-        },
-      ],
-      [
-        {
-          connection_type: 'input',
-          name: 'value',
-          type: 'std::string',
-        },
-      ],
-    ])
-    expect(parentContext?.current.edges.map((edge) => edge.id)).toEqual([
-      'valid',
-    ])
-    expect(mockState.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'Removed 1 edge — subnetwork interface changed',
-        type: 'error',
-      })
-    )
+    ],
+    inputs: [0],
+    outputs: [-1],
+    node_type: NodeType.FUNCTION,
+    operation: 'field',
   })
-
-  it('syncs all instances on return and removes stale edges', async () => {
-    const firstInstance = makeNetworkCanvasNode('5', 'Sub')
-    const secondInstance = makeNetworkCanvasNode('6', 'Sub')
-    const sourceNode = (id: string) => ({
-      id,
-      type: NodeType.ELEMENTARY_CONSTRUCTOR,
-      position: { x: 0, y: 0 },
-      data: {
-        type: 'StringSource',
-        arguments: [
-          {
-            connection_type: 'output',
-            name: 'value',
-            type: 'std::string',
-          },
-        ],
-        inputs: [],
-        outputs: [0],
-      },
-    })
-    mockState.currentNodes = [
-      firstInstance,
-      secondInstance,
-      sourceNode('1'),
-      sourceNode('2'),
-    ]
-    mockState.currentEdges = [
-      {
-        id: 'valid',
-        source: '1',
-        sourceHandle: 'output-0',
-        target: '5',
-        targetHandle: 'input-0',
-      },
-      {
-        id: 'stale',
-        source: '2',
-        sourceHandle: 'output-0',
-        target: '6',
-        targetHandle: 'input-1',
-      },
-    ]
-    mockState.networkNodes = new Set(['Sub'])
-    mockState.networkNodeData.Sub = firstInstance.data
-    mockState.protocolNodes = [
-      {
-        id: '7',
-        type: NodeType.ELEMENTARY_CONSTRUCTOR,
-        position: { x: 10, y: 20 },
-        data: { type: 'std::string' },
-      },
-    ]
-    mockState.createNetworkNodeDefinition.mockReturnValue({
-      ...firstInstance.data,
-      arguments: [
-        { connection_type: 'input', name: 'value', type: 'std::string' },
-      ],
-      inputs: [0],
-      outputs: [],
-    })
-
-    const { enterSubnetwork, loadParentGraph } = await import(
-      './graphNavigation.svelte'
-    )
-    await enterSubnetwork('5')
-    await loadParentGraph()
-
-    expect(
-      mockState.currentNodes.filter((node) => ['5', '6'].includes(node.id))
-    ).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: '5',
-          data: expect.objectContaining({
-            arguments: [
-              {
-                connection_type: 'input',
-                name: 'value',
-                type: 'std::string',
-              },
-            ],
-          }),
-        }),
-        expect.objectContaining({
-          id: '6',
-          data: expect.objectContaining({
-            arguments: [
-              {
-                connection_type: 'input',
-                name: 'value',
-                type: 'std::string',
-              },
-            ],
-          }),
-        }),
-      ])
-    )
-    expect(mockState.currentEdges.map((edge) => edge.id)).toEqual(['valid'])
-    expect(mockState.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'Removed 1 edge — subnetwork interface changed',
-        type: 'error',
-      })
-    )
+  const sub = createCanvasNode(
+    createNetworkNodeDefinition('Sub', [createCanvasNode(space, position)], []),
+    position
+  )
+  const family = createCanvasNode(
+    createOverloadNodeDefinition([fieldCandidate(1), fieldCandidate(2)]),
+    position
+  )
+  const edge = createCustomEdge({
+    source: sub.id,
+    sourceHandle: 'output-0',
+    target: family.id,
+    targetHandle: 'input-0',
   })
+  setNodes([sub, family])
+  setEdges([edge])
+  await enterSubnetwork(sub.id)
+  expect(graphStackState.canGoBack).toBe(true)
+  await loadParentGraph()
+  expect(graphStackState.canGoBack).toBe(false)
+  expect(getEdgesSnapshot()).toEqual([edge])
+})
 
-  it('saves a non-empty subnetwork back into the parent graph', async () => {
-    // Parent canvas has only the subnetwork node '5'.
-    const parentNode = makeNetworkCanvasNode('5', 'Sub')
-    mockState.currentNodes = [parentNode]
-    mockState.currentEdges = []
-    mockState.networkNodes = new Set(['Sub'])
-    mockState.networkNodeData.Sub = parentNode.data
-    // The inner graph has one node — the subnetwork is non-empty.
-    mockState.protocolNodes = [
-      {
-        id: '7',
-        type: NodeType.ELEMENTARY_CONSTRUCTOR,
-        position: { x: 10, y: 20 },
-        data: { type: 'std::string' },
-      },
-    ]
-    mockState.protocolEdges = []
-    // The rebuilt definition exposes one input argument on the subnetwork boundary.
-    // This is what the parent canvas node's data should be updated to on exit.
-    mockState.createNetworkNodeDefinition.mockReturnValue({
-      type: TypeField.CORAL_NETWORK,
-      node_type: NodeType.NETWORK,
-      name: 'Sub',
-      arguments: [
-        {
-          connection_type: 'input',
-          name: 'value',
-          type: 'std::string',
-        },
-      ],
-      inputs: [0],
-      outputs: [],
-      value: {
-        author: 'test',
-        date_time_utc: '',
-        version: 1,
-        workflow: { nodes: {}, edges: {} },
-      },
-      is_valid: true,
-    })
-
-    const { enterSubnetwork, loadParentGraph } = await import(
-      './graphNavigation.svelte'
-    )
-    const { graphStackState } = await import('./graphStack.svelte')
-
-    // Enter the subnetwork, then navigate back — simulates a user who edited
-    // the inner graph and then clicked the breadcrumb to return.
-    await enterSubnetwork('5')
-    await loadParentGraph()
-
-    // Registry must be updated with the rebuilt definition.
-    expect(mockState.addNetworkNode).toHaveBeenCalledWith(
-      'Sub',
-      expect.objectContaining({ name: 'Sub' })
-    )
-    // The canvas node '5' (index 0) must have its arguments updated to match
-    // the new subnetwork boundary so its handles are correct.
-    expect(mockState.currentNodes[0].data.arguments).toEqual([
-      {
-        connection_type: 'input',
-        name: 'value',
-        type: 'std::string',
-      },
-    ])
-    // User sees a confirmation toast.
-    expect(mockState.toastAdd).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: 'Saved changes to subnetwork "Sub"',
-      })
-    )
-    // Stack is back to root.
-    expect(graphStackState.canGoBack).toBe(false)
+it('resolves a nested native group against its delegated registry', async () => {
+  const stage = {
+    ...nativeGroup(),
+    type: 'network::coral',
+    value: { ...header, workflow: { nodes: { 0: nativeGroup() }, edges: {} } },
+  }
+  setServiceRegistry({
+    __backend: { id: 'parent' },
+    [stage.type]: { ...stage, value: { registry } },
   })
-
-  it('keeps an edge from the subnetwork into a family that has a matching variant', async () => {
-    const { createOverloadNodeDefinition } = await import(
-      '../registry/overloadResolution'
-    )
-    const fieldCandidate = (dim: number) => ({
-      type: `field<${dim}>`,
-      output_type: `Field<${dim}>`,
-      arguments: [
-        {
-          connection_type: ConnectionType.INPUT,
-          name: 'space',
-          type: `SpaceView<${dim}>` as Type,
-        },
-      ],
-      inputs: [0],
-      outputs: [-1],
-      node_type: NodeType.FUNCTION,
-      operation: 'field',
-    })
-    // Parent canvas: subnetwork '5' feeds family '6', whose input type is the
-    // union "SpaceView<1> | SpaceView<2>".
-    const parentNode = makeNetworkCanvasNode('5', 'Sub')
-    mockState.currentNodes = [
-      parentNode,
-      {
-        id: '6',
-        type: NodeType.OVERLOAD,
-        position: { x: 0, y: 0 },
-        data: createOverloadNodeDefinition([
-          fieldCandidate(1),
-          fieldCandidate(2),
-        ]),
-      },
-    ]
-    mockState.currentEdges = [
-      {
-        id: 'e1',
-        source: '5',
-        sourceHandle: 'output-0',
-        target: '6',
-        targetHandle: 'input-0',
-      },
-    ]
-    mockState.networkNodes = new Set(['Sub'])
-    mockState.networkNodeData.Sub = parentNode.data
-    mockState.protocolNodes = [
-      {
-        id: '7',
-        type: NodeType.EMPTY_CONSTRUCTOR,
-        position: { x: 0, y: 0 },
-        data: { type: 'Space' },
-      },
-    ]
-    mockState.protocolEdges = []
-    mockState.createNetworkNodeDefinition.mockReturnValue({
-      type: TypeField.CORAL_NETWORK,
-      node_type: NodeType.NETWORK,
-      name: 'Sub',
-      arguments: [
-        { connection_type: 'output', name: 'self', type: 'SpaceView<2>' },
-      ],
-      inputs: [],
-      outputs: [0],
-      value: {
-        author: 'test',
-        date_time_utc: '',
-        version: 1,
-        workflow: { nodes: {}, edges: {} },
-      },
-      is_valid: true,
-    })
-
-    const { enterSubnetwork, loadParentGraph } = await import(
-      './graphNavigation.svelte'
-    )
-    await enterSubnetwork('5')
-    await loadParentGraph()
-
-    expect(mockState.currentEdges.map((edge) => edge.id)).toEqual(['e1'])
-    expect(mockState.toastAdd).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'error' })
-    )
+  const { invalidEdges } = await importGraphFromProtocol({
+    ...header,
+    backend: { id: 'parent' },
+    workflow: { nodes: { 0: stage }, edges: {} },
   })
+  expect(invalidEdges).toEqual([])
+  await enterSubnetwork('0')
+  expect(getNodesSnapshot()[0].data.group_bindings).toEqual({
+    inputs: [
+      { node: '0', port: 'value' },
+      { node: 'setting', port: 'n' },
+    ],
+    outputs: [{ node: '0', port: 'self' }],
+  })
+  await enterSubnetwork('0')
+  expect(getGroupExposure(getNodesSnapshot()[0], 'input-0')).toBe(
+    '["0","value"]'
+  )
+  await loadParentGraph()
+  await loadParentGraph()
+  expect(graphStackState.canGoBack).toBe(false)
 })

@@ -164,7 +164,7 @@ const outputConnectionName = (
 /**
  * Shallow-clones a node definition so canvas node mutations don't affect the registry.
  * @param nodeDefinition - Node definition to clone.
- * @returns A shallow clone with `arguments`, `inputs`, and `outputs` copied; `value` stripped for network nodes.
+ * @returns An independent group instance or a shallow clone of a registry definition.
  */
 const cloneNodeDefinition = (
   nodeDefinition: NodeDefinitions
@@ -217,11 +217,11 @@ const cloneNodeDefinition = (
     }
   }
 
-  if ('value' in cloned && cloned.type === 'coral::Network') {
-    // Stored network nodes keep an embedded graph that is not needed on-canvas.
-    // eslint-disable-next-line no-unused-vars
-    const { value, ...dataWithoutValue } = cloned
-    return dataWithoutValue as NodeDefinitions
+  if (cloned.type === 'coral::Network') {
+    // A placed template owns its workflow. Its outer ID belongs to the new canvas.
+    const group = JSON.parse(JSON.stringify(cloned)) as NodeDefinitions
+    delete group.stable_id
+    return group
   }
 
   if (

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import path from 'path'
 import { test, expect } from './fixtures'
 import { connectHandles } from './helpers'
@@ -380,3 +381,41 @@ for (const mode of ['Create', 'Merge']) {
     }
   )
 }
+
+test('imports free native ports as editable marks and locks parent wiring', async ({
+  page,
+}) => {
+  const document = JSON.parse(
+    readFileSync(
+      'test_files/network-mwe-simplified-network-node-qualified.json',
+      'utf8'
+    )
+  )
+  Object.assign(document.workflow.nodes['12'], {
+    arguments: [],
+    inputs: [],
+    outputs: [],
+  })
+  await page.getByTestId('import-graph-input').setInputFiles({
+    name: 'native-network.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(document)),
+  })
+  const group = page.getByRole('group', { name: 'Step1', exact: true })
+  await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(5)
+  await group.getByTitle('Open subnetwork').click()
+  const locked = page.locator(
+    '.target.group-port-exposed[title*="parent canvas"]'
+  )
+  await expect(locked).toHaveCount(5)
+  await locked.first().dblclick()
+  await expect(locked).toHaveCount(5)
+  const output = page.locator('.source.group-port-exposed')
+  await expect(output).toHaveCount(1)
+  await output.dblclick()
+  await expect(output).toHaveCount(0)
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(group.locator('.svelte-flow__handle.target')).toHaveCount(5)
+  await expect(group.locator('.svelte-flow__handle.source')).toHaveCount(0)
+  await expect(page.locator('.svelte-flow__edge')).toHaveCount(5)
+})

@@ -32,9 +32,6 @@ vi.mock('../stores/registryStore.svelte', () => ({
     }
     return structuredClone(node)
   }),
-  getNetworkNodeDefinition: vi.fn(
-    (name: string) => mockStore.networkNodeDataByName[name]
-  ),
   addNetworkNode: vi.fn(async (name: string, node: SubGraphNodeDefinition) => {
     mockStore.networkNodeDataByName[name] = structuredClone(node)
   }),
@@ -422,6 +419,16 @@ describe('validateGraphData', () => {
         arguments: expected.arguments,
         inputs: expected.inputs,
         outputs: expected.outputs,
+        group_bindings: {
+          inputs: expect.arrayContaining([
+            { node: '5', port: 'n_refinements' },
+          ]),
+          outputs: [{ node: '11', port: 'output_file' }],
+        },
+        group_ports: {
+          inputs: expect.arrayContaining(['["5","n_refinements"]']),
+          outputs: ['["11","output_file"]'],
+        },
       })
     })
 

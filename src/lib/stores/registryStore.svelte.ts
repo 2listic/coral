@@ -1,3 +1,4 @@
+import { hasNativeGroup, normalizeGroups } from '../graph/graphParser'
 import { editorScopes } from '../../../protocol/workflow.mjs'
 import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
 import {
@@ -221,25 +222,20 @@ export const removeNetworkNode = async (name: string) => {
 export const getStoredNetworkNodes = (): SubGraphNodeDefinition[] => {
   const backendId = getRegistryBackend()?.id
   if (!backendId) return []
-  return Object.values(networkNodes).filter(
-    (node) => node.value?.backend?.id === backendId
-  )
-}
-
-/**
- * Get subgraph node definition from the networkNodes store by name (snapshot for validation)
- * @param {string} name - The network node name identifier (unique key for the network node)
- * @returns {SubGraphNodeDefinition} A snapshot (non-reactive copy) of the node definition for the given network node
- * @throws {Error} If the network node name is not found in the networkNodes store
- */
-export const getNetworkNodeDefinition = (
-  name: string
-): SubGraphNodeDefinition => {
-  if (!isNodeInNetworkNodes(name)) {
-    console.error(`Sub-graph node '${name}' not found in networkNodes store`)
-    throw new Error(`Sub-graph node '${name}' not found in networkNodes store`)
-  }
-  return $state.snapshot(networkNodes[name])
+  return Object.values(networkNodes).flatMap((node) => {
+    if (node.value?.backend?.id !== backendId) return []
+    if (!hasNativeGroup(node)) return [node]
+    try {
+      return [
+        normalizeGroups({ entry: $state.snapshot(node) })
+          .entry as SubGraphNodeDefinition,
+      ]
+    } catch (error) {
+      // A different plugin can share the backend ID without supplying these types.
+      console.warn(`Unavailable network template "${node.name}"`, error)
+      return []
+    }
+  })
 }
 
 /**

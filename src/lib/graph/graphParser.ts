@@ -1,4 +1,9 @@
-import { analyzeNetworkBoundary } from './networkNode'
+import {
+  embeddedRegistry,
+  definitionInRegistry,
+  filterValidNodes,
+} from '../registry/registryValidator'
+import { groupInterface } from './networkNode'
 /**
  * Conversion layer between the CORAL network protocol and the @xyflow canvas format.
  * All graph loading, saving, export, and validation passes through here.
@@ -21,7 +26,6 @@ import {
 import { graphStackState } from '../stores/graphStack.svelte'
 import {
   addNetworkNode,
-  getNetworkNodeDefinition,
   getNodeData,
   getRegistryBackend,
 } from '../stores/registryStore.svelte'
@@ -93,7 +97,7 @@ export const loadGraphFromProtocol = async (
   nodes: LeanNodes,
   edges: NetworkEdges
 ): Promise<string[]> => {
-  return loadNormalizedGraph(deriveMissingInterfaces(nodes), edges)
+  return loadNormalizedGraph(normalizeGroups(nodes), edges)
 }
 
 async function loadNormalizedGraph(
@@ -137,9 +141,7 @@ export const importGraphFromProtocol = async (
   if (!graph?.workflow?.nodes || !graph.workflow.edges)
     validateGraphData(graph as Network)
   const cleanedGraph = removeQualifiedIds(graph)
-  cleanedGraph.workflow.nodes = deriveMissingInterfaces(
-    cleanedGraph.workflow.nodes
-  )
+  cleanedGraph.workflow.nodes = normalizeGroups(cleanedGraph.workflow.nodes)
   const [validEdges, invalidEdges] = validateGraphData(cleanedGraph)
   const registeredNetworkNodes = await loadNormalizedGraph(
     cleanedGraph.workflow.nodes,
@@ -167,34 +169,74 @@ export function snapshotCanvasWorkflow() {
   }
 }
 
-/** Derive implicit boundaries bottom-up on reusable networks only. Explicit groups own their ports. */
-function deriveMissingInterfaces(nodes: LeanNodes): LeanNodes {
+/** Canonical groups can be opened from their saved signatures without a live registry. */
+export function hasNativeGroup(
+  node: LeanNodes[string]
+): node is SubGraphNodeDefinition {
+  return (
+    isSubGraphNodeDefinition(node) &&
+    ((node.type === TypeField.CORAL_NETWORK && !node.group_bindings) ||
+      Object.values(node.value.workflow.nodes).some(hasNativeGroup))
+  )
+}
+
+/** Convert native CORAL networks at the import boundary. Named v1 groups
+ * already own their selected ports, including deliberately empty interfaces. */
+export function normalizeGroups(
+  nodes: LeanNodes,
+  definitionOf = getNodeData
+): LeanNodes {
   const resolved = { ...nodes }
   for (const [id, node] of Object.entries(nodes)) {
-    if (
-      !isSubGraphNodeDefinition(node) ||
-      node.type !== TypeField.CORAL_NETWORK ||
-      node.group_bindings
-    )
-      continue
+    if (!hasNativeGroup(node)) continue
     const workflow = node.value.workflow
-    const children = deriveMissingInterfaces(workflow.nodes)
+    const group = node.type === TypeField.CORAL_NETWORK
+    const childRegistry = !group && embeddedRegistry(definitionOf(node.type))
+    const definitions = childRegistry && filterValidNodes(childRegistry)[0]
+    const lookup = definitions
+      ? (type: string) => definitionInRegistry(definitions, type)
+      : definitionOf
+    const children = normalizeGroups(workflow.nodes, lookup)
     const value = { ...node.value, workflow: { ...workflow, nodes: children } }
-    if (node.arguments.length || node.inputs.length || node.outputs.length) {
+    if (!group || node.group_bindings) {
       resolved[id] = { ...node, value }
       continue
     }
-    const boundary = analyzeNetworkBoundary(
-      nodesFromProtocolToFlow(children, getNodeData),
+    const boundary = groupInterface(
+      nodesFromProtocolToFlow(children, lookup),
       edgesFromProtocolToFlow(workflow.edges)
     )
-    resolved[id] = {
-      ...node,
-      value,
-      arguments: boundary.argumentsArray,
-      inputs: boundary.inputsArray,
-      outputs: boundary.outputsArray,
+    // Keep positional parent handles on their original arguments if discovery
+    // has since added ports, e.g. a primitive's optional value input.
+    for (const direction of ['inputs', 'outputs'] as const) {
+      const remaining = boundary[direction].map((_, i) => i)
+      const order = (node[direction] ?? []).map((argument) => {
+        const previous = node.arguments?.[argument]
+        const match = remaining.findIndex((i) => {
+          const candidate = boundary.arguments[boundary[direction][i]]
+          return (
+            candidate.name === previous?.name &&
+            candidate.type === previous.type
+          )
+        })
+        if (match < 0 && node[direction].length !== boundary[direction].length)
+          throw new Error(
+            `Cannot resolve ${node.name} port ${previous?.name ?? argument} in the active registry.`
+          )
+        return remaining.splice(Math.max(0, match), 1)[0]
+      })
+      order.push(...remaining)
+      boundary[direction] = order.map((i) => boundary[direction][i])
+      boundary.group_bindings[direction] = order.map(
+        (i) => boundary.group_bindings[direction][i]
+      )
+      boundary.group_ports[direction] = order.map(
+        (i, index) =>
+          node.group_ports?.[direction][index] ??
+          boundary.group_ports[direction][i]
+      )
     }
+    resolved[id] = { ...node, value, ...boundary }
   }
   return resolved
 }
@@ -214,8 +256,6 @@ const addNetworkNodesFromGraph = async (
       isSubGraphNodeDefinition(node) &&
       node.type === TypeField.CORAL_NETWORK
     ) {
-      if (!node.group_bindings)
-        await addNetworkNodesFromGraph(node.value.workflow.nodes)
       await addNetworkNode(node.name, node)
       networkNodes.push(node.name)
     }
@@ -399,12 +439,7 @@ const mergeNodeData = (
   protocolNode: LeanNodes[string],
   definitionOf?: typeof getNodeData
 ) => {
-  if (
-    isSubGraphNodeDefinition(protocolNode) &&
-    (protocolNode.type !== TypeField.CORAL_NETWORK ||
-      definitionOf ||
-      protocolNode.group_bindings)
-  ) {
+  if (isSubGraphNodeDefinition(protocolNode)) {
     if (
       protocolNode.type !== TypeField.CORAL_NETWORK &&
       protocolNode.type !== TypeField.CORAL_BACKEND_NETWORK
@@ -422,17 +457,6 @@ const mergeNodeData = (
       }
     }
     return protocolNode
-  }
-  if (protocolNode.type === TypeField.CORAL_NETWORK) {
-    // Network nodes: fetch by name, remove value, copy position
-    const storeNodeData = getNetworkNodeDefinition(
-      (protocolNode as SubGraphNodeDefinition).name
-    )
-    const { value, ...storeNodeDataWithoutValue } = storeNodeData
-    return {
-      ...storeNodeDataWithoutValue,
-      position: protocolNode.position,
-    }
   } else {
     // Regular nodes: fetch by type, copy position/name/value (instance-specific)
     const storeNodeData = (definitionOf ?? getNodeData)(protocolNode.type)
@@ -720,10 +744,6 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
     const data = obj.data as NodeDefinitions
 
     if (isSubGraphNodeDefinition(data)) {
-      // Backend instances own their workflow. Legacy groups use the saved node library.
-      const networkNodeData = data.value
-        ? data
-        : getNetworkNodeDefinition(data.name)
       acc[obj.id] = {
         type: data.type,
         node_type: data.node_type,
@@ -736,7 +756,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         arguments: data.arguments,
         inputs: data.inputs,
         outputs: data.outputs,
-        value: networkNodeData.value,
+        value: data.value,
         ...(data.configuration && { configuration: data.configuration }),
         ...(data.run_when && { run_when: data.run_when }),
         position: topLeftNodePosition(obj),
