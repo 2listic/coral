@@ -99,7 +99,7 @@ def public_registry(registry):
             entry[side] = named_ports(node, side)
         if isinstance(node.get("value"), dict) and "registry" in node["value"]:
             child = public_registry(node["value"]["registry"])
-            if "__backend" in child:
+            if "__backend" in child and child["__backend"].get("id") != "coral-python":
                 child["__backend"] = {**child["__backend"], "type_matching": "coral-cpp"}
             entry["value"] = {"registry": child}
         if key == JSON_SELECTION_READER:

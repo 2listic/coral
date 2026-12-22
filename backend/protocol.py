@@ -291,6 +291,11 @@ class Target:
     instance_argv: bool = False
     interface: dict = dataclass_field(default_factory=dict)
     configuration_defaults: dict = dataclass_field(default_factory=dict)
+    python_plugins: str = ""
+
+    @property
+    def delegated(self):
+        return bool(self.plugin or self.python_plugins)
 
     @property
     def run_root(self):
@@ -298,11 +303,11 @@ class Target:
 
     @property
     def kind(self):
-        return "coral" if self.plugin else "executable"
+        return "coral" if self.delegated else "executable"
 
     @property
     def node_type(self):
-        return "network" if self.plugin else "void_function"
+        return "network" if self.delegated else "void_function"
 
 
 @dataclass(frozen=True)
@@ -492,15 +497,25 @@ def configuration(tree):
             raise configuration_error("Invalid environment name or value.", "Executables", name, "environment")
         plugin = target.get("plugin", "")
         plugin_id = target.get("plugin_id", "")
+        python_plugins = target.get("python_plugins", "")
+        if python_plugins:
+            if plugin:
+                raise configuration_error("Choose either a native library or Python plugins.",
+                                          "Executables", name, "plugin")
+            for field in ("mpi_enabled", "mpi_processes"):
+                if field in target:
+                    raise configuration_error("coral-python does not support MPI settings.",
+                                              "Executables", name, field)
+        delegated = bool(plugin or python_plugins)
         script_directory = target.get("script_directory", "")
         instance_files = target.get("instance_file_ports", "false")
         instance_argv = target.get("instance_argv", "false")
-        if script_directory and (plugin or "argv" in target):
+        if script_directory and (delegated or "argv" in target):
             raise configuration_error(
                 "script_directory requires a standalone interpreter without fixed argv",
                 "Executables", name, "script_directory",
             )
-        if plugin and "argv" in target:
+        if delegated and "argv" in target:
             raise configuration_error(
                 "argv is for standalone programs",
                 "Executables", name, "argv",
@@ -524,13 +539,13 @@ def configuration(tree):
                     "argv: connect the parameter file to an input File port and reference that input",
                     "Executables", name, "argv",
                 )
-        if plugin or script_directory:
+        if delegated or script_directory:
             if instance_argv == "true":
                 raise configuration_error("Requires a standalone executable.", "Executables", name, "instance_argv")
             if instance_files == "true":
                 raise configuration_error("Requires a standalone executable.", "Executables", name, "instance_file_ports")
         explicit = target.keys() & {"inputs", "outputs"}
-        if explicit and plugin:
+        if explicit and delegated:
             raise configuration_error("Declare CORAL ports on the workflow instance.", "Executables", name, sorted(explicit)[0])
         interface = parse_interface(target, name)
         config_defaults = tree["Executables"][name].get("config", {})
@@ -587,6 +602,7 @@ def configuration(tree):
             instance_argv=instance_argv == "true",
             interface=interface,
             configuration_defaults=config_defaults,
+            python_plugins=python_plugins,
         )
     for name, spec in settings.get("Parameters", {}).items():
         key = f"orchestrator::{name}"
@@ -674,11 +690,12 @@ def defaults(target, hosts):
         if target.mpi_mode == "application"
         else "Launch the program through MPI."
     )
-    result = {
-        "run_policy": run_policy(),
-        "mpi_enabled": leaf(target.mpi_enabled, "[Bool]", mpi_help),
-        "mpi_processes": leaf(target.mpi_processes, POSITIVE, "Total MPI ranks when MPI is enabled."),
-    }
+    result = {"run_policy": run_policy()}
+    if not target.python_plugins:
+        result.update(
+            mpi_enabled=leaf(target.mpi_enabled, "[Bool]", mpi_help),
+            mpi_processes=leaf(target.mpi_processes, POSITIVE, "Total MPI ranks when MPI is enabled."),
+        )
     result.update(target.configuration_defaults)
     if target.allow_exclusive:
         result["exclusive"] = leaf(
@@ -940,9 +957,9 @@ def describe_target(config, key, discovered):
     if target.instance_file_ports:
         families = {side: dynamic_file_family(side) for side in ("inputs", "outputs")}
     else:
-        if target.plugin or target.parameter_generator or target.script_directory:
+        if target.delegated or target.parameter_generator or target.script_directory:
             families["inputs"] = dynamic_file_family("inputs")
-        if target.plugin or target.script_directory:
+        if target.delegated or target.script_directory:
             families["outputs"] = dynamic_file_family("outputs")
     if families:
         definition["dynamic_ports"] = families
@@ -950,14 +967,14 @@ def describe_target(config, key, discovered):
         **definition,
         "configuration": defaults(target, config.hosts),
         "configuration_exposable": True,
-        **({"workflow_inputs": True} if target.plugin else {}),
+        **({"workflow_inputs": True} if target.delegated else {}),
     }
     if target.parameter_generator:
         definition["configuration_preview"] = True
     definition.update(target.registry_labels)
     if "class_name" not in target.registry_labels:
         definition.setdefault("palette_section", "Orchestrator")
-    if target.plugin:
+    if target.delegated:
         definition["value"] = {"registry": discovered}
         definition["file_references"] = {
             "file_type": FILE_PORT, "inputs": "{input:{id}}", "outputs": "{output:{id}}",
@@ -1006,14 +1023,14 @@ def merge_choices(template, supplied, label):
 
 def resources(target, tree, label):
     choices = values(tree)
-    enabled = choices["mpi_enabled"]
+    enabled = "false" if target.python_plugins else choices["mpi_enabled"]
     if choices.get("exclusive", "false") not in {"true", "false"}:
         raise Error("invalid_configuration", f"{label}.exclusive must be true or false")
     if enabled not in {"true", "false"}:
         raise Error(
             "invalid_configuration", f"{label}.mpi_enabled must be true or false"
         )
-    ranks = positive(choices["mpi_processes"], f"{label}.mpi_processes")
+    ranks = 1 if target.python_plugins else positive(choices["mpi_processes"], f"{label}.mpi_processes")
     mpi = enabled == "true"
     if target.scheduler != "slurm":
         return mpi, ranks, 1, "", ""
@@ -1210,6 +1227,16 @@ def native_type_key(value):
     return value
 
 
+def compatible_native_port(candidates, expected, registry):
+    if registry.get("__backend", {}).get("type_matching") != "coral-python":
+        return native_type_key(expected) in map(native_type_key, candidates)
+    widening = {"bool": ("int", "float"), "int": ("float",)}
+    return expected == "any" or any(
+        actual in ("any", expected) or expected in widening.get(actual, ())
+        for actual in candidates
+    )
+
+
 def native_graph(network, registry, *, offline_children=None):
     """Check declared CORAL interfaces without evaluating solver nodes."""
     from workflow_groups import base_types, flatten_workflow, node_ports, port_identity
@@ -1261,7 +1288,7 @@ def native_graph(network, registry, *, offline_children=None):
                 check_selection_edge(provided.get("choices") if provided["type"] == "selection" else None,
                                      expected.get("choices", []), nodes[key]["qualified_id"])
             candidates = resolved.get(source, (provided["type"], *base_types(provided)))
-            if native_type_key(expected["type"]) not in map(native_type_key, candidates):
+            if not compatible_native_port(candidates, expected["type"], registry):
                 raise Error(
                     "invalid_edge",
                     f"CORAL edge {edge_id}: {provided['type']} is incompatible with {expected['type']}",
@@ -1771,8 +1798,15 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
         profile = scope_at(profiles, node["qualified_id"], config)
         target = profile.targets.get(node["type"])
         definition = node_registry(registry, node)[node["type"]]
-        if target and target.plugin and not definition.get("_unavailable") and node.get("node_type") == "network":
+        if target and target.delegated and not definition.get("_unavailable") and node.get("node_type") == "network":
             child = node["value"]
+            if target.python_plugins:
+                if node.get("configuration", {}).keys() & {"mpi_enabled", "mpi_processes"}:
+                    raise Error("invalid_configuration", f"{node['qualified_id']}: coral-python does not support MPI settings.",
+                                qualified_id=node["qualified_id"])
+                if "plugin" in child:
+                    raise Error("invalid_network", "coral-python does not accept native plugin initialization.",
+                                qualified_id=node["qualified_id"])
             if canonical or not child.get("plugin"):
                 native_graph(child, definition["value"]["registry"])
     if excluded is not None:
@@ -1857,7 +1891,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
             raise Error(
                 "invalid_network", f"{qid}: expected node_type {target.node_type}"
             )
-        if "parameter_bindings" in node or (not target.plugin and "value" in node):
+        if "parameter_bindings" in node or (not target.delegated and "value" in node):
             raise Error(
                 "invalid_network",
                 f"{qid}: unexpected parameter resource or value on an executable node",
@@ -1895,16 +1929,18 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
                             qualified_id=qid)
         settings = (False, 1, 1, "", "") if target.parameter_generator else resources(target, choices, qid)
         check_run_policy(choices, qid)
-        if target.plugin:
+        if target.delegated:
             if node.get("node_type") != "network":
                 raise Error(
                     "invalid_network", f"{qid}: a CORAL node requires node_type network"
                 )
             child = node["value"]
-            backend = child.get("backend", {"id": "coral"})
-            if backend["id"] != "coral" or (
-                target.plugin_id
-                and backend.get("plugin", target.plugin_id) != target.plugin_id
+            engine = "coral-python" if target.python_plugins else "coral"
+            backend = child.get("backend", {"id": engine})
+            plugins = target.python_plugins.split(",") if target.python_plugins else [target.plugin_id]
+            if backend["id"] != engine or (
+                (target.plugin_id or target.python_plugins) and "plugin" in backend
+                and backend["plugin"] not in plugins
             ):
                 raise Error(
                     "incompatible_backend",

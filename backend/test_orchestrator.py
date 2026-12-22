@@ -2,6 +2,7 @@
 
 import base64
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -877,6 +878,92 @@ printf 'message to stderr' >&2
             self.assertEqual(state["nodes"][key]["error"]["node_path"], [key])
         (self.root / "offline").rename(self.root / "Remote")
         self.assertEqual(self.exchange("submit", **args, accept_partial=token)["error"]["code"], "invalid_consent")
+
+    def test_python_target_type_policy_and_configuration(self):
+        from protocol import compatible_native_port
+
+        python = {"__backend": {"type_matching": "coral-python"}}
+        for source, target in (("bool", "int"), ("bool", "float"), ("int", "float"),
+                               ("any", "list"), ("str", "any")):
+            self.assertTrue(compatible_native_port([source], target, python))
+            self.assertFalse(compatible_native_port([source], target, {}))
+        for source, target in (("int", "bool"), ("float", "int"), ("str", "std::string"),
+                               ("const X", "X")):
+            self.assertFalse(compatible_native_port([source], target, python))
+        self.assertTrue(compatible_native_port(["Rectangle", "Shape"], "Shape", python))
+
+        profile = read(CLI.parent / "examples/coral-python.config.json")["configuration"]
+        target = profile["Executables"]["PythonMath"]
+        target["binary"]["value"] = "coral"
+        target["python_plugins"]["value"] = "math,string"
+        targets = configuration(profile).targets
+        self.assertEqual(targets["orchestrator::PythonMath"].node_type, "network")
+
+        from canonical_workflow import resolve, with_unavailable
+
+        graph = read(CLI.parent / "examples/coral-python.network.json")
+        offline = with_unavailable(graph, {"__backend": {}}, targets)
+        resolve(graph, offline)
+        target["binary"]["value"] = "/opt/bin/coral"
+        native = {**target, "plugin": leaf("/libmath.so", "[Anything]", "")}
+        del native["python_plugins"]
+        native_targets = configuration({**profile, "Executables": {"CppMath": native}}).targets
+        with self.assertRaisesRegex(Error, "int is incompatible with float"):
+            resolve(graph, with_unavailable(graph, {"__backend": {}}, native_targets))
+        target["binary"]["value"] = "coral"
+
+        for field, value in (("mpi_enabled", "true"), ("mpi_processes", "2"), ("plugin", "/plugin.so")):
+            target[field] = leaf(value, "[Anything]", "")
+            with self.assertRaisesRegex(Error, field):
+                configuration(profile)
+            del target[field]
+        target["python_plugins"]["value"] = "/plugin.so"
+        with self.assertRaisesRegex(Error, "python_plugins"):
+            configuration(profile)
+        del target["python_plugins"]
+        with self.assertRaisesRegex(Error, "binary"):
+            configuration(profile)
+
+    @unittest.skipUnless(os.environ.get("CORAL_PYTHON_BINARY"), "Set CORAL_PYTHON_BINARY to the coral-python CLI with math")
+    def test_coral_python_math(self):
+        binary = Path(os.environ["CORAL_PYTHON_BINARY"]).absolute()
+        profile = read(CLI.parent / "examples/coral-python.config.json")["configuration"]
+        profile["runs_directory"]["value"] = str(self.runs)
+        profile["Hosts"]["local"] = self.host(self.jobs)
+        target = profile["Executables"]["PythonMath"]
+        target["binary"]["value"] = str(binary)
+        self.write_profile(profile)
+        registry = self.exchange("describe")["result"]
+        stage_type = "orchestrator::PythonMath"
+        self.assertIn(stage_type, registry, registry["__backend"].get("unavailable_targets"))
+        stage = registry[stage_type]
+        self.assertNotIn("mpi_enabled", stage["configuration"])
+        child = stage["value"]["registry"]
+        self.assertEqual(child["__backend"]["type_matching"], "coral-python")
+        self.assertEqual(child["int"]["outputs"]["self"]["type"], "int")
+        self.assertEqual(child["print_number"]["inputs"]["value"]["type"], "float")
+
+        # Use the same CLI by name on the execution host, including for replay fingerprints.
+        target["binary"]["value"] = binary.name
+        target["environment"] = {"PATH": leaf(f"{binary.parent}:{os.environ['PATH']}", "[Anything]", "")}
+        self.write_profile(profile)
+        graph = read(CLI.parent / "examples/coral-python.network.json")
+        write(self.network, graph)
+        touch = self.root / "touch"
+        result = self.invoke("run", self.network, "--touch-dir", touch)
+        for key in ("0", "0_0", "0_1"):
+            self.assertEqual(result["nodes"][key]["state"], "succeeded")
+            self.assertTrue((touch / f"{key}.succeeded").is_file())
+        stage = result["nodes"]["0"]
+        self.assertEqual(stage["argv"][-7:], [str(binary), "-p", "math", "run", "network.json", "--touch-dir", "status"])
+        directory = Path(stage["directory"])
+        self.assertNotIn("plugin", read(directory / "network.json"))
+        self.assertIn("Print: 42", (directory / "run.log").read_text())
+
+        graph["workflow"]["nodes"]["0"]["configuration"] = {"mpi_enabled": True}
+        write(self.network, graph)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertIn("coral-python does not support MPI", error["message"])
 
     def test_registry_and_materialized_program(self):
         self.invoke("register")

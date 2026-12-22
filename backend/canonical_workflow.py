@@ -58,10 +58,15 @@ def recorded_definition(type_name, signature):
     return node
 
 
-def with_unavailable(document, registry, unavailable):
+def with_unavailable(document, registry, targets):
     signatures = document["registries"].get(document["registry"], {})
-    return {**registry, **{key: recorded_definition(key, signatures[key])
-                           for key in unavailable if key in signatures}}
+    result = dict(registry)
+    for key in (targets.keys() - registry.keys()) & signatures.keys():
+        result[key] = recorded_definition(key, signatures[key])
+        # Preserve numeric widening when checking a temporarily offline Python child.
+        if targets[key].python_plugins:
+            result[key]["_type_matching"] = "coral-python"
+    return result
 
 
 def resolve(document, registry, *, linked_registries=None):
@@ -238,6 +243,8 @@ def resolve(document, registry, *, linked_registries=None):
                         stage_inputs[key][label] = parameter_handle(["$workflow", child_key, *path], "input")
                 if nested and unavailable:
                     from protocol import identify, native_graph
+                    if "_type_matching" in definition:
+                        child_definitions["__backend"] = {"type_matching": definition["_type_matching"]}
                     offline_children[qid] = child_definitions
                     identify(node["value"], qid + "_", set())
                     native_graph(node["value"], child_definitions, offline_children=offline_children)

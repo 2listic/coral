@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "registry": "orchestrator",
+  "registries": {
+    "orchestrator": {
+      "orchestrator::PythonMath": {
+        "inputs": {},
+        "outputs": {},
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          },
+          "outputs": {
+            "type": "orchestrator::file",
+            "label": "Output file",
+            "binding": "alias"
+          }
+        }
+      }
+    },
+    "math": {
+      "int": {
+        "inputs": {
+          "value": {
+            "name": "value",
+            "type": "int",
+            "configuration_path": ["value"]
+          }
+        },
+        "outputs": {
+          "self": {
+            "name": "self",
+            "type": "int"
+          }
+        }
+      },
+      "print_number": {
+        "inputs": {
+          "value": {
+            "name": "value",
+            "type": "float"
+          }
+        },
+        "outputs": {}
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "delegated",
+        "type": "orchestrator::PythonMath",
+        "registry": "math",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "int",
+              "value": "42"
+            },
+            "1": {
+              "kind": "registered",
+              "type": "print_number"
+            }
+          },
+          "edges": {
+            "0": {
+              "source": {
+                "node": "0",
+                "port": "self"
+              },
+              "target": {
+                "node": "1",
+                "port": "value"
+              }
+            }
+          }
+        }
+      }
+    },
+    "edges": {}
+  }
+}
