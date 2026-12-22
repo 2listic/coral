@@ -147,7 +147,7 @@ The global setup (`e2e-remote/global-setup.ts`) polls until the server is ready 
 
 Both tiers launch Electron with `ELECTRON_USERDATA` pointing at a fresh temp directory (see `e2e/fixtures.ts` / `e2e-remote/fixtures.ts`), and [electron/main.ts](electron/main.ts) calls `app.setPath('userData', …)` with it before anything else runs. This keeps the developer's real settings, registered nodes, and auth token untouched by test runs.
 
-For the redirect to actually take effect, `ipcHandlers` (which pulls in the `electron-store` singleton via `storage.ts`) must **not** be statically imported in `main.ts`: ES module static imports are fully evaluated before the importing module's own top-level code runs, which would construct the store — and resolve its file path — before `app.setPath` runs. `ipcHandlers` is therefore imported dynamically inside `app.whenReady()`.
+Keep the dynamic imports of `startupSettings` and `frontendSettings` in `app.whenReady()`. Both use the `electron-store` singleton from `storage.ts`. A static import would construct the store before `app.setPath` selects the isolated directory.
 
 ## Debugging
 
@@ -163,14 +163,10 @@ For more options see the [general instructions](https://www.electronjs.org/docs/
 
 #### Inspecting the Electron Store
 
-The app uses [electron-store](https://github.com/sindresorhus/electron-store) to persist data. You can inspect and modify it from the DevTools console (**CTRL+SHIFT+I**):
+Inspect the [electron-store](https://github.com/sindresorhus/electron-store) preferences from the DevTools console (**CTRL+SHIFT+I**).
 
 ```js
-// Get a value
-await window.electron.store.get('jobIdMap')
-
-// Remove a value
-await window.electron.store.remove('jobIdMap')
+await window.electron.store.get('settings_supplied')
 ```
 
 Available keys are defined in [electron/utils/storage.ts](electron/utils/storage.ts).

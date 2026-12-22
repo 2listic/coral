@@ -26,7 +26,6 @@ vi.mock('../stores/registryStore.svelte', () => ({
   getNetworkNodeDefinition: vi.fn(),
   isNodeInNetworkNodes: () => false,
 }))
-vi.mock('../stores/settingsStore.svelte', () => ({ settingsState: {} }))
 
 const { clearConnectionCache, isValidConnection } = await import(
   './connectionsValidation'

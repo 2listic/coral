@@ -154,17 +154,11 @@ describe('applySuppliedSettings', () => {
     expect(result.execution.remote.host).toBe('coral-ssh-slurm')
   })
 
-  it('keeps the stored probe status', () => {
-    const stored = structuredClone(release)
-    stored.execution.remote.probes = {
-      coral: { outcome: 'success', message: 'ok' },
-    }
-
-    const result = applySuppliedSettings(stored, debug, release)
-
-    expect(result.execution.remote.probes).toEqual(
-      stored.execution.remote.probes
-    )
+  it('preserves unknown fields in settings from older versions', () => {
+    const stored = { ...release, previousPreference: 'saved' }
+    expect(applySuppliedSettings(stored, debug, release)).toMatchObject({
+      previousPreference: 'saved',
+    })
   })
 
   it('does not modify its inputs', () => {

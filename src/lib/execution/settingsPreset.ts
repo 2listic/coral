@@ -7,7 +7,7 @@ import {
 
 /**
  * Settings values a preset may set: any field of {@link AppSettings} that has a
- * default, nested as in `AppSettings`. Probe status is never preset.
+ * default, nested as in `AppSettings`.
  */
 export type SettingsPresetValues = Record<string, unknown>
 
@@ -127,7 +127,7 @@ const filterAgainst = (
     const fieldPath = [...path, key]
     const ref = isPlainObject(reference) ? reference[key] : undefined
 
-    if (key === 'probes' || ref === undefined) {
+    if (ref === undefined) {
       ignored.push(fieldPath.join('.'))
     } else if (isPlainObject(ref)) {
       if (isPlainObject(field)) {
@@ -151,13 +151,11 @@ const filterAgainst = (
   return kept
 }
 
-// Probe status is per-user state, never supplied, so it is not walked.
 const leavesOf = (
   value: Record<string, unknown>,
   path: string[] = []
 ): { path: string[]; value: unknown }[] =>
   Object.entries(value).flatMap(([key, field]) => {
-    if (key === 'probes') return []
     return isPlainObject(field)
       ? leavesOf(field, [...path, key])
       : [{ path: [...path, key], value: field }]

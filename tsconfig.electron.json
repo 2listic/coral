@@ -7,8 +7,6 @@
     "target": "ESNext",
     // Preserve import/export as-is in the output (ESM), compatible with "type": "module".
     "module": "ESNext",
-    // Bundler mode is more permissive than NodeNext: finds package types even if the
-    // package doesn't expose a proper exports.types field (e.g. ssh2).
     "moduleResolution": "Bundler",
     // Compiled output root. Files mirror the source tree: electron/main.ts → dist-electron/electron/main.js
     "outDir": "dist-electron",
@@ -29,9 +27,7 @@
     // accidental runtime imports of pure types.
     "verbatimModuleSyntax": true
   },
-  // Include all electron source files and the hand-written ssh2 type declaration
-  // (electron/types/ssh2.d.ts), which exists because ssh2 ships no bundled .d.ts files.
-  "include": ["electron/**/*.ts", "electron/**/*.d.ts"],
+  "include": ["electron/**/*.ts"],
   // Preload is excluded here — it needs CommonJS output and is handled by tsconfig.electron.preload.json.
   "exclude": ["electron/preload.ts"]
 }
