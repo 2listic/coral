@@ -31,6 +31,12 @@ const setting = {
   documentation: '',
   editor: { kind: 'integer' },
 }
+const textLeaf = (value: string) => ({
+  value,
+  default_value: '',
+  documentation: '',
+  editor: { kind: 'text' },
+})
 const schema = {
   type: 'object',
   additionalProperties: false,
@@ -248,19 +254,13 @@ describe('registry configuration schema', () => {
   })
 
   it('words the problems of a new executable by its schema', () => {
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
     const tree = {
       Hosts: { local: {} },
       Executables: {
         tool: {
-          target: leaf(''),
-          binary: leaf('python3'),
-          outputs: { result: { type: leaf('int') } },
+          target: textLeaf(''),
+          binary: textLeaf('python3'),
+          outputs: { result: { type: textLeaf('int') } },
         },
       },
     }
@@ -293,27 +293,24 @@ describe('registry configuration schema', () => {
   })
 
   it('marks the empty leaves the rules in force require', () => {
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
     const tree = {
       Hosts: { local: {} },
       Executables: {
         tool: {
-          target: leaf('local'),
-          binary: leaf(''),
-          node_id: leaf(''),
-          display_name: leaf(''),
+          target: textLeaf('local'),
+          binary: textLeaf(''),
+          node_id: textLeaf(''),
+          display_name: textLeaf(''),
           outputs: {
-            report: { type: leaf('file'), path: leaf('') },
-            count: { type: leaf('int'), from: { stdout_json: leaf('') } },
+            report: { type: textLeaf('file'), path: textLeaf('') },
+            count: {
+              type: textLeaf('int'),
+              from: { stdout_json: textLeaf('') },
+            },
             mode: {
-              type: leaf('selection'),
-              from: { stdout_json: leaf('/mode') },
-              choices: leaf(''),
+              type: textLeaf('selection'),
+              from: { stdout_json: textLeaf('/mode') },
+              choices: textLeaf(''),
             },
           },
         },
@@ -332,33 +329,27 @@ describe('registry configuration schema', () => {
 
   it('adds the entries an output port needs for each type it takes', () => {
     const root = backendSchema as ConfigurationSchema
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
-    const result: ParameterTree = { type: leaf('file') }
+    const result: ParameterTree = { type: textLeaf('file') }
     const tree = {
       Hosts: { local: {} },
       Executables: {
         tool: {
-          target: leaf('local'),
-          binary: leaf('/usr/bin/python3'),
-          node_id: leaf('tool'),
+          target: textLeaf('local'),
+          binary: textLeaf('/usr/bin/python3'),
+          node_id: textLeaf('tool'),
           outputs: { result },
         },
-        other: { target: leaf('local'), binary: leaf('/usr/bin/env') },
+        other: { target: textLeaf('local'), binary: textLeaf('/usr/bin/env') },
       },
     }
     const port = ['Executables', 'tool', 'outputs', 'result']
     const complete = () =>
-      completeConfigurationEntries(root, tree, port, () => leaf(''))
+      completeConfigurationEntries(root, tree, port, () => textLeaf(''))
 
     expect(complete()).toEqual([[...port, 'path']])
-    expect(result.path).toEqual(leaf(''))
+    expect(result.path).toEqual(textLeaf(''))
 
-    result.type = leaf('int')
+    result.type = textLeaf('int')
     expect(complete()).toEqual([[...port, 'from']])
     // The section's default takes the one-field form, so its branch asks for nothing more.
     expect(result.from).toEqual(
@@ -366,7 +357,7 @@ describe('registry configuration schema', () => {
     )
     expect(Object.keys(result)).toContain('path')
 
-    result.type = leaf('selection')
+    result.type = textLeaf('selection')
     expect(complete()).toEqual([[...port, 'choices']])
     expect(complete()).toEqual([])
     // Entries outside the section stay as they are.
@@ -375,19 +366,13 @@ describe('registry configuration schema', () => {
 
   it('offers a new output port before the fields its type requires', () => {
     const root = backendSchema as ConfigurationSchema
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
     const tree = {
       Hosts: { local: {} },
       Executables: {
         tool: {
-          target: leaf('local'),
-          binary: leaf('/usr/bin/python3'),
-          node_id: leaf('tool'),
+          target: textLeaf('local'),
+          binary: textLeaf('/usr/bin/python3'),
+          node_id: textLeaf('tool'),
           outputs: {},
         },
       },
@@ -396,10 +381,12 @@ describe('registry configuration schema', () => {
     const allows = (entry: ParameterTree) =>
       allowsConfigurationEntry(root, tree, outputs, 'result', entry, true)
 
-    expect(allows({ type: leaf('file') })).toBe(true)
-    expect(allows({ type: leaf('int') })).toBe(true)
+    expect(allows({ type: textLeaf('file') })).toBe(true)
+    expect(allows({ type: textLeaf('int') })).toBe(true)
     // A field the type forbids still blocks the entry.
-    expect(allows({ type: leaf('int'), path: leaf('out.json') })).toBe(false)
+    expect(allows({ type: textLeaf('int'), path: textLeaf('out.json') })).toBe(
+      false
+    )
   })
 
   it('offers one output port entry with the help and seed of all its rules', () => {
@@ -425,25 +412,19 @@ describe('registry configuration schema', () => {
 
   it('accepts a plugin_id only beside a plugin', () => {
     const root = backendSchema as ConfigurationSchema
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
     const problems = (entries: Record<string, string>) =>
       configurationProblems(
         {
           Hosts: { local: {} },
           Executables: {
             tool: {
-              target: leaf('local'),
-              binary: leaf('/usr/bin/coral'),
-              node_id: leaf('Tool'),
+              target: textLeaf('local'),
+              binary: textLeaf('/usr/bin/coral'),
+              node_id: textLeaf('Tool'),
               ...Object.fromEntries(
                 Object.entries(entries).map(([key, value]) => [
                   key,
-                  leaf(value),
+                  textLeaf(value),
                 ])
               ),
             },
