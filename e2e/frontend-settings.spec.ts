@@ -90,6 +90,19 @@ test('frontend settings validate, persist and switch the root backend', async ({
     )
     draft['Backend configuration file'].value = alternative
     draft.Theme.value = 'dark'
+    // Include the optional schema-defined settings in the complete draft.
+    for (const name of [
+      'Success notification duration (ms)',
+      'Error notification duration (ms)',
+    ]) {
+      draft[name] = {
+        value: '',
+        default_value: '',
+        documentation: '',
+        pattern: '[Anything]',
+        pattern_description: '[Anything]',
+      }
+    }
     draft.Presentation = {
       'Show preview': {
         value: 'true',
