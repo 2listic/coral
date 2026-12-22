@@ -417,6 +417,61 @@ export function seedConfigurationSection(
 }
 
 /**
+ * Adds to a section the entries that the rules in force require and it lacks,
+ * conditional branches included, so a choice brings the fields it needs.
+ *
+ * @param root - The configuration schema.
+ * @param tree - The configuration, unsaved edits included; completed in place.
+ * @param sectionPath - The section whose entries, at any depth, are completed.
+ * @param leaf - Builds a required leaf from its rule.
+ * @returns The paths of the entries added, in the order they were added.
+ */
+export function completeConfigurationEntries(
+  root: ConfigurationSchema,
+  tree: ParameterTree,
+  sectionPath: string[],
+  leaf: (schema: ConfigurationSchema) => ParameterLeaf
+): string[][] {
+  const added: string[][] = []
+  // An added entry can select another branch, which requires more entries;
+  // the bound stops a schema whose branches never settle.
+  for (let round = 0; round < 10; round++) {
+    const missing = schemaErrors(root, tree)
+      .filter((error) => error.keyword === 'required')
+      .map(errorPath)
+      .filter(
+        (path) =>
+          path.length > sectionPath.length &&
+          sectionPath.every((part, index) => path[index] === part)
+      )
+    const before = added.length
+    for (const path of missing) {
+      const parentPath = path.slice(0, -1)
+      const key = path.at(-1)!
+      const parent = parameterTreeAtPath(tree, parentPath)
+      if (!parent || key === '__extra' || Object.hasOwn(parent, key)) continue
+      const schemas = configurationKeyRules(
+        configurationEntryRules(root, parentPath),
+        key
+      ).map((rule) => rule.schema)
+      if (!schemas.length) continue
+      const schema = schemas.length === 1 ? schemas[0] : { allOf: schemas }
+      Object.defineProperty(parent, key, {
+        value: configurationEntryHints(root, schema).leaf
+          ? leaf(schema)
+          : seedConfigurationSection(root, schema, leaf),
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      })
+      added.push(path)
+    }
+    if (added.length === before) break
+  }
+  return added
+}
+
+/**
  * Fits a new leaf to its rule.
  *
  * @param root - The configuration schema.

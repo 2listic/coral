@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import backendSchema from '../../../backend/configuration.schema.json'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
-import type { ConfigurationSchema } from '../types/parameterTypes'
+import type {
+  ConfigurationSchema,
+  ParameterTree,
+} from '../types/parameterTypes'
 import {
   allowsConfigurationEntry,
   assertConfiguration,
+  completeConfigurationEntries,
   configurationEntryAlternatives,
   configurationEntryIssue,
   configurationEntryHints,
@@ -322,6 +326,49 @@ describe('registry configuration schema', () => {
       ['Executables', 'tool', 'outputs', 'report', 'path'],
       ['Executables', 'tool', 'outputs', 'mode', 'choices'],
     ])
+  })
+
+  it('adds the entries an output port needs for each type it takes', () => {
+    const root = backendSchema as ConfigurationSchema
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const result: ParameterTree = { type: leaf('file') }
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: leaf('local'),
+          binary: leaf('/usr/bin/python3'),
+          node_id: leaf('tool'),
+          outputs: { result },
+        },
+        other: { target: leaf('local'), binary: leaf('/usr/bin/env') },
+      },
+    }
+    const port = ['Executables', 'tool', 'outputs', 'result']
+    const complete = () =>
+      completeConfigurationEntries(root, tree, port, () => leaf(''))
+
+    expect(complete()).toEqual([[...port, 'path']])
+    expect(result.path).toEqual(leaf(''))
+
+    result.type = leaf('int')
+    expect(complete()).toEqual([[...port, 'from']])
+    // The section's default takes the one-field form, so its branch asks for nothing more.
+    expect(result.from).toEqual(
+      backendSchema.$defs.port.properties.from.default
+    )
+    expect(Object.keys(result)).toContain('path')
+
+    result.type = leaf('selection')
+    expect(complete()).toEqual([[...port, 'choices']])
+    expect(complete()).toEqual([])
+    // Entries outside the section stay as they are.
+    expect(tree.Executables.other).not.toHaveProperty('node_id')
   })
 
   it('accepts a plugin_id only beside a plugin', () => {
