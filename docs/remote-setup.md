@@ -5,19 +5,13 @@ that runs the coral-cpp and Slurm containers.
 
 ## Architecture
 
-```
-Local machine
-  │
-  ├─ SSH tunnel (as <remote-user>) ──→ <remote-host>:22  (native sshd)
-  │   localhost:2222 maps                  │
-  │   to container:22                      └─ container coral-ssh-slurm
-  │                                             sshd on :22 (mapped to host :2222)
-  │                                             Slurm (slurmctld + slurmd)
-  │                                             coral-cpp binary at /app/build/core/coral-cpp
-  │
-  ├─ HTTP → localhost:8008 ──────→ coral-visualizer container
-  └─ HTTP → localhost:8080 ──────→ coral-remote-server container (optional)
-```
+The local desktop opens an SSH tunnel through the remote host's native SSH service on port `22`. That tunnel exposes the services below on the local machine.
+
+| Local endpoint | Service on the remote host |
+| --- | --- |
+| `localhost:2222` | `coral-ssh-slurm` container, whose SSH service listens on port `22` and is published as host port `2222`. Slurm and `/app/build/core/coral-cpp` run inside this container. |
+| `localhost:8008` | Coral Visualizer HTTP service. |
+| `localhost:8080` | Optional Coral Remote Server HTTP service. |
 
 The tunnel runs as a regular user for safety — even if the SSH key is compromised,
 access is limited to that user's privileges on the host. The Electron app SSHes
@@ -107,19 +101,19 @@ ssh -L 2222:localhost:2222 -L 8008:localhost:8008 -L 8080:localhost:8080 <remote
 
 ## Step 8 — configure the Electron app
 
-Open Settings → Execution Mode → Remote. Through the tunnel the ports match the local stack, so `npm run dev` and `npm start` prefill all of it from the [dev-stack preset](../docker/presets/dev-stack.json) except the SSH key path:
+In **Frontend Settings**, select the workflow service and the profile for
+this installation. If you use the [Python orchestrator](../backend/README.md),
+open **Backend Settings** and expand the host entry under **Hosts**. Set the
+address to `localhost`, the SSH port to `2222`, and the identity file to the
+local key for your container account. Set the host workdir to
+`/app/shared-data`. Its target points to
+`/app/build/core/coral-cpp` and the matching plugin under
+`/app/build/backends/dealii/`.
 
-| Field             | Value                                                   |
-| ----------------- | ------------------------------------------------------- |
-| Host              | `localhost`                                             |
-| Port              | `2222`                                                  |
-| Username          | `root`                                                  |
-| SSH key path      | `~/.ssh/id_ed25519` (your local private key)            |
-| Working directory | `/app/shared-data`                                      |
-| Coral binary path | `/app/build/core/coral-cpp`                                 |
-| Coral plugin path | `/app/build/backends/dealii/libcoral_backend_dealii.so` |
+![Backend Settings showing a Slurm container reached through the local SSH tunnel on port 2222.](snapshot:remote-setup-ssh-host)
 
-Click **Save & Sync Execution** to verify the connection.
+Save and check that the registry shows the expected target. Open a small
+workflow and use **Run → Validate graph** before submitting.
 
 ## Verification checklist
 

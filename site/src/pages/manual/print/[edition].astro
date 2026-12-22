@@ -1,0 +1,14 @@
+---
+import ManualPrint from '../../../components/ManualPrint.astro'
+import { editions } from '../../../../scripts/manual-editions.mjs'
+
+export function getStaticPaths() {
+  return editions.map((edition) => ({
+    params: { edition: edition.id },
+    props: { edition },
+  }))
+}
+
+const { edition } = Astro.props
+---
+<ManualPrint {edition} />

@@ -29,7 +29,7 @@ docker compose pull
 docker compose up -d --no-build
 ```
 
-Open <http://localhost:6080>. The platform image starts with the stack's settings, so **Save & Sync Execution** works without editing Settings, and the examples are in `/opt/dealiix/immersx/coral/examples`. The full description, including release versions, is in dealii-X's [doc/tutorial-containers.md](https://github.com/dealii-X/dealii-X/blob/main/doc/tutorial-containers.md).
+Open <http://localhost:6080>. The platform image starts with the stack's settings, so you can validate a bundled graph without editing Settings, and the examples are in `/opt/dealiix/immersx/coral/examples`. The full description, including release versions, is in dealii-X's [doc/tutorial-containers.md](https://github.com/dealii-X/dealii-X/blob/main/doc/tutorial-containers.md).
 
 ## The desktop app on the stack's backend
 
@@ -131,7 +131,7 @@ With a `local` tag, leave out `--pull` on `docker compose build` and do not `doc
 
 ### The platform cannot reach the backend or the visualizer
 
-**Save & Sync Execution** fails with `Timed out while waiting for handshake`, or the visualizer window stays empty. On some hosts Docker keeps a firewall rule for each container of a removed network, which blocks a new container that gets the same address. List these rules:
+Backend discovery fails with `Timed out while waiting for handshake`, or the visualizer window stays empty. On some hosts Docker keeps a firewall rule for each container of a removed network, which blocks a new container that gets the same address. List these rules:
 
 ```bash
 sudo iptables -t raw -S PREROUTING | grep -E '! -i br-[0-9a-f]+ -j DROP$'

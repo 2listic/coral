@@ -1,0 +1,16 @@
+---
+import { editions } from '../../scripts/manual-editions.mjs'
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const available = process.env.CORAL_REQUIRE_MANUAL_SNAPSHOTS === '1'
+---
+{available && (
+  <ul>
+    {editions.map(({ id, title }) => (
+      <li><a href={`${base}/manual/${id}.pdf`} download>{title} (PDF)</a></li>
+    ))}
+  </ul>
+)}
+{!available && (
+  <p>The PDFs are included in publication and full preview builds.
+    See <a href={`${base}/developers/manual/`}>Maintain the user manual</a> to build them locally.</p>
+)}

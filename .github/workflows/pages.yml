@@ -11,6 +11,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: documentation-${{ github.event.pull_request.number || github.ref }}
@@ -19,7 +20,8 @@ concurrency:
 jobs:
   build:
     if: github.event.action != 'closed'
-    runs-on: ubuntu-latest
+    # Playwright in the desktop lockfile supports Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     env:
       CORAL_PREVIEW_PR: ${{ github.event.pull_request.number || '' }}
 
@@ -32,13 +34,70 @@ jobs:
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            site/package-lock.json
 
       - name: Install documentation dependencies
         run: npm ci --prefix site
 
-      - name: Build documentation
-        run: npm run build --prefix site
+      - name: Install desktop and browser dependencies
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the thermal tutorial dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt \
+            -r backend/examples/thermal-dashboard/requirements.txt
+
+      - name: Capture the manual figures from Playwright
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+          # Xvfb isolates focus. Give Chromium a visible surface so it can paint.
+          DEALIIX_TUTORIAL_INTERACTIVE: "1"
+        run: xvfb-run --auto-servernum npm run docs:snapshots
+
+      - name: Build the web and PDF manual
+        env:
+          CORAL_REQUIRE_MANUAL_SNAPSHOTS: "1"
+        run: |
+          npm run build --prefix site
+          npm run docs:pdf
+
+      - name: Compare with the last successful manual build on the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: ${{ github.base_ref }}
+        run: |
+          run_id=$(gh run list --workflow pages.yml --branch "$BASE_BRANCH" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run_id" ]]; then
+            echo "No previous manual build is available for $BASE_BRANCH." >> "$GITHUB_STEP_SUMMARY"
+          elif gh run download "$run_id" --name manual-figures --dir "$RUNNER_TEMP/manual-baseline"; then
+            node site/scripts/review-manual.mjs "$RUNNER_TEMP/manual-baseline" public/manual-media site/dist/manual/figure-review.html
+            echo "See manual/figure-review.html in the manual-preview artifact." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The base build has no downloadable manual figures." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the figures for future reviews
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-figures
+          path: |
+            public/manual-media/manifest.json
+            public/manual-media/*.png
+
+      - name: Upload the manual preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: manual-preview
+          path: site/dist
 
       - name: Upload the production site
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

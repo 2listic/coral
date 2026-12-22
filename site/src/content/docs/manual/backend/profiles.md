@@ -1,0 +1,37 @@
+---
+title: Configure the Coral execution backend
+description: Install the Python orchestrator, declare hosts and targets and verify discovery.
+---
+
+The Coral execution backend is the Python workflow service shipped in the Coral repository. The chapter covers its profile format and CLI. To write a service that uses a different execution model, follow [the backend contract guide](/manual/extend/backend-contract/).
+
+## Create a working profile
+
+Use Python 3.10 or later on macOS or Linux. Install dependencies from `backend/requirements.txt` in a virtual environment. For a complete local installation start from the generated [thermal example](/manual/backend/thermal-dashboard/). For native C++, use the [local coral-cpp guide](/platform/guides/run-coral-local/) and install the selected plugin.
+
+A concise JSON profile maps a target to its executable, host, argument vector and optional plugins or typed ports. Compile it before using it as a settings document.
+
+```sh
+python backend/orchestrator compile-profile source.json > backend.config.json
+python backend/orchestrator --configuration backend.config.json register --registry-path node_types.json
+```
+
+Keep these names stable once graphs refer to them.
+
+| Profile section | Role |
+| --- | --- |
+| `Hosts` | Places where stages run. Each host defines its address and paths. An empty address selects local execution. |
+| `Executables` | Installed operations keyed by profile section. The `node_id` identifies the stage in the registry. |
+| `Parameters` | Parameter generators available to the installation. Explicit custom profiles declare the ones they use. |
+| Host `workflow_locations` and workflow directories | Optional published workflow locations with their access and owner settings. See the [location reference](/platform/reference/python-orchestrator/#workflow-locations). |
+| `runs_directory` | Local run records used for reconnecting, retrieving outputs and replaying. Stage files live under host-specific directories. |
+
+For a plain executable, start with an absolute `binary` path and one explicit `argv` element for each command argument. Values with spaces remain one argument. To publish typed ports, declare `inputs` and `outputs` in the profile. To let workflow authors declare file aliases on placed nodes, enable `instance_file_ports` for the target.
+
+## Connect and check the installation
+
+Set the desktop backend command to the Python interpreter followed by the absolute path to `backend/orchestrator`. Set the absolute profile path in **Frontend Settings**. After a successful refresh, check the palette for the chosen stage. If it is unavailable, inspect the registry diagnostic and confirm the binary and plugin can register on the declared host.
+
+Keep the command and compiled profile together when diagnosing failures. A different interpreter can discover different packages. Changing the registered node ID or plugin version can make saved graphs resolve differently.
+
+See [the full orchestrator reference](/platform/reference/python-orchestrator/) for concise JSON compilation, optional configuration defaults, scripts and execution controls. Follow [SSH, Slurm and MPI](/manual/backend/remote-and-hpc/) for multi-host deployment.

@@ -3,9 +3,10 @@ import starlight from '@astrojs/starlight'
 import { unified } from '@astrojs/markdown-remark'
 import { linkFromGuide, syncGuides } from './scripts/guides.mjs'
 
-const preview = process.env.CORAL_PREVIEW_PR
-const project = process.env.GITHUB_REPOSITORY?.split('/')[1] ?? 'coral'
-const base = `/${project}${preview ? `/pr${preview}` : ''}`
+import { manualFigures } from './scripts/manual-figures.mjs'
+import { base, preview } from './scripts/site-base.mjs'
+import manual from './src/data/manual.json' with { type: 'json' }
+
 const github = 'https://github.com/2listic/coral'
 
 export default defineConfig({
@@ -13,7 +14,11 @@ export default defineConfig({
   base,
   publicDir: '../public',
   trailingSlash: 'always',
-  markdown: { processor: unified({ remarkPlugins: [[linkFromGuide, { base }]] }) },
+  markdown: {
+    processor: unified({
+      remarkPlugins: [[linkFromGuide, { base }], [manualFigures, { base }]],
+    }),
+  },
   integrations: [
     syncGuides(),
     starlight({
@@ -22,9 +27,10 @@ export default defineConfig({
       head: preview ? [{ tag: 'meta', attrs: { name: 'robots', content: 'noindex' } }] : [],
       favicon: '/coral-orange.svg',
       social: [{ icon: 'github', label: 'GitHub', href: github }],
-      customCss: ['@fontsource-variable/space-grotesk', './src/styles/site.css'],
+      customCss: ['@fontsource-variable/space-grotesk', './src/styles/site.css', './src/styles/manual.css'],
       components: {
         SiteTitle: './src/components/SiteTitle.astro',
+        Footer: './src/components/SiteFooter.astro',
         Hero: './src/components/Hero.astro',
       },
       pagination: false,
@@ -84,6 +90,19 @@ export default defineConfig({
             { label: 'Overview', slug: 'developers' },
             { label: 'Development guide', slug: 'platform/development' },
             { label: 'Create a video tutorial', slug: 'developers/video-tutorials' },
+            { label: 'Maintain the user manual', slug: 'developers/manual' },
+          ],
+        },
+        {
+          label: 'User manual',
+          items: [
+            { slug: 'manual' },
+            { slug: 'manual/downloads' },
+            ...manual.sections.filter(({ id }) => id !== 'start').map(({ label, chapters }) => ({
+              label,
+              collapsed: true,
+              items: chapters.map((slug) => ({ slug })),
+            })),
           ],
         },
         { label: 'About', slug: 'about' },

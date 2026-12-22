@@ -11,7 +11,7 @@ Choose an execution mode in [Using Coral](../#choose-an-execution-mode) to confi
 
 ## Build from source
 
-Install Git and Node.js with npm. The app's CI uses Node.js 20. Clone with the three companion submodules, install the app dependencies, and start Electron:
+Install Git and Node.js with npm. Use the Node.js version in the checkout's application CI workflow. Clone with the three companion submodules, install the app dependencies, and start Electron:
 
 ```bash
 git clone --recurse-submodules https://github.com/2listic/coral.git
@@ -20,6 +20,6 @@ npm ci
 npm run dev
 ```
 
-The submodule URLs use GitHub SSH. Configure GitHub SSH access first if your Git installation has no URL rewrite for those remotes.
+The companion submodule URLs use GitHub HTTPS. The source checkout pins the versions used for that build.
 
 See the [development guide](../development/) for frontend-only development, type checks, tests, and packaging.
