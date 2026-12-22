@@ -1439,6 +1439,89 @@ printf 'message to stderr' >&2
         edited["parameters"]["Tag"]["value"] = "case-A"
         Draft202012Validator(preview["configuration_schema"]).validate(edited)
 
+    def test_parameters_accepts_a_connected_json_schema(self):
+        profile = self.read_profile()
+        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        self.write_profile(profile)
+        self.jobs.mkdir()
+        schema = self.jobs / "settings.schema.json"
+        write(schema, {
+            "type": "object",
+            "$defs": {
+                "Tolerance": {"type": "number", "maximum": 0.1},
+            },
+            "properties": {
+                "scheme": {"type": "string", "enum": ["cg", "gmres"], "default": "cg"},
+                "tolerance": {"$ref": "#/$defs/Tolerance", "description": "Convergence tolerance."},
+                "override": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+            },
+            "required": ["scheme", "tolerance"],
+            "additionalProperties": False,
+        })
+        types = "orchestrator::GenericFile", "orchestrator::Parameters"
+        registry = self.exchange("describe")["result"]
+        source = file_node(schema.name, input_file=True)
+        connections = {"inputs": {"schema": [
+            {key: source[key] for key in ("type", "configuration")}
+        ]}, "outputs": {}}
+        preview = self.exchange(
+            "resolve_files", target_type=types[1],
+            configuration_digest=registry["__backend"]["configuration_digest"],
+            connections=connections,
+        )["result"]
+        hints = preview["inherited_configuration"]["parameters"]
+        self.assertEqual(hints["scheme"]["editor"]["choices"], ["cg", "gmres"])
+        self.assertEqual(hints["tolerance"]["editor"], {"kind": "number", "maximum": 0.1})
+        self.assertEqual(hints["tolerance"]["documentation"], "Convergence tolerance.")
+        self.assertEqual(hints["tolerance"]["value"], "")
+        document = {
+            "version": 1, "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                name: {side: registry[name][side] for side in ("inputs", "outputs")}
+                for name in types
+            }},
+            "workflow": {
+                "nodes": {
+                    "0": {"kind": "registered", "type": types[0],
+                          "configuration": {"path": schema.name, "input_file": True, "location": "workdir"}},
+                    "1": {"kind": "registered", "type": types[1],
+                          "configuration": {"parameters": {"tolerance": 0.01, "override": 4}}},
+                    "2": {"kind": "registered", "type": types[0],
+                          "configuration": {"path": "settings.json", "input_file": False,
+                                            "output_file": True, "location": "rundir"}},
+                },
+                "edges": {
+                    "0": {"source": {"node": "0", "port": "Read by"}, "target": {"node": "1", "port": "schema"}},
+                    "1": {"source": {"node": "1", "port": "Output files"},
+                          "target": {"node": "2", "port": "Produced by"}},
+                },
+            },
+        }
+        write(self.network, document)
+        run = self.invoke("run", self.network)
+        output = Path(run["nodes"]["1"]["directory"]) / "settings.json"
+        self.assertEqual(read(output), {"scheme": "cg", "tolerance": 0.01, "override": 4})
+        document["workflow"]["nodes"]["1"]["configuration"]["parameters"]["tolerance"] = 0.2
+        write(self.network, document)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_parameters")
+        self.assertIn("0.1", error["message"])
+
+        prm = file_node("settings.prm", output_file=True, location="rundir")
+        connections["outputs"]["Output files"] = [
+            {key: prm[key] for key in ("type", "configuration")}
+        ]
+        preview = self.exchange(
+            "resolve_files", target_type=types[1],
+            configuration_digest=registry["__backend"]["configuration_digest"],
+            connections=connections,
+        )["error"]
+        document["workflow"]["nodes"]["2"]["configuration"]["path"] = "settings.prm"
+        write(self.network, document)
+        preflight = self.invoke("validate", self.network, success=False)
+        self.assertEqual(preview["code"], preflight["code"])
+        self.assertEqual(preview["message"], preflight["message"])
+
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = self.read_profile()
         profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
@@ -1561,6 +1644,7 @@ printf 'message to stderr' >&2
             ("int", "int", "0", "+003", "3"),
             ("double", "double", "0", "-1.25e-3", "-1.25e-3"),
             ("std::string", "string", "", "", ""),
+            ("unsigned int", "unsigned int", "0", "4294967295", "4294967295"),
         ]
         registry = self.exchange("describe")["result"]
         parameters, ports, nodes, edges = {}, [], {}, {}
@@ -1584,7 +1668,7 @@ printf 'message to stderr' >&2
                 "target": 0,
                 "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
             }
-        self.assertEqual(registry["bool"]["display_name"], "Option")
+        self.assertEqual(registry["bool"]["display_name"], "bool")
         nodes["0"] = stage(
             "Parameters",
             configuration={"parameters": parameters},
@@ -1593,7 +1677,7 @@ printf 'message to stderr' >&2
         self.write_graph(nodes, edges)
         result = self.invoke("run", self.network)
         self.assertEqual(result["state"], "succeeded")
-        for index, value in enumerate((True, 3, -1.25e-3, ""), 1):
+        for index, value in enumerate((True, 3, -1.25e-3, "", 4294967295), 1):
             self.assertEqual(result["nodes"][str(index)], {
                 "qualified_id": str(index), "state": "succeeded", "input_value": value, "output_value": value,
             })
@@ -1607,7 +1691,7 @@ printf 'message to stderr' >&2
             {port_type: expected for _, port_type, _, _, expected in literals},
         )
 
-        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN")):
+        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN"), ("5", "-1"), ("5", "4294967296")):
             with self.subTest(node=key, value=invalid):
                 modified = {**nodes, key: {**nodes[key], "value": invalid}}
                 self.write_graph(modified, edges)
@@ -1640,6 +1724,38 @@ printf 'message to stderr' >&2
         checked = reply["result"]
         self.assertTrue(checked["valid"], checked)
         self.assertEqual(checked["nodes"]["1"]["input_value"], 4)
+
+    def test_unsigned_value_can_be_exposed_on_a_subnetwork(self):
+        registry = self.exchange("describe")["result"]
+        header = registry["__backend"]
+        kind = "unsigned int"
+        signature = {field: registry[kind][field] for field in ("inputs", "outputs")}
+        document = {
+            "version": 1, "registry": "root", "registries": {"root": {kind: signature}},
+            "workflow": {
+                "nodes": {
+                    "0": {"kind": "registered", "type": kind, "id": "levels", "value": 4294967295},
+                    "1": {"kind": "group", "id": "mesh",
+                          "inputs": {"refinements": {"node": "inside", "port": "value"}},
+                          "outputs": {"refinements": {"node": "inside", "port": "self"}},
+                          "workflow": {"nodes": {"0": {"kind": "registered", "type": kind, "id": "inside", "value": 0}},
+                                       "edges": {}}},
+                    "2": {"kind": "registered", "type": kind, "id": "received", "value": 0},
+                },
+                "edges": {
+                    "0": {"source": {"node": "levels", "port": "self"},
+                          "target": {"node": "mesh", "port": "refinements"}},
+                    "1": {"source": {"node": "mesh", "port": "refinements"},
+                          "target": {"node": "received", "port": "value"}},
+                },
+            },
+        }
+        reply = self.exchange("validate", network=document, **{
+            key: header[key] for key in ("configuration_digest", "registry_digest")})
+        self.assertIn("result", reply, reply)
+        checked = reply["result"]
+        self.assertTrue(checked["valid"], checked)
+        self.assertEqual(checked["nodes"]["2"]["input_value"], 4294967295)
 
     def test_primitive_formulas_follow_typed_configuration_edges(self):
         def primitive(kind, value, expression, *, linked=True):
