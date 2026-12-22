@@ -34,6 +34,8 @@ import {
   internalGroupHandles,
 } from './networkNode'
 import {
+  directionFor,
+  explicitGroupExposure,
   getGroupExposure,
   groupPortKey,
   setGroupExposure,
@@ -495,7 +497,14 @@ export const explodeNetworkNodeInGraph = (
 export const collapseSelectionToSubnetwork = async (
   name: string,
   mode: 'create' | 'merge'
-): Promise<{ newNodes: Node[]; newEdges: Edge[] } | undefined> => {
+): Promise<
+  | {
+      newNodes: Node[]
+      newEdges: Edge[]
+      movedGroupPorts: Record<string, string>
+    }
+  | undefined
+> => {
   // Snapshot the live canvas so the rest of this function works on plain objects.
   const allNodes = getNodesSnapshot()
   if (allNodes.length === 0) return
@@ -557,7 +566,25 @@ export const collapseSelectionToSubnetwork = async (
     const key = `${edge.source}::${edgeHandle(edge, 'source')}`
     return aliasedOutputSourceByOriginal[key] ?? key
   }
+  // A port used by the parent can have no edge at this level. In Merge
+  // mode follow its original handle through the same aliases as the edges.
+  const parentPorts = selectedCanvasNodes.flatMap((node) =>
+    Array.from(explicitGroupExposure([node], allEdges), ([original, port]) => {
+      const handle = original.slice(node.id.length + 2)
+      const input = directionFor(handle) === 'inputs'
+      const aliases = input
+        ? aliasedInputTargetByOriginal
+        : aliasedOutputSourceByOriginal
+      return {
+        from: groupPortKey(node, handle),
+        key: aliases[original] ?? original,
+        port,
+        input,
+      }
+    })
+  )
   const exposed = new Map([
+    ...parentPorts.map(({ key }) => [key, ''] as const),
     ...incomingEdges.map((edge) => [inputKey(edge), ''] as const),
     ...outgoingEdges.map((edge) => [outputKey(edge), ''] as const),
   ])
@@ -576,6 +603,15 @@ export const collapseSelectionToSubnetwork = async (
     )
   )
     throw new Error('This group would hide an existing external connection.')
+
+  const moved = parentPorts.map(({ from, key, port, input }) => {
+    const index = input
+      ? internalHandleToNetworkInput[key]
+      : internalHandleToNetworkOutput[key]
+    if (index === undefined)
+      throw new Error('This group would hide an exposed parent port.')
+    return { from, port, handle: (input ? 'input-' : 'output-') + index }
+  })
 
   // Build the SubGraphNodeDefinition and its handle maps, then register it.
   let networkNodeDefinition: SubGraphNodeDefinition
@@ -602,12 +638,18 @@ export const collapseSelectionToSubnetwork = async (
     y: selectionCenter.y / selectedCanvasNodes.length,
   }
 
-  const flowNetworkNode = {
+  let flowNetworkNode: Node = {
     id: newNodeId,
     type: NodeType.NETWORK,
     position: centerPosition,
     selected: true,
     data: { ...networkNodeDefinition },
+  }
+
+  const movedGroupPorts: Record<string, string> = {}
+  for (const { from, handle, port } of moved) {
+    flowNetworkNode = setGroupExposure(flowNetworkNode, handle, port)
+    movedGroupPorts[from] = groupPortKey(flowNetworkNode, handle)
   }
 
   // Deselect all nodes that are not part of the collapsed selection.
@@ -655,6 +697,7 @@ export const collapseSelectionToSubnetwork = async (
     .filter((edge) => edge !== null)
 
   return {
+    movedGroupPorts,
     newNodes: [...unselectedNodes, flowNetworkNode],
     newEdges: [
       ...untouchedEdges.map((edge) => ({ ...edge, selected: false })),
