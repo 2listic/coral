@@ -27,6 +27,7 @@ import {
 } from '../stores/registryStore.svelte'
 import {
   acceptsSelection,
+  acceptsConnectionSource,
   selectionDomain,
   resolveInputArgument,
   resolveOutputTypeCandidates,
@@ -65,6 +66,7 @@ import {
   normalizeParameterFile,
 } from '../parameters/parameterPorts'
 import { restoreSelectionParameter } from '../parameters/parameterFileFormat'
+import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
@@ -614,8 +616,32 @@ export const validateGraphData = (
     }
 
     // Only ordinary ports and native parameter files allow widening.
-    const exact = isConfigurationInput(targetNodeData, edge.target_handle)
     const handles = protocolEdgeHandles(edge)
+    const exact = isConfigurationInput(targetNodeData, handles.targetHandle)
+    if (
+      exact &&
+      isSubGraphNodeDefinition(targetNodeData) &&
+      targetNodeData.group_bindings &&
+      !acceptsConnectionSource(
+        { data: sourceNodeData, handle: handles.sourceHandle },
+        { data: targetNodeData, handle: handles.targetHandle },
+        () =>
+          isSubGraphNodeDefinition(sourceNodeData) &&
+          isSubnetworkParameterOutput(
+            sourceNodeData,
+            handles.sourceHandle,
+            definitionFor
+          ),
+        definitionFor
+      )
+    ) {
+      invalidEdges.push({
+        edgeId,
+        edge,
+        error: `Edge ${edgeId}: incompatible source for group configuration input`,
+      })
+      return
+    }
     const offered = selectionDomain(sourceNodeData, handles.sourceHandle)
     const accepted = selectionDomain(targetNodeData, handles.targetHandle)
     if (

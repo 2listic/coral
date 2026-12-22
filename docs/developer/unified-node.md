@@ -24,6 +24,12 @@ Add its nodes and connections there. Double-click the child handles you want
 to expose and choose **Back** to wire the group on the parent canvas. Groups
 can contain other groups and can be saved while empty.
 
+Expose a literal’s **value** input to edit it directly on the group. The field
+is optional. Connecting a source displays its name and disables the field.
+Disconnecting it restores the stored value. The same rule applies through
+nested groups. For a linked workflow, editing this field updates the literal
+in the linked file through the usual linked workflow save operation.
+
 ## Header
 
 ### Name

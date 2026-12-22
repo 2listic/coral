@@ -444,7 +444,12 @@ function groupBoundary(
           'runtime_input',
           'max_connections',
         ]),
-        ...(editor && pick(r.argument, ['min_connections', 'file_path'])),
+        ...(editor &&
+          pick(r.argument, [
+            'min_connections',
+            'file_path',
+            'configuration_path',
+          ])),
         connection_type:
           r.inputs && r.outputs
             ? 'pass_through'

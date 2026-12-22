@@ -56,7 +56,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     0: {
       kind: 'group',
       name: 'Organ entry',
-      inputs: {},
+      inputs: { Levels: { node: '0', port: 'value' } },
       outputs: {},
       workflow: {
         nodes: {
@@ -73,7 +73,12 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     },
   })
   childDocument.registries.orchestrator = {
-    int: { inputs: {}, outputs: { self: { type: 'int', name: 'self' } } },
+    int: {
+      inputs: {
+        value: { name: 'value', type: 'int', configuration_path: ['value'] },
+      },
+      outputs: { self: { type: 'int', name: 'self' } },
+    },
   }
   await write(child, childDocument)
   const app = await electron.launch({
@@ -135,6 +140,19 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     await menu(page, 'Import / Export', 'Link from file')
     const linked = page.getByRole('group', { name: 'Organ', exact: true })
     await expect(linked).toHaveAttribute('title', 'Linked workflow: organ.json')
+    const levels = linked.getByRole('textbox', {
+      name: 'Input value for Levels',
+    })
+    await expect(levels).toHaveValue('1')
+    await levels.fill('6')
+    await levels.blur()
+    await expect
+      .poll(
+        async () =>
+          (await read(child)).workflow.nodes['0'].workflow.nodes['0']
+            .configuration.value
+      )
+      .toBe('6')
     await linked.getByRole('button', { name: 'Open subnetwork' }).click()
     await expect(
       page.getByRole('group', { name: 'Original label' })
