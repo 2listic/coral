@@ -10,7 +10,13 @@ import {
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
 import { handleIdToIndex, parameterHandlePath } from '../graph/handleIds'
-import { isParameterLeaf } from './parameterFileFormat'
+import {
+  isBooleanParameter,
+  isParameterLeaf,
+  isSelectionParameter,
+  parameterSelectionOptions,
+  parameterTreeAtPath,
+} from './parameterFileFormat'
 
 /**
  * Whether an input handle binds backend configuration, which takes an exact scalar type.
@@ -71,6 +77,38 @@ export const parameterPortType = (
 /** Maps a frontend parameter type to the corresponding Coral scalar type. */
 export const parameterPortCoralType = (type: ParameterPortType): Type => {
   return type === 'string' ? Type.STRING : (type as Type)
+}
+
+/** Match the port to the field's declared editor, native pattern or saved domain. */
+export function parameterExposureForField(
+  parameters: ParameterTree,
+  path: string[],
+  leaf: ParameterLeaf,
+  previous?: ParameterExposure
+): ParameterExposure {
+  const choices = isSelectionParameter(leaf)
+    ? parameterSelectionOptions(
+        parameterTreeAtPath(parameters, path.slice(0, -1)) ?? {},
+        leaf
+      )
+    : previous?.choices
+  const type =
+    leaf.editor?.port_type ??
+    (choices
+      ? 'selection'
+      : previous?.type ??
+        (isBooleanParameter(leaf)
+          ? 'bool'
+          : leaf.editor
+            ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ?? 'string')
+            : parameterPortType(leaf.pattern_description)))
+  return {
+    path: [...path],
+    ...(choices && { choices: [...choices] }),
+    type,
+    input: previous?.input ?? false,
+    output: previous?.output ?? false,
+  }
 }
 
 /** Returns the parameter leaf at a path, or null when the path is stale. */
@@ -184,6 +222,15 @@ export const parameterInputExposures = (
   data: StandardNodeDefinition
 ): ParameterExposure[] =>
   nodeParameterExposures(data).filter((exposure) => exposure.input)
+
+export function legacyParameterResource(
+  data: StandardNodeDefinition,
+  stageType?: string
+) {
+  if (data.parameter_resource) return data.parameter_resource
+  if (data.parameter_bindings && stageType && typeof data.value === 'string')
+    return { target_type: stageType, resource_id: data.value }
+}
 
 /** Returns the virtual outputs of a parameter-file node in persisted order. */
 export const parameterOutputExposures = (

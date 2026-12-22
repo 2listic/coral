@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import type { Argument, ParameterExposure } from '../types/nodeTypes'
 import { parameterHandle } from '../graph/handleIds'
-import { groupPortKey } from '../graph/groupExposure'
+import { groupPortKey, setGroupExposure } from '../graph/groupExposure'
 
 let nodes: Node[] = []
 let edges: Edge[] = []
@@ -32,6 +32,7 @@ vi.mock('../graph/connectionsValidation', () => ({
 }))
 
 const {
+  checkParameterExposureChange,
   primitiveValueHandle,
   primitiveValueSource,
   saveSelectionValue,
@@ -122,6 +123,24 @@ describe('setNodeParameterExposures', () => {
     expect(edges).toEqual([inputEdge, outputEdge, ordinaryEdge])
     expect(checkpoint).not.toHaveBeenCalled()
     expect(clearConnectionCache).not.toHaveBeenCalled()
+  })
+
+  it('requires removing a forwarded port from the parent interface first', () => {
+    const node = setGroupExposure(
+      {
+        ...nodes[0],
+        data: {
+          ...nodes[0].data,
+          parameter_bindings: { exposures: [exposure] },
+        },
+      },
+      parameterHandle('input', refinements),
+      'refinements'
+    )
+    expect(() => checkParameterExposureChange(node, [exposure], [])).toThrow(
+      'Unexpose this port on the parent canvas first.'
+    )
+    expect(edges).toEqual([inputEdge, outputEdge, ordinaryEdge])
   })
 })
 

@@ -8,7 +8,6 @@
   import Modal, { getModal } from './layout/Modal.svelte'
   import RunConditionFields from './RunConditionFields.svelte'
   import SelectionFields from './SelectionFields.svelte'
-  import { parameterHandle } from '../graph/handleIds'
   import ParametersView from './ParametersView.svelte'
   import ConfigurationError from './ConfigurationError.svelte'
   import { ConfigurationValidationError } from '../parameters/configurationSchema'
@@ -20,7 +19,7 @@
   import { toastState } from '../stores/toastsStore.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
   import {
-    checkSelectionConnections,
+    checkParameterExposureChange,
     filePortRemovalImpact,
     staleParameterEdges,
   } from '../parameters/parameterNodeCanvas'
@@ -132,27 +131,14 @@
   ): Promise<boolean> => {
     if (!document) return false
     if (node) {
-      for (const exposure of next) {
-        if (exposure.type !== 'selection' || !exposure.choices) continue
-        const previous = document.exposures.find(
-          (item) =>
-            item.path.length === exposure.path.length &&
-            item.path.every((part, i) => part === exposure.path[i])
-        )
-        if (
-          previous?.type === 'selection' &&
-          previous.choices?.length === exposure.choices.length &&
-          previous.choices.every((choice) => exposure.choices?.includes(choice))
-        )
-          continue
-        for (const direction of ['input', 'output'] as const) {
-          if (exposure[direction])
-            checkSelectionConnections(
-              node,
-              parameterHandle(direction, exposure.path),
-              exposure.choices
-            )
-        }
+      try {
+        checkParameterExposureChange(node, document.exposures, next)
+      } catch (error) {
+        toastState.add({
+          type: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        })
+        return false
       }
     }
     const removed = staleParameterEdges(document.nodeId, next).length

@@ -26,17 +26,23 @@
     configurationEntryHints,
     configurationEntryRules,
     configurationFieldHelp,
-    configurationKeyChoices,
     configurationKeyRules,
     configurationSchemaHelp,
-    configurationLeafDefaults,
     configurationSettingType,
     joinConfigurationEntryRules,
     preservesConfiguration,
-    seedConfigurationSection,
     type ConfigurationFieldHelp,
     type ConfigurationProblem,
   } from '../parameters/configurationSchema'
+  import {
+    createConfigurationLeaf,
+    draftConfigurationEntry,
+    initialConfigurationSetting,
+    requiredConfigurationLeaf,
+    settingTypes,
+    type SettingChoice,
+    type SettingType,
+  } from '../parameters/configurationEntryDraft'
   import ConfigurationError from './ConfigurationError.svelte'
   import FieldHelp from './FieldHelp.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
@@ -52,7 +58,7 @@
   } from '../parameters/parameterFileFormat'
   import {
     findParameterExposure,
-    parameterPortType,
+    parameterExposureForField,
   } from '../parameters/parameterPorts'
   import {
     canRenameSection,
@@ -83,6 +89,7 @@
     exposures?: ParameterExposure[]
     /** A primitive's configuration: its root `value` leaf is edited on the canvas port, so it is not drawn. */
     primitive?: boolean
+    hiddenRootEntries?: string[]
     /** Title of the card holding the fields outside any section; none when omitted. */
     rootHeading?: string
     /** Failures of the tree, each shown under the entry it concerns. */
@@ -112,6 +119,7 @@
     openSections = [],
     exposures = [],
     primitive = false,
+    hiddenRootEntries = [],
     rootHeading,
     problems = [],
     requiredBlanks = [],
@@ -181,7 +189,8 @@
   }
 
   const isHiddenEntry = (path: string[], key: string) =>
-    primitive && path.length === 0 && key === 'value'
+    path.length === 0 &&
+    ((primitive && key === 'value') || hiddenRootEntries.includes(key))
 
   const hasRootLeaves = $derived(
     Object.entries(parameters).some(
@@ -218,29 +227,7 @@
       )
       .map((exposure) => ({ ...exposure, path: [...exposure.path] }))
 
-    const choices = isSelectionParameter(leaf)
-      ? parameterSelectionOptions(
-          parameterTreeAtPath(parameters, path.slice(0, -1)) ?? {},
-          leaf
-        )
-      : current?.choices
-    const updated: ParameterExposure = {
-      path: [...path],
-      ...(choices && { choices }),
-      type:
-        leaf.editor?.port_type ??
-        (choices
-          ? 'selection'
-          : (current?.type ??
-            (isBooleanParameter(leaf)
-              ? 'bool'
-              : leaf.editor
-                ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ??
-                  'string')
-                : parameterPortType(leaf.pattern_description)))),
-      input: current?.input ?? false,
-      output: current?.output ?? false,
-    }
+    const updated = parameterExposureForField(parameters, path, leaf, current)
     updated[direction] = enabled
     if (updated.input || updated.output) next.push(updated)
     return onExposureChange?.(next) ?? true
@@ -280,49 +267,6 @@
       label: 'Section name',
       submit: 'Add',
     },
-  }
-  const settingTypes = {
-    bool: { label: 'Bool', kind: 'boolean', pattern: '[Bool]', value: 'false' },
-    integer: {
-      label: 'Integer',
-      kind: 'integer',
-      pattern: '[Integer]',
-      value: '0',
-    },
-    double: {
-      label: 'Double',
-      kind: 'number',
-      pattern: '[Double]',
-      value: '0',
-    },
-    text: { label: 'Text', kind: 'text', pattern: '[Anything]', value: '' },
-    multiline: {
-      label: 'Multiline text',
-      kind: 'multiline',
-      pattern: '[Anything]',
-      value: '',
-    },
-    file: {
-      label: 'File name',
-      kind: 'text',
-      pattern: '[FileName]',
-      value: '',
-    },
-    directory: {
-      label: 'Directory name',
-      kind: 'text',
-      pattern: '[DirectoryName]',
-      value: '',
-    },
-    selection: { label: 'Selection' },
-  } as const
-  type SettingType = keyof typeof settingTypes
-  type SettingChoice = {
-    type: SettingType | 'section'
-    label: string
-    name?: string
-    pattern?: string
-    schema?: ConfigurationSchema
   }
   const genericChoices: SettingChoice[] = [
     { type: 'section', label: 'Section' },
@@ -421,38 +365,12 @@
     schema: ConfigurationSchema | undefined,
     type: SettingType
   ) {
-    const hints =
-      configurationSchema !== undefined && schema !== undefined
-        ? configurationEntryHints(configurationSchema, schema)
-        : undefined
-    const options = hints?.value.enum
-    const defaultLeaf = isParameterLeaf(hints?.hint.default)
-      ? hints.hint.default
-      : undefined
-    const keyChoices =
-      configurationSchema !== undefined && schema !== undefined
-        ? configurationKeyChoices(configurationSchema, schema, parameters)
-        : undefined
-    const choices =
-      keyChoices ??
-      (Array.isArray(options) &&
-      options.every((option) => typeof option === 'string')
-        ? options
-        : (defaultLeaf?.editor?.choices ?? []))
-    const defaultValue =
-      hints?.value.const ?? hints?.value.default ?? defaultLeaf?.value
-    const preset =
-      typeof defaultValue === 'string' &&
-      (keyChoices === undefined || keyChoices.includes(defaultValue))
-        ? defaultValue
-        : choices[0]
-    const value =
-      typeof preset === 'string'
-        ? preset
-        : type === 'selection'
-          ? ''
-          : settingTypes[type].value
-    return { value, choices, keyChoices }
+    return initialConfigurationSetting(
+      configurationSchema,
+      parameters,
+      schema,
+      type
+    )
   }
 
   function fieldHelp(path: string[], key: string): ConfigurationFieldHelp {
@@ -481,62 +399,35 @@
     return selections
   }
 
+  function schemaReadOnlyFields(path: string[]) {
+    const root = configurationSchema
+    return new Set(
+      root === undefined
+        ? []
+        : configurationEntryRules(root, path)
+            .filter(
+              ({ name, schema }) =>
+                name &&
+                configurationEntryHints(root, schema).hint.readOnly === true
+            )
+            .map(({ name }) => name)
+    )
+  }
+
   function createLeaf(
     type: SettingType,
     value: string,
     choices: string[],
     schema?: ConfigurationSchema
-  ): ParameterLeaf {
-    const dynamicChoices =
-      configurationSchema !== undefined && schema !== undefined
-        ? configurationKeyChoices(configurationSchema, schema, parameters)
-        : undefined
-    const storedType =
-      type === 'selection' &&
-      dynamicChoices !== undefined &&
-      configurationSchema !== undefined &&
-      schema !== undefined &&
-      configurationEntryHints(configurationSchema, schema).kind !== 'selection'
-        ? 'text'
-        : type
-    const setting: ParameterLeaf =
-      storedType === 'selection'
-        ? {
-            value,
-            default_value: value,
-            documentation: '',
-            editor: { kind: 'selection', choices: [...choices] },
-            __extra: true,
-          }
-        : {
-            value,
-            default_value: value,
-            documentation: '',
-            editor: { kind: settingTypes[storedType].kind },
-            pattern: settingTypes[storedType].pattern,
-            pattern_description: settingTypes[storedType].pattern,
-            __extra: true,
-          }
-    if (configurationSchema === undefined || schema === undefined)
-      return setting
-    return {
-      ...configurationLeafDefaults(configurationSchema, schema, setting),
+  ) {
+    return createConfigurationLeaf(
+      configurationSchema,
+      parameters,
+      type,
       value,
-    }
-  }
-
-  /** Builds a leaf the schema requires; being required, it is not deletable. */
-  function requiredLeaf(schema: ConfigurationSchema): ParameterLeaf {
-    const root = configurationSchema
-    const type =
-      (root !== undefined && configurationSettingType(root, schema)) || 'text'
-    const { value, choices } = initialSetting(schema, type)
-    const leaf =
-      type === 'selection' && !choices.length
-        ? createLeaf(type, 'option', ['option'], schema)
-        : createLeaf(type, value, choices, schema)
-    delete leaf.__extra
-    return leaf
+      choices,
+      schema
+    )
   }
 
   /** Records a choice; in a settings draft, also adds the entries it now requires. */
@@ -548,7 +439,8 @@
           configurationSchema,
           next,
           sectionPath,
-          requiredLeaf
+          (schema) =>
+            requiredConfigurationLeaf(configurationSchema, parameters, schema)
         ).length
       ) {
         setParameters(next)
@@ -558,20 +450,13 @@
     markEdited()
   }
 
-  function draftEntry(choice: SettingChoice): ParameterNode {
-    const root = configurationSchema
-    if (choice.type === 'section') {
-      const section =
-        root !== undefined && choice.schema !== undefined
-          ? seedConfigurationSection(root, choice.schema, requiredLeaf)
-          : {}
-      return typedAdditions ? { ...section, __extra: true } : section
-    }
-    const { type, schema } = choice
-    const { value, choices } = initialSetting(schema, type)
-    return type === 'selection' && !choices.length
-      ? createLeaf(type, 'option', ['option'], schema)
-      : createLeaf(type, value, choices, schema)
+  function draftEntry(choice: SettingChoice) {
+    return draftConfigurationEntry(
+      configurationSchema,
+      parameters,
+      choice,
+      typedAdditions
+    )
   }
 
   function probeName(tree: ParameterTree, choice: SettingChoice) {
@@ -789,7 +674,8 @@
         configurationSchema,
         next,
         [...sectionPath, name],
-        requiredLeaf
+        (schema) =>
+          requiredConfigurationLeaf(configurationSchema, parameters, schema)
       )
     setParameters(next)
   }
@@ -1024,6 +910,7 @@
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
       {@const schemaOptions = schemaSelections(path, tree)}
+      {@const schemaReadOnly = schemaReadOnlyFields(path)}
       {@const canAdd =
         !readOnly && configurationSchema === undefined && isOpenSection(path)}
       <!-- Leaves before sections, as deal.II writes parameter files: a section's
@@ -1056,7 +943,8 @@
           {@const documentation =
             val.documentation || help.description || help.title}
           {@const exposure = exposureAt([...path, key])}
-          {@const inputLocked = readOnly || Boolean(exposure?.input)}
+          {@const inputLocked =
+            readOnly || schemaReadOnly.has(key) || Boolean(exposure?.input)}
           {@const inputType =
             schemaOptions[key] ||
             isSelectionParameter(val) ||

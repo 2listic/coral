@@ -2,8 +2,7 @@ import {
   explicitFilePorts,
   instanceFileName,
 } from '../../../protocol/dynamicPorts.mjs'
-import { portId } from '../graph/networkNode'
-import { fileConnections } from '../graph/fileConnections'
+import { configurationPreviewConnections } from '../graph/fileConnections'
 import {
   isParameterTree,
   restoreExposableParameterControls,
@@ -104,17 +103,9 @@ function configurationDefaults(view: ConfigurationDocument) {
 }
 
 function resolveConfigurationPreview(nodeId: string, node: NodeDefinitions) {
-  const ids = (side: 'inputs' | 'outputs') =>
-    node[side].flatMap((_, i) => {
-      const id = portId(node, side, side.slice(0, -1) + '-' + i)
-      return id === undefined ? [] : [id]
-    })
   return workflowService.resolveFiles(
     node.type,
-    fileConnections(nodeId, node, {
-      inputs: ids('inputs'),
-      outputs: ids('outputs'),
-    })
+    configurationPreviewConnections(nodeId, node)
   )
 }
 
