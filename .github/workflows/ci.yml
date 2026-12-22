@@ -30,6 +30,18 @@ jobs:
       - name: Exercise the protocol mock, schema mutations and Virtual Human scenarios
         run: node --test --test-reporter=spec test_files/protocol-mock/*.test.cjs
 
+  workflow-mcp:
+    name: Standalone workflow MCP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - run: npm --prefix tools/workflow-mcp run check
+      - run: npm --prefix tools/workflow-mcp run demo -- --mock
+
   check-and-test:
     runs-on: ubuntu-latest
 
