@@ -6,14 +6,7 @@ import {
   setNodes,
   updateLastNodeId,
 } from './nodes.svelte'
-import {
-  addNetworkNode,
-  documentScope,
-  rootCanvasRegistry,
-  getNetworkNodeDefinition,
-  isNodeInNetworkNodes,
-  removeNetworkNode,
-} from './registryStore.svelte'
+import { documentScope, rootCanvasRegistry } from './registryStore.svelte'
 import {
   createNetworkNodeDefinition,
   internalGroupHandles,
@@ -80,7 +73,7 @@ import { canvasRegistry } from '../../../protocol/registry.mjs'
  *
  * The current canvas is snapshotted onto the context stack so it can be
  * restored when the user navigates back. The subnetwork's inner nodes and
- * edges are loaded from the network node store and converted to @xyflow
+ * edges are loaded from the selected instance and converted to @xyflow
  * format before being applied to the canvas.
  *
  * @param nodeId - The canvas node ID of the subnetwork to enter.
@@ -131,11 +124,7 @@ async function subnetworkContext(
 ): Promise<GraphContext> {
   const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
   const enclosingRegistry = enclosing.registry
-  const networkNodeData =
-    (backendNode || enclosingRegistry || targetNode.data.group_bindings) &&
-    targetNode.data.value
-      ? targetNode.data
-      : getNetworkNodeDefinition(targetNode.data.name)
+  const networkNodeData = targetNode.data
   let registry = enclosingRegistry
   let linkedBackend = enclosing.linkedBackend
   const linked = targetNode.data.value?.linked_workflow?.backend_profile
@@ -194,7 +183,7 @@ async function subnetworkContext(
   const nextEdges = edgesFromProtocolToFlow(
     networkNodeData.value.workflow.edges
   )
-  const explicitGroup = Boolean(networkNodeData.group_bindings)
+  const explicitGroup = !backendNode
   const forwardsConfigurationInputs = !!(
     backendNode && networkNodeData.workflow_inputs
   )
@@ -301,291 +290,108 @@ export function snapshotRootWorkflow() {
   for (let depth = contexts.length - 1; depth > 0; depth--) {
     const child = contexts[depth]
     const parent = contexts[depth - 1]
-    const { nodes, edges } = child.current
-    const index = parent.current.nodes.findIndex(
-      ({ id }) => id === child.parentNodeId
-    )
-    const owner = parent.current.nodes[index]
-    if (!isNetworkCanvasNode(owner))
-      throw new Error('Missing parent subnetwork.')
-    const updated = child.explicitGroup
-      ? createNetworkNodeDefinition(
-          child.label,
-          nodes,
-          edges,
-          explicitGroupExposure(nodes, edges)
-        )
-      : createNetworkNodeDefinition(child.label, nodes, edges)
-    const parentEdges = parent.current.edges
-    const stage = child.forwardsConfigurationInputs
-      ? stageInterface(owner.data, nodes, edges)
-      : undefined
-    if (stage) remapStageEdges(parentEdges, owner.id, owner.data, stage)
-    if (child.explicitGroup) {
-      for (const edge of parentEdges) {
-        for (const [side, direction, prefix] of [
-          ['source', 'outputs', 'output'],
-          ['target', 'inputs', 'input'],
-        ] as const) {
-          if (edge[side] !== owner.id) continue
-          const port =
-            owner.data.group_ports![direction][
-              handleIdToIndex(edgeHandle(edge, side))
-            ]
-          const next = updated.group_ports![direction].indexOf(port)
-          if (next < 0)
-            throw new Error(
-              `Restore connected port ${port} before saving the linked workflow.`
-            )
-          if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
-          else edge.targetHandle = `${prefix}-${next}`
-        }
-      }
-    }
-    parent.current.nodes[index] = {
-      ...owner,
-      data: {
-        ...owner.data,
-        name: child.label,
-        ...(child.usesRegistryPorts
-          ? stage && {
-              arguments: stage.arguments,
-              inputs: stage.inputs,
-              stage_inputs: stage.stage_inputs,
-            }
-          : {
-              arguments: updated.arguments,
-              inputs: updated.inputs,
-              outputs: updated.outputs,
-            }),
-        ...(child.explicitGroup && {
-          group_bindings: updated.group_bindings,
-          group_ports: updated.group_ports,
-        }),
-        value: { ...owner.data.value, workflow: updated.value.workflow },
-      },
-    }
+    parent.current = rebuildParent(child, parent)
   }
   const { nodes, edges } = contexts[0].current
   return { ...parseGraphWithQualifiedIds(nodes, edges), version: 1 as const }
 }
 
-/**
- * Navigates back to the parent graph, persisting any edits made to the
- * current subnetwork.
- *
- * The current canvas is snapshotted and used to rebuild the network node
- * definition. The parent context's canvas node is then updated with the
- * new definition (arguments, inputs, outputs) so the interface reflects
- * any structural changes made while editing.
- *
- * An empty backend-owned workflow returns to the parent without rebuilding
- * its node. Empty reusable subnetworks are removed from the parent and store.
- */
-export const loadParentGraph = async (): Promise<void> => {
-  // Can't go back from the root context.
-  if (!graphStackState.canGoBack) {
-    return
+/** Back and save must rebind parent edges using exactly the same port IDs. */
+function rebuildParent(child: GraphContext, parent: GraphContext) {
+  const { nodes, edges } = child.current
+  const parentNodes = cloneNodes(parent.current.nodes)
+  const owner = parentNodes.find(({ id }) => id === child.parentNodeId)
+  if (!isNetworkCanvasNode(owner)) throw new Error('Missing parent subnetwork.')
+  const updated = createNetworkNodeDefinition(
+    child.label,
+    nodes,
+    edges,
+    explicitGroupExposure(nodes, edges)
+  )
+  const parentEdges = cloneEdges(parent.current.edges)
+  const stage = child.forwardsConfigurationInputs
+    ? stageInterface(owner.data, nodes, edges)
+    : undefined
+  if (stage) remapStageEdges(parentEdges, owner.id, owner.data, stage)
+  if (child.explicitGroup) {
+    for (const { direction, port } of Object.values(
+      child.lockedGroupPorts ?? {}
+    )) {
+      if (!updated.group_ports?.[direction].includes(port))
+        throw new Error('Restore the exposed port before leaving this group.')
+    }
+    for (const edge of parentEdges) {
+      for (const [side, direction, prefix] of [
+        ['source', 'outputs', 'output'],
+        ['target', 'inputs', 'input'],
+      ] as const) {
+        if (edge[side] !== owner.id) continue
+        const port =
+          owner.data.group_ports![direction][
+            handleIdToIndex(edgeHandle(edge, side))
+          ]
+        const next = updated.group_ports![direction].indexOf(port)
+        if (next < 0)
+          throw new Error(
+            `Restore connected port ${port} before saving the group.`
+          )
+        if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
+        else edge.targetHandle = `${prefix}-${next}`
+      }
+    }
   }
+  owner.data = {
+    ...owner.data,
+    name: child.label,
+    ...(child.usesRegistryPorts
+      ? stage && {
+          arguments: stage.arguments,
+          inputs: stage.inputs,
+          stage_inputs: stage.stage_inputs,
+        }
+      : {
+          arguments: updated.arguments,
+          inputs: updated.inputs,
+          outputs: updated.outputs,
+          group_bindings: updated.group_bindings,
+          group_ports: updated.group_ports,
+        }),
+    value: { ...owner.data.value, workflow: updated.value.workflow },
+  }
+  return { nodes: parentNodes, edges: parentEdges }
+}
 
-  // Snapshot any unsaved edits from the live canvas into the current context.
+/** Save this instance into its parent and restore the parent canvas. */
+export const loadParentGraph = async (): Promise<void> => {
+  if (!graphStackState.canGoBack) return
   graphStackState.syncCurrent()
-
   const currentContext = graphStackState.getTopContext()
   const parentContext = graphStackState.getParentContext()
-  if (!currentContext || !parentContext) {
-    return
-  }
+  if (!currentContext || !parentContext) return
 
   try {
-    const owner = parentContext.current.nodes.find(
-      (node) => node.id === currentContext.parentNodeId
-    )
-    const ownsWorkflow =
-      isNetworkCanvasNode(owner) &&
-      Boolean(
-        (currentContext.registry || currentContext.explicitGroup) &&
-          owner.data.value
-      )
     if (
-      currentContext.current.nodes.length === 0 &&
-      !currentContext.explicitGroup
+      currentContext.usesRegistryPorts &&
+      !currentContext.current.nodes.length
     ) {
-      if (ownsWorkflow) {
-        graphStackState.collapseToParent(parentContext)
-        applyCanvasState(
-          parentContext.current.nodes,
-          parentContext.current.edges
-        )
-        return
-      }
-
-      // Remove an empty reusable node from the parent and the store.
-      if (
-        currentContext.originalName &&
-        isNodeInNetworkNodes(currentContext.originalName)
-      ) {
-        await removeNetworkNode(currentContext.originalName)
-      }
-
-      const removedIds = parentContext.current.nodes
-        .filter((node) =>
-          matchesInstance(
-            node,
-            currentContext.parentNodeId,
-            currentContext.originalName
-          )
-        )
-        .map((node) => node.id)
-      const parentNodes = cloneNodes(parentContext.current.nodes).filter(
-        (node) => !removedIds.includes(node.id)
-      )
-      const parentEdges = cloneEdges(parentContext.current.edges).filter(
-        (edge) =>
-          !removedIds.includes(edge.source) && !removedIds.includes(edge.target)
-      )
-
-      graphStackState.collapseToParent({
-        ...parentContext,
-        current: { nodes: parentNodes, edges: parentEdges },
-      })
-      applyCanvasState(parentNodes, parentEdges)
-      toastState.add({
-        message: `Removed empty subnetwork "${currentContext.label}"`,
-        timeout: 2500,
-      })
+      graphStackState.collapseToParent(parentContext)
+      applyCanvasState(parentContext.current.nodes, parentContext.current.edges)
       return
     }
-
-    // Rebuild the network node definition from the current subnetwork's graph.
-    const child = [
-      currentContext.label,
-      currentContext.current.nodes,
-      currentContext.current.edges,
-    ] as const
-    const updatedNetworkNode = currentContext.explicitGroup
-      ? createNetworkNodeDefinition(
-          ...child,
-          explicitGroupExposure(
-            currentContext.current.nodes,
-            currentContext.current.edges
-          )
-        )
-      : createNetworkNodeDefinition(...child)
-    const stage =
-      ownsWorkflow && currentContext.forwardsConfigurationInputs
-        ? stageInterface(
-            owner.data,
-            currentContext.current.nodes,
-            currentContext.current.edges
-          )
-        : undefined
-    if (ownsWorkflow) {
-      updatedNetworkNode.type = owner.data.type
-      if (currentContext.usesRegistryPorts) {
-        updatedNetworkNode.arguments = stage?.arguments ?? owner.data.arguments
-        updatedNetworkNode.inputs = stage?.inputs ?? owner.data.inputs
-        updatedNetworkNode.outputs = owner.data.outputs
-      }
-      updatedNetworkNode.value = {
-        ...owner.data.value,
-        workflow: updatedNetworkNode.value.workflow,
-      }
-    }
-
-    // If the name changed during editing, remove the stale store entry.
-    if (
-      !ownsWorkflow &&
-      currentContext.originalName &&
-      currentContext.originalName !== updatedNetworkNode.name &&
-      isNodeInNetworkNodes(currentContext.originalName)
-    ) {
-      await removeNetworkNode(currentContext.originalName)
-    }
-
-    // Persist the updated definition to the network nodes store.
-    if (!ownsWorkflow)
-      await addNetworkNode(updatedNetworkNode.name, updatedNetworkNode)
-
-    // Update the subnetwork's canvas node in the parent context so its
-    // handle interface (arguments, inputs, outputs) stays in sync.
-    const updatedIds: string[] = []
-    const parentNodes = cloneNodes(parentContext.current.nodes).map((node) => {
-      if (
-        !isNetworkCanvasNode(node) ||
-        !matchesInstance(
-          node,
-          currentContext.parentNodeId,
-          ownsWorkflow ? null : currentContext.originalName
-        )
-      ) {
-        return node
-      }
-
-      updatedIds.push(node.id)
-      return {
-        ...node,
-        data: {
-          ...node.data,
-          name: updatedNetworkNode.name,
-          ...(ownsWorkflow && { value: updatedNetworkNode.value }),
-          arguments: updatedNetworkNode.arguments,
-          inputs: updatedNetworkNode.inputs,
-          outputs: updatedNetworkNode.outputs,
-          ...(currentContext.explicitGroup && {
-            group_bindings: updatedNetworkNode.group_bindings,
-            group_ports: updatedNetworkNode.group_ports,
-          }),
-          ...(stage && { stage_inputs: stage.stage_inputs }),
-        },
-      }
-    })
-
-    if (
-      !currentContext.parentNodeId ||
-      !updatedIds.includes(currentContext.parentNodeId)
-    ) {
-      throw new Error('Parent subnetwork node was not found.')
-    }
-
-    // Remove edges that became stale because the subnetwork interface changed
-    // (out-of-bounds handle indices or type mismatches after boundary rebuild).
-    let restoredEdges = cloneEdges(parentContext.current.edges)
-    if (stage && isNetworkCanvasNode(owner))
-      remapStageEdges(restoredEdges, owner.id, owner.data, stage)
-    if (currentContext.explicitGroup && isNetworkCanvasNode(owner)) {
-      for (const { direction, port } of Object.values(
-        currentContext.lockedGroupPorts ?? {}
-      )) {
-        if (!updatedNetworkNode.group_ports?.[direction].includes(port))
-          throw new Error('Restore the exposed port before leaving this group.')
-      }
-      restoredEdges = restoredEdges.map((edge) => {
-        for (const [side, direction, prefix] of [
-          ['source', 'outputs', 'output'],
-          ['target', 'inputs', 'input'],
-        ] as const) {
-          if (edge[side] !== owner.id) continue
-          const port =
-            owner.data.group_ports![direction][
-              handleIdToIndex(edgeHandle(edge, side))
-            ]
-          const next = updatedNetworkNode.group_ports![direction].indexOf(port)
-          if (next < 0)
-            throw new Error(
-              'Restore the connected port before leaving this group.'
-            )
-          if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
-          else edge.targetHandle = `${prefix}-${next}`
-        }
-        return edge
-      })
-    }
-    const [validParentEdges, removedEdgesCount] = filterInstanceEdges(
+    const { nodes: parentNodes, edges: restoredEdges } = rebuildParent(
+      currentContext,
+      parentContext
+    )
+    const owner = parentNodes.find(
+      ({ id }) => id === currentContext.parentNodeId
+    )
+    if (!isNetworkCanvasNode(owner))
+      throw new Error('Missing parent subnetwork.')
+    const [validParentEdges, removedEdgesCount] = filterStaleParentEdges(
       restoredEdges,
       parentNodes,
-      updatedIds,
-      updatedNetworkNode
+      owner.id,
+      owner.data
     )
     if (currentContext.explicitGroup && removedEdgesCount)
       throw new Error(
@@ -600,7 +406,7 @@ export const loadParentGraph = async (): Promise<void> => {
     // Restore the parent graph on canvas
     applyCanvasState(parentNodes, validParentEdges)
     toastState.add({
-      message: `Saved changes to subnetwork "${updatedNetworkNode.name}"`,
+      message: `Saved changes to subnetwork "${currentContext.label}"`,
       timeout: 2500,
     })
     if (removedEdgesCount > 0) {
@@ -621,176 +427,32 @@ export const loadParentGraph = async (): Promise<void> => {
   }
 }
 
-/**
- * Renames the current subnetwork in place without navigating away.
- *
- * Re-creates the network node definition under the new name, removes the
- * old store entry if the name changed, and updates both the top context
- * and the parent context's canvas node so everything stays in sync.
- *
- * @param name - The new name for the current subnetwork.
- * @throws If the name is empty.
- * @throws {UnresolvedOverloadError} If a family inside has more or fewer than one variant left.
- */
+/** Rename only the instance being edited. Palette entries and siblings are independent. */
 export const renameCurrentSubnetwork = async (name: string): Promise<void> => {
-  // Only works when inside a subnetwork.
-  if (!graphStackState.canGoBack) {
-    return
-  }
-
+  if (!graphStackState.canGoBack) return
   const trimmedName = name.trim()
-  if (!trimmedName) {
-    throw new Error('Subnetwork name cannot be empty.')
-  }
-
-  const currentContext = graphStackState.getTopContext()
-  if (!currentContext) {
-    return
-  }
-
-  if (trimmedName === currentContext.label) {
-    return
-  }
-
-  // Flush any unsaved canvas edits into the top context before rebuilding the
-  // definition — otherwise changes made since the last navigation sync are lost.
-  graphStackState.syncCurrent()
-
-  // Re-read the top context: syncCurrent() just replaced it in the stack.
-  const refreshedCurrentContext = graphStackState.getTopContext()
-  const parentContext = graphStackState.getParentContext()
-  if (!refreshedCurrentContext || !parentContext) {
-    return
-  }
-
-  const owner = parentContext.current.nodes.find(
-    (node) => node.id === refreshedCurrentContext.parentNodeId
+  if (!trimmedName) throw new Error('Subnetwork name cannot be empty.')
+  const child = graphStackState.getTopContext()
+  const parent = graphStackState.getParentContext()
+  if (!child || !parent || trimmedName === child.label) return
+  const owner = parent.current.nodes.find(
+    (node) => node.id === child.parentNodeId
   )
-  if (
-    isNetworkCanvasNode(owner) &&
-    (refreshedCurrentContext.registry ||
-      refreshedCurrentContext.explicitGroup) &&
-    owner.data.value
-  ) {
-    graphStackState.updateParentContext({
-      current: {
-        ...parentContext.current,
-        nodes: parentContext.current.nodes.map((node) =>
-          node.id === owner.id
-            ? { ...node, data: { ...owner.data, name: trimmedName } }
-            : node
-        ),
-      },
-    })
-    graphStackState.updateTopContext({
-      label: trimmedName,
-      originalName: trimmedName,
-    })
-    return
-  }
-
-  // Rebuild the full network node definition under the new name.
-  // createNetworkNodeDefinition recomputes arguments/inputs/outputs from the
-  // boundary analysis, so this is not a simple key rename in the store.
-  if (refreshedCurrentContext.current.nodes.length === 0) return
-  let updatedNetworkNode: SubGraphNodeDefinition
-  try {
-    updatedNetworkNode = createNetworkNodeDefinition(
-      trimmedName,
-      refreshedCurrentContext.current.nodes,
-      refreshedCurrentContext.current.edges
-    )
-  } catch (error) {
-    throw withOverloadAction(error, 'Cannot rename the subnetwork')
-  }
-
-  // Swap the store entry: remove the old key (if it exists) then write the new one.
-  if (
-    refreshedCurrentContext.originalName &&
-    refreshedCurrentContext.originalName !== updatedNetworkNode.name &&
-    isNodeInNetworkNodes(refreshedCurrentContext.originalName)
-  ) {
-    await removeNetworkNode(refreshedCurrentContext.originalName)
-  }
-  await addNetworkNode(updatedNetworkNode.name, updatedNetworkNode)
-
-  // Patch the subnetwork's canvas node in the parent context.
-  // The parent stores name + the full handle interface (arguments, inputs, outputs),
-  // so all four fields must be updated together to keep handles in sync.
-  const updatedIds: string[] = []
-  const parentNodes = cloneNodes(parentContext.current.nodes).map((node) => {
-    if (
-      !isNetworkCanvasNode(node) ||
-      !matchesInstance(
-        node,
-        refreshedCurrentContext.parentNodeId,
-        refreshedCurrentContext.originalName
-      )
-    ) {
-      return node
-    }
-
-    updatedIds.push(node.id)
-    return {
-      ...node,
-      data: {
-        ...node.data,
-        name: updatedNetworkNode.name,
-        arguments: updatedNetworkNode.arguments,
-        inputs: updatedNetworkNode.inputs,
-        outputs: updatedNetworkNode.outputs,
-      },
-    }
-  })
-
-  const [parentEdges, removed] = filterInstanceEdges(
-    parentContext.current.edges,
-    parentNodes,
-    updatedIds,
-    updatedNetworkNode
-  )
-  if (removed)
-    toastState.add({
-      message: `Removed ${removed} edge${removed === 1 ? '' : 's'} — subnetwork interface changed`,
-      type: 'error',
-    })
-  // Persist both sides of the rename: parent canvas node and current breadcrumb label.
+  if (!isNetworkCanvasNode(owner)) throw new Error('Missing parent subnetwork.')
   graphStackState.updateParentContext({
-    current: { nodes: parentNodes, edges: parentEdges },
+    current: {
+      ...parent.current,
+      nodes: parent.current.nodes.map((node) =>
+        node.id === owner.id
+          ? { ...node, data: { ...owner.data, name: trimmedName } }
+          : node
+      ),
+    },
   })
   graphStackState.updateTopContext({
-    label: updatedNetworkNode.name,
-    originalName: updatedNetworkNode.name,
+    label: trimmedName,
+    originalName: trimmedName,
   })
-}
-
-// ── Private helpers ────────────────────────────────────────────────────────────
-
-function matchesInstance(
-  node: Node,
-  owner: string | null,
-  name: string | null
-): boolean {
-  return (
-    node.id === owner ||
-    (name !== null &&
-      isNetworkCanvasNode(node) &&
-      node.data.type === TypeField.CORAL_NETWORK &&
-      !node.data.group_bindings &&
-      node.data.name === name)
-  )
-}
-
-function filterInstanceEdges(
-  edges: Edge[],
-  nodes: Node[],
-  ids: string[],
-  definition: SubGraphNodeDefinition
-): [Edge[], number] {
-  let valid = edges
-  for (const id of ids)
-    [valid] = filterStaleParentEdges(valid, nodes, id, definition)
-  return [valid, edges.length - valid.length]
 }
 
 const cloneNodes = (nodes: Node[]): Node[] =>
@@ -826,8 +488,7 @@ const applyCanvasState = (nodes: Node[], edges: Edge[]) => {
  *
  * An edge is removed if its handle index is out of bounds on the updated subnetwork node,
  * or if the type at that handle no longer matches the connecting node's type.
- * Both cases arise when `analyzeNetworkBoundary` rebuilds the interface from scratch
- * (e.g. a free port was consumed internally, or argument order shifted due to new nodes).
+ * A group refuses the edit if any connections would be dropped.
  *
  * @returns A tuple of [valid edges, number of removed edges].
  */

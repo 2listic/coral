@@ -25,15 +25,10 @@ import {
   isOverloadNodeDefinition,
   isSubGraphNodeDefinition,
   isTypeCompatible,
-  NodeType,
 } from '../types/nodeTypes'
 import type { NodeDefinitions } from '../types/nodeTypes'
 import { edgeHandle, handleIdToIndex, parameterHandlePath } from './handleIds'
-import {
-  getNetworkNodeDefinition,
-  getNodeData,
-  isNodeInNetworkNodes,
-} from '../stores/registryStore.svelte'
+import { getNodeData } from '../stores/registryStore.svelte'
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
 import {
@@ -266,14 +261,7 @@ const isCanvasSubnetworkParameterOutput = (
 ): boolean => {
   if (isSubGraphNodeDefinition(node.data) && node.data.group_bindings)
     return isSubnetworkParameterOutput(node.data, handle, getNodeData)
-  // Reusable subnetwork content lives in the registry.
-  const name = node.data.node_type === NodeType.NETWORK ? node.data.name : null
-  if (!name || !isNodeInNetworkNodes(name)) return false
-  return isSubnetworkParameterOutput(
-    getNetworkNodeDefinition(name),
-    handle,
-    getNodeData
-  )
+  return false
 }
 
 const isTargetHandleConnected = (

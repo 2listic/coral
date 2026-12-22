@@ -137,7 +137,6 @@ export const createNetworkNodeDefinition = (
   currentEdges: Edge[],
   exposed?: GroupExposure
 ): SubGraphNodeDefinition => {
-  const boundary = analyzeNetworkBoundary(currentNodes, currentEdges, exposed)
   const value = parseGraphToProtocol(currentNodes, currentEdges)
   const backendId = getRegistryBackend()?.id
   if (backendId) value.backend = { id: backendId }
@@ -147,49 +146,59 @@ export const createNetworkNodeDefinition = (
       .type_matching as StandardNodeDefinition['type_matching'],
     node_type: NodeType.NETWORK,
     name,
-    arguments: boundary.argumentsArray,
-    inputs: boundary.inputsArray,
-    outputs: boundary.outputsArray,
+    ...groupInterface(currentNodes, currentEdges, exposed),
     value,
     is_valid: true,
   }
-  if (exposed) {
-    const nodes = new Map(
-      lowerOverloadFamilies(currentNodes, currentEdges).map((node) => [
-        node.id,
-        node,
-      ])
-    )
-    const bindings = (
-      direction: GroupPortDirection,
-      handles: HandleMaps['networkInputToInternalHandle']
-    ) =>
-      Object.values(handles).map(({ nodeId, handleId }) => {
-        const node = nodes.get(nodeId)!
-        const data = node.data as NodeDefinitions
-        const endpoint = {
-          node: data.stable_id ?? nodeId,
-          port: portId(data, direction, handleId)!,
-        }
-        return {
-          id:
-            exposed.get(`${nodeId}::${handleId}`) ||
-            JSON.stringify([endpoint.node, endpoint.port]),
-          endpoint,
-        }
-      })
-    const inputs = bindings('inputs', boundary.networkInputToInternalHandle)
-    const outputs = bindings('outputs', boundary.networkOutputToInternalHandle)
-    definition.group_bindings = {
+  return definition
+}
+
+/** Native imports expose the free boundary once. Canvas edits pass explicit marks. */
+export function groupInterface(
+  currentNodes: Node[],
+  currentEdges: Edge[],
+  exposed?: GroupExposure
+) {
+  const boundary = analyzeNetworkBoundary(currentNodes, currentEdges, exposed)
+  const nodes = new Map(
+    lowerOverloadFamilies(currentNodes, currentEdges).map((node) => [
+      node.id,
+      node,
+    ])
+  )
+  const bindings = (
+    direction: GroupPortDirection,
+    handles: HandleMaps['networkInputToInternalHandle']
+  ) =>
+    Object.values(handles).map(({ nodeId, handleId }) => {
+      const node = nodes.get(nodeId)!
+      const data = node.data as NodeDefinitions
+      const endpoint = {
+        node: data.stable_id ?? nodeId,
+        port: portId(data, direction, handleId)!,
+      }
+      return {
+        id:
+          exposed?.get(`${nodeId}::${handleId}`) ||
+          JSON.stringify([endpoint.node, endpoint.port]),
+        endpoint,
+      }
+    })
+  const inputs = bindings('inputs', boundary.networkInputToInternalHandle)
+  const outputs = bindings('outputs', boundary.networkOutputToInternalHandle)
+  return {
+    arguments: boundary.argumentsArray,
+    inputs: boundary.inputsArray,
+    outputs: boundary.outputsArray,
+    group_bindings: {
       inputs: inputs.map(({ endpoint }) => endpoint),
       outputs: outputs.map(({ endpoint }) => endpoint),
-    }
-    definition.group_ports = {
+    },
+    group_ports: {
       inputs: inputs.map(({ id }) => id),
       outputs: outputs.map(({ id }) => id),
-    }
+    },
   }
-  return definition
 }
 
 /**

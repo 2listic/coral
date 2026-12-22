@@ -6,12 +6,12 @@ import {
   type StandardNodeDefinition,
   type RegisteredNodes,
 } from '../types/nodeTypes'
+import { normalizeGroups } from './graphParser'
 import defaultRegistry from '../data/defaultNodes.json'
 import networkNodeGraph from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
 
 const mockStore = vi.hoisted(() => ({
   nodeDataByType: {} as Record<string, StandardNodeDefinition>,
-  networkNodeDataByName: {} as Record<string, SubGraphNodeDefinition>,
 }))
 
 vi.mock('../stores/registryStore.svelte', () => ({
@@ -19,13 +19,6 @@ vi.mock('../stores/registryStore.svelte', () => ({
     const node = mockStore.nodeDataByType[type]
     if (!node) {
       throw new Error(`Missing node data for type '${type}'`)
-    }
-    return structuredClone(node)
-  }),
-  getNetworkNodeDefinition: vi.fn((name: string) => {
-    const node = mockStore.networkNodeDataByName[name]
-    if (!node) {
-      throw new Error(`Missing network node data for '${name}'`)
     }
     return structuredClone(node)
   }),
@@ -101,7 +94,6 @@ const protoEdgeToCanvas = (edge: {
 describe('networkNodeCanvas utilities', () => {
   beforeEach(() => {
     mockStore.nodeDataByType = defaultRegistry as unknown as RegisteredNodes
-    mockStore.networkNodeDataByName = {}
   })
 
   it('exploding the Step1 network node rewires outer edges to match the flat graph', () => {
@@ -109,9 +101,10 @@ describe('networkNodeCanvas utilities', () => {
     // After exploding 12, the 5 internal nodes reappear with new IDs 100–104
     // (protocol node order 3,5,8,10,11 → 100,101,102,103,104 with nextId starting at 99).
     // Each rewired outer edge should match the corresponding edge in the flat graph.
-    const step1Definition = networkNodeGraph.workflow.nodes[
-      '12'
-    ] as unknown as SubGraphNodeDefinition
+    const step1Definition = normalizeGroups({
+      12: networkNodeGraph.workflow
+        .nodes[12] as unknown as SubGraphNodeDefinition,
+    })['12'] as SubGraphNodeDefinition
 
     const outerNodes = [
       ...['0', '1', '2', '6', '9'].map((id) =>
@@ -190,9 +183,10 @@ describe('networkNodeCanvas utilities', () => {
     // edge 4 from the network-node fixture (9 → 12 input-4 / file_name).
     // After flattening, that edge must rewire to 9 → 103 input-0 (std::ofstream file_name),
     // since std::ofstream (old node 10) is the Step1 node that receives file_name.
-    const step1Definition = networkNodeGraph.workflow.nodes[
-      '12'
-    ] as unknown as SubGraphNodeDefinition
+    const step1Definition = normalizeGroups({
+      12: networkNodeGraph.workflow
+        .nodes[12] as unknown as SubGraphNodeDefinition,
+    })['12'] as SubGraphNodeDefinition
 
     const selectionNodes = [
       protoNodeToCanvas('9', networkNodeGraph.workflow.nodes['9']),

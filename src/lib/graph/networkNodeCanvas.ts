@@ -23,11 +23,7 @@ import {
   getNextNodeId,
   getNodesSnapshot,
 } from '../stores/nodes.svelte'
-import {
-  addNetworkNode,
-  getNetworkNodeDefinition,
-  getNodeData,
-} from '../stores/registryStore.svelte'
+import { addNetworkNode, getNodeData } from '../stores/registryStore.svelte'
 import {
   analyzeNetworkBoundary,
   createNetworkNodeDefinition,
@@ -61,19 +57,6 @@ type FlattenedSelectedSubgraphs = {
   edges: Edge[]
   aliasedInputTargetByOriginal: Record<string, string>
   aliasedOutputSourceByOriginal: Record<string, string>
-}
-
-const resolveNetworkNodeValue = (node: Node): SubGraphNodeDefinition => {
-  const data = node.data as Record<string, unknown>
-  if (!isSubGraphNodeDefinition(data as SubGraphNodeDefinition)) {
-    throw new Error(`Node '${node.id}' is not a subnetwork`)
-  }
-
-  if ('value' in data) {
-    return data as SubGraphNodeDefinition
-  }
-
-  return getNetworkNodeDefinition((data as SubGraphNodeDefinition).name)
 }
 
 const toCanvasNodeFromProtocol = (
@@ -140,7 +123,12 @@ const explodeSubgraphNodeSelection = (
   networkCanvasNode: Node,
   getNextId: () => number
 ): ExplodedSubgraphSelection => {
-  const networkNodeData = resolveNetworkNodeValue(networkCanvasNode)
+  if (
+    !isNetworkCanvasNode(networkCanvasNode) ||
+    !networkCanvasNode.data.group_bindings
+  )
+    throw new Error('Only groups can be exploded.')
+  const networkNodeData = networkCanvasNode.data
   const protocolNodes = Object.entries(networkNodeData.value.workflow.nodes)
   const protocolEdges = Object.values(networkNodeData.value.workflow.edges)
 
@@ -178,37 +166,27 @@ const explodeSubgraphNodeSelection = (
     selected: false,
   }))
 
-  let { networkInputToInternalHandle, networkOutputToInternalHandle } =
-    analyzeNetworkBoundary(explodedNodes, explodedInternalEdges)
-  if (networkNodeData.group_bindings) {
-    const originalNodes = explodedNodes.map((node, index) => {
-      const [id, original] = protocolNodes[index]
-      return {
-        ...node,
-        id,
-        data: { ...node.data, stable_id: original.stable_id },
-      }
-    })
-    const [inputs, outputs] = internalGroupHandles(
-      originalNodes,
-      networkNodeData
+  const originalNodes = explodedNodes.map((node, index) => {
+    const [id, original] = protocolNodes[index]
+    return {
+      ...node,
+      id,
+      data: { ...node.data, stable_id: original.stable_id },
+    }
+  })
+  const [inputs, outputs] = internalGroupHandles(originalNodes, networkNodeData)
+  const remap = (handles: typeof inputs) =>
+    Object.fromEntries(
+      Object.entries(handles).map(([index, binding]) => [
+        index,
+        { ...binding, nodeId: oldToNewNodeId[binding.nodeId] },
+      ])
     )
-    const remap = (handles: typeof inputs) =>
-      Object.fromEntries(
-        Object.entries(handles).map(([index, binding]) => [
-          index,
-          { ...binding, nodeId: oldToNewNodeId[binding.nodeId] },
-        ])
-      )
-    networkInputToInternalHandle = remap(inputs)
-    networkOutputToInternalHandle = remap(outputs)
-  }
-
   return {
     explodedNodes,
     explodedInternalEdges,
-    networkInputToInternalHandle,
-    networkOutputToInternalHandle,
+    networkInputToInternalHandle: remap(inputs),
+    networkOutputToInternalHandle: remap(outputs),
   }
 }
 

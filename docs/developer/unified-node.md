@@ -24,6 +24,12 @@ Add its nodes and connections there. Double-click the child handles you want
 to expose and choose **Back** to wire the group on the parent canvas. Groups
 can contain other groups and can be saved while empty.
 
+When you import a native CORAL network, the editor exposes its free ports
+once, using the active registry. Double-click a marked port to hide it.
+A connection or exposure in the parent locks the mark until you remove
+that connection or exposure. Saving and reopening preserves your choices.
+Each group placed from the palette owns a separate copy of its workflow.
+
 Expose a literal’s **value** input to edit it directly on the group. The field
 is optional. Connecting a source displays its name and disables the field.
 Disconnecting it restores the stored value. The same rule applies through
