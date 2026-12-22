@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import backendSchema from '../../../backend/configuration.schema.json'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
-import type { ConfigurationSchema } from '../types/parameterTypes'
+import type {
+  ConfigurationSchema,
+  ParameterTree,
+} from '../types/parameterTypes'
 import {
   allowsConfigurationEntry,
   assertConfiguration,
+  completeConfigurationEntries,
   configurationEntryAlternatives,
   configurationEntryIssue,
   configurationEntryHints,
@@ -13,6 +17,9 @@ import {
   configurationKeyChoices,
   configurationKeyRules,
   configurationProblems,
+  configurationRequiredBlanks,
+  configurationSchemaHelp,
+  joinConfigurationEntryRules,
   preservesConfiguration,
   configurationLeafDefaults,
   seedConfigurationSection,
@@ -24,6 +31,12 @@ const setting = {
   documentation: '',
   editor: { kind: 'integer' },
 }
+const textLeaf = (value: string) => ({
+  value,
+  default_value: '',
+  documentation: '',
+  editor: { kind: 'text' },
+})
 const schema = {
   type: 'object',
   additionalProperties: false,
@@ -241,19 +254,13 @@ describe('registry configuration schema', () => {
   })
 
   it('words the problems of a new executable by its schema', () => {
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
     const tree = {
       Hosts: { local: {} },
       Executables: {
         tool: {
-          target: leaf(''),
-          binary: leaf('python3'),
-          outputs: { result: { type: leaf('int') } },
+          target: textLeaf(''),
+          binary: textLeaf('python3'),
+          outputs: { result: { type: textLeaf('int') } },
         },
       },
     }
@@ -285,27 +292,139 @@ describe('registry configuration schema', () => {
     )
   })
 
+  it('marks the empty leaves the rules in force require', () => {
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: textLeaf('local'),
+          binary: textLeaf(''),
+          node_id: textLeaf(''),
+          display_name: textLeaf(''),
+          outputs: {
+            report: { type: textLeaf('file'), path: textLeaf('') },
+            count: {
+              type: textLeaf('int'),
+              from: { stdout_json: textLeaf('') },
+            },
+            mode: {
+              type: textLeaf('selection'),
+              from: { stdout_json: textLeaf('/mode') },
+              choices: textLeaf(''),
+            },
+          },
+        },
+      },
+    }
+
+    expect(
+      configurationRequiredBlanks(backendSchema as ConfigurationSchema, tree)
+    ).toEqual([
+      ['Executables', 'tool', 'binary'],
+      ['Executables', 'tool', 'node_id'],
+      ['Executables', 'tool', 'outputs', 'report', 'path'],
+      ['Executables', 'tool', 'outputs', 'mode', 'choices'],
+    ])
+  })
+
+  it('adds the entries an output port needs for each type it takes', () => {
+    const root = backendSchema as ConfigurationSchema
+    const result: ParameterTree = { type: textLeaf('file') }
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: textLeaf('local'),
+          binary: textLeaf('/usr/bin/python3'),
+          node_id: textLeaf('tool'),
+          outputs: { result },
+        },
+        other: { target: textLeaf('local'), binary: textLeaf('/usr/bin/env') },
+      },
+    }
+    const port = ['Executables', 'tool', 'outputs', 'result']
+    const complete = () =>
+      completeConfigurationEntries(root, tree, port, () => textLeaf(''))
+
+    expect(complete()).toEqual([[...port, 'path']])
+    expect(result.path).toEqual(textLeaf(''))
+
+    result.type = textLeaf('int')
+    expect(complete()).toEqual([[...port, 'from']])
+    // The section's default takes the one-field form, so its branch asks for nothing more.
+    expect(result.from).toEqual(
+      backendSchema.$defs.port.properties.from.default
+    )
+    expect(Object.keys(result)).toContain('path')
+
+    result.type = textLeaf('selection')
+    expect(complete()).toEqual([[...port, 'choices']])
+    expect(complete()).toEqual([])
+    // Entries outside the section stay as they are.
+    expect(tree.Executables.other).not.toHaveProperty('node_id')
+  })
+
+  it('offers a new output port before the fields its type requires', () => {
+    const root = backendSchema as ConfigurationSchema
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: textLeaf('local'),
+          binary: textLeaf('/usr/bin/python3'),
+          node_id: textLeaf('tool'),
+          outputs: {},
+        },
+      },
+    }
+    const outputs = ['Executables', 'tool', 'outputs']
+    const allows = (entry: ParameterTree) =>
+      allowsConfigurationEntry(root, tree, outputs, 'result', entry, true)
+
+    expect(allows({ type: textLeaf('file') })).toBe(true)
+    expect(allows({ type: textLeaf('int') })).toBe(true)
+    // A field the type forbids still blocks the entry.
+    expect(allows({ type: textLeaf('int'), path: textLeaf('out.json') })).toBe(
+      false
+    )
+  })
+
+  it('offers one output port entry with the help and seed of all its rules', () => {
+    const root = backendSchema as ConfigurationSchema
+    const outputs = ['Executables', 'tool', 'outputs']
+    const rules = configurationEntryRules(root, outputs)
+    const ports = joinConfigurationEntryRules(rules).filter(
+      ({ pattern }) => pattern
+    )
+
+    // The section's own conditional rule and the shared port rule share a pattern.
+    expect(rules.filter(({ pattern }) => pattern)).toHaveLength(2)
+    expect(ports).toHaveLength(1)
+    expect(configurationSchemaHelp(root, ports[0].schema).title).toBe('Port')
+    // An added port's header and ⓘ take the same help.
+    expect(configurationFieldHelp(root, outputs, 'result').title).toBe('Port')
+    expect(
+      Object.keys(
+        seedConfigurationSection(root, ports[0].schema, () => setting)
+      )
+    ).toEqual(['type'])
+  })
+
   it('accepts a plugin_id only beside a plugin', () => {
     const root = backendSchema as ConfigurationSchema
-    const leaf = (value: string) => ({
-      value,
-      default_value: '',
-      documentation: '',
-      editor: { kind: 'text' },
-    })
     const problems = (entries: Record<string, string>) =>
       configurationProblems(
         {
           Hosts: { local: {} },
           Executables: {
             tool: {
-              target: leaf('local'),
-              binary: leaf('/usr/bin/coral'),
-              node_id: leaf('Tool'),
+              target: textLeaf('local'),
+              binary: textLeaf('/usr/bin/coral'),
+              node_id: textLeaf('Tool'),
               ...Object.fromEntries(
                 Object.entries(entries).map(([key, value]) => [
                   key,
-                  leaf(value),
+                  textLeaf(value),
                 ])
               ),
             },

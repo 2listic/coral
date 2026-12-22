@@ -88,6 +88,16 @@
         }
       }
     },
+    "jsonPointer": {
+      "$ref": "#/$defs/leaf",
+      "properties": {
+        "value": {
+          "description": "A JSON Pointer such as /result, or empty for the whole JSON value.",
+          "pattern": "^(?:/(?:[^~]|~[01])*)?$",
+          "examples": ["/result"]
+        }
+      }
+    },
     "positiveInteger": {
       "$ref": "#/$defs/leaf",
       "properties": {
@@ -494,30 +504,59 @@
           }
         },
         "path": {
-          "description": "Path of a file produced by this output, relative to the stage run directory unless absolute.",
-          "$ref": "#/$defs/leaf"
+          "description": "Path of a file produced by this output, relative to the stage run directory.",
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "description": "A relative file path: no leading /, no empty, . or .. parts, no { } or \\.",
+              "pattern": "^(?!\\.\\.?(?:/|$))[^/\\u0000\\r\\n{}\\\\]+(?:/(?!\\.\\.?(?:/|$))[^/\\u0000\\r\\n{}\\\\]+)*$",
+              "examples": ["result.json"]
+            }
+          }
         },
         "choices": {
           "description": "JSON array of allowed strings for a selection port.",
-          "$ref": "#/$defs/leaf"
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "description": "A JSON array of distinct options.",
+              "pattern": "^\\s*\\[[\\s\\S]*\\]\\s*$",
+              "examples": ["[\"fast\", \"accurate\"]"]
+            }
+          }
         },
         "from": {
           "description": "Location of the JSON value returned by a scalar output.",
           "title": "Scalar output source",
           "type": "object",
+          "default": {
+            "stdout_json": {
+              "value": "",
+              "default_value": "",
+              "documentation": "",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]"
+            }
+          },
           "properties": {
             "__extra": { "type": "boolean" },
             "stdout_json": {
               "description": "JSON Pointer selecting a value from the executable’s JSON standard output.",
-              "$ref": "#/$defs/leaf"
+              "$ref": "#/$defs/jsonPointer"
             },
             "file": {
               "description": "JSON file produced by the executable that contains the scalar result.",
-              "$ref": "#/$defs/leaf"
+              "$ref": "#/$defs/leaf",
+              "properties": {
+                "value": {
+                  "description": "The name of a file output of this executable: letters, digits and _, not starting with a digit.",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                }
+              }
             },
             "json_pointer": {
               "description": "JSON Pointer selecting the scalar result in the output file.",
-              "$ref": "#/$defs/leaf"
+              "$ref": "#/$defs/jsonPointer"
             }
           },
           "additionalProperties": false,

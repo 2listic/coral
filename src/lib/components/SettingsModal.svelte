@@ -11,6 +11,7 @@
   import {
     assertConfiguration,
     configurationProblems,
+    configurationRequiredBlanks,
   } from '../parameters/configurationSchema'
   import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
   import type {
@@ -50,6 +51,15 @@
   const problems = $derived(
     checkingDraft && parameters
       ? configurationProblems($state.snapshot(parameters), configurationSchema)
+      : []
+  )
+  // Marked before any Save, so the user sees what is still to fill in.
+  const requiredBlanks = $derived(
+    parameters && configurationSchema
+      ? configurationRequiredBlanks(
+          configurationSchema,
+          $state.snapshot(parameters)
+        )
       : []
   )
 
@@ -204,6 +214,8 @@
             bind:this={parametersView}
             {parameters}
             {problems}
+            {requiredBlanks}
+            completeRequiredEntries
             {sectionRenames}
             {configurationSchema}
             typedAdditions={scope === 'backend'}

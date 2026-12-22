@@ -94,6 +94,35 @@ export function configurationProblems(
 }
 
 /**
+ * Lists the empty leaves that still need a value: the rules in force require
+ * them, conditional branches included, and their empty value fails the schema.
+ *
+ * @param schema - The configuration schema.
+ * @param tree - The configuration, unsaved edits included.
+ * @returns The paths of those leaves; empty when the tree breaks the tree format.
+ */
+export function configurationRequiredBlanks(
+  schema: ConfigurationSchema,
+  tree: ParameterTree
+): string[][] {
+  if (!validateTree(tree)) return []
+  const failingValues = new Set(
+    schemaErrors(schema, tree).map((error) => JSON.stringify(errorPath(error)))
+  )
+  return emptyLeafPaths(tree).filter((path) => {
+    if (!failingValues.has(JSON.stringify([...path, 'value']))) return false
+    // Required by the rules in force: without the leaf, the tree misses it.
+    const candidate = structuredClone(tree)
+    delete parameterTreeAtPath(candidate, path.slice(0, -1))?.[path.at(-1)!]
+    return schemaErrors(schema, candidate).some(
+      (error) =>
+        error.keyword === 'required' &&
+        JSON.stringify(errorPath(error)) === JSON.stringify(path)
+    )
+  })
+}
+
+/**
  * Check whether the editor can insert an entry.
  * @param schema The configuration schema.
  * @param tree The original configuration.
@@ -219,6 +248,31 @@ export function configurationKeyRules(
   return matching.length
     ? matching
     : rules.filter(({ name, pattern }) => !name && !pattern)
+}
+
+/**
+ * Joins the rules that share a name or a key pattern (a section's own and a
+ * shared definition's), so an editor offers one entry with all its rules.
+ *
+ * @param rules - A section's rules, from `configurationEntryRules`.
+ * @returns One rule per name, per key pattern and for other keys, in their
+ *   first order; a rule shared by several joins their schemas with `allOf`.
+ */
+export function joinConfigurationEntryRules(
+  rules: ConfigurationEntryRule[]
+): ConfigurationEntryRule[] {
+  const joined = new Map<string, ConfigurationEntryRule>()
+  for (const rule of rules) {
+    const id = JSON.stringify([rule.name, rule.pattern])
+    const earlier = joined.get(id)
+    joined.set(
+      id,
+      earlier
+        ? { ...earlier, schema: { allOf: [earlier.schema, rule.schema] } }
+        : rule
+    )
+  }
+  return [...joined.values()]
 }
 
 /**
@@ -388,6 +442,61 @@ export function seedConfigurationSection(
 }
 
 /**
+ * Adds to a section the entries that the rules in force require and it lacks,
+ * conditional branches included, so a choice brings the fields it needs.
+ *
+ * @param root - The configuration schema.
+ * @param tree - The configuration, unsaved edits included; completed in place.
+ * @param sectionPath - The section whose entries, at any depth, are completed.
+ * @param leaf - Builds a required leaf from its rule.
+ * @returns The paths of the entries added, in the order they were added.
+ */
+export function completeConfigurationEntries(
+  root: ConfigurationSchema,
+  tree: ParameterTree,
+  sectionPath: string[],
+  leaf: (schema: ConfigurationSchema) => ParameterLeaf
+): string[][] {
+  const added: string[][] = []
+  // An added entry can select another branch, which requires more entries;
+  // the bound stops a schema whose branches never settle.
+  for (let round = 0; round < 10; round++) {
+    const missing = schemaErrors(root, tree)
+      .filter((error) => error.keyword === 'required')
+      .map(errorPath)
+      .filter(
+        (path) =>
+          path.length > sectionPath.length &&
+          sectionPath.every((part, index) => path[index] === part)
+      )
+    const before = added.length
+    for (const path of missing) {
+      const parentPath = path.slice(0, -1)
+      const key = path.at(-1)!
+      const parent = parameterTreeAtPath(tree, parentPath)
+      if (!parent || key === '__extra' || Object.hasOwn(parent, key)) continue
+      const schemas = configurationKeyRules(
+        configurationEntryRules(root, parentPath),
+        key
+      ).map((rule) => rule.schema)
+      if (!schemas.length) continue
+      const schema = schemas.length === 1 ? schemas[0] : { allOf: schemas }
+      Object.defineProperty(parent, key, {
+        value: configurationEntryHints(root, schema).leaf
+          ? leaf(schema)
+          : seedConfigurationSection(root, schema, leaf),
+        writable: true,
+        configurable: true,
+        enumerable: true,
+      })
+      added.push(path)
+    }
+    if (added.length === before) break
+  }
+  return added
+}
+
+/**
  * Fits a new leaf to its rule.
  *
  * @param root - The configuration schema.
@@ -437,7 +546,9 @@ export function configurationFieldHelp(
   key: string,
   tree?: ParameterTree
 ): ConfigurationFieldHelp {
-  const rules = configurationKeyRules(configurationEntryRules(root, path), key)
+  const rules = joinConfigurationEntryRules(
+    configurationKeyRules(configurationEntryRules(root, path), key)
+  )
   // A rule naming the key wins over a pattern that also matches it.
   const entry = rules.find(({ name }) => name === key) ?? rules[0]
   return entry === undefined
@@ -717,7 +828,12 @@ function configurationEntryErrors(
     candidate,
     (error, field) => {
       if (!path.every((part, index) => field[index] === part)) return false
-      if (isParameterTree(entry) && error.keyword === 'required') return true
+      // An `if` failure only repeats its branch's failures, judged on their own.
+      if (
+        isParameterTree(entry) &&
+        (error.keyword === 'required' || error.keyword === 'if')
+      )
+        return true
       if (!draft || field.length <= path.length || field.at(-1) !== 'value')
         return false
       const owner = parameterTreeAtPath(candidate, field.slice(0, -2))
@@ -851,6 +967,20 @@ function configurationChoiceSource(
         candidate.every((key) => typeof key === 'string')
     )
   return Array.isArray(path) ? path : undefined
+}
+
+function emptyLeafPaths(tree: ParameterTree, path: string[] = []): string[][] {
+  return Object.entries(tree).flatMap(([key, node]) =>
+    key === '__extra'
+      ? []
+      : isParameterLeaf(node)
+        ? node.value === ''
+          ? [[...path, key]]
+          : []
+        : isParameterTree(node)
+          ? emptyLeafPaths(node, [...path, key])
+          : []
+  )
 }
 
 function collectSchemaObjects(value: unknown, into: WeakSet<object>) {

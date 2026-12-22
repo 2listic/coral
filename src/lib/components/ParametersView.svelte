@@ -20,6 +20,7 @@
   } from '../types/parameterTypes'
   import {
     allowsConfigurationEntry,
+    completeConfigurationEntries,
     configurationEntryIssue,
     configurationEntryAlternatives,
     configurationEntryHints,
@@ -30,6 +31,7 @@
     configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
+    joinConfigurationEntryRules,
     preservesConfiguration,
     seedConfigurationSection,
     type ConfigurationFieldHelp,
@@ -85,6 +87,10 @@
     rootHeading?: string
     /** Failures of the tree, each shown under the entry it concerns. */
     problems?: ConfigurationProblem[]
+    /** Paths of empty fields that still need a value, each marked "required". */
+    requiredBlanks?: string[][]
+    /** Add the entries the schema requires after a section is added or a choice changes. */
+    completeRequiredEntries?: boolean
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -108,6 +114,8 @@
     primitive = false,
     rootHeading,
     problems = [],
+    requiredBlanks = [],
+    completeRequiredEntries = false,
     onExposureChange,
   }: Props = $props()
 
@@ -140,6 +148,10 @@
         .map(({ message }) => message)
     ),
   ]
+
+  const requiredKeys = $derived(
+    new Set(requiredBlanks.map((path) => JSON.stringify(path)))
+  )
 
   /** Problems on a section and on everything inside it. */
   const problemsWithin = (path: string[]) =>
@@ -513,21 +525,45 @@
     }
   }
 
+  /** Builds a leaf the schema requires; being required, it is not deletable. */
+  function requiredLeaf(schema: ConfigurationSchema): ParameterLeaf {
+    const root = configurationSchema
+    const type =
+      (root !== undefined && configurationSettingType(root, schema)) || 'text'
+    const { value, choices } = initialSetting(schema, type)
+    const leaf =
+      type === 'selection' && !choices.length
+        ? createLeaf(type, 'option', ['option'], schema)
+        : createLeaf(type, value, choices, schema)
+    delete leaf.__extra
+    return leaf
+  }
+
+  /** Records a choice; in a settings draft, also adds the entries it now requires. */
+  function markChosen(sectionPath: string[]) {
+    if (completeRequiredEntries && configurationSchema !== undefined) {
+      const next = $state.snapshot(parameters) as ParameterTree
+      if (
+        completeConfigurationEntries(
+          configurationSchema,
+          next,
+          sectionPath,
+          requiredLeaf
+        ).length
+      ) {
+        setParameters(next)
+        return
+      }
+    }
+    markEdited()
+  }
+
   function draftEntry(choice: SettingChoice): ParameterNode {
     const root = configurationSchema
     if (choice.type === 'section') {
       const section =
         root !== undefined && choice.schema !== undefined
-          ? seedConfigurationSection(root, choice.schema, (schema) => {
-              const type = configurationSettingType(root, schema) ?? 'text'
-              const { value, choices } = initialSetting(schema, type)
-              const leaf =
-                type === 'selection' && !choices.length
-                  ? createLeaf(type, 'option', ['option'], schema)
-                  : createLeaf(type, value, choices, schema)
-              delete leaf.__extra
-              return leaf
-            })
+          ? seedConfigurationSection(root, choice.schema, requiredLeaf)
           : {}
       return typedAdditions ? { ...section, __extra: true } : section
     }
@@ -562,7 +598,9 @@
     if (root === undefined) return genericChoices
     const snapshot = $state.snapshot(parameters) as ParameterTree
     const choices: Record<string, SettingChoice> = {}
-    for (const rule of configurationEntryRules(root, path)) {
+    for (const rule of joinConfigurationEntryRules(
+      configurationEntryRules(root, path)
+    )) {
       const { name, pattern } = rule
       if (declaredSettingsOnly && !name) continue
       if (name && name in tree) continue
@@ -746,6 +784,13 @@
       }
     }
     parent[name] = entry
+    if (section && completeRequiredEntries && configurationSchema !== undefined)
+      completeConfigurationEntries(
+        configurationSchema,
+        next,
+        [...sectionPath, name],
+        requiredLeaf
+      )
     setParameters(next)
   }
 
@@ -906,9 +951,9 @@
     return 'text'
   }
 
-  function updateBoolean(leaf: ParameterLeaf, event: Event) {
+  function updateBoolean(leaf: ParameterLeaf, event: Event, path: string[]) {
     leaf.value = (event.target as HTMLInputElement).checked ? 'true' : 'false'
-    markEdited()
+    markChosen(path)
   }
 </script>
 
@@ -1029,6 +1074,7 @@
           {@const problemId = rowProblems.length
             ? `${fieldId}-problems`
             : undefined}
+          {@const required = requiredKeys.has(JSON.stringify([...path, key]))}
           <div class="param-leaf" class:invalid={!!problemId}>
             {#if documentation || help.form || help.example}
               <FieldHelp
@@ -1071,7 +1117,7 @@
                   size="small"
                   checked={val.value === 'true'}
                   disabled={inputLocked}
-                  onchange={(event) => updateBoolean(val, event)}
+                  onchange={(event) => updateBoolean(val, event, path)}
                 />
               {:else if inputType === 'selection'}
                 {@const declaredOptions = schemaOptions[key]}
@@ -1083,11 +1129,12 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   value={val.value}
                   disabled={inputLocked}
                   onchange={(e) => {
                     val.value = (e.target as HTMLSelectElement).value
-                    markEdited()
+                    markChosen(path)
                   }}
                 >
                   {#if (declaredOptions || val.selection_options) && !options.includes(val.value)}
@@ -1102,6 +1149,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   type="number"
                   value={val.value}
                   placeholder={help.example}
@@ -1125,6 +1173,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   rows="5"
                   value={val.value}
                   placeholder={help.example}
@@ -1139,6 +1188,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   type="text"
                   value={val.value}
                   placeholder={help.example}
@@ -1148,6 +1198,9 @@
                     markEdited()
                   }}
                 />
+              {/if}
+              {#if required}
+                <small class="required-note">required</small>
               {/if}
               {#if exposure?.input && !readOnly}
                 <small
@@ -1571,6 +1624,7 @@
     opacity: 0.85;
   }
 
+  .required-note,
   .exposed-note {
     font-size: 0.7rem;
     font-style: italic;

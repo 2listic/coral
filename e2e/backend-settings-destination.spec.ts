@@ -422,3 +422,102 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
     await app.close()
   }
 })
+
+test('marks the required fields and adds the fields a choice requires', async ({}, info) => {
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: info.outputPath('configuration'),
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    // An option is picked by its label, or by its value: `<name>:<type>` for a
+    // named entry, the type alone for an entry the user names.
+    const addSection = async (
+      name: string,
+      option: string | { label: string },
+      under: string
+    ) => {
+      await settings
+        .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
+        .selectOption(option)
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    const section = (name: string) =>
+      settings.locator('details').filter({
+        has: page
+          .locator('summary')
+          .filter({ hasText: new RegExp(`^${name}`) }),
+      })
+    const expand = (name: string) =>
+      settings
+        .locator('summary')
+        .filter({ hasText: new RegExp(`^${name}`) })
+        .locator('span')
+        .first()
+        .click()
+    await addSection('local', { label: 'Host' }, 'Hosts')
+    await addSection('solver', { label: 'Executable' }, 'Executables')
+    await expand('solver')
+
+    // An empty required field is marked until it holds a valid value.
+    const binary = settings.getByRole('textbox', {
+      name: 'binary',
+      exact: true,
+    })
+    const binaryRow = settings.locator('.param-leaf').filter({
+      has: page.getByRole('textbox', { name: 'binary', exact: true }),
+    })
+    await expect(binary).toHaveAttribute('aria-required', 'true')
+    await expect(binaryRow.getByText('required', { exact: true })).toBeVisible()
+    await binary.fill('/usr/bin/python3')
+    await expect(binary).not.toHaveAttribute('aria-required')
+    await expect(binaryRow.getByText('required', { exact: true })).toHaveCount(
+      0
+    )
+
+    // A new output port gains the fields its first type requires...
+    await addSection('outputs', 'outputs:section', 'Executables / solver')
+    await expand('outputs')
+    await addSection(
+      'result',
+      { label: 'Port' },
+      'Executables / solver / outputs'
+    )
+    await expand('result')
+    // The sections around the port hold its summary too; the port's own is innermost.
+    const port = section('result').last()
+    await expect(port.getByRole('combobox', { name: 'type' })).toHaveValue(
+      'file'
+    )
+    await expect(port.getByRole('textbox', { name: 'path' })).toHaveAttribute(
+      'aria-required',
+      'true'
+    )
+
+    // ...and those of the type it changes to; the old ones stay.
+    await port.getByRole('combobox', { name: 'type' }).selectOption('int')
+    await expect(
+      port.locator('summary').filter({ hasText: /^from/ })
+    ).toHaveCount(1)
+    await expect(port.getByRole('textbox', { name: 'path' })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})
