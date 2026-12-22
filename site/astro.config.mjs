@@ -34,6 +34,7 @@ export default defineConfig({
           items: [
             { label: 'Overview', slug: 'platform' },
             { label: 'Installation', slug: 'platform/installation' },
+            { label: 'Video tutorials', slug: 'platform/tutorials' },
             {
               label: 'Run guides',
               items: [
@@ -53,10 +54,9 @@ export default defineConfig({
               ],
             },
             {
-              label: 'Development and reference',
+              label: 'Reference',
               collapsed: true,
               items: [
-                { label: 'Development guide', slug: 'platform/development' },
                 { label: 'Workflow contract v1', slug: 'platform/reference/workflow-contract' },
                 { label: 'Schemas and examples', slug: 'platform/reference/schemas' },
                 { label: 'JavaScript protocol mock', slug: 'platform/reference/protocol-mock' },
@@ -76,6 +76,14 @@ export default defineConfig({
             { label: 'coral-python', slug: 'components/coral-python' },
             { label: 'Coral Visualizer', slug: 'components/coral-visualizer' },
             { label: 'Coral Remote Server', slug: 'components/coral-remote-server' },
+          ],
+        },
+        {
+          label: 'Developers & contributors',
+          items: [
+            { label: 'Overview', slug: 'developers' },
+            { label: 'Development guide', slug: 'platform/development' },
+            { label: 'Create a video tutorial', slug: 'developers/video-tutorials' },
           ],
         },
         { label: 'About', slug: 'about' },

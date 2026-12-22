@@ -97,13 +97,15 @@ export async function simulateDragToCanvas(
  * @param page - The Playwright Page object for the Electron window under test.
  * @param source - Locator for the output (right) handle to drag from.
  * @param target - Locator for the input (left) handle to drag to.
+ * @param onDragFrame - Optional callback after each pointer move, before releasing the connection.
  * @returns A promise that resolves once the mouse-up event has been dispatched.
  * @throws If either handle's bounding box cannot be determined.
  */
 export async function connectHandles(
   page: Page,
   source: Locator,
-  target: Locator
+  target: Locator,
+  onDragFrame?: (pointer: { x: number; y: number }) => Promise<void>
 ): Promise<void> {
   const srcBox = await source.boundingBox()
   const tgtBox = await target.boundingBox()
@@ -118,6 +120,21 @@ export async function connectHandles(
 
   await page.mouse.move(sx, sy)
   await page.mouse.down()
-  await page.mouse.move(tx, ty, { steps: 20 })
-  await page.mouse.up()
+  try {
+    if (!onDragFrame) {
+      await page.mouse.move(tx, ty, { steps: 20 })
+      return
+    }
+
+    const frames = 12
+    for (let frame = 1; frame <= frames; frame++) {
+      const progress = frame / frames
+      const x = sx + (tx - sx) * progress
+      const y = sy + (ty - sy) * progress
+      await page.mouse.move(x, y)
+      await onDragFrame({ x, y })
+    }
+  } finally {
+    await page.mouse.up()
+  }
 }

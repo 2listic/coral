@@ -1,0 +1,181 @@
+---
+import catalog from '../data/video-tutorials.json'
+
+const media = import.meta.env.BASE_URL.replace(/\/$/, '') + '/tutorial-media/'
+const areas = [...new Set(catalog.map(({ area }) => area))]
+const subsections = (area: string) => [...new Set(
+  catalog.filter((entry) => entry.area === area).map(({ section }) => section)
+)]
+---
+
+<div class="tutorial-guide" data-media={media}>
+  <nav aria-label="Tutorial topics">
+    <strong>Browse by topic</strong>
+    <ul class="topic-list">
+      <li><a href="?" data-area="" data-section="">First steps</a></li>
+      <li><a href="?scope=all" data-area="" data-section="" data-scope="all">All tutorials</a></li>
+      {areas.map((area) => (
+        <li>
+          <a href={`?area=${encodeURIComponent(area)}`} data-area={area} data-section="">{area}</a>
+          <ul>
+            {subsections(area).map((section) => (
+              <li><a href={`?area=${encodeURIComponent(area)}&section=${encodeURIComponent(section)}`}
+                     data-area={area} data-section={section}>{section}</a></li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  </nav>
+
+  <section class="tutorial-results" aria-labelledby="tutorial-section">
+    <label class="search">Filter tutorials
+      <input type="search" placeholder="Search, for example: connect ports" />
+    </label>
+    <h2 id="tutorial-section">First steps</h2>
+    <p class="summary" aria-live="polite"></p>
+    <div class="clips">
+      {catalog.map((entry) => (
+        <article class="clip" id={entry.id} data-area={entry.area} data-section={entry.section} data-first-steps={entry.firstSteps}>
+          <div class="player"></div>
+          <div class="clip-body">
+            <h3>{entry.title}</h3>
+            <p>{entry.description}</p>
+            <div class="clip-meta"></div>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+</div>
+
+<style>
+  .tutorial-guide {
+    display: grid;
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+    gap: clamp(1.25rem, 4vw, 3rem);
+  }
+  nav { border-inline-end: 1px solid var(--sl-color-gray-5); padding-inline-end: 1rem; }
+  nav ul { list-style: none; padding-inline-start: 0; }
+  nav ul ul { padding-inline-start: 1rem; margin-block: 0.3rem; }
+  nav li { margin-block: 0.35rem; }
+  .topic-list > li > a { font-weight: 650; }
+  nav a { display: block; padding: 0.25rem 0.45rem; border-radius: 0.3rem; text-decoration: none; }
+  nav a[aria-current] { color: var(--sl-color-text-accent); background: var(--sl-color-gray-6); }
+  .search { display: grid; gap: 0.3rem; max-width: 24rem; font-size: 0.9rem; font-weight: 600; }
+  input[type="search"] {
+    padding: 0.6rem 0.8rem; color: var(--sl-color-white); background: var(--sl-color-bg);
+    border: 1px solid var(--sl-color-gray-4); border-radius: 0.45rem; font: inherit;
+  }
+  h2 { margin-block: 1.5rem 0.25rem; font-size: 1.55rem; }
+  .summary { color: var(--sl-color-gray-3); font-size: 0.85rem; margin-block: 0 0.8rem; }
+  .clips { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+  .clip {
+    margin: 0 !important; min-width: 0; overflow: hidden;
+    border: 1px solid var(--sl-color-gray-5); border-radius: 0.55rem;
+  }
+  .player :global(video) { display: block; width: 100%; aspect-ratio: 1280 / 800; background: #e6e9ef; }
+  .clip-body { padding: 0.85rem 1rem; }
+  .clip h3 { margin: 0; font-size: 1.04rem; }
+  .clip p { font-size: 0.9rem; margin-block: 0.4rem; }
+  .clip-meta { font-size: 0.8rem; color: var(--sl-color-gray-3); }
+  @media (max-width: 50rem) {
+    .tutorial-guide { grid-template-columns: minmax(0, 1fr); }
+    nav { border-inline-end: 0; border-block-end: 1px solid var(--sl-color-gray-5); padding-block-end: 0.6rem; }
+    .topic-list { display: flex; flex-wrap: wrap; column-gap: 0.8rem; }
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('.tutorial-guide')!
+  const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('nav a[data-area]'))
+  const cards = Array.from(root.querySelectorAll<HTMLElement>('.clip'))
+  const search = root.querySelector<HTMLInputElement>('input')!
+  const heading = root.querySelector('#tutorial-section')!
+  const summary = root.querySelector('.summary')!
+  const media = root.dataset.media!
+  type Video = { video: string; poster: string; seconds: number; bytes: number; version: string }
+
+  function applyFilters() {
+    const query = new URLSearchParams(location.search)
+    const area = query.get('area') ?? ''
+    const section = query.get('section') ?? ''
+    const scope = query.get('scope') ?? ''
+    const firstSteps = !area && !section && scope !== 'all'
+    const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+    let visible = 0
+
+    for (const link of links) {
+      if (link.dataset.area === area && link.dataset.section === section &&
+          (link.dataset.scope ?? '') === scope) {
+        link.setAttribute('aria-current', 'page')
+      } else {
+        link.removeAttribute('aria-current')
+      }
+    }
+    for (const card of cards) {
+      const text = `${card.dataset.area} ${card.dataset.section} ${card.textContent}`.toLowerCase()
+      card.hidden = Boolean(
+        (area && card.dataset.area !== area) ||
+        (section && card.dataset.section !== section) ||
+        (firstSteps && !terms.length && card.dataset.firstSteps !== 'true') ||
+        !terms.every((term) => text.includes(term))
+      )
+      if (!card.hidden) visible++
+    }
+
+    heading.textContent = section || area || (terms.length ? 'Search results' : firstSteps ? 'First steps' : 'All tutorials')
+    summary.textContent = visible
+      ? `${visible} ${visible === 1 ? 'tutorial' : 'tutorials'}`
+      : 'No tutorials match this filter.'
+  }
+
+  for (const link of links) {
+    link.addEventListener('click', (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+      event.preventDefault()
+      history.pushState(null, '', link.href)
+      applyFilters()
+    })
+  }
+  addEventListener('popstate', applyFilters)
+  search.addEventListener('input', applyFilters)
+
+  function videoUrl(filename: string, version: string) {
+    return media + encodeURIComponent(filename) + '?v=' + encodeURIComponent(version)
+  }
+
+  async function loadRecordings() {
+    let recordings: Record<string, Video> = {}
+    try {
+      const response = await fetch(media + 'manifest.json')
+      if (response.ok) recordings = await response.json()
+    } catch {
+      // The documentation can be built without generated tutorial assets.
+    }
+    for (const card of cards) {
+      const clip = recordings[card.id]
+      const info = card.querySelector('.clip-meta')!
+      if (!clip) {
+        info.textContent = 'Recording unavailable in this build.'
+        continue
+      }
+      const player = document.createElement('video')
+      player.controls = true
+      player.playsInline = true
+      player.preload = 'none'
+      player.poster = videoUrl(clip.poster, clip.version)
+      player.src = videoUrl(clip.video, clip.version)
+      player.setAttribute('aria-label', card.querySelector('h3')!.textContent!)
+      card.querySelector('.player')!.append(player)
+      const download = document.createElement('a')
+      download.href = player.src
+      download.download = clip.video
+      download.textContent = 'Download WebM'
+      info.append(`${Math.round(clip.seconds)} s · `, download)
+    }
+  }
+
+  applyFilters()
+  void loadRecordings()
+</script>
