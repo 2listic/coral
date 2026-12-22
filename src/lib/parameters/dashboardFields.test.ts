@@ -149,7 +149,7 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
       nodes: { 0: { type: 'Selection' }, 1: { type: 'Selection' }, 25: outer },
       edges: {
         0: { source: 0, target: 25, target_input: 0 },
-        1: { source: 1, target: 25, target_handle: 'input-1' },
+        1: { source: 1, target: 25, target_handle: 'size' },
       },
     },
   }
@@ -247,7 +247,7 @@ it("offers an unconnected primitive's value port, without an exposure", () => {
   expect(groups.map((group) => group.name)).toEqual(['First int'])
   expect(groups[0].fields).toMatchObject([
     {
-      key: 'input-0',
+      key: 'value',
       source: { node_path: ['0'], configuration_path: ['value'] },
       label: 'value',
       kind: 'integer',

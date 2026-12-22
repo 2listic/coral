@@ -34,7 +34,9 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
     },
   })
   try {
@@ -78,8 +80,8 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
     const int = page
       .locator('.svelte-flow__node')
       .filter({ has: page.locator('.node-name', { hasText: /^int$/i }) })
-    await int.locator('[data-handleid="input-0"]').dblclick()
-    await expect(int.locator('[data-handleid="input-0"]')).toHaveClass(
+    await int.locator('[data-handleid="value"]').dblclick()
+    await expect(int.locator('[data-handleid="value"]')).toHaveClass(
       /group-port-exposed/
     )
     await page.getByRole('button', { name: 'Back', exact: true }).click()
@@ -95,8 +97,8 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
       .getByRole('combobox', { name: 'Choose variant' })
       .selectOption({ label: 'int' })
     const file = page.getByRole('group', { name: 'LocalFile', exact: true })
-    const output = file.locator('[data-handleid="output-0"]')
-    const destination = reader.locator('[data-handleid="input-0"]')
+    const output = file.locator('[data-handleid="Read by"]')
+    const destination = reader.locator('[data-handleid="Input file"]')
     await output.dragTo(destination)
     await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
 

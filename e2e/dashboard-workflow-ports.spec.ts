@@ -79,8 +79,8 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await add('std::string', 0.65, 0.65)
     await connectHandles(
       page,
-      source.locator('[data-handleid="output-0"]'),
-      sink.locator('[data-handleid="input-0"]')
+      source.locator('[data-handleid="self"]'),
+      sink.locator('[data-handleid="value"]')
     )
     await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
     await page.getByRole('button', { name: 'Back', exact: true }).click()

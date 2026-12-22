@@ -1,5 +1,5 @@
 import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
-import { handleIdToIndex, protocolEdgeHandles } from '../graph/handleIds'
+import { portName } from '../graph/handleIds'
 import { parameterAtPath } from '../parameters/parameterPorts'
 import type { FindInputDefinition } from '../parameters/dashboardFields'
 import type {
@@ -74,10 +74,16 @@ export function dashboardOutputSections(
     node: Node | undefined,
     id: string,
     parents: string[],
-    index: number
+    port: string | number | undefined
   ): string[] {
     const path = [...parents, node?.stable_id ?? id]
     if (!node || !isSubGraphNodeDefinition(node)) return path
+    const index =
+      typeof port === 'number'
+        ? port
+        : port === undefined
+          ? -1
+          : (node.group_ports?.[direction].indexOf(port) ?? -1)
     const child = node.group_bindings?.[direction][index]
     if (!child) return path
     const inner = Object.entries(node.value.workflow.nodes).find(
@@ -85,26 +91,17 @@ export function dashboardOutputSections(
     )
     if (!inner) return path
     const [key, entry] = inner
-    return resolvePort(
-      direction,
-      entry,
-      key,
-      path,
-      isSubGraphNodeDefinition(entry)
-        ? (entry.group_ports?.[direction].indexOf(child.port) ?? -1)
-        : 0
-    )
+    return resolvePort(direction, entry, key, path, child.port)
   }
 
   function collectProducers(graph: Graph, parents: string[]) {
     for (const edge of Object.values(graph.edges)) {
-      const { sourceHandle, targetHandle } = protocolEdgeHandles(edge)
       const target = resolvePort(
         'inputs',
         graph.nodes[edge.target],
         String(edge.target),
         parents,
-        handleIdToIndex(targetHandle)
+        edge.target_handle ?? edge.target_input
       )
       producers.set(
         JSON.stringify(target),
@@ -113,7 +110,7 @@ export function dashboardOutputSections(
           graph.nodes[edge.source],
           String(edge.source),
           parents,
-          handleIdToIndex(sourceHandle)
+          edge.source_handle ?? edge.source_output
         )
       )
     }
@@ -149,7 +146,8 @@ export function dashboardOutputSections(
             return alias && visible(alias)
               ? collect(node.value.workflow, pathToNode, [], binding).filter(
                   (item) =>
-                    item.kind !== 'value' || !hasOutputEdge(edges, key, index)
+                    item.kind !== 'value' ||
+                    !hasOutputEdge(edges, key, index, alias)
                 )
               : []
           }
@@ -223,11 +221,8 @@ export function dashboardOutputSections(
         return []
       return (definition.outputs ?? []).flatMap((index, ordinal) => {
         const argument = definition.arguments?.[index]
-        const port =
-          index === -1
-            ? 'self'
-            : (argument?.port_id ?? argument?.name ?? `arg-${index}`)
-        return visible(port) && !hasOutputEdge(edges, key, ordinal)
+        const port = portName(definition, 'outputs', ordinal)
+        return visible(port) && !hasOutputEdge(edges, key, ordinal, port)
           ? [
               {
                 kind: 'value',
@@ -256,9 +251,16 @@ export function dashboardOutputSections(
   return sections
 }
 
-const hasOutputEdge = (edges: NetworkEdge[], node: string, port: number) =>
+const hasOutputEdge = (
+  edges: NetworkEdge[],
+  node: string,
+  ordinal: number,
+  port: string
+) =>
   edges.some(
     (edge) =>
       String(edge.source) === node &&
-      protocolEdgeHandles(edge).sourceHandle === `output-${port}`
+      (edge.source_handle !== undefined
+        ? edge.source_handle === port
+        : edge.source_output === ordinal)
   )

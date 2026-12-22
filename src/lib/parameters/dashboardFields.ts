@@ -8,7 +8,7 @@ import {
   type LeanStandardNode,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { parameterHandle, protocolEdgeHandles } from '../graph/handleIds'
+import { parameterHandle, portName } from '../graph/handleIds'
 import { parameterAtPath, parameterPathLabel } from './parameterPorts'
 import {
   isBooleanParameter,
@@ -113,7 +113,22 @@ function collectFields(
   for (const edge of Object.values(graph.edges)) {
     const key = String(edge.target)
     const handles = incoming.get(key) ?? new Set<string>()
-    handles.add(protocolEdgeHandles(edge).targetHandle)
+    const node = graph.nodes[key]
+    if (!node) continue
+    const index = edge.target_input
+    const id =
+      edge.target_handle ??
+      (index === undefined
+        ? undefined
+        : isSubGraphNodeDefinition(node)
+          ? node.group_ports?.inputs[index]
+          : undefined)
+    if (id !== undefined) handles.add(id)
+    else if (index !== undefined && !isSubGraphNodeDefinition(node)) {
+      const definition = findDefinition?.(node.type)
+      if (definition?.inputs?.[index] !== undefined)
+        handles.add(portName(definition, 'inputs', index))
+    }
     incoming.set(key, handles)
   }
 
@@ -131,17 +146,13 @@ function collectFields(
 
     const connected = incoming.get(key)
     const blocked = boundary?.blocked?.filter((binding) => binding.node === id)
-    const connectedTo = (port: string | undefined, handle?: string) =>
+    const connectedTo = (port: string | undefined) =>
+      port !== undefined &&
       !boundary?.includeOccupied &&
-      ((handle !== undefined && connected?.has(handle)) ||
-        blocked?.some(
-          (binding) => binding.port === port || binding.port === handle
-        ))
-    const visible = (port: string | undefined, handle?: string) =>
-      !permitted ||
-      permitted.some(
-        (binding) => binding.port === port || binding.port === handle
-      )
+      (connected?.has(port) ||
+        blocked?.some((binding) => binding.port === port))
+    const visible = (port: string | undefined) =>
+      !permitted || permitted.some((binding) => binding.port === port)
     const path = [
       ...parents,
       { key: id, name: node.name || node.stable_id || node.type },
@@ -163,7 +174,7 @@ function collectFields(
           {
             includeOccupied: boundary?.includeOccupied,
             blocked: inputs.filter((_binding, index) =>
-              connectedTo(portAt(index), `input-${index}`)
+              connectedTo(portAt(index))
             ),
           },
           includeNested
@@ -171,8 +182,7 @@ function collectFields(
       }
       const open = inputs.filter(
         (_binding, index) =>
-          visible(portAt(index)) &&
-          !connectedTo(portAt(index), `input-${index}`)
+          visible(portAt(index)) && !connectedTo(portAt(index))
       )
       return open.length
         ? collectFields(node.value.workflow, path, findDefinition, undefined, {
@@ -186,7 +196,7 @@ function collectFields(
       node,
       findDefinition?.(node.type),
       nodePath,
-      (handle, port) => visible(port, handle) && !connectedTo(port, handle),
+      (port) => visible(port) && !connectedTo(port),
       requested?.filter((field) => field.node_path.length === path.length)
     )
     return fields.length
@@ -205,7 +215,7 @@ function editableFields(
   node: LeanStandardNode,
   definition: StandardNodeDefinition | undefined,
   nodePath: string[],
-  isAvailable: (handle: string, port: string) => boolean,
+  isAvailable: (port: string) => boolean,
   selected?: DashboardInputSource[]
 ) {
   const tree = node.configuration
@@ -215,7 +225,6 @@ function editableFields(
     if (!exposure.input) continue
     const handle = parameterHandle('input', exposure.path)
     candidates.set(JSON.stringify(exposure.path), {
-      handle,
       port: handle,
       path: exposure.path,
       type: exposure.type,
@@ -230,15 +239,14 @@ function editableFields(
     )
       return
     candidates.set(JSON.stringify(argument.configuration_path), {
-      handle: `input-${index}`,
-      port: argument.port_id ?? argument.name ?? `arg-${argumentIndex}`,
+      port: portName(definition, 'inputs', index),
       path: argument.configuration_path,
       type: argument.type,
     })
   })
 
   return [...candidates].flatMap(([pathKey, candidate]) => {
-    if (!isAvailable(candidate.handle, candidate.port)) return []
+    if (!isAvailable(candidate.port)) return []
     const match = selected?.find(
       (field) => JSON.stringify(field.configuration_path) === pathKey
     )
@@ -257,7 +265,7 @@ function editableFields(
         : []
     return [
       {
-        key: candidate.handle,
+        key: candidate.port,
         source: { node_path: nodePath, configuration_path: candidate.path },
         label: match?.label ?? parameterPathLabel(candidate.path),
         leaf,
@@ -273,8 +281,6 @@ function editableFields(
 }
 
 type InputCandidate = {
-  /** Canvas handle an incoming edge would use. */
-  handle: string
   port: string
   path: string[]
   type: string
