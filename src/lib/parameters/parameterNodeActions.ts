@@ -7,7 +7,7 @@ import { toastState } from '../stores/toastsStore.svelte'
 export const legacyParameterResourceUnavailable = (): string | undefined => {
   if (!workflowService.enabled)
     return 'Configure a backend to open this parameter resource'
-  if (!workflowService.operations.includes('read_parameters'))
+  if (!workflowService.parameterOperations.includes('read_parameters'))
     return 'The active backend does not support parameter editing'
 }
 

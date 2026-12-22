@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import {
   chmod,
+  link,
   lstat,
+  mkdir,
   mkdtemp,
   readFile,
   realpath,
@@ -41,7 +43,7 @@ export async function readLocalWorkflow(
 export async function saveLocalWorkflow(
   target: LocalWorkflowTarget,
   content: string,
-  expectedRevision?: string
+  expectedRevision?: string | null
 ): Promise<LocalWorkflowSource> {
   const { directory, fileName } = target
   if (
@@ -61,10 +63,24 @@ export async function saveLocalWorkflow(
     throw new Error('This workflow is already being saved.')
   pendingSaves.add(file)
   let temporary: string | undefined
+  let locked = false
+  const lock = join(root, `.${fileName}.coral-lock`)
   try {
+    try {
+      await mkdir(lock)
+      locked = true
+    } catch (error) {
+      if (error.code === 'EEXIST')
+        throw new Error(
+          'This workflow is already being saved by another Coral instance.'
+        )
+      throw error
+    }
     const before = await lstat(file).catch((error) => {
       if (error.code !== 'ENOENT') throw error
     })
+    if (expectedRevision === null && before)
+      throw new Error('A file already exists at that path. Choose a new name.')
     if (before && !before.isFile())
       throw new Error('Expected a regular workflow file.')
     const data = Buffer.from(content, 'utf8')
@@ -72,7 +88,7 @@ export async function saveLocalWorkflow(
     const staged = join(temporary, 'contents')
     await writeFile(staged, data)
     if (before) await chmod(staged, before.mode & 0o777)
-    if (expectedRevision !== undefined) {
+    if (typeof expectedRevision === 'string') {
       const current =
         before &&
         (await readFile(file).catch((error) => {
@@ -85,11 +101,20 @@ export async function saveLocalWorkflow(
       )
         throw new Error('Workflow changed on disk. Reopen it or save a copy.')
     }
-    await rename(staged, file)
+    if (expectedRevision === null) {
+      await link(staged, file).catch((error) => {
+        if (error.code === 'EEXIST')
+          throw new Error(
+            'A file already exists at that path. Choose a new name.'
+          )
+        throw error
+      })
+    } else await rename(staged, file)
     return { directory: root, fileName, revision: revision(data) }
   } finally {
     if (temporary)
       await rm(temporary, { recursive: true, force: true }).catch(() => {})
     pendingSaves.delete(file)
+    if (locked) await rm(lock, { recursive: true, force: true })
   }
 }
