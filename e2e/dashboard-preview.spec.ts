@@ -216,10 +216,34 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
     await expect(dashboard).toBeHidden()
     expect((await savedViews()).main.name).toBe('Saved summary')
 
+    await page
+      .getByRole('complementary', { name: 'Workflow actions' })
+      .getByRole('button', { name: 'Settings', exact: true })
+      .click()
+    await page
+      .getByRole('button', { name: 'Frontend Settings', exact: true })
+      .click()
+    const settings = page.locator('#frontend-settings-modal')
+    await settings.locator('summary').filter({ hasText: 'Shortcuts' }).click()
+    await settings
+      .getByRole('combobox', { name: 'Undo shortcut' })
+      .selectOption('Mod+J')
+    await settings
+      .getByRole('combobox', { name: 'Redo shortcut' })
+      .selectOption('Mod+K')
+    await settings.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(settings).toBeHidden()
+
     await actions
       .getByRole('button', { name: 'Dashboard editor', exact: true })
       .click()
     await undo()
+    await expect(currentView).toHaveText('Saved summary')
+    await page.keyboard.press('ControlOrMeta+j')
+    await expect(currentView).toHaveText('Summary')
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect(currentView).toHaveText('Saved summary')
+    await page.keyboard.press('ControlOrMeta+j')
     await expect(currentView).toHaveText('Summary')
     await page.keyboard.press('Escape')
     await expect(dashboard).toBeHidden()

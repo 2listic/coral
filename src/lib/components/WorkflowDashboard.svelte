@@ -58,6 +58,8 @@
     type WorkflowDocument,
   } from '../types/executionService'
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
+  import { historyShortcut } from '../shortcuts'
+  import { frontendSettingsState } from '../stores/frontendSettings.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import {
@@ -783,17 +785,17 @@
   function handleDashboardKeydown(event: KeyboardEvent) {
     if (!shown || !dialog.open) return
     event.stopPropagation()
-    if (!editing || event.altKey || !(event.metaKey || event.ctrlKey)) return
     if (
-      event.target instanceof HTMLElement &&
-      (event.target.isContentEditable ||
-        event.target.closest('input, textarea, select'))
+      !editing ||
+      [confirmationModalId, settingsModalId, editModalId].some((id) =>
+        getModal(id)?.isVisible()
+      )
     )
       return
-    const key = event.key.toLowerCase()
-    if (key !== 'z' && key !== 'y') return
+    const action = historyShortcut(event, frontendSettingsState.shortcuts)
+    if (!action) return
     event.preventDefault()
-    restoreLayout(key === 'y' || event.shiftKey ? 'redo' : 'undo')
+    restoreLayout(action)
   }
 
   const toggleMode = () =>

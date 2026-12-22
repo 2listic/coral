@@ -36,6 +36,10 @@
     <Button size="small" onclick={() => (bindings = { ...defaultShortcuts })}
       >Reset shortcuts</Button
     >
+    <small class="scope">
+      Undo and Redo follow the active graph or dashboard editor. Selection and
+      deletion apply to the graph only.
+    </small>
     {#each Object.keys(choices) as key (key)}
       {@const action = key as ShortcutAction}
       <label>
@@ -81,6 +85,9 @@
   }
   strong {
     overflow-wrap: anywhere;
+  }
+  .scope {
+    grid-column: 1/-1;
   }
   label {
     grid-column: 1/-1;
