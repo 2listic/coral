@@ -94,7 +94,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await page.getByTitle('Settings', { exact: true }).click()
     await expect(
       page.getByRole('button', { name: 'Backend Settings', exact: true })
-    ).toBeDisabled()
+    ).toHaveCount(0)
     await page.getByTitle('Settings', { exact: true }).click()
     await app.evaluate(({ ipcMain }, origin) => {
       const expected = ['run/dataset.vtu', 'run/scene.pvsm']

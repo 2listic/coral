@@ -96,13 +96,7 @@ for (const { withFile, destination, label } of cases) {
           { timeout: 15000 }
         )
         .toBe(true)
-      await app.evaluate(({ dialog }, file) => {
-        dialog.showOpenDialog = async () => ({
-          canceled: false,
-          filePaths: [file],
-        })
-      }, network)
-      await menu('Import / Export', 'Import Graph')
+      await page.getByTestId('import-graph-input').setInputFiles(network)
       await expect(page.getByText('New graph was loaded').last()).toBeVisible()
       await menu('Settings', 'Backend Settings')
       const settings = page.locator('#settings-modal')
@@ -149,3 +143,381 @@ for (const { withFile, destination, label } of cases) {
     }
   })
 }
+
+test('offers executable targets from the draft hosts', async ({}, info) => {
+  const xdg = info.outputPath('configuration')
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: xdg,
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    const addHost = settings.getByRole('combobox', {
+      name: 'Add setting to Hosts',
+      exact: true,
+    })
+    const addExecutable = settings.getByRole('combobox', {
+      name: 'Add setting to Executables',
+      exact: true,
+    })
+    const addSection = async (
+      label: string,
+      type: string,
+      select = addHost
+    ) => {
+      await select.selectOption({ label: type })
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(label)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await expect(addExecutable).toBeDisabled()
+    await addSection('local', 'Host')
+    await expect(addExecutable).toBeEnabled()
+    await addSection('worker', 'Host')
+    const workerSummary = settings
+      .locator('summary')
+      .filter({ hasText: /^worker/ })
+    await workerSummary.locator('span').first().click()
+    const worker = workerSummary.locator('..')
+    for (const field of ['workdir', 'rundir']) {
+      const directory = worker.getByLabel(field, { exact: true })
+      await directory.fill(info.outputPath('worker', field))
+      await directory.press('Tab')
+    }
+    await addSection('solver', 'Executable', addExecutable)
+    await settings.locator('summary').filter({ hasText: 'solver' }).click()
+    const target = settings.getByRole('combobox', {
+      name: 'target',
+      exact: true,
+    })
+    await expect(target.locator('option')).toHaveText(['local', 'worker'])
+    await target.selectOption('local')
+    await expect(
+      settings.getByRole('button', {
+        name: 'Delete section local',
+        exact: true,
+      })
+    ).toHaveCount(0)
+    await settings
+      .getByRole('button', { name: 'Rename section worker', exact: true })
+      .click()
+    await settings
+      .getByRole('textbox', { name: 'New section name' })
+      .fill('compute')
+    await settings.getByRole('button', { name: 'Rename', exact: true }).click()
+    await expect(target.locator('option')).toHaveText(['local', 'compute'])
+    await settings
+      .getByRole('button', { name: 'Delete section compute', exact: true })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await expect(target.locator('option')).toHaveText(['local'])
+    await expect(target).toHaveValue('local')
+  } finally {
+    await app.close()
+  }
+})
+
+test('explains each field from the backend schema', async ({}, info) => {
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: info.outputPath('configuration'),
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    const addSection = async (name: string, type: string, under: string) => {
+      await settings
+        .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
+        .selectOption({ label: type })
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await addSection('local', 'Host', 'Hosts')
+    await addSection('solver', 'Executable', 'Executables')
+    const solver = settings.locator('summary').filter({ hasText: /^solver/ })
+    await expect(solver).toContainText('Executable')
+    await solver.locator('span').first().click()
+
+    const about = settings.getByRole('button', {
+      name: 'About binary',
+      exact: true,
+    })
+    const help = settings.getByRole('tooltip')
+    await expect(help).toHaveCount(0)
+    await about.hover()
+    await expect(help).toBeVisible()
+    await expect(help).toContainText(
+      'Absolute path on the selected host to the executable.'
+    )
+    await expect(help).toContainText('An absolute path, starting with /.')
+    await expect(help).toContainText('e.g. /usr/bin/python3')
+    await page.mouse.move(0, 0)
+    await expect(help).toBeHidden()
+
+    await about.focus()
+    await expect(help).toBeVisible()
+    await about.press('Escape')
+    await expect(help).toBeHidden()
+
+    await expect(
+      settings.getByRole('textbox', { name: 'binary', exact: true })
+    ).toHaveAttribute('placeholder', '/usr/bin/python3')
+    const addToSolver = settings.getByRole('combobox', {
+      name: 'Add setting to Executables / solver',
+      exact: true,
+    })
+    await expect(addToSolver.locator('option')).toContainText([
+      'display_name (Text) — Name shown for this executable in the palette.',
+    ])
+    await addToSolver.selectOption({
+      label:
+        'environment (Section) — Environment variables passed to the executable and its MPI launcher.',
+    })
+    await settings
+      .getByRole('textbox', { name: 'Section name' })
+      .fill('environment')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    const addVariable = settings.getByRole('combobox', {
+      name: 'Add setting to Executables / solver / environment',
+      exact: true,
+    })
+    await expect(
+      addVariable.locator('option').filter({ hasText: /^Text$/ })
+    ).toHaveCount(1)
+
+    // An argument has no help of its own: no ⓘ, not the tree format's text.
+    await addToSolver.selectOption({
+      label:
+        'argv (Section) — Ordered arguments numbered consecutively from zero, one string per argument.',
+    })
+    await settings.getByRole('textbox', { name: 'Section name' }).fill('argv')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings
+      .getByRole('combobox', {
+        name: 'Add setting to Executables / solver / argv',
+        exact: true,
+      })
+      .selectOption({ label: 'Text' })
+    await settings.getByRole('textbox', { name: 'Parameter name' }).fill('0')
+    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await settings
+      .locator('summary')
+      .filter({ hasText: /^argv/ })
+      .locator('span')
+      .first()
+      .click()
+    await expect(
+      settings.getByRole('textbox', { name: '0', exact: true })
+    ).toBeVisible()
+    await expect(
+      settings.getByRole('button', { name: 'About 0', exact: true })
+    ).toHaveCount(0)
+  } finally {
+    await app.close()
+  }
+})
+
+test('shows the problems beside their fields once Save is pressed', async ({}, info) => {
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: info.outputPath('configuration'),
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    const addSection = async (name: string, type: string, under: string) => {
+      await settings
+        .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
+        .selectOption({ label: type })
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await addSection('local', 'Host', 'Hosts')
+    await addSection('solver', 'Executable', 'Executables')
+    await settings
+      .locator('summary')
+      .filter({ hasText: /^solver/ })
+      .locator('span')
+      .first()
+      .click()
+    const binary = settings.getByRole('textbox', {
+      name: 'binary',
+      exact: true,
+    })
+    // The footer count sits beside its link; section headers have their own.
+    const showFirst = settings.getByRole('button', { name: 'Show the first' })
+    const count = settings.locator('p').filter({
+      has: page.getByRole('button', { name: 'Show the first' }),
+    })
+
+    // Nothing is marked while the user fills the new entries in.
+    await expect(binary).not.toHaveAttribute('aria-invalid')
+    await expect(showFirst).toHaveCount(0)
+
+    await settings
+      .getByRole('button', { name: /^Save to / })
+      .first()
+      .click()
+    await expect(binary).toHaveAttribute('aria-invalid', 'true')
+    const problemId = await binary.getAttribute('aria-describedby')
+    await expect(settings.locator(`[id="${problemId}"]`)).toHaveText(
+      'An absolute path, starting with /.'
+    )
+    const before = Number((await count.textContent())?.match(/\d+/)?.[0])
+
+    // The problems follow the edits: a fixed field loses its message at once.
+    await binary.fill('/usr/bin/python3')
+    await expect(binary).not.toHaveAttribute('aria-invalid')
+    await expect(settings.locator(`[id="${problemId}"]`)).toHaveCount(0)
+    await expect(count).toHaveText(new RegExp(`^${before - 1} problems?`))
+  } finally {
+    await app.close()
+  }
+})
+
+test('marks the required fields and adds the fields a choice requires', async ({}, info) => {
+  const app = await electron.launch({
+    args: [process.cwd(), '--no-sandbox'],
+    env: {
+      ...process.env,
+      E2E_TEST: '1',
+      ELECTRON_USERDATA: info.outputPath('userdata'),
+      XDG_CONFIG_HOME: info.outputPath('configuration'),
+      XDG_STATE_HOME: info.outputPath('state'),
+      DEALIIX_CONFIGURATION: '',
+      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        resolve('backend/orchestrator'),
+      ]),
+    },
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page
+      .getByRole('menu')
+      .getByRole('button', { name: 'Backend Settings', exact: true })
+      .click()
+    const settings = page.locator('#settings-modal')
+    // An option is picked by its label, or by its value: `<name>:<type>` for a
+    // named entry, the type alone for an entry the user names.
+    const addSection = async (
+      name: string,
+      option: string | { label: string },
+      under: string
+    ) => {
+      await settings
+        .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
+        .selectOption(option)
+      await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
+      await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    const section = (name: string) =>
+      settings.locator('details').filter({
+        has: page
+          .locator('summary')
+          .filter({ hasText: new RegExp(`^${name}`) }),
+      })
+    const expand = (name: string) =>
+      settings
+        .locator('summary')
+        .filter({ hasText: new RegExp(`^${name}`) })
+        .locator('span')
+        .first()
+        .click()
+    await addSection('local', { label: 'Host' }, 'Hosts')
+    await addSection('solver', { label: 'Executable' }, 'Executables')
+    await expand('solver')
+
+    // An empty required field is marked until it holds a valid value.
+    const binary = settings.getByRole('textbox', {
+      name: 'binary',
+      exact: true,
+    })
+    const binaryRow = settings.locator('.param-leaf').filter({
+      has: page.getByRole('textbox', { name: 'binary', exact: true }),
+    })
+    await expect(binary).toHaveAttribute('aria-required', 'true')
+    await expect(binaryRow.getByText('required', { exact: true })).toBeVisible()
+    await binary.fill('/usr/bin/python3')
+    await expect(binary).not.toHaveAttribute('aria-required')
+    await expect(binaryRow.getByText('required', { exact: true })).toHaveCount(
+      0
+    )
+
+    // A new output port gains the fields its first type requires...
+    await addSection('outputs', 'outputs:section', 'Executables / solver')
+    await expand('outputs')
+    await addSection(
+      'result',
+      { label: 'Port' },
+      'Executables / solver / outputs'
+    )
+    await expand('result')
+    // The sections around the port hold its summary too; the port's own is innermost.
+    const port = section('result').last()
+    await expect(port.getByRole('combobox', { name: 'type' })).toHaveValue(
+      'file'
+    )
+    await expect(port.getByRole('textbox', { name: 'path' })).toHaveAttribute(
+      'aria-required',
+      'true'
+    )
+
+    // ...and those of the type it changes to; the old ones stay.
+    await port.getByRole('combobox', { name: 'type' }).selectOption('int')
+    await expect(
+      port.locator('summary').filter({ hasText: /^from/ })
+    ).toHaveCount(1)
+    await expect(port.getByRole('textbox', { name: 'path' })).toBeVisible()
+  } finally {
+    await app.close()
+  }
+})

@@ -20,14 +20,25 @@
   } from '../types/parameterTypes'
   import {
     allowsConfigurationEntry,
+    completeConfigurationEntries,
+    configurationEntryIssue,
     configurationEntryAlternatives,
     configurationEntryHints,
     configurationEntryRules,
+    configurationFieldHelp,
+    configurationKeyChoices,
+    configurationKeyRules,
+    configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
+    joinConfigurationEntryRules,
     preservesConfiguration,
     seedConfigurationSection,
+    type ConfigurationFieldHelp,
+    type ConfigurationProblem,
   } from '../parameters/configurationSchema'
+  import ConfigurationError from './ConfigurationError.svelte'
+  import FieldHelp from './FieldHelp.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
   import {
     isBooleanParameter,
@@ -74,6 +85,12 @@
     primitive?: boolean
     /** Title of the card holding the fields outside any section; none when omitted. */
     rootHeading?: string
+    /** Failures of the tree, each shown under the entry it concerns. */
+    problems?: ConfigurationProblem[]
+    /** Paths of empty fields that still need a value, each marked "required". */
+    requiredBlanks?: string[][]
+    /** Add the entries the schema requires after a section is added or a choice changes. */
+    completeRequiredEntries?: boolean
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -96,8 +113,72 @@
     exposures = [],
     primitive = false,
     rootHeading,
+    problems = [],
+    requiredBlanks = [],
+    completeRequiredEntries = false,
     onExposureChange,
   }: Props = $props()
+
+  let view = $state<HTMLDivElement>()
+
+  // A problem shows on the deepest entry of its path that exists, so a
+  // required entry still missing is reported on its section.
+  const shownProblems = $derived(
+    problems.map(({ path, message }) => {
+      let node: unknown = parameters
+      let depth = 0
+      while (
+        depth < path.length &&
+        isParameterTree(node) &&
+        Object.hasOwn(node, path[depth])
+      )
+        node = node[path[depth++]]
+      return { path: path.slice(0, depth), message }
+    })
+  )
+
+  const problemsAt = (path: string[]) => [
+    ...new Set(
+      shownProblems
+        .filter(
+          (problem) =>
+            problem.path.length === path.length &&
+            path.every((part, index) => problem.path[index] === part)
+        )
+        .map(({ message }) => message)
+    ),
+  ]
+
+  const requiredKeys = $derived(
+    new Set(requiredBlanks.map((path) => JSON.stringify(path)))
+  )
+
+  /** Problems on a section and on everything inside it. */
+  const problemsWithin = (path: string[]) =>
+    shownProblems.filter((problem) =>
+      path.every((part, index) => problem.path[index] === part)
+    ).length
+
+  /**
+   * Opens the sections around the first problem on screen, scrolls to it and
+   * focuses the field or section it describes.
+   */
+  export function showFirstProblem() {
+    const problem = view?.querySelector<HTMLElement>('.field-problems')
+    if (!problem) return
+    for (
+      let section = problem.closest('details');
+      section;
+      section = section.parentElement?.closest('details') ?? null
+    )
+      section.open = true
+    problem.scrollIntoView({ block: 'center' })
+    view
+      ?.querySelector<HTMLElement>(
+        `[aria-describedby="${CSS.escape(problem.id)}"]`
+      )
+      ?.focus({ preventScroll: true })
+  }
 
   const isHiddenEntry = (path: string[], key: string) =>
     primitive && path.length === 0 && key === 'value'
@@ -254,10 +335,13 @@
   let settingType = $state<SettingType>('text')
   let settingValue = $state('')
   let settingSelection = $state<SelectionValue>({ choices: [''], value: '' })
+  const settingKeyChoices = $derived(
+    initialSetting(settingChoice?.schema, settingType).keyChoices
+  )
   let sectionAction = $state<keyof typeof sectionActions>('duplicate')
   const sectionForm = $derived(sectionActions[sectionAction])
   let sectionName = $state('')
-  let sectionError = $state('')
+  let sectionError = $state.raw<Error>()
   let sectionKey = ''
   let sectionPath: string[] = []
   const editorId = $props.id()
@@ -329,7 +413,7 @@
     sectionAction = action
     sectionName =
       action === 'rename' ? key : action === 'duplicate' ? `${key}_copy` : ''
-    sectionError = ''
+    sectionError = undefined
     getModal(sectionModalId)?.open()
   }
 
@@ -345,37 +429,53 @@
     const defaultLeaf = isParameterLeaf(hints?.hint.default)
       ? hints.hint.default
       : undefined
+    const keyChoices =
+      configurationSchema !== undefined && schema !== undefined
+        ? configurationKeyChoices(configurationSchema, schema, parameters)
+        : undefined
     const choices =
-      Array.isArray(options) &&
+      keyChoices ??
+      (Array.isArray(options) &&
       options.every((option) => typeof option === 'string')
         ? options
-        : (defaultLeaf?.editor?.choices ?? [])
+        : (defaultLeaf?.editor?.choices ?? []))
+    const defaultValue =
+      hints?.value.const ?? hints?.value.default ?? defaultLeaf?.value
     const preset =
-      hints?.value.const ??
-      hints?.value.default ??
-      defaultLeaf?.value ??
-      choices[0]
+      typeof defaultValue === 'string' &&
+      (keyChoices === undefined || keyChoices.includes(defaultValue))
+        ? defaultValue
+        : choices[0]
     const value =
       typeof preset === 'string'
         ? preset
         : type === 'selection'
           ? ''
           : settingTypes[type].value
-    return { value, choices }
+    return { value, choices, keyChoices }
   }
 
-  function schemaSelections(path: string[]) {
+  function fieldHelp(path: string[], key: string): ConfigurationFieldHelp {
+    return configurationSchema === undefined
+      ? {}
+      : configurationFieldHelp(configurationSchema, path, key, parameters)
+  }
+
+  function schemaSelections(path: string[], tree: ParameterTree) {
     const root = configurationSchema
     const selections: Record<string, string[] | undefined> = Object.create(null)
     if (root === undefined) return selections
-    for (const { name, schema } of configurationEntryRules(root, path)) {
-      if (!name || configurationSettingType(root, schema) !== 'selection')
-        continue
-      const { choices } = initialSetting(schema, 'selection')
-      if (choices.length) {
-        selections[name] = [
-          ...new Set([...(selections[name] ?? []), ...choices]),
-        ]
+    const rules = configurationEntryRules(root, path)
+    for (const [key, leaf] of Object.entries(tree)) {
+      if (!isParameterLeaf(leaf)) continue
+      for (const { schema } of configurationKeyRules(rules, key)) {
+        if (configurationSettingType(root, schema) !== 'selection') continue
+        const { choices, keyChoices } = initialSetting(schema, 'selection')
+        if (keyChoices !== undefined || choices.length) {
+          selections[key] = [
+            ...new Set([...(selections[key] ?? []), ...choices]),
+          ]
+        }
       }
     }
     return selections
@@ -387,8 +487,20 @@
     choices: string[],
     schema?: ConfigurationSchema
   ): ParameterLeaf {
+    const dynamicChoices =
+      configurationSchema !== undefined && schema !== undefined
+        ? configurationKeyChoices(configurationSchema, schema, parameters)
+        : undefined
+    const storedType =
+      type === 'selection' &&
+      dynamicChoices !== undefined &&
+      configurationSchema !== undefined &&
+      schema !== undefined &&
+      configurationEntryHints(configurationSchema, schema).kind !== 'selection'
+        ? 'text'
+        : type
     const setting: ParameterLeaf =
-      type === 'selection'
+      storedType === 'selection'
         ? {
             value,
             default_value: value,
@@ -400,9 +512,9 @@
             value,
             default_value: value,
             documentation: '',
-            editor: { kind: settingTypes[type].kind },
-            pattern: settingTypes[type].pattern,
-            pattern_description: settingTypes[type].pattern,
+            editor: { kind: settingTypes[storedType].kind },
+            pattern: settingTypes[storedType].pattern,
+            pattern_description: settingTypes[storedType].pattern,
             __extra: true,
           }
     if (configurationSchema === undefined || schema === undefined)
@@ -413,21 +525,45 @@
     }
   }
 
+  /** Builds a leaf the schema requires; being required, it is not deletable. */
+  function requiredLeaf(schema: ConfigurationSchema): ParameterLeaf {
+    const root = configurationSchema
+    const type =
+      (root !== undefined && configurationSettingType(root, schema)) || 'text'
+    const { value, choices } = initialSetting(schema, type)
+    const leaf =
+      type === 'selection' && !choices.length
+        ? createLeaf(type, 'option', ['option'], schema)
+        : createLeaf(type, value, choices, schema)
+    delete leaf.__extra
+    return leaf
+  }
+
+  /** Records a choice; in a settings draft, also adds the entries it now requires. */
+  function markChosen(sectionPath: string[]) {
+    if (completeRequiredEntries && configurationSchema !== undefined) {
+      const next = $state.snapshot(parameters) as ParameterTree
+      if (
+        completeConfigurationEntries(
+          configurationSchema,
+          next,
+          sectionPath,
+          requiredLeaf
+        ).length
+      ) {
+        setParameters(next)
+        return
+      }
+    }
+    markEdited()
+  }
+
   function draftEntry(choice: SettingChoice): ParameterNode {
     const root = configurationSchema
     if (choice.type === 'section') {
       const section =
         root !== undefined && choice.schema !== undefined
-          ? seedConfigurationSection(root, choice.schema, (schema) => {
-              const type = configurationSettingType(root, schema) ?? 'text'
-              const { value, choices } = initialSetting(schema, type)
-              const leaf =
-                type === 'selection' && !choices.length
-                  ? createLeaf(type, 'option', ['option'], schema)
-                  : createLeaf(type, value, choices, schema)
-              delete leaf.__extra
-              return leaf
-            })
+          ? seedConfigurationSection(root, choice.schema, requiredLeaf)
           : {}
       return typedAdditions ? { ...section, __extra: true } : section
     }
@@ -462,13 +598,17 @@
     if (root === undefined) return genericChoices
     const snapshot = $state.snapshot(parameters) as ParameterTree
     const choices: Record<string, SettingChoice> = {}
-    for (const rule of configurationEntryRules(root, path)) {
+    for (const rule of joinConfigurationEntryRules(
+      configurationEntryRules(root, path)
+    )) {
       const { name, pattern } = rule
       if (declaredSettingsOnly && !name) continue
       if (name && name in tree) continue
+      const { title, description } = configurationSchemaHelp(root, rule.schema)
+      // A native option holds one line: the description's first sentence.
+      const summary = description?.split(/(?<=\.)\s/)[0] ?? title
       for (const schema of configurationEntryAlternatives(root, rule.schema)) {
         const { leaf, hint } = configurationEntryHints(root, schema)
-        const title = typeof hint.title === 'string' ? hint.title : undefined
         const preferred =
           configurationSettingType(root, schema) ?? (name ? 'text' : undefined)
         for (const { type, label } of genericChoices) {
@@ -482,7 +622,9 @@
             continue
           const choice = {
             type,
-            label: title ?? (name ? `${name} (${label})` : label),
+            label: name
+              ? `${name} (${label})${summary ? ` — ${summary}` : ''}`
+              : (title ?? label),
             name,
             pattern,
             schema,
@@ -574,7 +716,7 @@
       }
       getModal(sectionModalId)?.close()
     } catch (error) {
-      sectionError = error instanceof Error ? error.message : String(error)
+      sectionError = error instanceof Error ? error : new Error(String(error))
     }
   }
 
@@ -611,12 +753,13 @@
       }
     }
     if (configurationSchema !== undefined) {
+      if (settingChoice?.name && settingChoice.name !== name)
+        throw new Error(`Enter “${settingChoice.name}” for the field name.`)
       if (
-        (settingChoice?.name && settingChoice.name !== name) ||
-        (settingChoice?.pattern &&
-          !new RegExp(settingChoice.pattern, 'u').test(name))
+        settingChoice?.pattern &&
+        !new RegExp(settingChoice.pattern, 'u').test(name)
       )
-        throw new Error('Choose a name allowed by the configuration schema.')
+        throw new Error(`The field name must match ${settingChoice.pattern}.`)
       if (
         !allowsConfigurationEntry(
           configurationSchema,
@@ -628,22 +771,26 @@
         )
       ) {
         delete entry.__extra
-        if (
-          !allowsConfigurationEntry(
-            configurationSchema,
-            next,
-            sectionPath,
-            name,
-            entry,
-            section
-          )
+        const issue = configurationEntryIssue(
+          configurationSchema,
+          next,
+          sectionPath,
+          name,
+          entry,
+          section,
+          settingChoice?.schema
         )
-          throw new Error(
-            `The configuration schema does not allow “${name}” here with these settings.`
-          )
+        if (issue) throw issue
       }
     }
     parent[name] = entry
+    if (section && completeRequiredEntries && configurationSchema !== undefined)
+      completeConfigurationEntries(
+        configurationSchema,
+        next,
+        [...sectionPath, name],
+        requiredLeaf
+      )
     setParameters(next)
   }
 
@@ -804,13 +951,13 @@
     return 'text'
   }
 
-  function updateBoolean(leaf: ParameterLeaf, event: Event) {
+  function updateBoolean(leaf: ParameterLeaf, event: Event, path: string[]) {
     leaf.value = (event.target as HTMLInputElement).checked ? 'true' : 'false'
-    markEdited()
+    markChosen(path)
   }
 </script>
 
-<div class="parameters-view">
+<div class="parameters-view" bind:this={view}>
   <div class="tree">
     {#snippet exposureHeader()}
       <div class="exposure-header" aria-hidden="true">
@@ -850,6 +997,12 @@
       {/if}
     {/snippet}
 
+    {#snippet problemList(messages: string[], id: string)}
+      <ul class="field-problems" {id}>
+        {#each messages as message (message)}<li>{message}</li>{/each}
+      </ul>
+    {/snippet}
+
     {#snippet resetSetting(path: string[], key: string)}
       <button
         type="button"
@@ -870,7 +1023,7 @@
       only: 'all' | 'leaves' | 'sections'
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
-      {@const schemaOptions = schemaSelections(path)}
+      {@const schemaOptions = schemaSelections(path, tree)}
       {@const canAdd =
         !readOnly && configurationSchema === undefined && isOpenSection(path)}
       <!-- Leaves before sections, as deal.II writes parameter files: a section's
@@ -899,6 +1052,9 @@
         {@const canReset =
           !readOnly && onReset && inheritedEntry(path, key) !== undefined}
         {#if isParameterLeaf(val)}
+          {@const help = fieldHelp(path, key)}
+          {@const documentation =
+            val.documentation || help.description || help.title}
           {@const exposure = exposureAt([...path, key])}
           {@const inputLocked = readOnly || Boolean(exposure?.input)}
           {@const inputType =
@@ -914,13 +1070,19 @@
           {/if}
           {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
-          <div class="param-leaf">
-            {#if val.documentation}
-              <span
-                class="param-doc"
-                class:extra={val.__extra}
-                title={val.documentation}>i</span
-              >
+          {@const rowProblems = problemsAt([...path, key])}
+          {@const problemId = rowProblems.length
+            ? `${fieldId}-problems`
+            : undefined}
+          {@const required = requiredKeys.has(JSON.stringify([...path, key]))}
+          <div class="param-leaf" class:invalid={!!problemId}>
+            {#if documentation || help.form || help.example}
+              <FieldHelp
+                name={key}
+                text={documentation}
+                {help}
+                extra={val.__extra}
+              />
             {:else}
               <span class="param-doc-space"></span>
             {/if}
@@ -931,7 +1093,7 @@
               for={toggle ? undefined : fieldId}
               class="param-name"
               class:extra={val.__extra}
-              title={val.documentation || undefined}>{key}</svelte:element
+              title={documentation}>{key}</svelte:element
             >
             {#if dropdownColumn}
               <span class="dropdown-cell">
@@ -951,11 +1113,11 @@
               {#if toggle}
                 <ToggleSwitch
                   ariaLabel={key}
-                  title={val.documentation || undefined}
+                  title={documentation}
                   size="small"
                   checked={val.value === 'true'}
                   disabled={inputLocked}
-                  onchange={(event) => updateBoolean(val, event)}
+                  onchange={(event) => updateBoolean(val, event, path)}
                 />
               {:else if inputType === 'selection'}
                 {@const declaredOptions = schemaOptions[key]}
@@ -965,11 +1127,14 @@
                   parameterSelectionOptions(tree, val)}
                 <select
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
+                  aria-required={required || undefined}
                   value={val.value}
                   disabled={inputLocked}
                   onchange={(e) => {
                     val.value = (e.target as HTMLSelectElement).value
-                    markEdited()
+                    markChosen(path)
                   }}
                 >
                   {#if (declaredOptions || val.selection_options) && !options.includes(val.value)}
@@ -982,8 +1147,12 @@
               {:else if inputType === 'number'}
                 <input
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
+                  aria-required={required || undefined}
                   type="number"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   min={val.editor?.minimum}
                   max={val.editor?.maximum}
@@ -1002,8 +1171,12 @@
               {:else if val.editor?.kind === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
                 <textarea
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
+                  aria-required={required || undefined}
                   rows="5"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   oninput={(event) => {
                     val.value = event.currentTarget.value
@@ -1013,14 +1186,21 @@
               {:else}
                 <input
                   id={fieldId}
+                  aria-invalid={problemId ? true : undefined}
+                  aria-describedby={problemId}
+                  aria-required={required || undefined}
                   type="text"
                   value={val.value}
+                  placeholder={help.example}
                   disabled={inputLocked}
                   oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
                     markEdited()
                   }}
                 />
+              {/if}
+              {#if required}
+                <small class="required-note">required</small>
               {/if}
               {#if exposure?.input && !readOnly}
                 <small
@@ -1067,10 +1247,40 @@
               {/if}
             </span>
           </div>
+          {#if problemId}
+            {@render problemList(rowProblems, problemId)}
+          {/if}
         {:else}
-          <details class:card={depth === 0} use:setInitialOpen={depth < 1}>
-            <summary class:extra={isExtraNode(val)}>
+          {@const help = fieldHelp(path, key)}
+          {@const sectionPath = [...path, key]}
+          {@const ownProblems = problemsAt(sectionPath)}
+          {@const problemCount = problemsWithin(sectionPath)}
+          {@const problemId = ownProblems.length
+            ? `${editorId}-section-${encodeURIComponent(JSON.stringify(sectionPath))}-problems`
+            : undefined}
+          <details
+            class:card={depth === 0}
+            class:has-problems={problemCount > 0}
+            use:setInitialOpen={depth < 1}
+          >
+            <summary
+              class:extra={isExtraNode(val)}
+              aria-describedby={problemId}
+            >
               <span>{key}</span>
+              {#if help.title && help.title.toLowerCase() !== key.toLowerCase()}
+                <span class="section-title">{help.title}</span>
+              {/if}
+              {#if problemCount}
+                <span class="problem-count"
+                  >{problemCount === 1
+                    ? '1 problem'
+                    : `${problemCount} problems`}</span
+                >
+              {/if}
+              {#if help.description}
+                <FieldHelp name={key} text={help.description} {help} />
+              {/if}
               {#if !declaredSettingsOnly}
                 <button
                   type="button"
@@ -1120,6 +1330,9 @@
               </span>
             </summary>
             <div class="section-content">
+              {#if problemId}
+                {@render problemList(ownProblems, problemId)}
+              {/if}
               {@render renderEntries(
                 val as ParameterTree,
                 depth + 1,
@@ -1153,6 +1366,9 @@
     {/snippet}
 
     <!-- Top level: one card for the fields outside any section, then one card per section. -->
+    {#if problemsAt([]).length}
+      {@render problemList(problemsAt([]), `${editorId}-problems`)}
+    {/if}
     {#if hasRootLeaves}
       <div class="card">
         {#if rootHeading}<h3 class="card-heading">{rootHeading}</h3>{/if}
@@ -1185,15 +1401,24 @@
         type="text"
         class="section-input"
         bind:value={sectionName}
-        oninput={() => (sectionError = '')}
-        aria-invalid={sectionError !== ''}
+        oninput={() => (sectionError = undefined)}
+        aria-invalid={!!sectionError}
         aria-describedby={sectionError ? sectionErrorId : undefined}
       />
     </label>
-    {#if (typedAdditions || configurationSchema !== undefined) && sectionAction === 'add-parameter' && settingType === 'selection'}
+    {#if sectionAction === 'add-parameter' && settingKeyChoices !== undefined}
+      <label class="section-field">
+        <span>Initial value</span>
+        <select class="section-input" bind:value={settingSelection.value}>
+          {#each settingKeyChoices as choice (choice)}
+            <option value={choice}>{choice}</option>
+          {/each}
+        </select>
+      </label>
+    {:else if (typedAdditions || configurationSchema !== undefined) && sectionAction === 'add-parameter' && settingType === 'selection'}
       <SelectionFields
         selection={settingSelection}
-        onEdit={() => (sectionError = '')}
+        onEdit={() => (sectionError = undefined)}
       />
     {:else if configurationSchema !== undefined && sectionAction === 'add-parameter'}
       <label class="section-field">
@@ -1211,9 +1436,9 @@
         {/if}
       </label>
     {/if}
-    {#if sectionError}<p id={sectionErrorId} role="alert">
-        {sectionError}
-      </p>{/if}
+    {#if sectionError}
+      <ConfigurationError error={sectionError} id={sectionErrorId} />
+    {/if}
     <div class="section-actions">
       <Button onclick={() => getModal(sectionModalId)?.close()}>Cancel</Button>
       <Button type="submit" variant="action">
@@ -1349,8 +1574,7 @@
   }
 
   summary.extra,
-  .param-name.extra,
-  .param-doc.extra {
+  .param-name.extra {
     color: var(--link-color);
   }
 
@@ -1400,6 +1624,7 @@
     opacity: 0.85;
   }
 
+  .required-note,
   .exposed-note {
     font-size: 0.7rem;
     font-style: italic;
@@ -1440,18 +1665,36 @@
     flex: 0 0 1.2rem;
   }
 
-  .param-doc {
-    flex: 0 0 auto;
-    width: 1.2rem;
-    height: 1.2rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--primary-color);
-    border: 1px solid var(--xy-edge-stroke, #555);
-    font-size: 0.7rem;
-    /* cursor: help; */
+  .param-leaf.invalid input[type='text'],
+  .param-leaf.invalid input[type='number'],
+  .param-leaf.invalid select,
+  .param-leaf.invalid textarea {
+    border-color: var(--problem-color);
+  }
+
+  /* Indented past the help button, under the field name. */
+  .field-problems {
+    margin: 0 0.25rem 0.35rem 1.95rem;
+    padding: 0;
+    list-style: none;
+    color: var(--problem-color);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  details.has-problems > summary {
+    box-shadow: inset 3px 0 0 var(--problem-color);
+  }
+
+  .problem-count {
+    color: var(--problem-color);
+    font-size: 0.85rem;
+    font-weight: normal;
+  }
+
+  .section-title {
+    font-weight: normal;
+    opacity: 0.7;
   }
 
   .section-modal {
@@ -1490,6 +1733,12 @@
   .add-setting:disabled {
     cursor: not-allowed;
     opacity: 0.5;
+  }
+
+  /* The + placeholder is what the closed button draws, so it stays centred;
+     the long entry labels read from the left. */
+  .add-setting option:not(:first-child) {
+    text-align: left;
   }
 
   .section-modal h2 {

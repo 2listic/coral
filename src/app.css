@@ -11,6 +11,8 @@
   --handle-color: #383838;
   --link-color: #1f6feb;
   --slider-bg: #ccc;
+  /* Text and outline of a field that fails its rules. */
+  --problem-color: #c62828;
 
   /* Button variants */
   --button-action-bg: #646cff;
@@ -34,6 +36,7 @@
   --handle-color: #646cff;
   --link-color: #58a6ff;
   --slider-bg: #555;
+  --problem-color: #ff7b72;
 
   color: var(--ternary-color);
 }

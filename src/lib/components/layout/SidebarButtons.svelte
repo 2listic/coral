@@ -7,7 +7,7 @@
     getNodesSnapshot,
     setNodes,
   } from '../../stores/nodes.svelte'
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { importGraphFromProtocol } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
@@ -46,7 +46,11 @@
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import GridIcon from '../icons/GridIcon.svelte'
-  import { useSvelteFlow } from '@xyflow/svelte'
+  import {
+    useNodesInitialized,
+    useSvelteFlow,
+    useViewportInitialized,
+  } from '@xyflow/svelte'
   import { parameterNodeEditorState } from '../../stores/parameterNodeEditor.svelte'
   import {
     obsolete,
@@ -54,6 +58,24 @@
   } from '../../stores/workflowService.svelte'
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
+  const nodesInitialized = useNodesInitialized()
+  const viewportInitialized = useViewportInitialized()
+  let fitImportedGeneration = $state<number>()
+
+  $effect(() => {
+    const generation = fitImportedGeneration
+    if (generation === undefined) return
+    if (
+      generation !== graphStackState.generation ||
+      graphStackState.canGoBack
+    ) {
+      fitImportedGeneration = undefined
+      return
+    }
+    if (!nodesInitialized.current || !viewportInitialized.current) return
+    fitImportedGeneration = undefined
+    untrack(() => void fitView({ maxZoom: 1 }))
+  })
 
   const loginModalId = 'login-modal'
   let backendSettings = $state<ReturnType<typeof Settings>>()
@@ -351,8 +373,10 @@
     console.log('imported graph edges', getEdges())
     toastState.add({ message: 'New graph was loaded' })
     if (getNodes().length) {
+      const generation = graphStackState.generation
       await tick()
-      await fitView({ maxZoom: 1 })
+      if (generation === graphStackState.generation)
+        fitImportedGeneration = generation
     }
   }
 
@@ -1167,11 +1191,12 @@
         label="Frontend Settings"
         onclick={() => frontendSettings?.open()}
       />
-      <SidebarGroupButtonItem
-        label="Backend Settings"
-        disabled={!workflowService.operations.includes('configure')}
-        onclick={() => backendSettings?.open()}
-      />
+      {#if workflowService.operations.includes('configure')}
+        <SidebarGroupButtonItem
+          label="Backend Settings"
+          onclick={() => backendSettings?.open()}
+        />
+      {/if}
       <SidebarGroupButtonItem
         label="Import settings from file"
         onclick={importSettingsFile}

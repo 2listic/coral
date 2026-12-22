@@ -10,6 +10,8 @@
   import SelectionFields from './SelectionFields.svelte'
   import { parameterHandle } from '../graph/handleIds'
   import ParametersView from './ParametersView.svelte'
+  import ConfigurationError from './ConfigurationError.svelte'
+  import { ConfigurationValidationError } from '../parameters/configurationSchema'
   import {
     parameterNodeEditorState,
     type FilePortField,
@@ -30,6 +32,7 @@
   import { workflowService } from '../stores/workflowService.svelte'
 
   const modalId = 'node-configuration-modal'
+  let configurationError = $state.raw<ConfigurationValidationError>()
   let document = $derived(parameterNodeEditorState.document)
   let readOnly = $derived(
     document?.kind === 'resource'
@@ -102,17 +105,24 @@
   }
 
   const save = async () => {
+    configurationError = undefined
     try {
       await parameterNodeEditorState.save()
       toastState.add({ message: 'Parameters saved', type: 'success' })
       // Saving ends the edit; on failure the modal stays open with the draft.
       getModal(modalId)?.close()
     } catch (error) {
-      toastState.add({
-        message:
-          error instanceof Error ? error.message : 'Failed to save parameters',
-        type: 'error',
-      })
+      if (error instanceof ConfigurationValidationError) {
+        configurationError = error
+      } else {
+        toastState.add({
+          message:
+            error instanceof Error
+              ? error.message
+              : 'Failed to save parameters',
+          type: 'error',
+        })
+      }
     }
   }
 
@@ -183,7 +193,10 @@
   id={modalId}
   closeOnBackdrop={false}
   beforeClose={confirmDiscard}
-  onClose={() => parameterNodeEditorState.close()}
+  onClose={() => {
+    configurationError = undefined
+    parameterNodeEditorState.close()
+  }}
 >
   {#if document}
     <div class="configuration-dialog">
@@ -198,6 +211,9 @@
             {document.preview.message}
           </p>{/if}
       {/if}
+      {#if configurationError}<ConfigurationError
+          error={configurationError}
+        />{/if}
       <div class="dialog-body">
         {@render blocks()}
       </div>

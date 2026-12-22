@@ -101,4 +101,26 @@ describe('registry configuration checks', () => {
       )
     ).toEqual({ healthy: configured('valid') })
   })
+
+  it('checks published choices against keys from the same configuration', () => {
+    const configuration_schema = {
+      properties: {
+        queue: {
+          properties: {
+            value: { type: 'string', 'x-coral-keys-of': ['Queues'] },
+          },
+        },
+      },
+    }
+    const template = (value: string) => ({
+      configuration_schema,
+      configuration: { queue: { value }, Queues: { short: {}, long: {} } },
+    })
+    const checked = checkRegistryConfiguration(
+      { available: template('short'), missing: template('retired') },
+      validator()
+    )
+    expect(checked).toHaveProperty('available')
+    expect(checked).not.toHaveProperty('missing')
+  })
 })
