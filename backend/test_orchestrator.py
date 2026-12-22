@@ -524,6 +524,50 @@ printf 'message to stderr' >&2
         self.assertEqual(len(uploads), 3)
         self.assertEqual(list(archive.iterdir()), [archive / "example.json"])
 
+    def test_profile_overlays_do_not_offer_or_accept_configure_validation(self):
+        profile = read(self.config)
+        header = self.exchange("describe", backend_profile=profile)["result"]["__backend"]
+        self.assertNotIn("configure_validation", header["features"])
+        denied = self.exchange(
+            "configure", backend_profile=profile, validate_only=True,
+            configuration_digest=header["configuration_digest"], configuration=profile["configuration"],
+        )
+        self.assertEqual(denied["error"]["code"], "invalid_request")
+        self.assertFalse(self.config.with_name(self.config.name + ".lock").exists())
+
+    def test_validate_only_checks_the_active_revision_without_writes_or_discovery(self):
+        before = self.config.read_bytes()
+        header = self.exchange("describe")["result"]["__backend"]
+        self.assertIn("configure_validation", header["features"])
+        settings = self.read_profile()
+        success = settings["Executables"]["Success"]
+        success["plugin"] = leaf("/plugin.so", "[Anything]", "")
+        del success["instance_file_ports"]
+        probe = self.root / "probe"
+        (self.root / "Success").write_text(f"#!/bin/sh\ntouch '{probe}'\n")
+        request = {"validate_only": True, "configuration_digest": header["configuration_digest"],
+                   "configuration": settings}
+        self.assertEqual(self.exchange("configure", **request)["result"], {"valid": True, "problems": []})
+        self.assertFalse(probe.exists())
+
+        settings["Hosts"]["local"]["rundir"]["value"] = str(self.runs)
+        success["target"]["value"] = "missing"
+        del success["binary"]
+        self.assertEqual(self.exchange("configure", **request)["result"], {
+            "valid": False, "problems": [
+                {"path": ["Executables", "Success", "binary"], "message": "This field is required."},
+                {"path": ["Executables", "Success", "target"], "message": "Choose a host defined in Hosts."},
+            ],
+        })
+        settings["Executables"]["Success"] = self.read_profile()["Executables"]["Success"]
+        result = self.exchange("configure", **request)["result"]
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["problems"][0]["path"], ["Hosts", "local", "rundir"])
+        request["configuration_digest"] = "sha256:" + "0" * 64
+        self.assertEqual(self.exchange("configure", **request)["error"]["code"], "stale_configuration")
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertFalse(self.config.with_name(self.config.name + ".lock").exists())
+
     def test_configure_reports_all_schema_errors_without_saving(self):
         before = self.config.read_bytes()
         header = self.exchange("describe")["result"]["__backend"]
@@ -570,6 +614,9 @@ printf 'message to stderr' >&2
             "configuration_digest": initial["configuration_digest"],
             "configuration": self.read_profile(),
         }
+        self.assertEqual(send("configure", validate_only=True, **request)["result"],
+                         {"valid": True, "problems": []})
+        self.assertFalse(path.parent.exists())
         updated = send("configure", **request)["result"]
         self.assertIn("orchestrator::Success", updated)
         expected = self.read_profile()

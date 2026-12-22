@@ -7,6 +7,7 @@ import re
 import tempfile
 from collections import Counter
 from collections.abc import Mapping
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
@@ -52,6 +53,7 @@ OPERATIONS = [
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
 LINKED_PROFILE_FEATURE = "linked_workflow_profiles"
+CONFIGURE_VALIDATION = "configure_validation"
 DIRECTORY_VARIABLES = ("workdir", "rundir", "workflowdir")
 REGISTRY_LABELS = (
     "display_name", "palette_section", "palette_subsection", "class_name",
@@ -87,6 +89,28 @@ class Error(Exception):
         super().__init__(message)
         self.code = code
         self.qualified_id = qualified_id
+
+
+class ConfigurationError(Error):
+    """Keep field paths for a validation reply and render the same issues on save."""
+    def __init__(self, problems):
+        self.problems = [{"path": list(path), "message": message} for path, message in problems]
+        super().__init__("invalid_configuration", "\n".join(
+            f"{' / '.join(path) or 'Configuration'}: {message}" for path, message in problems
+        ))
+
+
+def configuration_error(message, *path):
+    return ConfigurationError([(path, message)])
+
+
+@contextmanager
+def configuration_field(*path):
+    """Locate an error raised by a parser shared with workflow execution."""
+    try:
+        yield
+    except Error as error:
+        raise configuration_error(str(error), *path) from error
 
 
 def diagnostic(error, default_code):
@@ -195,8 +219,7 @@ def configuration_problems(tree):
             message = "Expected a valid parameter entry or section."
         if error.validator in {"pattern", "enum", "maxLength", "const", "x-coral-keys-of"}:
             message = error.schema.get("description", message)
-        location = " / ".join(map(str, path)) or "Configuration"
-        yield f"{location}: {message}"
+        yield tuple(map(str, path)), message
 
 
 def leaf(value, pattern, documentation):
@@ -350,10 +373,11 @@ def structured_hosts(group):
         address = record.get("address", "")
         options = record.get("ssh", {})
         if not address and options:
-            raise Error("invalid_configuration", f"Hosts.{name}: set address separately from SSH options")
+            raise configuration_error("Set an address to use SSH options.", "Hosts", name, "address")
         ssh = {**options, "host": address} if address else {}
         if address:
-            positive(ssh.get("port", "22"), f"Hosts.{name}.ssh.port", 65535)
+            with configuration_field("Hosts", name, "ssh", "port"):
+                positive(ssh.get("port", "22"), f"Hosts.{name}.ssh.port", 65535)
         workflow = record.get("workflowdir", "")
         parameters = record.get("parameter_directory", "")
         visualizer = record.get("visualizer_root", "")
@@ -369,19 +393,21 @@ def structured_hosts(group):
             except ValueError:
                 valid = False
             if not valid:
-                raise Error("invalid_configuration", f"{label}.visualizer_url requires an HTTP(S) base URL and visualizer_root")
+                raise configuration_error("Use an HTTP(S) base URL and set visualizer_root.", "Hosts", name, "visualizer_url")
         scheduler = record.get("scheduler", "none")
         mpi = record.get("mpi", {})
-        launcher = mpi_launcher(
-            mpi.get("launcher", "srun" if scheduler == "slurm" else "mpirun"),
-            f"{label}.mpi.launcher",
-        )
+        with configuration_field("Hosts", name, "mpi", "launcher"):
+            launcher = mpi_launcher(
+                mpi.get("launcher", "srun" if scheduler == "slurm" else "mpirun"),
+                f"{label}.mpi.launcher",
+            )
         coral_mode = mpi.get("coral_mode", "backend")
         slurm = record.get("slurm", {})
         if "slurm" in record and scheduler != "slurm":
-            raise Error("invalid_configuration", f"{label}: invalid Slurm settings")
+            raise configuration_error("Select the slurm scheduler to use these settings.", "Hosts", name, "slurm")
         if scheduler == "slurm":
-            slurm_settings(slurm, f"{label}.slurm")
+            with configuration_field("Hosts", name, "slurm"):
+                slurm_settings(slurm, f"{label}.slurm")
         hosts[name] = Host(
             name, ssh,
             record["workdir"], record["rundir"], workflow, parameters,
@@ -424,86 +450,111 @@ def profile_configuration(document, machine=None):
     return configuration(tree)
 
 
+def require_configuration(request, config):
+    if request["configuration_digest"] != configuration_digest(config):
+        raise Error("stale_configuration", "Refresh the active backend configuration")
+
+
+def validate_configuration(request, current, check_candidate=None):
+    """Check a draft against the active revision without discovering or persisting it."""
+    require_configuration(request, current)
+    try:
+        candidate = configuration(request["configuration"])
+        if check_candidate:
+            check_candidate(candidate)
+    except ConfigurationError as error:
+        return {"valid": False, "problems": error.problems}
+    return {"valid": True, "problems": []}
+
+
 def configuration(tree):
     from json_values import selection_options
 
     problems = sorted(set(configuration_problems(tree)))
     if problems:
-        raise Error("invalid_configuration", "\n".join(problems))
+        raise ConfigurationError(problems)
     settings = values(tree)
     root = Path(settings["runs_directory"])
     max_parallel_stages = int(settings.get("max_parallel_stages", DEFAULT_PARALLEL_STAGES))
     choices = settings.get("json_selection_choices", '["value"]')
-    json_selection_choices = tuple(selection_options(choices, "json_selection_choices"))
+    with configuration_field("json_selection_choices"):
+        json_selection_choices = tuple(selection_options(choices, "json_selection_choices"))
     hosts = structured_hosts(settings["Hosts"])
     for host in hosts.values():
         if not host.ssh and Path(host.rundir).resolve() == root.resolve():
-            raise Error("invalid_configuration", f"Hosts.{host.name}.rundir needs its own directory, distinct from runs_directory")
+            raise configuration_error("Choose a directory distinct from runs_directory.", "Hosts", host.name, "rundir")
     targets = {}
+    identities = set()
     for name, target in settings["Executables"].items():
         host = hosts[target["target"]]
         environment = target.get("environment", {})
         if any("\0" in value or key.endswith("\n") for key, value in environment.items()):
-            raise Error("invalid_configuration", f"{name}: invalid environment section")
+            raise configuration_error("Invalid environment name or value.", "Executables", name, "environment")
         plugin = target.get("plugin", "")
         plugin_id = target.get("plugin_id", "")
         script_directory = target.get("script_directory", "")
         instance_files = target.get("instance_file_ports", "false")
         instance_argv = target.get("instance_argv", "false")
         if script_directory and (plugin or "argv" in target):
-            raise Error(
-                "invalid_configuration",
-                f"{name}: script_directory requires a standalone interpreter without fixed argv",
+            raise configuration_error(
+                "script_directory requires a standalone interpreter without fixed argv",
+                "Executables", name, "script_directory",
             )
         if plugin and "argv" in target:
-            raise Error(
-                "invalid_configuration",
-                f"{name}: argv is for standalone programs",
+            raise configuration_error(
+                "argv is for standalone programs",
+                "Executables", name, "argv",
             )
         argv = None
         if "argv" in target:
             arguments = target["argv"]
             if arguments.keys() != {str(index) for index in range(len(arguments))}:
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}.argv must be a section indexed consecutively from 0",
+                raise configuration_error(
+                    "argv must be a section indexed consecutively from 0",
+                    "Executables", name, "argv",
                 )
             argv = [arguments[str(index)] for index in range(len(arguments))]
             if any("\x00" in arg for arg in argv):
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}.argv must contain text leaves without NUL",
+                raise configuration_error(
+                    "argv must contain text leaves without NUL",
+                    "Executables", name, "argv",
                 )
             if "{parameters_file}" in argv:
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}.argv: connect the parameter file to an input File port and reference that input",
+                raise configuration_error(
+                    "argv: connect the parameter file to an input File port and reference that input",
+                    "Executables", name, "argv",
                 )
         if plugin or script_directory:
             if instance_argv == "true":
-                raise Error("invalid_configuration", f"{name}: instance_argv requires a standalone executable")
+                raise configuration_error("Requires a standalone executable.", "Executables", name, "instance_argv")
             if instance_files == "true":
-                raise Error("invalid_configuration", f"{name}: instance_file_ports requires a standalone executable")
+                raise configuration_error("Requires a standalone executable.", "Executables", name, "instance_file_ports")
         explicit = target.keys() & {"inputs", "outputs"}
         if explicit and plugin:
-            raise Error("invalid_configuration", f"{name}: declare CORAL ports on the workflow instance")
+            raise configuration_error("Declare CORAL ports on the workflow instance.", "Executables", name, sorted(explicit)[0])
         interface = parse_interface(target, name)
         config_defaults = tree["Executables"][name].get("config", {})
         if config_defaults.keys() & {
             "run_policy", "mpi_enabled", "mpi_processes", "exclusive", "parameters", "host", "script", "arguments"
         }:
-            raise Error("invalid_configuration", f"{name}: config uses a reserved stage setting")
-        expand_arguments(argv or (), interface, config_defaults, lambda _: "", lambda _: "", lambda _: "", name)
+            raise configuration_error("This configuration uses a reserved stage setting.", "Executables", name, "config")
+        with configuration_field("Executables", name, "argv"):
+            expand_arguments(argv or (), interface, config_defaults, lambda _: "", lambda _: "", lambda _: "", name)
         enabled = target.get("mpi_enabled", "false")
         processes = target.get("mpi_processes", "1")
         dependency_ports = target.get("dependency_ports", "false")
         allow_exclusive = target.get("allow_exclusive", "false")
-        positive(processes, f"{name}.mpi_processes")
+        with configuration_field("Executables", name, "mpi_processes"):
+            positive(processes, f"{name}.mpi_processes")
         node_id = target["node_id"]
         key = f"orchestrator::{node_id}"
         if key in FILE_TYPES or key in {TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS} or key in targets:
-            raise Error("invalid_configuration", f"{name}: duplicate node type {key}")
+            raise configuration_error(f"Duplicate node type {key}.", "Executables", name, "node_id")
         file_target_id = target.get("file_target_id", node_id)
+        if file_target_id in identities:
+            field = "file_target_id" if "file_target_id" in target else "node_id"
+            raise configuration_error("Duplicate file target identity.", "Executables", name, field)
+        identities.add(file_target_id)
         registry_labels = {field: target[field].strip() for field in REGISTRY_LABELS
                            if field != "display_name" and target.get(field, "").strip()}
         registry_labels.setdefault("palette_subsection", host.display_name or host.name)
@@ -538,23 +589,26 @@ def configuration(tree):
             configuration_defaults=config_defaults,
         )
     for name, spec in settings.get("Parameters", {}).items():
-        label = f"Parameters.{name}"
         key = f"orchestrator::{name}"
         if key in {*targets, *FILE_TYPES, TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS}:
-            raise Error("invalid_configuration", f"{label}: duplicate node type")
+            raise configuration_error("Duplicate node type.", "Parameters", name)
+        if name in identities:
+            raise configuration_error("Duplicate file target identity.", "Parameters", name)
         host_name = spec.get("target", "")
         host = hosts.get(host_name)
         if host_name and host is None:
-            raise Error("invalid_configuration", f"{label}.target must name a Hosts section")
+            raise configuration_error("Choose a host defined in Hosts.", "Parameters", name, "target")
         template = spec.get("template", "")
         dependency_ports = spec.get("dependency_ports", "true")
         suffix = PurePosixPath(template).suffix if template else ".json"
         filename = spec.get("filename", f"parameters{suffix}")
         formats = {".json", ".prm", ".yaml", ".yml"}
-        if suffix not in formats or PurePosixPath(filename).suffix not in formats or not re.fullmatch(
+        if suffix not in formats:
+            raise configuration_error("Expected a JSON, PRM or YAML template.", "Parameters", name, "template")
+        if PurePosixPath(filename).suffix not in formats or not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9_.-]*", filename
         ):
-            raise Error("invalid_configuration", f"{label}: expected a JSON, PRM or YAML template and a plain output filename")
+            raise configuration_error("Expected a plain JSON, PRM or YAML filename.", "Parameters", name, "filename")
         targets[key] = Target(
             name=name, binary="", directory=host.workdir if host else str(root / "files"),
             plugin="", plugin_id="", launcher="", scheduler="none", ssh=host.ssh if host else {},
@@ -565,9 +619,6 @@ def configuration(tree):
             workflow_directory=host.workflowdir if host else "", visualizer_root=host.visualizer_root if host else "",
             visualizer_url=host.visualizer_url if host else "",
         )
-    names = {target.name: target for target in targets.values()}
-    if len(names) != len(targets):
-        raise Error("invalid_configuration", "Duplicate file target identity")
     locations = host_workflow_locations(settings["Hosts"], hosts)
     references = [["Executables", "*", "target"]]
     if "Parameters" in tree:
@@ -590,20 +641,20 @@ def host_workflow_locations(records, hosts):
         collections = record.get("workflow_locations", {})
         for name, location in collections.items():
             if name in locations:
-                raise Error("invalid_configuration", f"Hosts.{host.name}: duplicate workflow location {name!r}")
+                raise configuration_error("Duplicate workflow location.", "Hosts", host.name, "workflow_locations", name)
             writable = location.get("writable", "false")
             label = location.get("label", name).strip()
             if not label or len(label) > 120:
-                raise Error("invalid_configuration", f"Invalid settings for workflow location {name!r}")
+                raise configuration_error("Use a nonempty label of up to 120 characters.", "Hosts", host.name, "workflow_locations", name, "label")
             directory = location.get("directory", host.workflowdir)
             if not directory:
-                raise Error("invalid_configuration", f"{name}.directory needs an absolute path or a host workflowdir")
+                raise configuration_error("Set a directory or a host workflowdir.", "Hosts", host.name, "workflow_locations", name, "directory")
             locations[name] = WorkflowLocation(label, directory, writable == "true", host)
     if all("workflow_locations" not in record for record in records.values()):
         return {host.name: WorkflowLocation(host.name, host.workflowdir, False, host)
                 for host in hosts.values() if host.workflowdir}
     if len(locations) > 64:
-        raise Error("invalid_configuration", "Too many workflow locations")
+        raise configuration_error("Too many workflow locations.", "Hosts")
     return locations
 
 
@@ -673,7 +724,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
             "workflow_configuration": True,
-            "features": [LINKED_PROFILE_FEATURE],
+            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION],
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():
