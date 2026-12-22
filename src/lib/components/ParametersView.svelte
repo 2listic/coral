@@ -62,6 +62,7 @@
   } from '../parameters/parameterPorts'
   import {
     canRenameSection,
+    checkSectionNamePattern,
     renameParameterSection,
     sectionRenameRuleAt,
     type ConfigurationSectionRename,
@@ -579,21 +580,14 @@
       if (sectionAction === 'rename') {
         const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
         if (!rule) throw new Error('This section cannot be renamed.')
-        renameParameterSection(nextParameters, rule, sectionKey, newName)
-        if (newName !== sectionKey) {
-          if (
-            configurationSchema !== undefined &&
-            !preservesConfiguration(
-              configurationSchema,
-              $state.snapshot(parameters),
-              nextParameters
-            )
-          )
-            throw new Error(
-              'The configuration schema does not allow this rename.'
-            )
-          setParameters(nextParameters)
-        }
+        const renamed = renameParameterSection(
+          nextParameters,
+          rule,
+          sectionKey,
+          newName,
+          configurationSchema
+        )
+        if (newName !== sectionKey) setParameters(renamed)
       } else if (sectionAction === 'duplicate') {
         duplicateSection(nextParameters, newName)
       } else {
@@ -623,8 +617,6 @@
       const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
       if (rule?.fixed_keys?.includes(name))
         throw new Error(`The name “${name}” is unavailable.`)
-      if (rule?.key_pattern && !new RegExp(rule.key_pattern).test(name))
-        throw new Error(`The section name must match ${rule.key_pattern}.`)
       entry = draftEntry(settingChoice ?? { type: 'section', label: 'Section' })
     } else if (typedAdditions || configurationSchema !== undefined) {
       entry = createSetting()
@@ -668,6 +660,11 @@
         if (issue) throw issue
       }
     }
+    if (section)
+      checkSectionNamePattern(
+        sectionRenameRuleAt(sectionRenames, sectionPath),
+        name
+      )
     parent[name] = entry
     if (section && completeRequiredEntries && configurationSchema !== undefined)
       completeConfigurationEntries(
@@ -712,17 +709,20 @@
       configurationSchema === undefined
         ? markAsExtra(sourceNode)
         : structuredClone(sourceNode)
-    if (
-      configurationSchema !== undefined &&
-      !allowsConfigurationEntry(
+    if (configurationSchema !== undefined) {
+      const issue = configurationEntryIssue(
         configurationSchema,
         nextParameters,
         sectionPath,
         newName,
         copy
       )
+      if (issue) throw issue
+    }
+    checkSectionNamePattern(
+      sectionRenameRuleAt(sectionRenames, sectionPath),
+      newName
     )
-      throw new Error('The configuration schema does not allow a copy here.')
     parentTree[newName] = copy
     setParameters(nextParameters)
     toastState.add({

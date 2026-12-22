@@ -1,3 +1,4 @@
+import { renameParameterSection } from './parameterSectionRename'
 import { describe, expect, it } from 'vitest'
 import backendSchema from '../../../backend/configuration.schema.json'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
@@ -110,6 +111,39 @@ describe('registry configuration schema', () => {
         true
       )
     ).toBe(false)
+  })
+
+  it('explains invalid entry names on insert and rename using the published rule', () => {
+    const description = 'Use a lowercase queue name.'
+    const schema = {
+      properties: {
+        Queues: {
+          propertyNames: { pattern: '^[a-z]+$', description },
+          additionalProperties: { type: 'object' },
+        },
+      },
+    }
+    const original = { Queues: { slow: {} } }
+    const rule = { path: ['Queues'], key_pattern: '^[a-z]+$' }
+    expect(configurationProblems({ Queues: { A: {}, B: {} } }, schema)).toEqual(
+      [
+        { path: ['Queues', 'A'], message: description },
+        { path: ['Queues', 'B'], message: description },
+      ]
+    )
+    expect(
+      configurationEntryIssue(schema, original, rule.path, 'A', {})?.message
+    ).toBe('Queues / A: ' + description)
+    expect(() =>
+      renameParameterSection(original, rule, 'slow', 'A', schema)
+    ).toThrow('Queues / A: ' + description)
+    expect(() => renameParameterSection(original, rule, 'slow', 'A')).toThrow(
+      'must match'
+    )
+    expect(
+      renameParameterSection(original, rule, 'slow', 'fast', schema)
+    ).toEqual({ Queues: { fast: {} } })
+    expect(original).toEqual({ Queues: { slow: {} } })
   })
 
   it('validates every leaf and keeps the general fallback', () => {
@@ -244,7 +278,7 @@ describe('registry configuration schema', () => {
         },
         {
           path: ['Hosts', 'big one'],
-          message: 'not allowed here',
+          message: 'the name must match ^[a-z]+$',
         },
       ])
     )
@@ -641,7 +675,7 @@ describe('registry configuration schema', () => {
     })
     expect(
       configurationFieldHelp(root, ['Hosts', 'local', 'ssh'], 'port').form
-    ).toBe('A whole number from 1.')
+    ).toBe('A whole number from 1, with at most 10 digits.')
     expect(configurationFieldHelp(root, ['Hosts'], 'local').title).toBe('Host')
     // The root's "no hosts, no executables" condition adds no second rule.
     expect(

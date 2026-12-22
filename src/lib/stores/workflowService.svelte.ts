@@ -655,12 +655,35 @@ export const workflowService = {
       parameters: $state.snapshot(backend.configuration),
       schema: $state.snapshot(backend.configuration_schema),
       digest: backend.configuration_digest,
+      canCheck: backend.features?.includes('configure_validation') === true,
     }
   },
 
   getConfigurationSectionRenames() {
     const rules = registry?.__backend.configuration_section_renames
     return rules ? $state.snapshot(rules) : []
+  },
+
+  async checkConfiguration(
+    configuration: ParameterTree,
+    configuration_digest: string,
+    target?: SettingsTarget
+  ) {
+    const current = this.getConfiguration()
+    if (!current?.canCheck || configuration_digest !== current.digest)
+      throw new Error('Backend settings changed. Reload them before checking.')
+    const reply = await exchange(
+      {
+        operation: 'configure',
+        configuration,
+        configuration_digest,
+        validate_only: true,
+      },
+      target
+    )
+    if (reply.operation !== 'configure' || '__backend' in reply.result)
+      throw new Error('Expected the backend configuration check result')
+    return reply.result
   },
 
   async configure(
@@ -707,7 +730,7 @@ export const workflowService = {
         { operation: 'configure', configuration, configuration_digest },
         target
       )
-      if (reply.operation !== 'configure')
+      if (reply.operation !== 'configure' || !('__backend' in reply.result))
         throw new Error('Expected the updated backend registry')
       association = undefined
       attachedProfile = undefined

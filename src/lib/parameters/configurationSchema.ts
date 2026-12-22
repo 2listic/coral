@@ -199,6 +199,17 @@ export function preservesConfiguration(
   return newConfigurationErrors(schema, tree, candidate, accepts).length === 0
 }
 
+/** Explain failures introduced by a draft edit without repeating existing issues. */
+export function configurationChangeIssue(
+  schema: ConfigurationSchema,
+  tree: ParameterTree,
+  candidate: ParameterTree
+) {
+  const errors = newConfigurationErrors(schema, tree, candidate, () => false)
+  if (errors.length)
+    return validationError(describeProblems(schema, errors, candidate))
+}
+
 /**
  * Lists the rules for the entries a section may hold, conditional and
  * alternative branches included, so an editor can offer every entry the
@@ -702,9 +713,9 @@ function describeProblems(
   tree: ParameterTree,
   entrySchema?: ConfigurationSchema
 ): DescribedProblem[] {
-  // An `if` failure only repeats the failure of the branch it selected.
+  // Ajv reports both the failing rule and its conditional or property-name wrapper.
   return errors
-    .flatMap((error) => (error.keyword === 'if' ? [] : [error]))
+    .filter(({ keyword }) => keyword !== 'if' && keyword !== 'propertyNames')
     .map((error) => {
       const path = errorPath(error)
       // The rule that failed (Ajv's verbose mode); the shared tree format's
@@ -782,7 +793,20 @@ function plainMessage(error: ErrorObject): string {
     return `enter ${JSON.stringify(error.params.allowedValue)}`
   if (error.keyword === 'required')
     return `${error.params.missingProperty} is required`
-  if (error.keyword === 'additionalProperties') return 'not allowed here'
+  if (error.keyword === 'additionalProperties') {
+    // When section keys are defined solely by patterns, show the permitted forms.
+    const parent = error.parentSchema
+    if (
+      parent &&
+      typeof parent === 'object' &&
+      !parent.propertyNames &&
+      !Object.keys(parent.properties ?? {}).length
+    ) {
+      const patterns = Object.keys(parent.patternProperties ?? {})
+      if (patterns.length) return 'the name must match ' + patterns.join(' or ')
+    }
+    return 'not allowed here'
+  }
   return error.message ?? 'invalid'
 }
 
