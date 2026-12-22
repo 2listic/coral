@@ -16,6 +16,8 @@ const NOT_FIELDS: Record<string, string> = {
   exchange: 'backend command-line subcommand',
   text: 'editor kind; `kind` is a free string',
   artifact_changed: 'diagnostic code; codes are free strings',
+  invalid_configuration: 'diagnostic code; codes are free strings',
+  configure_validation: 'optional service feature ID',
   run_policy: 'optional backend-defined stage configuration parameter',
   title: 'JSON Schema annotation keyword',
   examples: 'JSON Schema annotation keyword',

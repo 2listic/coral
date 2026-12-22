@@ -582,7 +582,7 @@
         },
         "features": {
           "$ref": "#/$defs/featureIds",
-          "description": "Feature IDs accepted in saved workflow requirements."
+          "description": "Supported feature IDs, including optional service capabilities such as configure_validation."
         }
       },
       "required": ["id"],

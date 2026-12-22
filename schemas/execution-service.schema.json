@@ -16,6 +16,33 @@
     }
   ],
   "$defs": {
+    "configurationValidation": {
+      "type": "object",
+      "properties": {
+        "valid": { "type": "boolean" },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "description": "Configuration keys leading to the field, without the leaf value property. Use an empty array for global problems.",
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "message": { "type": "string", "minLength": 1 }
+            },
+            "required": ["path", "message"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["valid", "problems"],
+      "additionalProperties": false,
+      "if": { "properties": { "valid": { "const": true } } },
+      "then": { "properties": { "problems": { "maxItems": 0 } } },
+      "else": { "properties": { "problems": { "minItems": 1 } } }
+    },
     "profiledRequest": {
       "type": "object",
       "properties": {
@@ -84,6 +111,10 @@
               "$ref": "network.schema.json"
             }
           ]
+        },
+        "validate_only": {
+          "description": "Check the proposed configuration without saving. Requires configure_validation in discovery.",
+          "const": true
         },
         "configuration": {
           "$ref": "parameters.schema.json"
@@ -175,6 +206,9 @@
         }
       },
       "required": ["version", "operation"],
+      "dependentSchemas": {
+        "validate_only": { "properties": { "operation": { "const": "configure" } } }
+      },
       "additionalProperties": false,
       "oneOf": [
         {
@@ -190,12 +224,15 @@
             "operation": {
               "const": "configure"
             },
+            "version": {},
+            "configuration": {},
+            "validate_only": {},
             "configuration_digest": {
               "$ref": "#/$defs/revision"
             }
           },
           "required": ["configuration", "configuration_digest"],
-          "maxProperties": 4
+          "additionalProperties": false
         },
         {
           "properties": {
@@ -727,20 +764,25 @@
                   "const": "configure"
                 },
                 "result": {
-                  "$ref": "registry.schema.json",
-                  "required": ["__backend"],
-                  "properties": {
-                    "__backend": {
-                      "required": ["operations", "registry_digest"],
+                  "oneOf": [
+                    { "$ref": "#/$defs/configurationValidation" },
+                    {
+                      "$ref": "registry.schema.json",
+                      "required": ["__backend"],
                       "properties": {
-                        "operations": {
-                          "contains": {
-                            "const": "configure"
+                        "__backend": {
+                          "required": ["operations", "registry_digest"],
+                          "properties": {
+                            "operations": {
+                              "contains": {
+                                "const": "configure"
+                              }
+                            }
                           }
                         }
                       }
                     }
-                  }
+                  ]
                 }
               }
             },

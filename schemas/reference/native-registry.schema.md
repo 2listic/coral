@@ -1302,7 +1302,7 @@ Specific value: `"describe"`
 | **Required**   | No                 |
 | **Defined in** | #/$defs/featureIds |
 
-**Description:** Feature IDs accepted in saved workflow requirements.
+**Description:** Supported feature IDs, including optional service capabilities such as configure_validation.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |

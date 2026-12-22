@@ -36,6 +36,40 @@ const documents: [ProtocolSchema, string][] = [
 ]
 
 describe('protocol schemas', () => {
+  it('distinguishes a configuration check from an update', () => {
+    const request = {
+      version: 1,
+      operation: 'configure',
+      configuration_digest: 'sha256:' + '0'.repeat(64),
+      configuration: {},
+    }
+    const check = { ...request, validate_only: true }
+    const reply = (valid: boolean, problems: object[]) => ({
+      version: 1,
+      operation: 'configure',
+      result: { valid, problems },
+    })
+    const problem = { path: ['Hosts', 'local'], message: 'Invalid host.' }
+    for (const document of [
+      request,
+      check,
+      reply(true, []),
+      reply(false, [problem]),
+    ]) {
+      expect(protocolErrors('execution-service', document)).toEqual([])
+    }
+    for (const document of [
+      { ...request, validate_only: false },
+      { ...request, network: {} },
+      { version: 1, operation: 'describe', validate_only: true },
+      reply(true, [problem]),
+      reply(false, []),
+      reply(false, [{ ...problem, path: 'Hosts' }]),
+    ]) {
+      expect(protocolErrors('execution-service', document)).not.toEqual([])
+    }
+  })
+
   it.each(documents)('%s accepts %s', (schema, path) => {
     expect(protocolErrors(schema, read(path))).toEqual([])
   })
