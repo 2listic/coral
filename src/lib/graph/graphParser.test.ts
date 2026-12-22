@@ -10,7 +10,7 @@ import type {
 import { ConnectionType, NodeType, Type } from '../types/nodeTypes'
 import validQualifiedGraph from '../../../test_files/network-mwe-simplified-qualified.json'
 import validQualifiedGraphNetworkNode from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
-import defaultRegistry from '../data/defaultNodes.json'
+import defaultRegistry from '../../../test_files/native-default-nodes.json'
 import validGraphMathFunctions from '../../../test_files/network-math-functions.json'
 import mathFunctionsRegistry from '../data/mathFunctionsNodes.json'
 import validGraphCollectionsMath from '../../../test_files/network-collections-math.json'

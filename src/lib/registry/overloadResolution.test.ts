@@ -19,7 +19,7 @@ import {
   unfinalizeOverloadNode,
 } from './overloadResolution'
 import { parseGraphToProtocol } from '../graph/graphParser'
-import defaultRegistry from '../data/defaultNodes.json'
+import { bundledCanvasNodes } from './bundledRegistry'
 
 const definition = (
   type: string,
@@ -207,9 +207,7 @@ describe('buildNodePalette', () => {
   })
 
   it('makes one family tile per deal.II method of the bundled registry', () => {
-    const items = buildNodePalette(
-      Object.values(defaultRegistry) as StandardNodeDefinition[]
-    )
+    const items = buildNodePalette(Object.values(bundledCanvasNodes()))
     const gridGenerator = items.find(
       (item) => item.kind === 'class' && item.label === 'Grid generator'
     )
