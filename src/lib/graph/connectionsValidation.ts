@@ -27,7 +27,12 @@ import {
   isTypeCompatible,
 } from '../types/nodeTypes'
 import type { NodeDefinitions } from '../types/nodeTypes'
-import { edgeHandle, handleIdToIndex, parameterHandlePath } from './handleIds'
+import {
+  edgeHandle,
+  portIndex,
+  portName,
+  parameterHandlePath,
+} from './handleIds'
 import { getNodeData } from '../stores/registryStore.svelte'
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
@@ -46,23 +51,25 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   const locked = graphStackState.getTopContext()?.lockedGroupPorts
   if (
     locked &&
-    connectionPorts(connection).some(([id, handle]) => {
+    connectionPorts(connection).some(([id, handle, direction]) => {
       const node = getNodes().find((item) => item.id === id)
-      const reservation = node && groupPortLock(locked, node, handle)
+      const reservation = node && groupPortLock(locked, node, handle, direction)
       return (
         node &&
         reservation &&
-        !isShareableGroupOutput(
-          node.data as NodeDefinitions,
-          handle,
-          reservation.reserved + groupPortUses(getEdgesSnapshot(), id, handle)
-        )
+        (direction === 'inputs' ||
+          !isShareableGroupOutput(
+            node.data as NodeDefinitions,
+            handle,
+            reservation.reserved +
+              groupPortUses(getEdgesSnapshot(), id, handle, direction)
+          ))
       )
     })
   )
     return false
   // Create a cache key from the connection
-  const cacheKey = `${connection.source}-${connection.sourceHandle}-${connection.target}-${connection.targetHandle}`
+  const cacheKey = JSON.stringify(connectionPorts(connection))
   // Return cached result if available
   if (connectionCache.has(cacheKey)) {
     console.log('cache hit')
@@ -107,12 +114,14 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
     connectionCache.set(cacheKey, false)
     return false
   }
-  const accepted = selectionDomain(targetNode.data, targetHandle)
-  const offered = selectionDomain(sourceNode.data, sourceHandle)
+  const accepted = selectionDomain(targetNode.data, targetHandle, 'inputs')
+  const offered = selectionDomain(sourceNode.data, sourceHandle, 'outputs')
   if (accepted && !acceptsSelection(offered, accepted)) return false
   const outputArgument =
     sourceNode.data.arguments?.[
-      sourceNode.data.outputs?.[handleIdToIndex(sourceHandle)] ?? -1
+      sourceNode.data.outputs?.[
+        portIndex(sourceNode.data, 'outputs', sourceHandle)
+      ] ?? -1
     ]
   if (
     (outputArgument?.configuration_path &&
@@ -214,8 +223,8 @@ export const canvasOutputTypeCandidates = (
     return outputType ? [outputType] : []
   }
 
-  const handleIndex = handleIdToIndex(handleId)
-  if (Number.isNaN(handleIndex)) return []
+  const handleIndex = portIndex(node.data, 'outputs', handleId)
+  if (handleIndex < 0) return []
 
   const outputIndex = node.data.outputs?.[handleIndex]
   if (outputIndex == null) return []
@@ -233,7 +242,7 @@ export const canvasOutputTypeCandidates = (
     const upstream = edges.find(
       (edge) =>
         edge.target === nodeId &&
-        edgeHandle(edge, 'target') === `input-${inputIndex}`
+        edgeHandle(edge, 'target') === portName(node.data, 'inputs', inputIndex)
     )
     if (upstream) {
       upstreamTypes = canvasOutputTypeCandidates(
@@ -278,7 +287,11 @@ const exceedsPortLimit = (
   handle: string,
   direction: 'source' | 'target'
 ): boolean => {
-  const index = handleIdToIndex(handle)
+  const index = portIndex(
+    node.data,
+    direction === 'target' ? 'inputs' : 'outputs',
+    handle
+  )
   const argument =
     direction === 'target'
       ? resolveInputArgument(node.data, index)

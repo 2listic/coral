@@ -125,7 +125,7 @@ test('exposes only declared group ports and preserves the parent edge while edit
   await wired.dblclick()
   await expect(wired).toBeVisible()
 
-  const free = first.locator('[data-handleid="input-1"]')
+  const free = first.locator('[data-handleid="b"]')
   await expect(free).toHaveClass(/group-port-internal/)
   await free.dblclick()
   await expect(free).toHaveClass(/group-port-exposed/)

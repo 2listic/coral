@@ -46,27 +46,27 @@ import {
   parameterHandle,
   parameterHandlePath,
 } from '../graph/handleIds'
-import { portId } from '../graph/networkNode'
+import { portName } from '../graph/handleIds'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
 import { configurationInputPath, findParameterExposure } from './parameterPorts'
 
 /**
  * Returns the handle of a primitive's `value` input.
  * @param data - Node definition.
- * @returns The `input-<n>` handle whose argument is bound to the `value` leaf, or undefined when the node is not a primitive or has no such input.
+ * @returns The named input whose argument is bound to the `value` leaf, or undefined when the node is not a primitive or has no such input.
  */
 export function primitiveValueHandle(
   data: NodeDefinitions
 ): string | undefined {
   if (!PRIMITIVE_NODE_TYPES.includes(data.node_type)) return undefined
   const index = data.inputs.findIndex((_, i) => {
-    const path = configurationInputPath(data, `input-${i}`)
+    const path = configurationInputPath(data, portName(data, 'inputs', i))
     return (
       path?.length === PRIMITIVE_VALUE_PATH.length &&
       path.every((key, k) => key === PRIMITIVE_VALUE_PATH[k])
     )
   })
-  return index === -1 ? undefined : `input-${index}`
+  return index === -1 ? undefined : portName(data, 'inputs', index)
 }
 
 /**
@@ -112,10 +112,10 @@ function valueSource(
     return source ? returnNodeName(source.data as NodeDefinitions) : edge.source
   }
   if (!context?.explicitGroup && !context?.forwardsConfigurationInputs) return
-  const port = getGroupExposure(node, handle)
+  const port = getGroupExposure(node, handle, 'inputs')
   if (
     port === undefined &&
-    !groupPortLock(context.lockedGroupPorts, node, handle)
+    !groupPortLock(context.lockedGroupPorts, node, handle, 'inputs')
   )
     return
   if (!context.explicitGroup || !context.parentNodeId)
@@ -131,7 +131,7 @@ function valueSource(
   if (index === undefined || index < 0) return
   return valueSource(
     owner,
-    `input-${index}`,
+    port,
     parent.current.nodes,
     parent.current.edges,
     parent,
@@ -176,7 +176,12 @@ export function checkParameterExposureChange(
     for (const direction of ['input', 'output'] as const) {
       if (!before[direction]) continue
       const handle = parameterHandle(direction, before.path)
-      const forwarded = getGroupExposure(node, handle) !== undefined
+      const forwarded =
+        getGroupExposure(
+          node,
+          handle,
+          direction === 'input' ? 'inputs' : 'outputs'
+        ) !== undefined
       if (!after?.[direction]) {
         if (forwarded)
           throw new Error('Unexpose this port on the parent canvas first.')
@@ -262,9 +267,12 @@ export function checkSelectionConnections(
   choices: string[],
   scope: ParameterScope = currentParameterScope()
 ): void {
-  const output =
-    handle.startsWith('output-') || handle.startsWith('parameter-output-')
-  const previous = selectionDomain(node.data as NodeDefinitions, handle)
+  const output = parameterHandlePath(handle)?.direction !== 'input'
+  const previous = selectionDomain(
+    node.data as NodeDefinitions,
+    handle,
+    output ? 'outputs' : 'inputs'
+  )
   const compatible = (other: string[] | undefined) =>
     other &&
     (output
@@ -278,7 +286,11 @@ export function checkSelectionConnections(
     if (
       !other ||
       !compatible(
-        selectionDomain(other.data as NodeDefinitions, edgeHandle(edge, peer))
+        selectionDomain(
+          other.data as NodeDefinitions,
+          edgeHandle(edge, peer),
+          output ? 'inputs' : 'outputs'
+        )
       )
     )
       throw new Error(
@@ -286,8 +298,14 @@ export function checkSelectionConnections(
       )
   }
   if (
-    (groupPortLock(scope.lockedGroupPorts, node, handle) ||
-      getGroupExposure(node, handle) !== undefined) &&
+    (groupPortLock(
+      scope.lockedGroupPorts,
+      node,
+      handle,
+      output ? 'outputs' : 'inputs'
+    ) ||
+      getGroupExposure(node, handle, output ? 'outputs' : 'inputs') !==
+        undefined) &&
     !compatible(previous)
   )
     throw new Error(
@@ -299,7 +317,11 @@ export function saveSelectionValue(
   node: Node,
   selection: SelectionValue
 ): void {
-  checkSelectionConnections(node, 'output-0', selection.choices)
+  checkSelectionConnections(
+    node,
+    portName(node.data as NodeDefinitions, 'outputs', 0),
+    selection.choices
+  )
   graphHistoryState.checkpoint()
   setNodes(
     getNodes().map((item) =>
@@ -319,8 +341,8 @@ type FilePortUpdate = Pick<
 const fileHandles = (data: NodeDefinitions, direction: GroupPortDirection) =>
   new Map(
     data[direction].map((_, index) => {
-      const handle = `${direction.slice(0, -1)}-${index}`
-      return [portId(data, direction, handle), handle] as const
+      const handle = portName(data, direction, index)
+      return [handle, handle] as const
     })
   )
 
@@ -352,7 +374,8 @@ export function filePortRemovalImpact(
       groupPortLock(
         graphStackState.getTopContext()?.lockedGroupPorts,
         node,
-        handle
+        handle,
+        direction
       )
     ),
     connections: getEdges().filter(
@@ -410,7 +433,7 @@ export const saveNodeConfiguration = (
         ) {
           const side = direction === 'inputs' ? 'target' : 'source'
           if (
-            getGroupExposure(next, handle) !== undefined ||
+            getGroupExposure(next, handle, direction) !== undefined ||
             getEdges().some(
               (edge) =>
                 edge[side] === nodeId && edgeHandle(edge, side) === handle
@@ -420,9 +443,12 @@ export const saveNodeConfiguration = (
               'Disconnect or unexpose the aggregate file port before replacing it with individual files.'
             )
         }
-        if (!replacement && getGroupExposure(next, handle) !== undefined)
-          next = setGroupExposure(next, handle, undefined)
-        if (replacement !== handle) changes.set(handle, replacement)
+        if (
+          !replacement &&
+          getGroupExposure(next, handle, direction) !== undefined
+        )
+          next = setGroupExposure(next, handle, undefined, direction)
+        if (replacement !== handle) changes.set(direction + handle, replacement)
       }
     }
     next = { ...next, data: { ...next.data, ...filePorts } }
@@ -437,12 +463,12 @@ export const saveNodeConfiguration = (
         const source = edgeHandle(edge, 'source')
         const target = edgeHandle(edge, 'target')
         const sourceHandle =
-          edge.source === nodeId && changes.has(source)
-            ? changes.get(source)
+          edge.source === nodeId && changes.has('outputs' + source)
+            ? changes.get('outputs' + source)
             : source
         const targetHandle =
-          edge.target === nodeId && changes.has(target)
-            ? changes.get(target)
+          edge.target === nodeId && changes.has('inputs' + target)
+            ? changes.get('inputs' + target)
             : target
         if (sourceHandle === undefined || targetHandle === undefined) return []
         if (sourceHandle === source && targetHandle === target) return [edge]

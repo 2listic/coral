@@ -388,7 +388,7 @@ export const workflowService = {
       network.workflow.nodes,
       (type) => definitions[type] as StandardNodeDefinition
     )
-    const edges = edgesFromProtocolToFlow(network.workflow.edges)
+    const edges = edgesFromProtocolToFlow(network.workflow.edges, nodes)
     if (checkpoint) graphHistoryState.checkpoint()
     setServiceRegistry(definitions)
     openSource = document

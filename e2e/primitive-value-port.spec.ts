@@ -86,7 +86,7 @@ test('edits a nested literal on its group and restores it when disconnected', as
           name: 'Mesh',
           position: { x: 450, y: 0 },
           inputs: {
-            Refinements: { node: 'inner', port: 'levels' },
+            'Refinements "3D"': { node: 'inner', port: 'levels' },
             Enabled: { node: 'flag', port: 'value' },
           },
           outputs: {},
@@ -135,7 +135,7 @@ test('edits a nested literal on its group and restores it when disconnected', as
   })
   const group = page.getByRole('group', { name: 'Mesh', exact: true })
   const field = group.getByRole('textbox', {
-    name: 'Input value for Refinements',
+    name: 'Input value for Refinements "3D"',
   })
   await expect(field).toHaveValue('3')
   await expect(group.getByText('int · optional')).toBeVisible()

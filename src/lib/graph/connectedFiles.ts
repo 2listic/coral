@@ -1,10 +1,9 @@
 import { getEdges, getNodes } from '../stores/nodes.svelte'
 import { graphStackState, type GraphContext } from '../stores/graphStack.svelte'
-import { edgeHandle, handleIdToIndex } from './handleIds'
-import { portId } from './networkNode'
+import { edgeHandle } from './handleIds'
+
 import type {
   LeanStandardNode,
-  NodeDefinitions,
   SubGraphNodeDefinition,
 } from '../types/nodeTypes'
 
@@ -30,20 +29,18 @@ export function* connectedFiles(
     const current = nodes.find((node) => node.id === id)
     if (!current) return
     const matching = edges.filter(
-      (e) =>
-        e[side] === id &&
-        portId(
-          current.data as NodeDefinitions,
-          direction,
-          edgeHandle(e, side)
-        ) === port
+      (e) => e[side] === id && edgeHandle(e, side) === port
     )
     for (const edge of matching) {
       let peer = nodes.find((node) => node.id === edge[other])?.data as
         | LeanStandardNode
         | SubGraphNodeDefinition
         | undefined
-      let index = handleIdToIndex(edgeHandle(edge, other))
+      let index =
+        peer && 'group_ports' in peer
+          ? (peer.group_ports?.[opposite].indexOf(edgeHandle(edge, other)) ??
+            -1)
+          : -1
       while (peer && 'group_bindings' in peer && peer.group_bindings) {
         const endpoint = peer.group_bindings[opposite][index]
         if (!endpoint) {

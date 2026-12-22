@@ -72,7 +72,7 @@ test('dragging a selection input creates a connected literal with the requested 
       .filter({ hasText: 'Algorithm' })
     await expect(tile).toBeVisible()
     await simulateDragToCanvas(page, tile, { x: 0.62, y: 0.4 })
-    const port = page.locator('.svelte-flow__node [data-handleid="input-0"]')
+    const port = page.locator('.svelte-flow__node [data-handleid="method"]')
     await expect(port).toBeVisible()
     const box = (await port.boundingBox())!
     const x = box.x + box.width / 2,

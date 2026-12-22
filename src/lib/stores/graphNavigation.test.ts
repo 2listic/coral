@@ -118,18 +118,22 @@ it('locks native bindings and remaps surviving edges identically on save and Bac
   await enterSubnetwork('1')
   const [literal, sink] = getNodesSnapshot()
   const locks = graphStackState.getTopContext()?.lockedGroupPorts
-  expect(groupPortLock(locks, sink, 'input-0')?.port).toBe('["setting","n"]')
-  expect(groupPortLock(locks, literal, 'output-0')?.port).toBe('["0","self"]')
-  expect(groupPortLock(locks, literal, 'input-0')).toBeUndefined()
-  expect(getGroupExposure(literal, 'input-0')).toBe('["0","value"]')
-  setNodes([setGroupExposure(literal, 'input-0', undefined), sink])
+  expect(groupPortLock(locks, sink, 'n', 'inputs')?.port).toBe(
+    '["setting","n"]'
+  )
+  expect(groupPortLock(locks, literal, 'self', 'outputs')?.port).toBe(
+    '["0","self"]'
+  )
+  expect(groupPortLock(locks, literal, 'value', 'inputs')).toBeUndefined()
+  expect(getGroupExposure(literal, 'value', 'inputs')).toBe('["0","value"]')
+  setNodes([setGroupExposure(literal, 'value', undefined, 'inputs'), sink])
   const saved = saveWorkflow(snapshotRootWorkflow(), registry)
   await loadParentGraph()
   expect(graphStackState.canGoBack).toBe(false)
   expect(getEdgesSnapshot()).toHaveLength(2)
   expect(
     getEdgesSnapshot().find((edge) => edge.target === '1')?.targetHandle
-  ).toBe('input-0')
+  ).toBe('["setting","n"]')
   expect(saveWorkflow(snapshotRootWorkflow(), registry).workflow).toEqual(
     saved.workflow
   )
@@ -141,7 +145,9 @@ it('locks native bindings and remaps surviving edges identically on save and Bac
     saved.workflow
   )
   await enterSubnetwork('1')
-  expect(getGroupExposure(getNodesSnapshot()[0], 'input-0')).toBeUndefined()
+  expect(
+    getGroupExposure(getNodesSnapshot()[0], 'value', 'inputs')
+  ).toBeUndefined()
 })
 
 it('keeps declared positions when the active registry adds a free value input', async () => {
@@ -159,7 +165,7 @@ it('keeps declared positions when the active registry adds a free value input', 
   await loadParentGraph()
   expect(
     getEdgesSnapshot().find((edge) => edge.target === '1')?.targetHandle
-  ).toBe('input-1')
+  ).toBe('["setting","n"]')
 })
 
 it('refuses to drop an externally connected mark during a snapshot or Back', async () => {
@@ -235,9 +241,9 @@ it('keeps a group edge to a family with a matching variant', async () => {
   )
   const edge = createCustomEdge({
     source: sub.id,
-    sourceHandle: 'output-0',
+    sourceHandle: (sub.data as SubGraphNodeDefinition).group_ports!.outputs[0],
     target: family.id,
-    targetHandle: 'input-0',
+    targetHandle: 'space',
   })
   setNodes([sub, family])
   setEdges([edge])
@@ -273,7 +279,7 @@ it('resolves a nested native group against its delegated registry', async () => 
     outputs: [{ node: '0', port: 'self' }],
   })
   await enterSubnetwork('0')
-  expect(getGroupExposure(getNodesSnapshot()[0], 'input-0')).toBe(
+  expect(getGroupExposure(getNodesSnapshot()[0], 'value', 'inputs')).toBe(
     '["0","value"]'
   )
   await loadParentGraph()

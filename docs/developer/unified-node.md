@@ -147,7 +147,7 @@ The port grid has three columns, and each handle lives inside its row:
 ```
 
 - Each `<Handle>` sits in its `.port-label`, placed by `grid-row`. Rows stretch to the grid row, so a passthrough pair stays level. The guide column is 0 wide on a node without passthrough rows.
-- Handle ids are `input-<i>` and `output-<i>`, the index into the node's `inputs` / `outputs`.
+- Canvas handles use the published port ID. For example, `refine_global` forwards `triangulation` on both sides, while its second input is `n_refinements`. Exposure marks and locks include the direction so the two sides can be edited independently.
 - Types are listed one per line and never break:
   - a family's input and output types come from `overloadInputTypes` / `overloadOutputTypes`: every variant's, or the finalized variant's only;
   - a SELF output's from [resolveOutputTypeCandidates](../../src/lib/graph/canvasNodeUtils.ts): its `output_type` when the entry has one, else its base types and its own type;

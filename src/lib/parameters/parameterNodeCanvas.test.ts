@@ -53,7 +53,7 @@ const exposure: ParameterExposure = {
 const inputEdge: Edge = {
   id: 'in',
   source: '2',
-  sourceHandle: 'output-0',
+  sourceHandle: 'self',
   target: '1',
   targetHandle: parameterHandle('input', refinements),
 }
@@ -62,14 +62,14 @@ const outputEdge: Edge = {
   source: '1',
   sourceHandle: parameterHandle('output', refinements),
   target: '3',
-  targetHandle: 'input-0',
+  targetHandle: 'value',
 }
 const ordinaryEdge: Edge = {
   id: 'plain',
   source: '2',
-  sourceHandle: 'output-0',
+  sourceHandle: 'self',
   target: '3',
-  targetHandle: 'input-1',
+  targetHandle: 'other',
 }
 
 describe('setNodeParameterExposures', () => {
@@ -135,7 +135,8 @@ describe('setNodeParameterExposures', () => {
         },
       },
       parameterHandle('input', refinements),
-      'refinements'
+      'refinements',
+      'inputs'
     )
     expect(() => checkParameterExposureChange(node, [exposure], [])).toThrow(
       'Unexpose this port on the parent canvas first.'
@@ -154,7 +155,9 @@ it('checks all choices against each connected input before saving a selector', (
       selection_source: true,
       choices: offered,
       value: '5',
-      arguments: [{ type: 'selection', choices: ['first', 'second'] }],
+      arguments: [
+        { name: 'method', type: 'selection', choices: ['first', 'second'] },
+      ],
       outputs: [0],
     },
   }
@@ -163,12 +166,17 @@ it('checks all choices against each connected input before saving a selector', (
     ...[['4', '5', '6'], offered].map((choices, i) => ({
       id: String(i),
       position,
-      data: { inputs: [0], arguments: [{ type: 'selection', choices }] },
+      data: {
+        inputs: [0],
+        arguments: [{ name: 'method', type: 'selection', choices }],
+      },
     })),
   ]
   edges = nodes.slice(1).map((target) => ({
     id: target.id,
     source: selector.id,
+    sourceHandle: 'method',
+    targetHandle: 'method',
     target: target.id,
   }))
   expect(() =>
@@ -223,21 +231,30 @@ it('removes only the selected file ports and keeps later wires connected to the 
     {
       id: 'remove input',
       source: 'a',
+      sourceHandle: 'self',
       target: 'stage',
-      targetHandle: 'input-0',
+      targetHandle: 'input-file-1',
     },
-    { id: 'keep input', source: 'b', target: 'stage', targetHandle: 'input-1' },
+    {
+      id: 'keep input',
+      source: 'b',
+      sourceHandle: 'self',
+      target: 'stage',
+      targetHandle: 'input-file-2',
+    },
     {
       id: 'remove output',
       source: 'stage',
-      sourceHandle: 'output-0',
+      sourceHandle: 'output-file-1',
       target: 'c',
+      targetHandle: 'in',
     },
     {
       id: 'keep output',
       source: 'stage',
-      sourceHandle: 'output-1',
+      sourceHandle: 'output-file-2',
       target: 'd',
+      targetHandle: 'in',
     },
   ]
   saveNodeConfiguration(
@@ -256,8 +273,8 @@ it('removes only the selected file ports and keeps later wires connected to the 
   )
 
   expect(edges).toHaveLength(2)
-  expect(edges[0]).toMatchObject({ source: 'b', targetHandle: 'input-0' })
-  expect(edges[1]).toMatchObject({ sourceHandle: 'output-0', target: 'd' })
+  expect(edges[0]).toMatchObject({ source: 'b', targetHandle: 'input-file-1' })
+  expect(edges[1]).toMatchObject({ sourceHandle: 'output-file-1', target: 'd' })
 })
 
 it('requires disconnecting the aggregate input before replacing it with a named file', () => {
@@ -289,7 +306,7 @@ it('requires disconnecting the aggregate input before replacing it with a named 
     id: 'feed',
     source: 'file',
     target: 'stage',
-    targetHandle: 'input-0',
+    targetHandle: 'Input files',
   }
   edges = [edge]
   expect(() => saveNodeConfiguration('stage', {}, filePorts)).toThrow(
@@ -319,14 +336,15 @@ it('keeps connected files bound to their paths when two ordered inputs swap posi
     id: source,
     source,
     target: 'stage',
-    targetHandle: `input-${i}`,
+    sourceHandle: 'self',
+    targetHandle: `input-file-${i + 1}`,
   }))
   saveNodeConfiguration('stage', {}, definition([...paths].reverse()))
   expect(
     edges.map(({ source, targetHandle }) => [source, targetHandle])
   ).toEqual([
-    ['mox.json', 'input-1'],
-    ['large.json', 'input-0'],
+    ['mox.json', 'input-file-2'],
+    ['large.json', 'input-file-1'],
   ])
 })
 
@@ -365,9 +383,9 @@ describe('primitive value source', () => {
   const valueEdge: Edge = {
     id: 'value',
     source: '2',
-    sourceHandle: 'output-0',
+    sourceHandle: 'self',
     target: '1',
-    targetHandle: 'input-0',
+    targetHandle: 'value',
   }
 
   beforeEach(() => {
@@ -377,7 +395,7 @@ describe('primitive value source', () => {
   })
 
   it('finds the input bound to the value leaf of a primitive only', () => {
-    expect(primitiveValueHandle(primitive.data as never)).toBe('input-0')
+    expect(primitiveValueHandle(primitive.data as never)).toBe('value')
     expect(
       primitiveValueHandle({
         ...primitive.data,
@@ -389,7 +407,7 @@ describe('primitive value source', () => {
   it('names the node connected to the value input', () => {
     edges = [valueEdge]
     expect(primitiveValueSource('1')).toEqual({
-      handle: 'input-0',
+      handle: 'value',
       source: 'Refinement',
     })
   })
@@ -401,10 +419,12 @@ describe('primitive value source', () => {
   it('names the parent canvas for a value locked on an explicit group', () => {
     topContext = {
       explicitGroup: true,
-      lockedGroupPorts: { [groupPortKey(primitive, 'input-0')]: 'external' },
+      lockedGroupPorts: {
+        [groupPortKey(primitive, 'value', 'inputs')]: 'external',
+      },
     }
     expect(primitiveValueSource('1')).toEqual({
-      handle: 'input-0',
+      handle: 'value',
       source: 'the parent canvas',
     })
   })

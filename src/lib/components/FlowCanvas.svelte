@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { widgetHandle, canvasHandle, mapHandles } from '../graph/handleIds'
   import { untrack } from 'svelte'
   import {
     SvelteFlow,
@@ -262,6 +263,12 @@
     clearConnectionCache()
   }
 
+  const widgetEdges = $derived(
+    getEdges().map((edge) => mapHandles(edge, widgetHandle))
+  )
+  const setWidgetEdges = (edges: Edge[]) =>
+    setEdges(edges.map((edge) => mapHandles(edge, canvasHandle)))
+
   // Records which handle the user started dragging from so it is available
   // when the drag ends on empty canvas space.
   const handleConnectStart = (
@@ -282,7 +289,7 @@
     }
     connectStartParams = {
       nodeId: params.nodeId,
-      handleId: params.handleId,
+      handleId: canvasHandle(params.handleId),
       handleType: params.handleType,
     }
   }
@@ -326,17 +333,21 @@
     }
     const handle = connectStartParams.handleId
     if (handle) {
+      const direction =
+        connectStartParams.handleType === 'source' ? 'outputs' : 'inputs'
       const locked = groupPortLock(
         graphStackState.getTopContext()?.lockedGroupPorts,
         node,
-        handle
+        handle,
+        direction
       )
       const used =
-        groupPortUses(getEdgesSnapshot(), node.id, handle) +
+        groupPortUses(getEdgesSnapshot(), node.id, handle, direction) +
         (locked?.reserved ?? 0)
       if (
-        (locked || connectStartParams.handleType === 'source') &&
-        !isShareableGroupOutput(node.data as NodeDefinitions, handle, used)
+        direction === 'inputs'
+          ? Boolean(locked)
+          : !isShareableGroupOutput(node.data as NodeDefinitions, handle, used)
       ) {
         connectStartParams = null
         return
@@ -499,13 +510,14 @@
     )}
     selectionKey={modifierKey(frontendSettingsState.shortcuts['Selection box'])}
     bind:nodes={getNodes, setNodes}
-    bind:edges={getEdges, setEdges}
+    bind:edges={() => widgetEdges, setWidgetEdges}
     {nodeTypes}
     minZoom={0.05}
     fitView={!initialViewport}
     fitViewOptions={{ maxZoom: 1 }}
     initialViewport={initialViewport ?? undefined}
-    {isValidConnection}
+    isValidConnection={(connection) =>
+      isValidConnection(mapHandles(connection, canvasHandle))}
     oninit={saveViewport}
     onmove={saveViewport}
     onconnectstart={handleConnectStart}
@@ -515,7 +527,13 @@
     }}
     onconnect={(connection) => {
       if (marksBoundaryPorts())
-        setNodes(clearConnectedExposures(getNodes(), connection, getEdges()))
+        setNodes(
+          clearConnectedExposures(
+            getNodes(),
+            mapHandles(connection, canvasHandle),
+            getEdges()
+          )
+        )
       clearConnectionCache()
       connectStartParams = null
     }}

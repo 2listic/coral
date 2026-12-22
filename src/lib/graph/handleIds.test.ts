@@ -2,67 +2,50 @@ import { describe, expect, it } from 'vitest'
 
 import {
   edgeHandle,
-  handleIdToIndex,
+  portIndex,
+  portName,
   isParameterHandle,
   parameterHandle,
   parameterHandlePath,
   protocolEdgeHandles,
 } from './handleIds'
 
-describe('handleIdToIndex', () => {
-  it('parses ordinary input and output handles', () => {
-    expect(handleIdToIndex('input-0')).toBe(0)
-    expect(handleIdToIndex('output-12')).toBe(12)
-  })
+import type { NodeDefinitions } from '../types/nodeTypes'
+const node = {
+  arguments: [
+    { port_id: 'input-0', name: 'Label' },
+    { port_id: 'mesh', name: 'Mesh' },
+    { port_id: 'self', name: 'self' },
+  ],
+  inputs: [1, 0],
+  outputs: [2],
+} as NodeDefinitions
 
-  it('rejects parameter and malformed handles', () => {
-    expect(
-      handleIdToIndex(parameterHandle('input', ['Mesh', 'Size']))
-    ).toBeNaN()
-    expect(handleIdToIndex('input-')).toBeNaN()
-    expect(handleIdToIndex('input-1-extra')).toBeNaN()
-    expect(handleIdToIndex('self-1')).toBeNaN()
-  })
+it('treats even numeric-looking port IDs as names', () => {
+  expect(portIndex(node, 'inputs', 'input-0')).toBe(1)
+  expect(portIndex(node, 'inputs', 'input-1')).toBe(-1)
+  expect(portName(node, 'inputs', 0)).toBe('mesh')
+  expect(portName(node, 'outputs', 0)).toBe('self')
 })
-
-describe('edgeHandle', () => {
-  it('returns the handle at the requested end', () => {
-    const edge = { sourceHandle: 'output-2', targetHandle: 'input-3' }
-    expect(edgeHandle(edge, 'source')).toBe('output-2')
-    expect(edgeHandle(edge, 'target')).toBe('input-3')
-  })
-
-  it('falls back to the first handle on both ends', () => {
-    expect(edgeHandle({ sourceHandle: null }, 'source')).toBe('output-0')
-    expect(edgeHandle({ targetHandle: undefined }, 'target')).toBe('input-0')
-    expect(edgeHandle({ targetHandle: '' }, 'target')).toBe('input-0')
-  })
+it('refuses missing endpoints instead of guessing a default', () => {
+  expect(() => edgeHandle({ sourceHandle: null }, 'source')).toThrow(
+    'Missing source'
+  )
+  expect(() => edgeHandle({ targetHandle: '' }, 'target')).toThrow(
+    'Missing target'
+  )
 })
-
-describe('protocolEdgeHandles', () => {
-  it('builds handles from port indexes', () => {
-    expect(
-      protocolEdgeHandles({
-        source: 1,
-        source_output: 2,
-        target: 3,
-        target_input: 4,
-      })
-    ).toEqual({ sourceHandle: 'output-2', targetHandle: 'input-4' })
+it('resolves native ordinals at the graph boundary and preserves parameter handles', () => {
+  const edge = { source: 1, source_output: 0, target: 2, target_input: 0 }
+  const defs = { 1: node, 2: node }
+  expect(protocolEdgeHandles(edge, defs)).toEqual({
+    sourceHandle: 'self',
+    targetHandle: 'mesh',
   })
-
-  it('prefers explicit handles', () => {
-    const handle = parameterHandle('input', ['Mesh', 'Size'])
-    expect(
-      protocolEdgeHandles({
-        source: 1,
-        source_output: 0,
-        target: 3,
-        target_input: 0,
-        target_handle: handle,
-      })
-    ).toEqual({ sourceHandle: 'output-0', targetHandle: handle })
-  })
+  const handle = parameterHandle('input', ['Mesh', 'Size'])
+  expect(protocolEdgeHandles({ ...edge, target_handle: handle }, defs)).toEqual(
+    { sourceHandle: 'self', targetHandle: handle }
+  )
 })
 
 describe('parameter handles', () => {

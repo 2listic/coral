@@ -1,5 +1,5 @@
 import { connectedFiles } from './connectedFiles'
-import { portId } from './networkNode'
+import { portName } from './handleIds'
 import type { FileConnections } from '../types/executionService'
 import type { NodeDefinitions } from '../types/nodeTypes'
 import type { GraphContext } from '../stores/graphStack.svelte'
@@ -46,7 +46,7 @@ export function configurationPreviewConnections(
 ) {
   const ports = (side: 'inputs' | 'outputs') =>
     node[side].flatMap((_, index) => {
-      const id = portId(node, side, side.slice(0, -1) + '-' + index)
+      const id = portName(node, side, index)
       return id === undefined ? [] : [id]
     })
   return fileConnections(
@@ -68,7 +68,7 @@ export function portsOfType(
 ) {
   return node[side].flatMap((arg, index) => {
     if (node.arguments[arg]?.type !== type) return []
-    const id = portId(node, side, side.slice(0, -1) + '-' + index)
+    const id = portName(node, side, index)
     return id ? [id] : []
   })
 }

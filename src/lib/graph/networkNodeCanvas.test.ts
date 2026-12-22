@@ -5,7 +5,7 @@ import {
   type SubGraphNodeDefinition,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { normalizeGroups } from './graphParser'
+import { normalizeGroups, edgesFromProtocolToFlow } from './graphParser'
 import { bundledCanvasNodes } from '../registry/bundledRegistry'
 import networkNodeGraph from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
 
@@ -76,20 +76,6 @@ const protoNodeToCanvas = (
   )
 }
 
-// Build a canvas edge from a protocol edge record.
-const protoEdgeToCanvas = (edge: {
-  source: number
-  source_output: number
-  target: number
-  target_input: number
-}): Edge =>
-  makeEdge(
-    String(edge.source),
-    `output-${edge.source_output}`,
-    String(edge.target),
-    `input-${edge.target_input}`
-  )
-
 describe('networkNodeCanvas utilities', () => {
   beforeEach(() => {
     mockStore.nodeDataByType = defaultRegistry
@@ -121,8 +107,9 @@ describe('networkNodeCanvas utilities', () => {
         step1Definition.position
       ),
     ]
-    const outerEdges = Object.values(networkNodeGraph.workflow.edges).map(
-      protoEdgeToCanvas
+    const outerEdges = edgesFromProtocolToFlow(
+      networkNodeGraph.workflow.edges,
+      outerNodes
     )
 
     let nextId = 99
@@ -145,33 +132,33 @@ describe('networkNodeCanvas utilities', () => {
       expect.arrayContaining([
         expect.objectContaining({
           source: '0',
-          sourceHandle: 'output-0',
+          sourceHandle: 'self',
           target: '100',
-          targetHandle: 'input-0',
+          targetHandle: 'triangulation',
         }),
         expect.objectContaining({
           source: '1',
-          sourceHandle: 'output-0',
+          sourceHandle: 'self',
           target: '100',
-          targetHandle: 'input-1',
+          targetHandle: 'grid_generator_function_name',
         }),
         expect.objectContaining({
           source: '2',
-          sourceHandle: 'output-0',
+          sourceHandle: 'self',
           target: '100',
-          targetHandle: 'input-2',
+          targetHandle: 'grid_generator_function_arguments',
         }),
         expect.objectContaining({
           source: '6',
-          sourceHandle: 'output-0',
+          sourceHandle: 'self',
           target: '101',
-          targetHandle: 'input-1',
+          targetHandle: 'n_refinements',
         }),
         expect.objectContaining({
           source: '9',
-          sourceHandle: 'output-0',
+          sourceHandle: 'self',
           target: '103',
-          targetHandle: 'input-0',
+          targetHandle: 'file_name',
         }),
       ])
     )
@@ -196,7 +183,9 @@ describe('networkNodeCanvas utilities', () => {
         step1Definition.position
       ),
     ]
-    const selectionEdges = [makeEdge('9', 'output-0', '12', 'input-4')]
+    const selectionEdges = [
+      makeEdge('9', 'self', '12', step1Definition.group_ports!.inputs[4]),
+    ]
 
     let nextId = 99
     const flattened = flattenSelectedSubgraphs(
@@ -216,23 +205,29 @@ describe('networkNodeCanvas utilities', () => {
       expect.arrayContaining([
         expect.objectContaining({
           source: '9',
-          sourceHandle: 'output-0',
+          sourceHandle: 'self',
           target: '103',
-          targetHandle: 'input-0',
+          targetHandle: 'file_name',
         }),
       ])
     )
 
     // Full alias maps for all 5 Step1 inputs and its single output
+    const key = (
+      node: string,
+      port: string,
+      direction: 'inputs' | 'outputs' = 'inputs'
+    ) => groupPortKey({ id: node }, port, direction)
+    const { inputs, outputs } = step1Definition.group_ports!
     expect(flattened.aliasedInputTargetByOriginal).toEqual({
-      '12::input-0': '100::input-0', // triangulation  → GridGenerator input-0
-      '12::input-1': '100::input-1', // name           → GridGenerator input-1
-      '12::input-2': '100::input-2', // args           → GridGenerator input-2
-      '12::input-3': '101::input-1', // n_refinements  → refine_global input-1
-      '12::input-4': '103::input-0', // file_name      → std::ofstream input-0
+      [key('12', inputs[0])]: key('100', 'triangulation'),
+      [key('12', inputs[1])]: key('100', 'grid_generator_function_name'),
+      [key('12', inputs[2])]: key('100', 'grid_generator_function_arguments'),
+      [key('12', inputs[3])]: key('101', 'n_refinements'),
+      [key('12', inputs[4])]: key('103', 'file_name'),
     })
     expect(flattened.aliasedOutputSourceByOriginal).toEqual({
-      '12::output-0': '104::output-0', // output_file from write_vtk
+      [key('12', outputs[0], 'outputs')]: key('104', 'output_file', 'outputs'),
     })
   })
 
@@ -275,8 +270,9 @@ describe('networkNodeCanvas utilities', () => {
     // Only the input is exposed to the parent of the open group, as its port "supplied".
     const simulation = setGroupExposure(
       makeCanvasNode('7', simulationData),
-      'input-0',
-      'supplied'
+      'in',
+      'supplied',
+      'inputs'
     )
 
     let nextId = 99
@@ -290,10 +286,18 @@ describe('networkNodeCanvas utilities', () => {
     const [first, second] = exploded.nodes
     expect([first.id, second.id]).toEqual(['100', '101'])
     expect(first.data.group_exposure).toEqual({ '["inputs","a"]': 'supplied' })
-    expect(getGroupExposure(second, 'output-0')).toBeUndefined()
+    expect(getGroupExposure(second, 'value', 'outputs')).toBeUndefined()
     expect(exploded.movedGroupPorts).toEqual({
-      [groupPortKey(simulation, 'input-0')]: groupPortKey(first, 'input-0'),
-      [groupPortKey(simulation, 'output-0')]: groupPortKey(second, 'output-0'),
+      [groupPortKey(simulation, 'in', 'inputs')]: groupPortKey(
+        first,
+        'a',
+        'inputs'
+      ),
+      [groupPortKey(simulation, 'out', 'outputs')]: groupPortKey(
+        second,
+        'value',
+        'outputs'
+      ),
     })
   })
 })
