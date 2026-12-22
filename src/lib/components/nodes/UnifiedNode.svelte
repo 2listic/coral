@@ -59,7 +59,8 @@
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
   import DualisticActivity from '../layout/DualisticActivity.svelte'
   import { Position, useSvelteFlow, type NodeProps } from '@xyflow/svelte'
-  import Modal, { getModal } from '../layout/Modal.svelte'
+  import { getModal } from '../layout/Modal.svelte'
+  import NodeDefinitionDialog from './NodeDefinitionDialog.svelte'
   import { parameterNodeEditorState } from '../../stores/parameterNodeEditor.svelte'
   import {
     findParameterExposure,
@@ -353,8 +354,7 @@
     data.arguments[argumentIndex]?.connection_type ===
       ConnectionType.PASSTHROUGH &&
     data.outputs.some((outputIndex) => outputIndex === argumentIndex)
-  let nodeInfoModalId = $derived(`node-info-${id}`)
-  let nodeInfoJson = $derived(JSON.stringify(data, null, 2))
+  let definitionAnchor = $state<DOMRect>()
   let nodeDisplayName = $derived(returnNodeName(data))
   let groupInputLabels = $derived(groupPortLabels(data, 'inputs'))
   let groupOutputLabels = $derived(groupPortLabels(data, 'outputs'))
@@ -797,7 +797,7 @@
         aria-label={`Show node definition for ${nodeDisplayName}`}
         onclick={(event) => {
           event.stopPropagation()
-          getModal(nodeInfoModalId)?.open()
+          definitionAnchor = event.currentTarget.getBoundingClientRect()
         }}
         onmousedown={(event) => event.stopPropagation()}
       >
@@ -1037,12 +1037,14 @@
   currentName={nodeDisplayName}
 />
 
-<Modal id={nodeInfoModalId} size="lg">
-  <div class="node-info-modal">
-    <h2>{nodeDisplayName}</h2>
-    <pre>{nodeInfoJson}</pre>
-  </div>
-</Modal>
+{#if definitionAnchor}
+  <NodeDefinitionDialog
+    name={nodeDisplayName}
+    json={JSON.stringify(data, null, 2)}
+    anchor={definitionAnchor}
+    onclose={() => (definitionAnchor = undefined)}
+  />
+{/if}
 
 <style>
   .custom-node {
@@ -1199,36 +1201,6 @@
 
   .node-button:hover {
     border: 1px solid var(--border-color-hover);
-  }
-
-  .node-info-modal {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .node-info-modal h2 {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .node-info-modal pre {
-    max-height: 70vh;
-    margin: 0;
-    overflow: auto;
-    padding: 1rem;
-    border: 1px solid var(--ternary-color);
-    border-radius: 6px;
-    background: var(--background-color-primary);
-    color: var(--ternary-color);
-    font-family:
-      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
-      'Courier New', monospace;
-    font-size: 0.8rem;
-    line-height: 1.45;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   input[type='text'] {
