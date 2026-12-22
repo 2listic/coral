@@ -60,3 +60,6 @@ playwright-report/
 /examples/executables/step-70/build/
 # Generated documentation tutorial media
 /public/tutorial-media/
+
+# Generated manual figures
+/public/manual-media/

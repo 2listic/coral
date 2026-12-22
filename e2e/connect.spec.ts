@@ -1,3 +1,4 @@
+import { manualSnapshot } from './tutorials/manual-snapshot'
 import { tutorial } from './tutorials/capture'
 import path from 'path'
 import { test, expect } from './fixtures'
@@ -35,6 +36,7 @@ test('connecting an output handle to a compatible input handle creates an edge',
   )
 
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+  await manualSnapshot(page, 'connected-ports')
   await clip.step(page, 'The line shows the connection.')
   await clip.finish()
 })

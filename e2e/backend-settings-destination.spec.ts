@@ -1,6 +1,7 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { manualSnapshot } from './tutorials/manual-snapshot'
 
 const cases = [
   {
@@ -26,6 +27,7 @@ for (const { withFile, destination, label } of cases) {
     const network = info.outputPath('workflow.json')
     const xdg = info.outputPath('configuration')
     const implicitFile = resolve(xdg, 'dealiix/orchestrator.json')
+    const showSshHost = withFile && destination === 'workflow'
     const leaf = (value: string) => ({
       value,
       default_value: value,
@@ -41,7 +43,17 @@ for (const { withFile, destination, label } of cases) {
         configuration: {
           runs_directory: leaf(info.outputPath('runs')),
           max_parallel_stages: leaf('2'),
-          Hosts: {},
+          Hosts: showSshHost
+            ? {
+                'slurm-container': {
+                  address: leaf('localhost'),
+                  workdir: leaf('/app/shared-data'),
+                  rundir: leaf('/app/shared-data/runs'),
+                  scheduler: leaf('slurm'),
+                  ssh: { user: leaf('root'), port: leaf('2222') },
+                },
+              }
+            : {},
           Executables: {},
           Parameters: { Parameters: {} },
         },
@@ -104,6 +116,26 @@ for (const { withFile, destination, label } of cases) {
       await expect(
         settings.getByRole('button', { name: 'Save to backend settings' })
       ).toHaveCount(withFile ? 1 : 0)
+      if (showSshHost) {
+        const hostSummary = settings
+          .locator('summary')
+          .filter({ hasText: /^slurm-container/ })
+        await hostSummary.locator('span').first().click()
+        const host = hostSummary.locator('..')
+        await host
+          .locator('summary')
+          .filter({ hasText: /^ssh/ })
+          .locator('span')
+          .first()
+          .click()
+        await expect(host.getByLabel('address', { exact: true })).toHaveValue(
+          'localhost'
+        )
+        const port = host.getByLabel('port', { exact: true })
+        await expect(port).toHaveValue('2222')
+        await port.scrollIntoViewIfNeeded()
+        await manualSnapshot(page, 'remote-setup-ssh-host', host)
+      }
       await settings
         .getByLabel('max_parallel_stages', { exact: true })
         .fill('3')

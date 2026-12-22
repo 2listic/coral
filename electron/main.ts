@@ -26,7 +26,8 @@ function createWindow() {
   const windowHeight = process.env.E2E_TEST ? 800 : Math.round(height * 0.8)
 
   const captureTutorial = Boolean(
-    process.env.E2E_TEST && process.env.DEALIIX_TUTORIAL_DIR
+    process.env.E2E_TEST &&
+      (process.env.DEALIIX_TUTORIAL_DIR || process.env.CORAL_MANUAL_CAPTURE)
   )
   const hideTutorialWindow =
     captureTutorial && process.env.DEALIIX_TUTORIAL_INTERACTIVE !== '1'

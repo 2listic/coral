@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import { manualSnapshot } from './tutorials/manual-snapshot'
 import { tutorial } from './tutorials/capture'
 
 test('shows, pins and collapses the Nodes panel', async ({ page }) => {
@@ -31,6 +32,7 @@ test('shows, pins and collapses the Nodes panel', async ({ page }) => {
   await expect(pin).toHaveAttribute('aria-pressed', 'true')
   await leavePanel()
   await expect(search).toBeVisible()
+  await manualSnapshot(page, 'nodes-panel-pinned', panel)
   await clip.step(page, 'Click again to unpin, then move away.', {
     target: pin,
   })
