@@ -1,4 +1,8 @@
-import { importSubnetworkDashboard } from './templates'
+import {
+  importSubnetworkDashboard,
+  linkedDashboardEdits,
+  type SubnetworkDashboardTemplate,
+} from './templates'
 import { expect, it } from 'vitest'
 import { dashboardInputControlsError } from './layout'
 import { dashboardOutputSections } from './workflowPorts'
@@ -344,4 +348,121 @@ it('imports child views by copy, rebases wrapper paths and reconnects dashboard 
   expect(document.views.results.panels[0].items[0]).toMatchObject({
     source: { node_path: ['stored-wrapper', 'solver'] },
   })
+})
+
+it('detaches nested linked pages, scopes their inputs and keeps media paths relative to the parent', () => {
+  const root: DashboardDocument = {
+    version: 1,
+    default_view: 'root',
+    views: { root: { name: 'Root', panels: [] } },
+  }
+  const child: SubnetworkDashboardTemplate = {
+    path: ['heart'],
+    wrapper: 'wrapped',
+    label: 'Heart',
+    source: {
+      directory: '/demo/organs',
+      fileName: 'heart.json',
+      revision: '1',
+    },
+    document: {
+      version: 1,
+      default_view: 'summary',
+      views: {
+        summary: {
+          name: 'Summary',
+          panels: [
+            {
+              id: 'p',
+              items: [
+                { kind: 'dashboard_link', id: 'next', view_id: 'next' },
+                {
+                  kind: 'inputs',
+                  id: 'params',
+                  fields: [
+                    {
+                      node_path: ['wrapped', 'mesh'],
+                      configuration_path: ['n'],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        next: {
+          name: 'Cell',
+          panels: [],
+          linked_source: { node_path: ['wrapped', 'cells'], view_id: 'cell' },
+        },
+      },
+    },
+  }
+  const nested: SubnetworkDashboardTemplate = {
+    path: ['heart', 'cells'],
+    label: 'Cell',
+    source: {
+      directory: '/demo/organs/cells',
+      fileName: 'cell.json',
+      revision: '2',
+    },
+    document: {
+      version: 1,
+      default_view: 'cell',
+      views: {
+        cell: {
+          name: 'Cell',
+          panels: [
+            {
+              id: 'p',
+              items: [
+                { kind: 'inputs', id: 'fields' },
+                { kind: 'local_video', id: 'video', path: 'movie.mp4' },
+                {
+                  kind: 'toggle',
+                  id: 'switch',
+                  destination: {
+                    node_path: ['solver'],
+                    configuration_path: ['enabled'],
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  }
+  const templates = [child, nested]
+  const fields = [
+    { node_path: ['heart', 'mesh'], configuration_path: ['n'] },
+    { node_path: ['heart', 'cells', 'solver'], configuration_path: ['steps'] },
+  ]
+  const before = structuredClone(templates)
+  const { entry, views } = importSubnetworkDashboard(root, child, fields, {
+    directory: '/demo',
+    templates,
+  })
+  const [next, inputs] = views[entry].panels[0].items
+  expect(inputs).toMatchObject({ fields: [fields[0]] })
+  if (next.kind !== 'dashboard_link') throw new Error('Missing link')
+  expect(views[next.view_id].panels[0].items).toMatchObject([
+    { fields: [fields[1]] },
+    { path: 'organs/cells/movie.mp4' },
+    {
+      destination: {
+        node_path: ['heart', 'cells', 'solver'],
+        configuration_path: ['enabled'],
+      },
+    },
+  ])
+  expect(Object.values(views).every((view) => !view.linked_source)).toBe(true)
+  expect(
+    linkedDashboardEdits(
+      root,
+      { ...root, views: { ...root.views, ...views } },
+      templates
+    )
+  ).toEqual([])
+  expect(templates).toEqual(before)
 })

@@ -130,26 +130,109 @@ function rootView(
   )
 }
 
-/** Copy the selected subnetwork pages into the root document with root-relative references. */
+type EmbedCopy = {
+  directory?: string
+  templates: SubnetworkDashboardTemplate[]
+}
+
+/** Keep prepared media relative to its file when the copy moves to the parent. */
+function rebaseMedia(view: DashboardView, child?: string, parent?: string) {
+  if (!child || !parent || child === parent) return
+  const root = parent.replaceAll('\\', '/').replace(/\/$/, '') + '/'
+  const folder = child.replaceAll('\\', '/') + '/'
+  for (const panel of view.panels) {
+    for (const item of panel.items) {
+      if (item.kind !== 'local_video' && item.kind !== 'local_csv_plot')
+        continue
+      if (!folder.startsWith(root))
+        throw new Error(
+          'To embed prepared media, keep the linked workflow inside the parent workflow directory.'
+        )
+      item.path = folder.slice(root.length) + item.path
+    }
+  }
+}
+
+/** Resolve referenced pages before detaching a copy from its source files. */
+function copyViews(
+  template: SubnetworkDashboardTemplate,
+  copy: EmbedCopy,
+  scopedFields: DashboardInputSource[]
+): DashboardDocument['views'] {
+  const relativePath = (path: string[]) => [
+    ...(template.wrapper ? [template.wrapper] : []),
+    ...path.slice(template.path.length),
+  ]
+  const referenced = new Set(
+    Object.values(template.document.views).flatMap(({ linked_source }) =>
+      linked_source ? [pathKey(linked_source.node_path)] : []
+    )
+  )
+  const nested = copy.templates.flatMap((child) => {
+    if (
+      child.path.length <= template.path.length ||
+      !template.path.every((part, i) => part === child.path[i])
+    )
+      return []
+    const path = relativePath(child.path)
+    if (!referenced.has(pathKey(path))) return []
+    return [
+      {
+        ...child,
+        path,
+        document: {
+          ...child.document,
+          views: copyViews(child, copy, scopedFields),
+        },
+      },
+    ]
+  })
+  const mounted = mountLinkedDashboardViews(template.document, nested, (path) =>
+    scopedFields.flatMap((field) => {
+      const node_path = relativePath(field.node_path)
+      return path.every((part, i) => part === node_path[i])
+        ? [{ ...field, node_path }]
+        : []
+    })
+  )
+  const views = structuredClone(mounted.views)
+  for (const view of Object.values(views)) {
+    const link = view.linked_source
+    if (!link) {
+      rebaseMedia(view, template.source?.directory, copy.directory)
+      continue
+    }
+    const owner = nested.find(
+      (child) => pathKey(child.path) === pathKey(link.node_path)
+    )
+    if (!owner || !Object.hasOwn(owner.document.views, link.view_id))
+      throw new Error(`The linked dashboard ${view.name} is unavailable.`)
+    delete view.linked_source
+  }
+  return views
+}
+
+/** Linked templates stay live by default. An explicit copy belongs to the parent. */
 export function importSubnetworkDashboard(
   root: DashboardDocument,
   template: SubnetworkDashboardTemplate,
-  scopedFields: DashboardInputSource[]
+  scopedFields: DashboardInputSource[],
+  copy?: EmbedCopy
 ) {
   const source = template.document
-  const ids = new Map(
-    Object.keys(source.views).map((id) => [id, crypto.randomUUID()])
-  )
+  const linked = Boolean(template.source && !copy)
+  const pages = copy
+    ? copyViews(template, copy, scopedFields)
+    : structuredClone(source.views)
+  const ids = new Map(Object.keys(pages).map((id) => [id, crypto.randomUUID()]))
   const views = Object.fromEntries(
-    Object.entries(structuredClone(source.views)).map(([id, view]) => [
+    Object.entries(pages).map(([id, view]) => [
       ids.get(id)!,
       {
         ...rootView(view, template, ids, scopedFields),
         name:
-          !template.source && id === source.default_view
-            ? template.label
-            : view.name,
-        ...(template.source && {
+          !linked && id === source.default_view ? template.label : view.name,
+        ...(linked && {
           linked_source: { node_path: template.path, view_id: id },
         }),
       },

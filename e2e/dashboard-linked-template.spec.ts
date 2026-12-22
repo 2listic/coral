@@ -1,9 +1,15 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type TestInfo,
+} from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
-test('opens the linked dashboard from the parent and saves its changes to the child', async ({}, info) => {
-  const child = info.outputPath('Circulation.json')
+async function openTemplate(info: TestInfo, embed = false) {
+  const file = embed ? 'organs/Circulation.json' : 'Circulation.json'
+  const child = info.outputPath(file)
   const parent = info.outputPath('overview.json')
   const template = JSON.parse(
     await readFile(resolve('examples/workflows/dashboard-preview.json'), 'utf8')
@@ -36,10 +42,39 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
       },
     },
   }
+  if (embed) {
+    const views = template.extensions['dealiix.dashboard.v1'].views
+    views.summary.panels[0].items.push({
+      id: 'results',
+      kind: 'dashboard_link',
+      view_id: 'results',
+    })
+    views.results = {
+      name: 'Results',
+      panels: [
+        {
+          id: 'artifacts',
+          items: [
+            {
+              id: 'pressure',
+              kind: 'open_artifact',
+              source: {
+                node_path: ['circulation', 'solver'],
+                name: 'pressure.csv',
+              },
+            },
+          ],
+        },
+      ],
+    }
+  }
   const childContents = JSON.stringify(template)
   await mkdir(dirname(child), { recursive: true })
   await writeFile(child, childContents)
-  await writeFile(info.outputPath('curve.csv'), 'time,pressure\n0,12\n1,26\n')
+  await writeFile(
+    resolve(dirname(child), 'curve.csv'),
+    'time,pressure\n0,12\n1,26\n'
+  )
   await writeFile(
     parent,
     JSON.stringify({
@@ -89,7 +124,7 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
     await importFile(child, 'Link from file')
     await expect(
       page.getByRole('group', { name: 'Circulation', exact: true })
-    ).toHaveAttribute('title', 'Linked workflow: Circulation.json')
+    ).toHaveAttribute('title', `Linked workflow: ${file}`)
     await page
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Dashboard editor', exact: true })
@@ -97,7 +132,12 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
     const editor = page.getByRole('dialog', { name: 'overview.json' })
     const tile = editor
       .getByRole('complementary', { name: 'Dashboard palette' })
-      .getByRole('button', { name: 'Circulation / Summary', exact: true })
+      .getByRole('button', {
+        name: embed
+          ? 'Embed a copy of Circulation / Summary'
+          : 'Circulation / Summary',
+        exact: true,
+      })
     await editor
       .getByRole('button', {
         name: 'Switch between fixed and collapsible menu',
@@ -106,6 +146,68 @@ test('opens the linked dashboard from the parent and saves its changes to the ch
     await tile.dragTo(editor.getByRole('region', { name: 'Dashboard grid' }), {
       targetPosition: { x: 24, y: 24 },
     })
+    return { app, page, editor, parent, child, childContents, template }
+  } catch (error) {
+    await app.close()
+    throw error
+  }
+}
+
+test('embeds a linked template and edits its pages only in the parent', async ({}, info) => {
+  const { app, page, editor, parent, child, childContents } =
+    await openTemplate(info, true)
+  try {
+    const graph = editor.getByRole('button', {
+      name: 'Graph editor',
+      exact: true,
+    })
+    const openEditor = page
+      .getByRole('navigation', { name: 'Editor views' })
+      .getByRole('button', { name: 'Dashboard editor', exact: true })
+    await graph.click()
+    await expect(editor).toBeHidden()
+    const saved = JSON.parse(await readFile(parent, 'utf8'))
+    expect(Object.values(saved.workflow.nodes)).toMatchObject([
+      { kind: 'group', link: { path: 'organs/Circulation.json' } },
+    ])
+    const views = saved.extensions['dealiix.dashboard.v1'].views
+    const copy = views[views.main.panels[0].items[0].view_id]
+    expect(copy).not.toHaveProperty('linked_source')
+    const [notes, curve, link] = copy.panels[0].items
+    expect(notes.text).toBe('Child notes')
+    expect(curve.path).toBe('organs/curve.csv')
+    expect(views[link.view_id].panels[0].items[0].source).toEqual({
+      node_path: ['0', 'solver'],
+      name: 'pressure.csv',
+    })
+    expect(await readFile(child, 'utf8')).toBe(childContents)
+    await openEditor.click()
+    await editor.getByTitle('Open dashboard').first().click()
+    await expect(editor.getByText('Child notes', { exact: true })).toBeVisible()
+    await editor.getByRole('button', { name: 'Results', exact: true }).click()
+    await editor
+      .getByRole('button', { name: 'Rename dashboard', exact: true })
+      .click()
+    await editor
+      .getByRole('textbox', { name: 'Dashboard name' })
+      .fill('Parent results')
+    await editor.getByRole('button', { name: 'Save name', exact: true }).click()
+    await graph.click()
+    await expect(editor).toBeHidden()
+    const updated = JSON.parse(await readFile(parent, 'utf8'))
+    expect(
+      updated.extensions['dealiix.dashboard.v1'].views[link.view_id].name
+    ).toBe('Parent results')
+    expect(await readFile(child, 'utf8')).toBe(childContents)
+  } finally {
+    await app.close()
+  }
+})
+
+test('opens the linked dashboard from the parent and saves its changes to the child', async ({}, info) => {
+  const { app, page, editor, parent, child, childContents, template } =
+    await openTemplate(info)
+  try {
     await editor
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Graph editor', exact: true })

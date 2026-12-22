@@ -138,6 +138,7 @@
       : undefined
   )
   let savingGraph = $state(false)
+  let insertedWorkflowGeneration: number | undefined
   let firstRunGeneration: number | undefined
   const canOpenArchive = $derived(
     workflowService.operations.includes('list_workflows') &&
@@ -772,6 +773,7 @@
       )
         return
       await linkedWorkflows.insert(source.source, parent, embed)
+      insertedWorkflowGeneration = generation
       toastState.add({
         message: embed ? 'Embedded workflow copy' : 'Linked workflow file',
         type: 'success',
@@ -892,6 +894,7 @@
         )
           throw new Error('The active workflow changed.')
         await linkedWorkflows.insert(source, parent, false)
+        insertedWorkflowGeneration = generation
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         throw new Error(
@@ -1024,6 +1027,8 @@
         )
         if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
+          if (insertedWorkflowGeneration === generation)
+            insertedWorkflowGeneration = undefined
         }
         toastState.add({
           message: `Graph saved in ${source.directory}`,
@@ -1232,10 +1237,14 @@
       }
     }
     if (JSON.stringify(parent) !== JSON.stringify(baseline)) {
-      const newLink = Object.entries(parent.views).some(
-        ([id, view]) => view.linked_source && !baseline.views[id]?.linked_source
+      // A template can refer to a group inserted since the last graph save,
+      // including a copied dashboard with no linked_source of its own.
+      const needsGraphSave = Object.entries(parent.views).some(
+        ([id, view]) =>
+          (view.linked_source && !baseline.views[id]?.linked_source) ||
+          (insertedWorkflowGeneration === generation && !baseline.views[id])
       )
-      if (origin?.kind === 'local' && !newLink) {
+      if (origin?.kind === 'local' && !needsGraphSave) {
         const saved = await saveDashboardFile(origin.source, baseline, parent)
         rememberGraphOrigin({ kind: 'local', source: saved.source }, generation)
         parent = saved.dashboard

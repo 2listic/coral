@@ -4,6 +4,8 @@ Import a prepared workflow in the desktop app. From the workflow root, use **Das
 
 Drag a standard template onto an empty canvas to fill the current dashboard. Drop it onto a populated canvas to add a group button for a child dashboard. Open the group to edit the child dashboard. A dashboard already stored in the workflow can be placed from **Unlinked dashboards**. The templates provide a blank view and two arrangements with execution controls on the left or at the top. In the player, the same group button opens the child view. The breadcrumb at the bottom returns to any parent.
 
+Under **Subnetwork dashboard templates**, drop the child dashboard onto the parent to keep a live link. Editing a live view updates the child file. Choose **Embed a copy of …** to save an independent set of views in the parent. The graph stays linked. Input and result widgets point to the corresponding nodes under the parent group. Prepared MP4 and CSV previews keep using their original files, which must be inside the parent workflow directory for an embedded dashboard.
+
 Use **Dashboard** in the view controls to preview the current dashboard. In the player breadcrumb, select **Dashboard editor** to return to the draft. The square **Save** button writes the workflow and keeps the current dashboard open for editing. Use **Graph editor** to return to the graph. To place a title on the canvas, add a Text item and set its font size, color, alignment or weight through its gear. From the graph editor, use **Dashboard** to open the saved main dashboard. Changing an input in the player affects the submitted run copy. **Run stages** groups node statuses by subnetwork. Expand a group to see its nodes and any reported diagnostics.
 
 ## Local mock

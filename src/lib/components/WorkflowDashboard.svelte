@@ -136,7 +136,7 @@
   let title = $state('')
   let config = $state(readDashboards(undefined))
   let retainedDraft = false
-  let savedTemplates: SubnetworkDashboardTemplate[] = []
+  let savedTemplates = $state.raw<SubnetworkDashboardTemplate[]>([])
   const confirmationModalId = 'dashboard-confirm-action'
   let savedLayout = ''
   let viewId = $state('')
@@ -160,7 +160,7 @@
     | { kind: 'panel' }
     | { kind: 'template'; template: DashboardTemplate }
     | { kind: 'inputs'; fields?: DashboardInputSource[]; label?: string }
-    | { kind: 'subnetwork_template'; key: string }
+    | { kind: 'subnetwork_template'; key: string; embed?: boolean }
     | { kind: 'dashboard_link'; viewId: string }
     | { kind: 'file'; source: ArtifactSource; label?: string }
     | { kind: 'value'; source: DashboardValueSource; label: string }
@@ -219,9 +219,10 @@
   let fileBusy = $state(false)
   const childTemplates = $derived(
     new Map(
-      subnetworkDashboardTemplates(workflow?.workflow.nodes ?? {}).map(
-        (template) => [JSON.stringify(template.path), template]
-      )
+      savedTemplates.map((template) => [
+        JSON.stringify(template.path),
+        template,
+      ])
     )
   )
   const view = $derived(config.views[viewId])
@@ -383,7 +384,10 @@
       case 'inputs':
         return tool.label ?? 'Main exposed inputs'
       case 'subnetwork_template':
-        return childTemplates.get(tool.key)?.label ?? 'Subnetwork dashboard'
+        return (
+          (tool.embed ? 'Embed a copy of ' : '') +
+          (childTemplates.get(tool.key)?.label ?? 'Subnetwork dashboard')
+        )
       case 'dashboard_link':
         return config.views[tool.viewId]?.name ?? 'Dashboard'
       case 'file':
@@ -1056,12 +1060,15 @@
             const imported = importSubnetworkDashboard(
               config,
               template,
-              scopedFields
+              scopedFields,
+              tool.embed
+                ? { directory: localDirectory, templates: savedTemplates }
+                : undefined
             )
-            Object.assign(config.views, imported.views)
             insertItem(
               { id, kind: 'dashboard_link', view_id: imported.entry },
-              destination
+              destination,
+              imported.views
             )
             error = ''
           } catch (reason) {
@@ -1607,6 +1614,19 @@
               dashboardTileColors.layout,
               expanded
             )}
+            {#if template.source && !view?.linked_source}
+              {@const copy = {
+                kind: 'subnetwork_template' as const,
+                key,
+                embed: true,
+              }}
+              {@render paletteTile(
+                copy,
+                toolLabel(copy),
+                dashboardTileColors.layout,
+                expanded
+              )}
+            {/if}
           {/each}
         </EditorPalette>
       {/snippet}
