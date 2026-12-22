@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity'
+import { bindWorkflowLinks } from '../../../protocol/linkBindings'
 import {
   asLinkedDocument,
   compactWorkflow,
@@ -16,6 +17,7 @@ import type {
   LocalWorkflowTarget,
   SavedWorkflow,
 } from '../types/executionService'
+import { WorkflowRequestError } from '../types/executionService'
 import { enterSubnetwork, snapshotRootWorkflow } from './graphNavigation.svelte'
 import { graphHistoryState, graphStackState } from './graphStack.svelte'
 import { getNodesSnapshot } from './nodes.svelte'
@@ -96,33 +98,38 @@ async function replaceVisible(document: SavedWorkflow) {
   capture(snapshot())
 }
 
+function pendingWrites(entries: Instance[]) {
+  const writes = new SvelteMap<string, Instance>()
+  for (const item of entries) {
+    const previous = baseline.get(item.identity)
+    // Moving a linked group to a different parent or adding another instance
+    // does not change the file unless its actual contents changed.
+    const key = linkSourceKey(item.file.source)
+    const known =
+      previous ??
+      [...baseline.values()].find(
+        (entry) => linkSourceKey(entry.file.source) === key
+      )
+    if (!known || known.contents === item.contents) continue
+    const duplicate = writes.get(key)
+    if (duplicate && duplicate.contents !== item.contents)
+      throw new Error(
+        'Two instances have different edits to the same linked workflow.'
+      )
+    writes.set(key, item)
+  }
+  return writes
+}
+
 async function synchronize(reload: boolean) {
   if (!current() || !origin || !baseline.size) return
   const started = generation
   const before = stamp()
   const document = snapshot()
   const entries = instances(document)
-  const writes = new SvelteMap<string, Instance>()
-  if (!reload) {
-    for (const item of entries) {
-      const previous = baseline.get(item.identity)
-      // Moving a linked group to a different parent or adding another instance
-      // does not change the file unless its actual contents changed.
-      const key = linkSourceKey(item.file.source)
-      const known =
-        previous ??
-        [...baseline.values()].find(
-          (entry) => linkSourceKey(entry.file.source) === key
-        )
-      if (!known || known.contents === item.contents) continue
-      const duplicate = writes.get(key)
-      if (duplicate && duplicate.contents !== item.contents)
-        throw new Error(
-          'Two instances have different edits to the same linked workflow.'
-        )
-      writes.set(key, item)
-    }
-  }
+  const writes = reload
+    ? new SvelteMap<string, Instance>()
+    : pendingWrites(entries)
   if (writes.size) workflowService.validateLinkedDocument(document)
   for (const [key, item] of [...writes].reverse()) {
     if (started !== generation || !current()) return
@@ -180,6 +187,13 @@ export const linkedWorkflows = {
   },
   get diagnostic() {
     return diagnostic
+  },
+
+  sourcesToSave() {
+    if (!this.hasLinks || !origin) return []
+    return [...pendingWrites(instances(snapshot()))]
+      .reverse()
+      .map(([key, item]) => ({ ...(revisions.get(key) ?? item.file.source) }))
   },
 
   adopt(source: LocalWorkflowTarget | undefined, document?: SavedWorkflow) {
@@ -257,28 +271,18 @@ export const linkedWorkflows = {
   },
 
   bindActiveLinks(document: SavedWorkflow): SavedWorkflow {
-    const saved = asLinkedDocument(structuredClone(document))
-    const trusted = new SvelteMap(
-      this.hasLinks
-        ? instances(snapshot()).map((entry) => [entry.identity, entry.file])
-        : []
+    const bound = bindWorkflowLinks(
+      this.hasLinks ? snapshot() : undefined,
+      asLinkedDocument(document)
     )
-    function bind(graph: WorkflowGraph, parent: string[]) {
-      for (const [key, node] of Object.entries(graph.nodes)) {
-        const path = [...parent, node.id ?? key]
-        if (node.link)
-          throw new Error(
-            'Use Link from file to attach a workflow on this canvas.'
-          )
-        if (node.metadata) delete node.metadata.linked_workflow
-        const file = trusted.get(JSON.stringify(path))
-        if (file && node.kind === 'group')
-          node.metadata = { ...node.metadata, linked_workflow: file }
-        if (node.workflow) bind(node.workflow, path)
-      }
+    // Saving a linked child in place keeps its canvas and history intact.
+    // Use the acknowledged revision when validating a subsequent MCP edit.
+    for (const { metadata } of linkInstances(bound.workflow)) {
+      const file = metadata!.linked_workflow!
+      const saved = revisions.get(linkSourceKey(file.source))
+      if (saved) file.source = { ...saved }
     }
-    bind(saved.workflow, [])
-    return saved
+    return bound
   },
 
   async forExecution(document: SavedWorkflow) {
@@ -293,6 +297,24 @@ export const linkedWorkflows = {
       origin
     )
     return executionWorkflow(resolved)
+  },
+
+  async prepareExecution(document: SavedWorkflow) {
+    const bound = asLinkedDocument(this.bindActiveLinks(document))
+    const authored = asLinkedDocument(executionWorkflow(bound))
+    const disk = asLinkedDocument(await this.forExecution(bound))
+    if (
+      JSON.stringify(authored.extensions?.linked_workflow_revisions) !==
+        JSON.stringify(disk.extensions?.linked_workflow_revisions) ||
+      JSON.stringify(authored.extensions?.linked_workflow_profiles) !==
+        JSON.stringify(disk.extensions?.linked_workflow_profiles)
+    )
+      throw new WorkflowRequestError({
+        code: 'workflow_conflict',
+        message:
+          'A linked workflow changed. Reload the canvas and prepare the run again.',
+      })
+    return authored
   },
 
   async forSave(document: SavedWorkflow, target: LocalWorkflowTarget) {

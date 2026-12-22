@@ -1,5 +1,5 @@
 import { getEdges, getNodes } from '../stores/nodes.svelte'
-import { graphStackState } from '../stores/graphStack.svelte'
+import { graphStackState, type GraphContext } from '../stores/graphStack.svelte'
 import { edgeHandle, handleIdToIndex } from './handleIds'
 import { portId } from './networkNode'
 import type {
@@ -13,15 +13,18 @@ export function* connectedFiles(
   id: string,
   input: boolean,
   port: string,
-  levelsUp = 0
+  levelsUp = 0,
+  contexts?: GraphContext[]
 ) {
   const side = input ? 'target' : 'source'
   const other = input ? 'source' : 'target'
   const direction = input ? 'inputs' : 'outputs'
   const opposite = input ? 'outputs' : 'inputs'
-  let context = graphStackState.getParentContext(levelsUp)
-  let nodes = levelsUp ? (context?.current.nodes ?? []) : getNodes()
-  let edges = levelsUp ? (context?.current.edges ?? []) : getEdges()
+  const contextAt = (depth: number) =>
+    contexts ? contexts.at(-1 - depth) : graphStackState.getParentContext(depth)
+  let context = contextAt(levelsUp)
+  let nodes = contexts || levelsUp ? (context?.current.nodes ?? []) : getNodes()
+  let edges = contexts || levelsUp ? (context?.current.edges ?? []) : getEdges()
 
   for (let depth = levelsUp + 1; context; depth++) {
     const current = nodes.find((node) => node.id === id)
@@ -59,7 +62,7 @@ export function* connectedFiles(
       if (peer) yield peer
     }
     const parentId = context.parentNodeId
-    context = graphStackState.getParentContext(depth)
+    context = contextAt(depth)
     if (!context || !parentId) return
     const group = context.current.nodes.find((node) => node.id === parentId)
       ?.data as SubGraphNodeDefinition | undefined

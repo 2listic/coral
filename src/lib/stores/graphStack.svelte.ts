@@ -152,13 +152,13 @@ export const graphStackState = {
   },
 
   /** Older bound literals belong to their closest delegated execution scope. */
-  getExecutionNodeType(): string | undefined {
-    const index = graphStack.findLastIndex(
+  getExecutionNodeType(contexts = graphStack): string | undefined {
+    const index = contexts.findLastIndex(
       (context) => context.usesRegistryPorts === true
     )
     if (index < 1) return
-    const owner = graphStack[index - 1].current.nodes.find(
-      (n) => n.id === graphStack[index].parentNodeId
+    const owner = contexts[index - 1].current.nodes.find(
+      (n) => n.id === contexts[index].parentNodeId
     )
     return typeof owner?.data.type === 'string' ? owner.data.type : undefined
   },
