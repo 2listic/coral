@@ -11,7 +11,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from protocol import Error, IDENTITY, check, configuration_digest, profile_configuration, read
+from protocol import (
+    CONFIGURE_VALIDATION, Error, IDENTITY, check, configuration_digest, configuration_error,
+    profile_configuration, read, validate_configuration,
+)
 
 
 HOST = "127.0.0.1"
@@ -36,9 +39,20 @@ def port_number(text):
 
 def check_profile(document, machine=None):
     profile = profile_configuration(document, machine)
-    if any(target.script_directory or target.instance_argv for target in profile.targets.values()):
-        raise Error("invalid_configuration", "Use a profile without workflow-selected scripts or instance argv")
+    check_http_candidate(profile)
     return profile
+
+
+def check_http_candidate(profile):
+    for name, program in profile.tree["Executables"].items():
+        if name == "__extra":
+            continue
+        for field, disabled in (("script_directory", ""), ("instance_argv", "false")):
+            if program.get(field, {}).get("value", disabled) != disabled:
+                raise configuration_error(
+                    "The HTTP bridge does not allow workflow-selected scripts or instance argv.",
+                    "Executables", name, field,
+                )
 
 
 def demo_count_leaf(configuration):
@@ -214,6 +228,13 @@ def main():
                             raise Error("invalid_configuration", "Results must belong to the configured runs directory")
                     else:
                         check("execution-service#/$defs/request", request, "invalid_request")
+                        if request.get("validate_only"):
+                            if not args.edit_local_profile:
+                                self.reply(403)
+                                return
+                            result = validate_configuration(request, machine, check_http_candidate)
+                            self.reply(200, {"version": 1, "operation": operation, "result": result})
+                            return
                         candidate = check_profile({"backend": IDENTITY, "configuration": request["configuration"]})
                     if args.edit_demo_executable:
                         check_demo_change(machine, candidate)
@@ -230,6 +251,8 @@ def main():
                 if operation in {"describe", "configure"} and "result" in response:
                     header = response["result"]["__backend"]
                     header["operations"] = [op for op in header["operations"] if op in operations]
+                    if not args.edit_local_profile and CONFIGURE_VALIDATION in header.get("features", []):
+                        header["features"].remove(CONFIGURE_VALIDATION)
                     for field in (
                         "configuration_file", "configuration_section_renames",
                         "workflow_locations",

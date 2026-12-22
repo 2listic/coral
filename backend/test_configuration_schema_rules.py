@@ -7,7 +7,7 @@ import unittest
 
 from executable_ports import compile_tree, relative_path
 from json_values import pointer_parts
-from protocol import Error, configuration
+from protocol import Error, configuration, configuration_digest, validate_configuration
 
 SCHEMA = json.loads(Path(__file__).with_name("configuration.schema.json").read_text(encoding="utf-8"))
 PORT = SCHEMA["$defs"]["port"]["properties"]
@@ -84,6 +84,27 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
         self.program["outputs"] = {"x": {"type": "int", "from": {"file": "missing", "json_pointer": ""}}}
         with self.assertRaisesRegex(Error, "must name a declared file output"):
             configuration(compile_tree(self.settings))
+
+    def test_validation_locates_semantic_errors_and_bridge_restrictions(self):
+        from demo_http import check_http_candidate
+
+        current = configuration(compile_tree(self.settings))
+        for changes, path in [
+            ({"instance_argv": True}, ["instance_argv"]),
+            ({"script_directory": "/scripts"}, ["script_directory"]),
+            ({"outputs": {"x": {"type": "selection", "choices": '["a", "a"]', "from": {"stdout_json": ""}}}},
+             ["outputs", "x", "choices"]),
+            ({"outputs": {"x": {"type": "int", "from": {"file": "missing", "json_pointer": ""}}}},
+             ["outputs", "x", "from", "file"]),
+            ({"outputs": {key: {"type": "file", "path": "duplicate"} for key in ("x", "y")}},
+             ["outputs", "y", "path"]),
+        ]:
+            with self.subTest(path=path):
+                draft = {**self.settings, "Executables": {"Program": {**self.program, **changes}}}
+                request = {"configuration": compile_tree(draft), "configuration_digest": configuration_digest(current)}
+                result = validate_configuration(request, current, check_http_candidate)
+                self.assertFalse(result["valid"])
+                self.assertEqual(result["problems"][0]["path"], ["Executables", "Program", *path])
 
     def test_value_patterns_agree_with_runtime_parsers(self):
         rules = {

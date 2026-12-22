@@ -41,6 +41,7 @@ try:
     )
     from scheduling import admission_lock, change_scheduling, initialize_scheduling, scheduling_status
     from protocol import (
+        CONFIGURE_VALIDATION,
         DEFAULT_PARALLEL_STAGES,
         Error,
         FileBinding,
@@ -62,6 +63,8 @@ try:
         leaf,
         plan,
         profile_configuration,
+        require_configuration,
+        validate_configuration,
         read,
         values,
         write,
@@ -965,11 +968,6 @@ def public_status(state):
     return result
 
 
-def require_configuration(request, config):
-    if request["configuration_digest"] != configuration_digest(config):
-        raise Error("stale_configuration", "Refresh the active backend configuration")
-
-
 def run_workflow_key(network, stages, authored):
     def remove_presentation(graph):
         for node in graph["nodes"].values():
@@ -1082,6 +1080,8 @@ def dispatch(request, path, registry_progress=None, profile=None):
     if operation == "configure":
         if profile is not None:
             raise Error("invalid_request", "Use describe to validate a workflow profile")
+        if request.get("validate_only"):
+            return validate_configuration(request, load_configuration(path, use_defaults=use_defaults))
         return public_registry(configure(request, path, use_defaults=use_defaults))
     machine = None
     if profile is None or profile.get("portable"):
@@ -1100,7 +1100,10 @@ def dispatch(request, path, registry_progress=None, profile=None):
         require_configuration(request, config)
         return access_workflows(config, request)
     if operation == "describe":
-        return public_registry(registry_for(config, registry_progress))
+        registry = public_registry(registry_for(config, registry_progress))
+        if profile is not None:
+            registry["__backend"]["features"].remove(CONFIGURE_VALIDATION)
+        return registry
     if operation == "artifact":
         run = find_run(config, request["run_id"])
         key = request.get("qualified_id")

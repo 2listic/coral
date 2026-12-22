@@ -41,32 +41,32 @@ def relative_path(path):
 def parse_interface(spec, label):
     """Resolve a schema-validated interface and check references across ports."""
     from json_values import selection_options
-    from protocol import Error
-
-    def fail(message):
-        return Error("invalid_configuration", f"{label}: {message}")
+    from protocol import configuration_error, configuration_field
 
     ports = {"inputs": {}, "outputs": {}}
     for side in ports:
         for name, entry in spec.get(side, {}).items():
             if name.endswith("\n"):
-                raise fail(f"invalid {side} declaration {name!r}")
+                raise configuration_error("Invalid port name.", "Executables", label, side, name)
             kind = entry["type"]
             result = {"type": TYPES[kind]}
             if kind == "selection":
-                result["choices"] = selection_options(entry["choices"], label)
+                with configuration_field("Executables", label, side, name, "choices"):
+                    result["choices"] = selection_options(entry["choices"], label)
             if side == "outputs":
                 field = "path" if kind == "file" else "from"
                 result[field] = entry[field]
             ports[side][name] = result
 
-    file_paths = [port["path"] for port in ports["outputs"].values() if "path" in port]
-    if len(file_paths) != len(set(file_paths)):
-        raise fail("file output paths must be distinct")
+    file_paths = set()
     for name, port in ports["outputs"].items():
+        if "path" in port:
+            if port["path"] in file_paths:
+                raise configuration_error("File output paths must be distinct.", "Executables", label, "outputs", name, "path")
+            file_paths.add(port["path"])
         source = port.get("from", {})
         if "file" in source and "path" not in ports["outputs"].get(source["file"], {}):
-            raise fail(f"outputs.{name}.from.file must name a declared file output")
+            raise configuration_error("This must name a declared file output.", "Executables", label, "outputs", name, "from", "file")
     return ports
 
 
