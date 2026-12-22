@@ -8,6 +8,25 @@ import {
 } from './nodeTypes'
 
 describe('isTypeCompatible', () => {
+  it('keeps Python numeric widening and wildcards distinct from C++ spelling rules', () => {
+    for (const [source, target] of [
+      ['bool', 'int'],
+      ['bool', 'float'],
+      ['int', 'float'],
+      ['any', 'str'],
+      ['list', 'any'],
+    ])
+      expect(isTypeCompatible(source, target, 'coral-python')).toBe(true)
+    for (const [source, target] of [
+      ['int', 'bool'],
+      ['float', 'int'],
+      ['str', 'std::string'],
+      ['const X', 'X'],
+      ['int', 'double'],
+    ])
+      expect(isTypeCompatible(source, target, 'coral-python')).toBe(false)
+  })
+
   it('only normalizes spelling for a coral-cpp scope', () => {
     expect(
       isTypeCompatible('const std::string &', 'std::string&', 'coral-cpp')
