@@ -1,11 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { setTimeout as wait } from 'node:timers/promises'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectHandles, simulateDragToCanvas } from '../helpers.ts'
 
 const enabled = process.env.DEALIIX_TUTORIAL_DIR !== undefined
 
-type Frame = { file: string; seconds: number }
 type Point = { x: number; y: number }
 type Shot = {
   target?: Locator
@@ -24,8 +24,80 @@ export async function pinNodesPanel(page: Page) {
 }
 
 export function tutorial(id: string) {
-  const frames: Frame[] = []
+  let active: Page | undefined
+  let segments = 0
+  let removeCursor: (() => Promise<void>) | undefined
   const directory = join(test.info().outputDir, 'tutorial', id)
+
+  // One test can produce several independent clips. Start each at its first
+  // caption, and use another segment if it switches to the external viewer.
+  async function pause() {
+    if (!active) return
+    await active.screencast.stop()
+    await removeCursor?.()
+    active = undefined
+  }
+
+  async function record(page: Page) {
+    if (active === page) return
+    await pause()
+    await mkdir(directory, { recursive: true })
+    const cleanup = await page.evaluateHandle(() => {
+      const cursor = document.createElement('div')
+      cursor.setAttribute('popover', 'manual')
+      Object.assign(cursor.style, {
+        position: 'fixed',
+        inset: 'auto',
+        left: '-40px',
+        margin: '0',
+        width: '14px',
+        height: '14px',
+        padding: '0',
+        pointerEvents: 'none',
+        borderRadius: '50%',
+        border: '2px solid white',
+        background: '#1383a0',
+        boxShadow: '0 0 0 1px #1383a0',
+        transform: 'translate(-50%, -50%)',
+      })
+      const events = new AbortController()
+      const move = (event: MouseEvent) => {
+        cursor.style.left = event.clientX + 'px'
+        cursor.style.top = event.clientY + 'px'
+      }
+      const options = { capture: true, signal: events.signal }
+      document.addEventListener('mousemove', move, options)
+      document.addEventListener(
+        'mousedown',
+        (event) => {
+          move(event)
+          cursor.animate(
+            [
+              { boxShadow: '0 0 0 2px #1383a0' },
+              { boxShadow: '0 0 0 16px #1383a000' },
+            ],
+            400
+          )
+        },
+        options
+      )
+      document.body.append(cursor)
+      cursor.showPopover()
+      return () => {
+        events.abort()
+        cursor.remove()
+      }
+    })
+    removeCursor = async () => {
+      await cleanup.evaluate((dispose) => dispose())
+      await cleanup.dispose()
+    }
+    await page.screencast.start({
+      path: join(directory, 'segment-' + segments++ + '.webm'),
+      size: { width: 1280, height: 800 },
+    })
+    active = page
+  }
 
   async function step(
     page: Page,
@@ -36,7 +108,7 @@ export function tutorial(id: string) {
     const box = target ? await target.boundingBox() : null
     if (target && !box) throw new Error(`Tutorial target is hidden: ${caption}`)
 
-    await mkdir(directory, { recursive: true })
+    await record(page)
     const overlay = await page.evaluateHandle(
       ({ caption, box, drag }) => {
         const element = document.createElement('div')
@@ -82,18 +154,6 @@ export function tutorial(id: string) {
         }
         if (drag) {
           const { pointer, label } = drag
-          const cursor = document.createElement('div')
-          Object.assign(cursor.style, {
-            position: 'absolute',
-            left: `${pointer.x - 8}px`,
-            top: `${pointer.y - 8}px`,
-            width: '16px',
-            height: '16px',
-            borderRadius: '50%',
-            background: '#1383a0',
-            boxShadow: '0 0 0 2px #fff, 0 0 0 4px #1383a0',
-          })
-          element.append(cursor)
           if (label) {
             const draggedTile = document.createElement('div')
             draggedTile.textContent = label
@@ -124,14 +184,8 @@ export function tutorial(id: string) {
       },
       { caption, box, drag }
     )
-    const file = `frame-${frames.length + 1}.png`
     try {
-      await page.screenshot({
-        path: join(directory, file),
-        scale: 'css',
-        animations: 'disabled',
-      })
-      frames.push({ file, seconds })
+      await wait(seconds * 1000)
     } finally {
       await overlay.evaluate((element) => element.remove())
       await overlay.dispose()
@@ -231,12 +285,15 @@ export function tutorial(id: string) {
       }
     },
 
+    pause,
+
     async finish() {
       if (!enabled) return
-      if (!frames.length) throw new Error(`No frames recorded for ${id}`)
+      await pause()
+      if (!segments) throw new Error(`No video recorded for ${id}`)
       await writeFile(
         join(directory, 'recording.json'),
-        JSON.stringify({ id, frames })
+        JSON.stringify({ id, segments })
       )
     },
   }

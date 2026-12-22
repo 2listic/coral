@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   glob,
@@ -84,6 +84,8 @@ if (!args.includes('--render-only')) {
         `${title}$`,
         '--output',
         directory,
+        '--timeout',
+        '180000',
         '--retries',
         '0',
       ],
@@ -120,32 +122,13 @@ const index = await readFile(indexPath, 'utf8')
 for (const { id } of selected) {
   const recording = known.get(id)
   if (!recording) throw new Error(`No successful recording for ${id}`)
-  const { directory, frames } = recording
-  if (
-    !frames.length ||
-    frames.some(
-      ({ file, seconds }) =>
-        !/^frame-\d+\.png$/.test(file) ||
-        !Number.isFinite(seconds) ||
-        seconds < 0.125
-    )
-  ) {
-    throw new Error(`Invalid frame list for ${id}`)
-  }
-
-  const lines = frames.flatMap(({ file, seconds }) => [
-    `file '${file}'`,
-    `duration ${seconds}`,
-  ])
-  const last = frames.at(-1).file
-  await writeFile(
-    path.join(directory, 'frames.ffconcat'),
-    ['ffconcat version 1.0', ...lines, `file '${last}'`, ''].join('\n')
-  )
-  const seconds = frames.reduce(
-    (duration, frame) => duration + frame.seconds,
-    0
-  )
+  const { directory, segments } = recording
+  if (!Number.isSafeInteger(segments) || segments < 1 || segments > 2)
+    throw new Error('Missing video capture for ' + id + '. Record it again.')
+  const inputs = Array.from({ length: segments }, (_, i) => [
+    '-i',
+    'segment-' + i + '.webm',
+  ]).flat()
   const video = `${id}.webm`
   const poster = `${id}.webp`
   const tempVideo = path.join(output, `.${video}`)
@@ -155,19 +138,17 @@ for (const { id } of selected) {
     'ffmpeg',
     [
       ...ffmpeg,
-      '-f',
-      'concat',
-      '-safe',
-      '1',
-      '-i',
-      'frames.ffconcat',
-      '-vf',
-      'fps=8,scale=1280:800:force_original_aspect_ratio=decrease,pad=1280:800:(ow-iw)/2:(oh-ih)/2,setsar=1',
-      '-t',
-      String(seconds),
+      ...inputs,
+      ...(segments > 1
+        ? ['-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0']
+        : []),
+      '-an',
       '-c:v',
       'libvpx-vp9',
-      '-an',
+      '-deadline',
+      'good',
+      '-cpu-used',
+      '4',
       '-crf',
       '34',
       '-b:v',
@@ -178,9 +159,37 @@ for (const { id } of selected) {
     ],
     { cwd: directory }
   )
+  const seconds = Number(
+    execFileSync(
+      'ffprobe',
+      [
+        '-v',
+        'error',
+        '-show_entries',
+        'format=duration',
+        '-of',
+        'csv=p=0',
+        tempVideo,
+      ],
+      { encoding: 'utf8' }
+    )
+  )
+  if (!Number.isFinite(seconds) || seconds <= 0)
+    throw new Error('Empty tutorial: ' + id)
   run(
     'ffmpeg',
-    [...ffmpeg, '-i', last, '-frames:v', '1', '-c:v', 'libwebp', tempPoster],
+    [
+      ...ffmpeg,
+      '-sseof',
+      '-0.2',
+      '-i',
+      tempVideo,
+      '-frames:v',
+      '1',
+      '-c:v',
+      'libwebp',
+      tempPoster,
+    ],
     { cwd: directory }
   )
   const version = createHash('sha256')

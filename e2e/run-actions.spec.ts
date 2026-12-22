@@ -178,6 +178,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     ) {
       const url = new URL('/api/open', visualizer)
       url.searchParams.set('file', vtkPath)
+      await viewerClip.pause()
       const browser = await chromium.launch()
       try {
         const view = await browser.newPage({
@@ -202,6 +203,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
           'The dataset is available in the Coral Visualizer pipeline.',
           { seconds: 3 }
         )
+        await viewerClip.pause()
       } finally {
         await browser.close()
       }

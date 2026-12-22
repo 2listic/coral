@@ -3,7 +3,7 @@ title: Create a video tutorial
 description: Record, review, and add a Playwright walkthrough to the documentation.
 ---
 
-The [video tutorials](../../platform/tutorials/) use named screenshots from Playwright end-to-end tests. A capture can highlight the actual control and hold its caption for a few seconds. FFmpeg assembles the frames into a compact WebM. Ordinary Playwright runs exercise the same workflow without capturing frames.
+The [video tutorials](../../platform/tutorials/) record continuous video from Playwright end-to-end tests. Each clip starts at its first caption and ends at `clip.finish()`. Pointer movements and clicks appear during the recording. FFmpeg encodes the WebM and extracts a poster. Ordinary test runs skip tutorial capture.
 
 ## Record from the command line
 
@@ -21,11 +21,12 @@ Use `--no-build` with a current desktop build and `--source-only` to skip automa
 
 ## 1. Pick a test and an area
 
-Run the commands below from the platform repository root. You need Node.js 24, the root and site dependencies, and FFmpeg with VP9 and WebP support.
+Run the commands below from the platform repository root. You need Node.js 24, the root and site dependencies, and FFprobe and FFmpeg with VP9 and WebP support.
 
 ```sh
 npm ci
 npm ci --prefix site
+npx playwright install ffmpeg
 ```
 
 Find a matching test under `e2e/`. Use the test's isolated profile and fixtures. Pick an existing `area` and `section` in `site/src/data/video-tutorials.json`, or add a new pair there if the topic needs one.
@@ -47,7 +48,7 @@ await clip.step(page, 'The action is complete.')
 await clip.finish()
 ```
 
-Use `clip.dragNodeToCanvas(page, caption, tile)` to show a node moving from the Nodes panel to the canvas. During capture it replays the pointer movement and records intermediate frames with a moving label. You can pass a fourth argument such as `{ x: 0.6, y: 0.4 }` to position the drop relative to the canvas.
+Use `clip.dragNodeToCanvas(page, caption, tile)` to show a node moving from the Nodes panel to the canvas. During capture it replays the pointer movement and moves the label with the pointer. You can pass a fourth argument such as `{ x: 0.6, y: 0.4 }` to position the drop relative to the canvas.
 
 Use `clip.frameNodes(canvas, firstNode, secondNode)` when the viewer needs to see both nodes. Adjust the graph fixture or the camera before capturing the interaction. The check compares the full node rectangles with the canvas bounds.
 
@@ -77,7 +78,7 @@ npm run dev --prefix site
 
 Open `/dealiiX-platform/platform/tutorials/` at the local address Astro prints. Select the area and subsection, play the clip, and check that the full nodes, control highlights, and final result are visible.
 
-Use `--no-build` when the desktop build is current. Use `--render-only` to encode existing captures from `test-results/video-tutorials/`. Running the command without a tutorial ID records the entire catalog. Generated frames and WebM files stay outside Git.
+Use `--no-build` when the desktop build is current. Use `--render-only` to encode existing captures from `test-results/video-tutorials/`. Running the command without a tutorial ID records the entire catalog. Raw recordings and rendered clips stay outside Git.
 
 For live editing, run the focused test in the Playwright Inspector.
 
@@ -88,7 +89,7 @@ npx playwright test e2e/my-workflow.spec.ts --debug \
   --output test-results/video-tutorials/my-workflow-action
 ```
 
-Edit the test or fixture and rerun it. When the screenshots look right, use `npm run tutorials:record -- my-workflow-action --render-only`.
+Edit the test or fixture and rerun it. When the recording looks right, use `npm run tutorials:record -- my-workflow-action --render-only`.
 
 ### Capture the Visualizer
 

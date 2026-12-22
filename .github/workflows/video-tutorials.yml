@@ -30,6 +30,7 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix site
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+      - run: npx playwright install ffmpeg
       - name: Record and encode the tutorials
         env:
           TUTORIAL_ID: ${{ inputs.tutorial }}
