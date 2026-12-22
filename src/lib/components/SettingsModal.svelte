@@ -20,6 +20,12 @@
   } from '../types/parameterTypes'
   import type { ConfigurationValidation } from '../types/executionService'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
+  import ShortcutSettings from './ShortcutSettings.svelte'
+  import {
+    readShortcuts,
+    shortcutConflict,
+    shortcutSection,
+  } from '../shortcuts'
   import ParametersView from './ParametersView.svelte'
   import ConfigurationError from './ConfigurationError.svelte'
   import Button from './layout/Button.svelte'
@@ -38,6 +44,26 @@
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
   let parameters = $state<ParameterTree>()
+  let shortcuts = $state(readShortcuts())
+  const conflict = $derived(
+    scope === 'frontend' ? shortcutConflict(shortcuts) : undefined
+  )
+  // The shortcut section has a dedicated editor, outside the generic tree.
+  const frontendFields = {
+    ...frontendSettingsSchema,
+    properties: Object.fromEntries(
+      Object.entries(frontendSettingsSchema.properties).filter(
+        ([key]) => key !== 'Shortcuts'
+      )
+    ),
+  }
+  function loadFields(tree: ParameterTree) {
+    if (scope === 'frontend') {
+      shortcuts = readShortcuts(tree)
+      parameters = { ...tree }
+      delete parameters.Shortcuts
+    } else parameters = tree
+  }
   let configurationSchema = $state.raw<ConfigurationSchema>()
   let sectionRenames = $state<ConfigurationSectionRename[]>([])
   let backendRevision = ''
@@ -97,7 +123,7 @@
     busy = true
     try {
       if (scope === 'frontend') {
-        parameters = await frontendSettingsState.getConfiguration()
+        loadFields(await frontendSettingsState.getConfiguration())
       } else {
         const configuration = workflowService.getConfiguration()
         if (!configuration) return
@@ -138,7 +164,7 @@
   }
 
   async function saveConfiguration(destination?: 'file' | 'workflow') {
-    if (!parameters || busy) return
+    if (!parameters || busy || conflict) return
     error = undefined
     // The backend checks the same schema: a draft that fails it stays here,
     // with every problem beside its field.
@@ -156,6 +182,7 @@
       const draft = $state.snapshot(parameters)
       let workflowSaved = false
       if (scope === 'frontend') {
+        draft.Shortcuts = shortcutSection(shortcuts)
         if (
           frontendSettingsState.changesBackend(draft) &&
           (getNodesSnapshot().length || graphStackState.canGoBack)
@@ -209,7 +236,7 @@
   function applyDraft(draft: SettingsDraft) {
     assertConfiguration(draft.parameters, configurationSchema)
     check = undefined
-    parameters = draft.parameters
+    loadFields(draft.parameters)
     importedTarget = draft.target
   }
 
@@ -243,6 +270,9 @@
       <!-- A div scrolls: Chromium does not clip a scrolling fieldset inside a flex column. -->
       <div class="dialog-body">
         <fieldset disabled={busy}>
+          {#if scope === 'frontend'}
+            <ShortcutSettings bind:bindings={shortcuts} {conflict} />
+          {/if}
           <ParametersView
             bind:this={parametersView}
             {parameters}
@@ -250,7 +280,9 @@
             {requiredBlanks}
             completeRequiredEntries
             {sectionRenames}
-            {configurationSchema}
+            configurationSchema={scope === 'frontend'
+              ? frontendFields
+              : configurationSchema}
             typedAdditions={scope === 'backend'}
             declaredSettingsOnly={scope === 'frontend'}
             onChange={(draft) => {
@@ -294,7 +326,7 @@
           <Button
             variant="action"
             onclick={() => saveConfiguration()}
-            disabled={busy}>Save</Button
+            disabled={busy || Boolean(conflict)}>Save</Button
           >
         {:else}
           {#if canCheck}

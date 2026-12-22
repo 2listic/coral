@@ -3,6 +3,7 @@ import type {
   FrontendSettingsSnapshot,
   FrontendTheme,
 } from '../types/frontendSettings'
+import { readShortcuts } from '../shortcuts'
 import type { ParameterTree } from '../types/parameterTypes'
 import { workflowService } from './workflowService.svelte'
 import { auth } from './auth.svelte'
@@ -10,6 +11,7 @@ import { currentProjectState } from './currentProjectStore.svelte'
 import { toastState } from './toastsStore.svelte'
 
 let configuration = $state<FrontendSettingsSnapshot['configuration']>()
+const shortcuts = $derived(readShortcuts(configuration))
 let browserTheme = $state<FrontendTheme>('auto')
 
 async function load() {
@@ -37,6 +39,9 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
 }
 
 export const frontendSettingsState = {
+  get shortcuts() {
+    return shortcuts
+  },
   get activityAnimation() {
     return configuration?.['Activity animation']?.value ?? 'pulse'
   },

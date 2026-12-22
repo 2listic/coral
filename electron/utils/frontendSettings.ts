@@ -9,6 +9,7 @@ import type {
   FrontendSettingsSave,
 } from '../../src/lib/types/frontendSettings.js'
 import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
+import { readShortcuts, shortcutConflict } from '../../src/lib/shortcuts.js'
 import store from './storage.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import {
@@ -149,6 +150,8 @@ export function registerFrontendSettings(appPath: string): void {
       throw new Error(
         `Invalid frontend settings: ${ajv.errorsText(valid.errors)}`
       )
+    const conflict = shortcutConflict(readShortcuts(document))
+    if (conflict) throw new Error(conflict)
     for (const name of ['VTK visualizer URL', 'Project server URL'] as const) {
       const { value } = document[name]
       if (!value) continue

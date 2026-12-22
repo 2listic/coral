@@ -10,6 +10,7 @@ export type FrontendPreferences = ParameterTree & {
   'Success notification duration (ms)'?: ParameterLeaf
   'Error notification duration (ms)'?: ParameterLeaf
   'Activity animation'?: ParameterLeaf & { value: 'pulse' | 'spin' }
+  Shortcuts?: ParameterTree
   Theme: ParameterLeaf & { value: FrontendTheme }
   'VTK visualizer URL': ParameterLeaf
   'Project server URL': ParameterLeaf

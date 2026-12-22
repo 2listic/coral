@@ -32,6 +32,9 @@
     getAvailableNodes,
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
+  import { modifierKey } from '../shortcuts'
+  import { frontendSettingsState } from '../stores/frontendSettings.svelte'
+  import { parameterNodeEditorState } from '../stores/parameterNodeEditor.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
   import {
     clearConnectedExposures,
@@ -168,6 +171,11 @@
 
   // Intercept @xyflow's native keyboard delete completes, snapshot to history.
   const onbeforedelete = async () => {
+    if (
+      parameterNodeEditorState.isOpen ||
+      document.querySelector('dialog[open], .modal-backdrop.visible')
+    )
+      return false
     graphHistoryState.checkpoint()
     return true
   }
@@ -485,6 +493,11 @@
 
 <div class="flow-canvas" data-testid="flow-canvas" bind:this={canvasElement}>
   <SvelteFlow
+    deleteKey={frontendSettingsState.shortcuts.Delete}
+    multiSelectionKey={modifierKey(
+      frontendSettingsState.shortcuts['Multi-select']
+    )}
+    selectionKey={modifierKey(frontendSettingsState.shortcuts['Selection box'])}
     bind:nodes={getNodes, setNodes}
     bind:edges={getEdges, setEdges}
     {nodeTypes}
