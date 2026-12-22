@@ -1,4 +1,5 @@
 <script module>
+  import EditorNavigation from './layout/EditorNavigation.svelte'
   import UnifiedNode from './nodes/UnifiedNode.svelte'
 </script>
 
@@ -554,22 +555,12 @@
     {onnodedragstop}
     {onbeforedelete}
   >
-    <Panel position="bottom-left">
-      <div class="graph-nav">
-        <button
-          class="nav-button"
-          onclick={() => openCreateSelectionNetworkModal('empty')}
-          >Add empty group</button
-        >
-        {#if graphStackState.canGoBack}
-          <button class="nav-button" onclick={() => loadParentGraph()}>
-            Back
-          </button>
-        {/if}
+    <Panel position="bottom-left" class="graph-navigation-panel">
+      <EditorNavigation label="Workflow path">
         <div class="graph-breadcrumbs">
           {#if graphStackState.canGoBack}
-            <span>{graphStackState.breadcrumbs.slice(0, -1).join(' / ')}</span>
-            <span>/</span>
+            <span>{graphStackState.breadcrumbs.slice(0, -1).join(' › ')}</span>
+            <span aria-hidden="true">›</span>
           {/if}
           {#if isEditingBreadcrumb}
             <input
@@ -602,7 +593,20 @@
             {/if}
           {/if}
         </div>
-      </div>
+        <button
+          class="editor-navigation-button"
+          onclick={() => openCreateSelectionNetworkModal('empty')}
+          >Add empty group</button
+        >
+        {#if graphStackState.canGoBack}
+          <button
+            class="editor-navigation-button"
+            onclick={() => loadParentGraph()}
+          >
+            Back
+          </button>
+        {/if}
+      </EditorNavigation>
     </Panel>
     {#if hasMultiSelection}
       <Panel position="bottom-center">
@@ -671,30 +675,31 @@
     position: relative;
     width: 100%;
     height: 100%;
+    container: graph-canvas / inline-size;
   }
 
-  .graph-nav {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 1rem;
-    border-radius: 5px;
-    background-color: var(--surface-color);
-    font-weight: bold;
+  .flow-canvas :global(.graph-navigation-panel) {
+    /* The 200px minimap and both panel margins occupy the right-hand 230px. */
+    max-width: calc(100% - 230px);
   }
 
-  .nav-button {
-    border: 1px solid var(--ternary-color);
-    border-radius: 62rem;
-    padding: 0.2rem 0.75rem;
-    background: var(--secondary-color);
-    cursor: pointer;
+  @container graph-canvas (max-width: 480px) {
+    .flow-canvas :global(.svelte-flow__minimap) {
+      display: none;
+    }
+
+    .flow-canvas :global(.graph-navigation-panel) {
+      max-width: calc(100% - 30px);
+    }
   }
 
   .graph-breadcrumbs {
     display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
     align-items: center;
     gap: 0.4rem;
+    overflow-wrap: anywhere;
   }
 
   .current-crumb {

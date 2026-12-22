@@ -118,6 +118,9 @@ test('opens and saves workflows in backend collections with revision protection'
     await choose('Save')
     await expect(page.getByText(/Workflow changed on disk/)).toBeVisible()
     expect(await readFile(nativeFile, 'utf8')).toBe(nativeExternal)
+    const conflict = page.locator('#confirm-action')
+    await conflict.getByRole('button', { name: 'Keep draft', exact: true }).click()
+    await expect(conflict).toBeHidden()
 
     await choose('Import Remote Graph')
     const files = modal.getByRole('listbox', { name: 'Workflow' })

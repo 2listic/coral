@@ -1,0 +1,12 @@
+.editor-node-card {
+  position: relative;
+  padding: 15px;
+  border-radius: 5px;
+  background: var(--node-run-bg, var(--primary-color));
+  border: 2px solid var(--border-color);
+  transition:
+    box-shadow 0.18s ease,
+    border-color 0.18s ease,
+    filter 0.18s ease,
+    background-color 0.18s ease;
+}
