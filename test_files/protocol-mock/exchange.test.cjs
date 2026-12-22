@@ -309,6 +309,16 @@ test('validates the shipped registry and workflow examples and desktop settings 
   assert.equal(validator('backend-settings')(frontend), false)
 })
 
+test('the service accepts a profiled request in exactly one envelope', () => {
+  const request = { version: 1, operation: 'describe' }
+  const backend_profile = { backend: { id: 'mock' }, configuration: {} }
+  validates('execution-service', { request, backend_profile })
+  assert.equal(
+    validator('execution-service')({ request, backend_profile: {} }),
+    false
+  )
+})
+
 test('discovers registry capabilities, families, file ports and a scoped CORAL registry', (t) => {
   const client = fixture(t)
   const registry = client.result('describe')

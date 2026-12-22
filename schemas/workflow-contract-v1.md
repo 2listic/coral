@@ -27,6 +27,17 @@ the effective tree after applying the overrides to the template. With no
 frontend schema constraint. The backend remains responsible for validating
 configuration it receives.
 
+A string-valued leaf's `value` schema can use the optional editor extension
+`x-coral-keys-of`. Its array of path segments addresses a section from the
+root of the effective ParameterTree. The editor offers that section's
+current property names, excluding `__extra`, as the available values. It
+updates the choices from the active draft and checks the chosen key when
+validating the configuration. A missing or empty section supplies no choices.
+For server-side checks, the backend validates the reference against the
+same document.
+
+Editors show a configuration schema's annotations as help for the entry they describe: the entry's `title` names it, its `description` says what it is for, and its `value` schema's `description` and first string in `examples` give the form of the value and an example. A leaf's own `documentation` takes precedence over the entry's `description`. Annotations of the general parameter-tree schema describe the tree format, not the entry, and are not shown as help.
+
 When a discovery reply is structurally valid but its root configuration
 fails its published schema, the client must reject the reply and report a
 diagnostic identifying the invalid configuration. When a node template
@@ -158,6 +169,54 @@ IDs to native indices. An added optional port or a reordered definition
 leaves graphs using compatible ports executable.
 
 A node may advertise `path_source` to offer a path from an exposed configuration field. Clients use the declared path and preset when placing it.
+
+### Backend configuration association
+
+A workflow can carry `backend_configuration`. A file reference stores a path
+relative to the workflow file, the expected backend identity and the
+configuration digest published by discovery. An embedded profile uses the
+backend settings schema. Coral resolves the profile before using it, and
+requires a choice when an external profile is missing or its digest changed.
+Inspection leaves validation and submission disabled while the profile is
+unresolved. A workflow with no association uses the desktop backend profile.
+
+Services that advertise `workflow_configuration` accept an exchange envelope
+with the ordinary `request` and a `backend_profile`. The latter applies to that
+exchange. In Coral, **Save to backend settings** writes to the file selected
+in Frontend Settings. **Save to workflow** embeds the configuration in the
+open workflow and saves that workflow. An empty file setting leaves
+**Save to workflow** as the available destination on services that support
+workflow configuration. In a portable Orchestrator
+profile, run directories, host settings, executable and plugin paths,
+environment variables, and parameter template paths come from the destination
+backend profile.
+
+### Linked subnetworks
+
+A transparent group can carry `link.path` in place of its `workflow`. Resolve
+the relative path against the file containing the group. A linked file with a
+single transparent group exports that group's public ports. A plain workflow
+file exposes an empty interface. Parent placement and edges belong to the
+parent document. Port IDs identify the connections on either kind of group.
+
+The editor reads each referenced document before opening the graph and writes
+the referenced file atomically with an expected revision after local edits.
+When the on-disk revision changes the editor refreshes the link or reports a
+conflict if it has overlapping edits. The execution client expands all links
+before validation or submission and records their node paths and revisions in
+`extensions.linked_workflow_revisions` in the resolved snapshot. Export can
+embed linked graphs. A saved parent with links stores their paths and public
+bindings in place of the expanded graphs.
+
+When a linked group supplies a backend profile, a resolved execution snapshot
+requires the `linked_workflow_profiles` feature and carries
+`extensions.linked_workflow_profiles`. Each entry contains the expanded
+transparent group's `node_path`, its backend settings `document` and, for an
+external profile, its expected `digest`. Profile paths must resolve to distinct
+transparent groups. Nodes use the nearest enclosing linked profile, so targets
+and host aliases can be reused by siblings. A portable child uses the
+destination installation's resources. The root profile owns the run store
+and the run-wide scheduling limits.
 
 ### Optional ports on a placed node
 

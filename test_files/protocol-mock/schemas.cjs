@@ -3,7 +3,29 @@ const { join } = require('node:path')
 const Ajv2020 = require('ajv/dist/2020')
 
 const directory = join(__dirname, '../../schemas')
-const ajv = new Ajv2020({ strictTypes: false })
+const ajv = new Ajv2020({ strictTypes: false }).addKeyword({
+  keyword: 'x-coral-keys-of',
+  type: 'string',
+  schemaType: 'array',
+  metaSchema: { type: 'array', items: { type: 'string' } },
+  validate(path, value, _schema, context) {
+    const section = path.reduce(
+      (data, key) =>
+        data && typeof data === 'object' && Object.hasOwn(data, key)
+          ? data[key]
+          : undefined,
+      context.rootData
+    )
+    return (
+      Boolean(section) &&
+      typeof section === 'object' &&
+      !Array.isArray(section) &&
+      typeof section.value !== 'string' &&
+      value !== '__extra' &&
+      Object.hasOwn(section, value)
+    )
+  },
+})
 const ids = new Map()
 for (const name of readdirSync(directory)) {
   if (!name.endsWith('.schema.json')) continue
