@@ -68,6 +68,14 @@ the assistant is sent to the configured model provider.
 On a dashboard, drag **AI Assistant** from the dashboard palette into the
 desired page and save. The widget uses the same desktop chat session.
 
+Choose **Open Pi** in the sidebar chat or dashboard widget to open the Pi CLI
+in a separate terminal panel. It uses the selected Pi profile and starts in
+the local workflow's directory, or your home directory for an unsaved or remote
+workflow. Pi supplies its commands, extensions and usual session controls.
+**Hide Pi** keeps the terminal session running. **End session** stops it.
+Install the Pi CLI on `PATH`, or set `CORAL_PI_EXECUTABLE` to the absolute path
+of the installed launcher before starting Coral.
+
 ## Backend JSON protocol
 
 The [protocol v1 reference](schemas/README.md) documents the registry, canonical saved

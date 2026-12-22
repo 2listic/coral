@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import { workflowAssistant as assistant } from '../stores/workflowAssistant.svelte'
   import Button from './layout/Button.svelte'
+  import { openNativePi } from './NativePiPanel.svelte'
 
   let {
     expanded = true,
@@ -64,6 +65,9 @@
         disabled={assistant.busy}
         onclick={() => assistant.reset()}>New chat</Button
       >
+    {/if}
+    {#if expanded && window.electron?.nativePi}
+      <Button size="xsmall" onclick={openNativePi}>Open Pi</Button>
     {/if}
   </header>
   {#if expanded}

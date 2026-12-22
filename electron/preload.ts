@@ -6,6 +6,18 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
  */
 contextBridge.exposeInMainWorld('electron', {
   importSettingsFile: () => ipcRenderer.invoke('settings:import-file'),
+  nativePi: {
+    start: (options: unknown) => ipcRenderer.invoke('native-pi:start', options),
+    input: (text: string) => ipcRenderer.invoke('native-pi:input', text),
+    resize: (size: unknown) => ipcRenderer.invoke('native-pi:resize', size),
+    stop: () => ipcRenderer.invoke('native-pi:stop'),
+    subscribe: (listener: (event: unknown) => void) => {
+      const channel = 'native-pi:event'
+      const handler = (_event: unknown, update: unknown) => listener(update)
+      ipcRenderer.on(channel, handler)
+      return () => ipcRenderer.removeListener(channel, handler)
+    },
+  },
   assistant: {
     status: () => ipcRenderer.invoke('workflow-assistant:status'),
     reload: () => ipcRenderer.invoke('workflow-assistant:reload'),
