@@ -176,8 +176,9 @@ export const isNumericType = (type: string): boolean => {
 
 /**
  * Checks whether a source output type may be wired into a target input type.
- * `"any"` is a wildcard on either side, and `bool → int → float` is accepted as numeric widening.
- * Every other pair requires an exact match.
+ * Python accepts `any` at either end and numeric widening. C++ accepts
+ * equivalent spellings. Unscoped legacy registries retain both conventions.
+ * @param matching The matching rule of the target registry.
  * @param sourceType - The output type of the source socket.
  * @param targetType - The input type of the target socket.
  * @returns True if a source of `sourceType` may be wired into a target of `targetType`.
@@ -195,15 +196,18 @@ export const isTypeCompatible = (
       typeof targetType === 'string' &&
       canonicalTypeKey(sourceType) === canonicalTypeKey(targetType)
     )
+  if (matching === 'coral-python' && (!sourceType || !targetType)) return false
   if (sourceType === Type.ANY || targetType === Type.ANY) return true
   if (sourceType === targetType) return true
   if (
+    !matching &&
     sourceType &&
     targetType &&
     canonicalTypeKey(sourceType) === canonicalTypeKey(targetType)
   )
     return true
   if (
+    !matching &&
     [Type.STRING, Type.STR].includes(sourceType as Type) &&
     [Type.STRING, Type.STR].includes(targetType as Type)
   ) {
@@ -303,7 +307,7 @@ export type BackendOperation =
  * Backend identity from a registry's `__backend` key. A network's `backend`
  * header carries the same fields except `operations`.
  */
-export type TypeMatching = 'exact' | 'coral-cpp'
+export type TypeMatching = 'exact' | 'coral-cpp' | 'coral-python'
 
 export type BackendIdentity = {
   type_matching?: TypeMatching
