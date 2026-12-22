@@ -12,6 +12,7 @@
     type Edge,
     Panel,
     useSvelteFlow,
+    useStore,
     type OnConnectEnd,
   } from '@xyflow/svelte'
 
@@ -85,6 +86,7 @@
     getViewport,
     setViewport,
   } = useSvelteFlow()
+  const flow = $derived(useStore())
   const viewportScope = $derived(JSON.stringify(graphStackState.path))
   let activeScope = untrack(() => viewportScope)
   let activeGeneration = untrack(() => graphStackState.generation)
@@ -242,8 +244,14 @@
     const result = await collapseSelectionToSubnetwork(name, mode)
     if (!result) return
     graphHistoryState.checkpoint()
+    // The marquee belongs to the old selection. Leaving it in nodes mode
+    // intercepts clicks on the replacement node even after the dialog closes.
+    flow.selectionRect = null
+    flow.selectionRectMode = null
     setNodes(result.newNodes)
     setEdges(result.newEdges)
+    graphStackState.remapGroupLocks(result.movedGroupPorts)
+    clearConnectionCache()
   }
 
   // Records which handle the user started dragging from so it is available

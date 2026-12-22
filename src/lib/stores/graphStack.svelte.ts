@@ -238,6 +238,19 @@ export const graphStackState = {
     graphStack[graphStack.length - 1] = { ...top, ...updates }
   },
 
+  /** Keep old keys too, so undo restores the original locks. */
+  remapGroupLocks(movedGroupPorts: Record<string, string>): void {
+    const locked = this.getTopContext()?.lockedGroupPorts
+    if (!locked) return
+    const moved = Object.entries(movedGroupPorts).flatMap(([from, to]) =>
+      locked[from] ? [[to, locked[from]] as const] : []
+    )
+    if (moved.length)
+      this.updateTopContext({
+        lockedGroupPorts: { ...locked, ...Object.fromEntries(moved) },
+      })
+  },
+
   /**
    * Updates the parent (second from top) context entry in place.
    * @param updates - Partial fields to merge into the parent context.
