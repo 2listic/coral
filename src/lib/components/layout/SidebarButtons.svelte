@@ -11,7 +11,12 @@
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
   import { isNetworkCanvasNode } from '../../graph/networkNodeCanvas'
   import { TypeField } from '../../types/nodeTypes'
-  import { importGraphFromProtocol } from '../../graph/graphParser'
+  import {
+    importGraphFromProtocol,
+    parseGraphWithQualifiedIds,
+    rememberWorkflowMetadata,
+    snapshotCanvasWorkflow,
+  } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/openNewWindow'
   import Modal, { getModal } from './Modal.svelte'
@@ -22,12 +27,17 @@
     LocalWorkflowTarget,
     RunArtifact,
     RunArtifactSource,
+    SavedWorkflowOrigin,
     WorkflowDocument,
-    WorkflowSource,
     SavedWorkflow,
   } from '../../types/executionService'
   import { linkedWorkflows } from '../../stores/linkedWorkflows.svelte'
   import { editorSource } from '../../../../protocol/workflow.mjs'
+  import {
+    registerActiveWorkflowSaver,
+    registerSavedWorkflowOpener,
+    registerWorkflowEditorActions,
+  } from '../../stores/workflowDesktopSession'
   import LoginForm from '../LoginForm.svelte'
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
@@ -42,7 +52,6 @@
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
   import { currentProjectState } from '../../stores/currentProjectStore.svelte'
-  import { parseGraphWithQualifiedIds } from '../../graph/graphParser'
   import { updateProject } from '../../requests/projects'
   import { WorkflowRequestError } from '../../types/executionService'
   import { chooseAction, confirmAction } from '../../stores/confirmation.svelte'
@@ -53,6 +62,7 @@
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
+  import { workflowExecutionKey } from '../../graph/workflowExecutionKey'
   import GridIcon from '../icons/GridIcon.svelte'
   import {
     useNodesInitialized,
@@ -84,14 +94,12 @@
     mountLinkedDashboardViews,
     type SubnetworkDashboardTemplate,
   } from '../../dashboard/templates'
+  import { registerDashboardSession } from '../../dashboard/desktopSession'
 
   let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
     $props()
   let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
   let artifactPreview: ReturnType<typeof ArtifactPreview>
-  let dashboardLayout:
-    | { generation: number; layout: DashboardDocument }
-    | undefined
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
   const nodesInitialized = useNodesInitialized()
@@ -128,10 +136,10 @@
   let runActionPending = $state(false)
   let archiveModal = $state<ReturnType<typeof WorkflowArchiveModal>>()
   let archiveSaveGeneration: number | undefined
-  type GraphOrigin =
-    | { kind: 'local'; source: LocalWorkflowSource }
-    | { kind: 'archive'; source: WorkflowSource }
-  let graphOrigin = $state<{ origin: GraphOrigin; generation: number }>()
+  let graphOrigin = $state<{
+    origin: SavedWorkflowOrigin
+    generation: number
+  }>()
   const activeOrigin = $derived(
     graphOrigin?.generation === graphStackState.generation
       ? graphOrigin.origin
@@ -409,7 +417,8 @@
    */
   const importGraphData = async (
     importedGraph: Parameters<typeof importGraphFromProtocol>[0],
-    origin?: GraphOrigin
+    origin?: SavedWorkflowOrigin,
+    announce = true
   ) => {
     const { invalidEdges, registeredNetworkNodes } =
       await importGraphFromProtocol(importedGraph)
@@ -430,13 +439,14 @@
     )
     console.log('imported graph nodes', getNodes())
     console.log('imported graph edges', getEdges())
-    toastState.add({ message: 'New graph was loaded' })
+    if (announce) toastState.add({ message: 'New graph was loaded' })
     if (getNodes().length) {
       const generation = graphStackState.generation
       await tick()
       if (generation === graphStackState.generation)
         fitImportedGeneration = generation
     }
+    return invalidEdges
   }
 
   const newWorkflow = () =>
@@ -670,43 +680,22 @@
    * exposures and their connections, so Import Graph can load it back.
    */
   const snapshotWorkflow = (dashboards?: DashboardDocument) => {
-    const network = parseGraphWithQualifiedIds(
-      getNodesSnapshot(),
-      getEdgesSnapshot(),
-      getRegistryBackend()
-    )
-    const saved =
-      dashboards ??
-      (dashboardLayout?.generation === graphStackState.generation
-        ? dashboardLayout.layout
-        : undefined)
-    if (saved) {
-      network.extensions = {
-        ...network.extensions,
-        [dashboardKey]: saved,
-      }
-    }
-    return { ...network, version: 1 as const }
+    const network = snapshotCanvasWorkflow()
+    if (dashboards)
+      network.extensions = { ...network.extensions, [dashboardKey]: dashboards }
+    return network
   }
 
-  const workflowExecutionKey = (network: WorkflowDocument) =>
-    JSON.stringify(network.workflow, function (key, value: unknown) {
-      // Canvas labels, placement and serialization timestamps do not affect the run.
-      if (
-        typeof this.type === 'string' &&
-        (key === 'position' || key === 'name')
-      )
-        return undefined
-      if (this.workflow && key === 'date_time_utc') return undefined
-      return value
-    })
-
-  const submitDashboardRun = (draft: WorkflowDocument) =>
+  const submitDashboardRun = (
+    draft: WorkflowDocument,
+    request: Parameters<typeof workflowService.submitDashboardRun>[0],
+    consent?: string
+  ) =>
     canvasRunState.track(
       graphStackState.generation,
       workflowExecutionKey(draft),
       'submit',
-      () => workflowService.submit(draft, undefined, true)
+      () => workflowService.submitDashboardRun(request, consent)
     )
 
   /**
@@ -721,23 +710,30 @@
     return undefined
   }
 
+  async function showDashboard(
+    configure = false,
+    view?: string,
+    runId?: string
+  ) {
+    if (!dashboard) throw new Error('The desktop dashboard is still loading')
+    const label =
+      activeOrigin?.kind === 'local'
+        ? activeOrigin.source.fileName
+        : activeOrigin?.kind === 'archive'
+          ? activeOrigin.source.name
+          : graphStackState.currentLabel
+    await dashboard.open(
+      snapshotWorkflow(),
+      label,
+      configure,
+      view,
+      runId ?? canvasRunState.runId(graphStackState.generation)
+    )
+  }
+
   export function openDashboard(configure = false) {
     if (dashboardUnavailableReason() !== undefined) return
-    return runAction(async () => {
-      const label =
-        activeOrigin?.kind === 'local'
-          ? activeOrigin.source.fileName
-          : activeOrigin?.kind === 'archive'
-            ? activeOrigin.source.name
-            : graphStackState.currentLabel
-      await dashboard?.open(
-        snapshotWorkflow(),
-        label,
-        configure,
-        undefined,
-        canvasRunState.runId(graphStackState.generation)
-      )
-    })
+    return runAction(() => showDashboard(configure))
   }
 
   onMount(() => {
@@ -922,6 +918,54 @@
         return
       await linkedWorkflows.sync(true)
     })
+  onMount(() =>
+    registerWorkflowEditorActions(async (operation) => {
+      if (operation === 'new_link') await newLinkedWorkflow()
+      else if (operation === 'link' || operation === 'embed')
+        await insertWorkflow(operation === 'embed')
+      else if (operation === 'reload_links') await reloadLinkedWorkflows()
+      else if (operation === 'layout_elastic') await handleElasticLayout()
+      else
+        await handleAutoLayout(operation === 'layout_horizontal' ? 'LR' : 'TB')
+    })
+  )
+  onMount(() =>
+    registerDashboardSession({
+      state: () => dashboard?.desktopState() ?? { shown: false },
+      step: async (direction) =>
+        (await dashboard?.restoreLayout(direction)) ?? false,
+      chooseInput: async (path) =>
+        (await dashboard?.chooseDashboardInput(path)) ?? null,
+      prepareRun: (revision) => {
+        if (!dashboard) throw new Error('Open the dashboard to prepare a run.')
+        return dashboard.prepareDashboardRun(revision)
+      },
+      submitRun: (draft, consent) => {
+        if (!dashboard) throw new Error('Open the dashboard to submit a run.')
+        return dashboard.submitDashboardRun(draft, consent)
+      },
+      draftOpen: () => dashboard?.draftOpen() ?? false,
+      show: (view, runId) => showDashboard(false, view, runId),
+      refresh: async (source) => {
+        if (source) await dashboard?.refreshWorkflow(source)
+      },
+      openArtifact: async (artifact, runId, source) => {
+        await openOutput(artifact, runId, source)
+      },
+    })
+  )
+  onMount(() =>
+    registerSavedWorkflowOpener(async (document, origin) => {
+      const network = await workflowService.openSavedDocument(document, origin)
+      const invalidEdges = await importGraphData(
+        network as Parameters<typeof importGraphData>[0],
+        origin,
+        false
+      )
+      await dashboard?.refreshWorkflow(snapshotCanvasWorkflow())
+      return invalidEdges
+    })
+  )
 
   const showWorkflowArchive = (mode: 'open' | 'save') => {
     if (mode === 'save' && graphStackState.canGoBack) {
@@ -937,7 +981,7 @@
   }
 
   const rememberGraphOrigin = (
-    origin: GraphOrigin,
+    origin: SavedWorkflowOrigin,
     generation = graphStackState.generation
   ) => {
     if (generation === graphStackState.generation)
@@ -969,8 +1013,7 @@
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
-        if (!downloadCopy || !linkedWorkflows.diagnostic)
-          await linkedWorkflows.sync()
+        if (!downloadCopy) await linkedWorkflows.sync()
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -1086,6 +1129,20 @@
       savingGraph = false
     }
   }
+
+  onMount(() =>
+    registerActiveWorkflowSaver({
+      write: (copy) =>
+        handleGraphSave({ downloadCopy: copy, newFileOnly: copy }),
+      preview: (copy) => ({
+        target:
+          !copy && activeOrigin
+            ? $state.snapshot(activeOrigin)
+            : { kind: 'choose_local_file' },
+        linked_sources: copy ? [] : linkedWorkflows.sourcesToSave(),
+      }),
+    })
+  )
 
   async function prepareWorkflowRun() {
     const generation = graphStackState.generation
@@ -1252,7 +1309,7 @@
         return false as const
     }
     if (generation !== graphStackState.generation) return false as const
-    dashboardLayout = { generation, layout: parent }
+    rememberWorkflowMetadata(snapshotWorkflow(parent))
     return mountLinkedDashboardViews(parent, templates, (path) =>
       Object.values(layout.views).flatMap(({ linked_source, panels }) =>
         JSON.stringify(linked_source?.node_path) === JSON.stringify(path)

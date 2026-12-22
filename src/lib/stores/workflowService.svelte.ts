@@ -25,7 +25,11 @@ import {
 } from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
-import { graphHistoryState, graphStackState } from './graphStack.svelte'
+import {
+  graphHistoryState,
+  graphStackState,
+  type GraphContext,
+} from './graphStack.svelte'
 import { setEdges, setNodes, updateLastNodeId } from './nodes.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
 import { canvasActivityState } from './canvasActivity.svelte'
@@ -80,6 +84,16 @@ import {
 type RequestWithoutVersion<T> = T extends unknown ? Omit<T, 'version'> : never
 type Request = RequestWithoutVersion<ExecutionRequest>
 
+type WorkflowRunArguments = Pick<
+  Extract<Request, { operation: 'submit' }>,
+  'network' | 'configuration_digest' | 'registry_digest'
+>
+
+export type PreparedDashboardRun = {
+  backend: string
+  args: WorkflowRunArguments & { network: SavedWorkflow }
+}
+
 const activityLabels: Partial<Record<Request['operation'], string>> = {
   validate: 'Validating workflow',
   submit: 'Submitting workflow',
@@ -108,8 +122,8 @@ let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
 
-function parameterBackend() {
-  const linked = graphStackState.getTopContext()?.linkedBackend
+function parameterBackend(context = graphStackState.getTopContext()) {
+  const linked = context?.linkedBackend
   if (linked && 'error' in linked) throw new Error(linked.error)
   return {
     header: (linked?.registry ?? registry)?.__backend,
@@ -435,6 +449,106 @@ export const workflowService = {
       [editorSource]: document,
     } as Network)
   },
+  async configurationDestination() {
+    const file = await window.electron.workflow.backendProfileFile()
+    const workflow =
+      workflowService.workflowProfileAvailable &&
+      (association !== undefined || !file)
+    return {
+      destination: workflow
+        ? ('active_workflow' as const)
+        : ('backend_profile' as const),
+      save_required: workflow,
+      using_configuration_file: !workflow && Boolean(file),
+    }
+  },
+
+  async desktopExchange(
+    request: ExecutionRequest,
+    checkCurrent?: () => void
+  ): Promise<ExecutionReply> {
+    checkCurrent?.()
+    if (request.operation === 'configure' && request.validate_only) {
+      // A check cannot activate a workflow profile or replace the live registry.
+      return window.electron.workflow.exchange(request)
+    }
+    if (request.operation === 'configure')
+      assertConfiguration(
+        request.configuration,
+        registry?.__backend.configuration_schema
+      )
+    if (
+      request.operation === 'configure' &&
+      workflowService.workflowProfileAvailable
+    ) {
+      const generation = graphStackState.generation
+      const activeAssociation = association
+      const { save_required: saveToWorkflow } =
+        await workflowService.configurationDestination()
+      checkCurrent?.()
+      if (
+        generation !== graphStackState.generation ||
+        activeAssociation !== association ||
+        request.configuration_digest !== workflowService.configurationDigest
+      )
+        return {
+          version: executionVersion,
+          operation: 'configure',
+          error: {
+            code: 'stale_configuration',
+            message:
+              'The active workflow or backend settings changed. Refresh the configuration before editing.',
+          },
+        }
+      if (saveToWorkflow) {
+        if (
+          profileBlocked ||
+          graphStackState.canGoBack ||
+          parameterNodeEditorState.isOpen
+        )
+          return {
+            version: executionVersion,
+            operation: 'configure',
+            error: {
+              code: 'workflow_profile_unavailable',
+              message:
+                'Open the root canvas with a resolved backend profile before editing its configuration.',
+            },
+          }
+        const result = await workflowService.configure(
+          request.configuration,
+          request.configuration_digest,
+          undefined,
+          'workflow'
+        )
+        toastState.add({
+          message:
+            'Backend configuration updated. Save the workflow to keep it.',
+          type: 'success',
+        })
+        return { version: executionVersion, operation: 'configure', result }
+      }
+    }
+    const reply = await window.electron.workflow.exchange(request)
+    if ('result' in reply) {
+      if (
+        (reply.operation === 'describe' || reply.operation === 'configure') &&
+        '__backend' in reply.result
+      )
+        acceptRegistry(reply.result)
+      switch (reply.operation) {
+        case 'submit':
+        case 'status':
+        case 'cancel':
+        case 'pause':
+        case 'resume':
+        case 'replay':
+          record(reply.result)
+          break
+      }
+    }
+    return reply
+  },
   get paletteLoading() {
     return paletteLoading
   },
@@ -475,6 +589,10 @@ export const workflowService = {
           locations: $state.snapshot(header.workflow_locations),
         }
       : undefined
+  },
+
+  get configurationDigest() {
+    return registry?.__backend.configuration_digest
   },
 
   async listWorkflows(location_id: string, configuration_digest: string) {
@@ -547,8 +665,25 @@ export const workflowService = {
     return { ...reply.result, location_id, configuration_digest }
   },
 
-  async resolveFiles(target_type: string, connections: FileConnections) {
-    const { header, profile } = parameterBackend()
+  parameterCapabilities(context?: GraphContext) {
+    const { header, profile } = parameterBackend(context)
+    if (!header) return
+    return {
+      id: header.id,
+      version: header.version,
+      configuration_digest: header.configuration_digest,
+      registry_digest: header.registry_digest,
+      operations: header.operations ?? [],
+      linked_profile: Boolean(profile),
+    }
+  },
+
+  async resolveFiles(
+    target_type: string,
+    connections: FileConnections,
+    context?: GraphContext
+  ) {
+    const { header, profile } = parameterBackend(context)
     if (!header?.operations?.includes('resolve_files')) return
     const request = {
       operation: 'resolve_files' as const,
@@ -570,8 +705,12 @@ export const workflowService = {
     return response
   },
 
-  async readParameters(target_type: string, resource_id: string) {
-    const { header, profile } = parameterBackend()
+  async readParameters(
+    target_type: string,
+    resource_id: string,
+    context?: GraphContext
+  ) {
+    const { header, profile } = parameterBackend(context)
     if (!header)
       throw new Error('Sync a backend that supports parameters before editing')
     const source = {
@@ -739,8 +878,11 @@ export const workflowService = {
         code: 'stale_configuration',
         message: 'Backend settings changed. Reload them before saving.',
       })
-    const file = await window.electron.workflow.backendProfileFile()
-    if (!file || destination === 'workflow') {
+    const file =
+      destination === 'workflow'
+        ? undefined
+        : await window.electron.workflow.backendProfileFile()
+    if (!file) {
       if (!header?.workflow_configuration)
         throw new Error('Workflow profiles are unavailable.')
       const { id, plugin, version, plugins } = header
@@ -830,12 +972,55 @@ export const workflowService = {
     return reply.result
   },
 
+  async prepareDashboardRun(
+    network: WorkflowDocument
+  ): Promise<PreparedDashboardRun> {
+    const backend = registry?.__backend
+    if (
+      !backend ||
+      profileBlocked ||
+      !workflowService.operations.includes('submit')
+    )
+      throw new Error('Select a backend that supports workflow execution.')
+    const document = workflowService.saveDocument(network)
+    const prepared = await linkedWorkflows.prepareExecution(document)
+    const { id, configuration_digest, registry_digest } = backend
+    const run = {
+      backend: id,
+      args: { network: prepared, configuration_digest, registry_digest },
+    }
+    assertDashboardBackend(run)
+    return run
+  },
+
+  async validateDashboardRun(run: PreparedDashboardRun) {
+    assertDashboardBackend(run)
+    if (!workflowService.operations.includes('validate')) return undefined
+    const reply = await exchange({ operation: 'validate', ...run.args })
+    if (reply.operation !== 'validate')
+      throw new Error('Expected the validation result')
+    return reply.result
+  },
+
+  async submitDashboardRun(run: PreparedDashboardRun, consent?: string) {
+    assertDashboardBackend(run)
+    const reply = await submitRequest(run.backend, run.args, consent)
+    if (reply.operation !== 'submit')
+      throw new Error('Expected the submitted run')
+    return record(reply.result)
+  },
+
   async submit(
     network: WorkflowDocument,
     consent?: string,
     retainRunInputs = false
   ): Promise<RunStatus> {
-    const reply = await graphRequest('submit', network, consent, retainRunInputs)
+    const reply = await graphRequest(
+      'submit',
+      network,
+      consent,
+      retainRunInputs
+    )
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
     return record(reply.result)
@@ -843,17 +1028,13 @@ export const workflowService = {
 
   async reconnect(
     run_id: string,
-    network: WorkflowDocument
+    network: WorkflowDocument,
+    checkCurrent?: () => void
   ): Promise<RunStatus> {
-    const reply = await exchange({
-      operation: 'status',
-      run_id,
-      network: await linkedWorkflows.forExecution(
-        workflowService.saveDocument(network)
-      ),
-    })
-    if (reply.operation !== 'status') throw new Error('Expected the run status')
-    return record(reply.result)
+    const prepared = await linkedWorkflows.prepareExecution(
+      workflowService.saveDocument(network)
+    )
+    return workflowService.followRun(run_id, prepared, checkCurrent)
   },
 
   async updateRun(
@@ -932,13 +1113,26 @@ export const workflowService = {
     return { revision, chunks, truncated: false }
   },
 
+  async followRun(
+    run_id: string,
+    network?: SavedWorkflow,
+    checkCurrent?: () => void
+  ) {
+    checkCurrent?.()
+    const reply = await exchange({
+      operation: 'status',
+      run_id,
+      ...(network && { network }),
+    })
+    if (reply.operation !== 'status') throw new Error('Expected the run status')
+    checkCurrent?.()
+    return record(reply.result)
+  },
+
   async refreshRuns(): Promise<void> {
     await canvasActivityState.track('Refreshing runs', async () => {
       await Promise.all(
-        Object.keys(runs).map(async (run_id) => {
-          const reply = await exchange({ operation: 'status', run_id })
-          if (reply.operation === 'status') record(reply.result)
-        })
+        Object.keys(runs).map((id) => workflowService.followRun(id))
       )
     })
   },
@@ -1102,9 +1296,13 @@ async function graphRequest(
       'Select a backend that supports workflow validation or execution'
     )
   const { configuration_digest, registry_digest } = registry.__backend
-  const inputs = retainRunInputs && linkedWorkflows.hasLinks
-    ? { base: workflowService.saveDocument(snapshotRootWorkflow()), draft: workflowService.saveDocument(network) }
-    : undefined
+  const inputs =
+    retainRunInputs && linkedWorkflows.hasLinks
+      ? {
+          base: workflowService.saveDocument(snapshotRootWorkflow()),
+          draft: workflowService.saveDocument(network),
+        }
+      : undefined
   if (linkedWorkflows.hasLinks) {
     await linkedWorkflows.sync()
     network = { ...snapshotRootWorkflow(), extensions: network.extensions }
@@ -1115,10 +1313,32 @@ async function graphRequest(
   if (inputs) saved = carryRunOverrides(inputs.base, inputs.draft, saved)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
-  const attempt = await pendingSubmit(registry.__backend.id, args, consent)
+  return submitRequest(registry.__backend.id, args, consent)
+}
+
+function assertDashboardBackend(run: PreparedDashboardRun) {
+  const active = registry?.__backend
+  if (
+    profileBlocked ||
+    active?.id !== run.backend ||
+    active.configuration_digest !== run.args.configuration_digest ||
+    active.registry_digest !== run.args.registry_digest
+  )
+    throw new WorkflowRequestError({
+      code: 'stale_configuration',
+      message: 'The backend changed. Prepare the dashboard run again.',
+    })
+}
+
+async function submitRequest(
+  backend: string,
+  args: WorkflowRunArguments,
+  consent?: string
+) {
+  const attempt = await pendingSubmit(backend, args, consent)
   try {
     const reply = await exchange({
-      operation,
+      operation: 'submit',
       ...args,
       ...(attempt.consent && { accept_partial: attempt.consent }),
       request_key: attempt.key,

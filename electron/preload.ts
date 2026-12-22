@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('electron', {
   importSettingsFile: () => ipcRenderer.invoke('settings:import-file'),
   frontendSettings: {
     get: () => ipcRenderer.invoke('frontend-settings:get'),
+    mcpStatus: () => ipcRenderer.invoke('frontend-settings:mcp-status'),
+    copyMcpConfiguration: () => ipcRenderer.invoke('frontend-settings:mcp-copy'),
     importConfiguration: () => ipcRenderer.invoke('frontend-settings:import'),
     save: (configuration: unknown) =>
       ipcRenderer.invoke('frontend-settings:save', configuration),
@@ -15,6 +17,15 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke('frontend-settings:theme', theme),
   },
   workflow: {
+    serveDesktopSession: (handler: (command: unknown) => Promise<unknown>) => {
+      const channel = 'workflow:desktop-session'
+      const listener = async (_event: unknown, id: string, command: unknown) => {
+        const reply = await handler(command)
+        ipcRenderer.send(channel + ':reply', id, reply)
+      }
+      ipcRenderer.on(channel, listener)
+      return () => ipcRenderer.removeListener(channel, listener)
+    },
     enabled: () => ipcRenderer.invoke('workflow:enabled'),
     downloadArtifact: (request: unknown) =>
       ipcRenderer.invoke('workflow:download-artifact', request),

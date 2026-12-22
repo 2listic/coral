@@ -8,24 +8,18 @@ import {
   mkdtemp,
   open,
   readFile,
+  readdir,
   realpath,
   rename,
   rm,
   writeFile,
 } from 'node:fs/promises'
-import {
-  basename,
-  dirname,
-  extname,
-  isAbsolute,
-  join,
-  relative,
-  sep,
-} from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import type {
   LocalWorkflowSource,
   LocalWorkflowTarget,
 } from '../../src/lib/types/executionService.js'
+import { workflowSearchTerms } from '../../protocol/workflowSearch.js'
 
 const pendingSaves = new Set<string>()
 const revision = (data: Buffer) =>
@@ -117,6 +111,63 @@ export async function readDashboardCsv(directory: string, path: string) {
   } finally {
     await file.close()
   }
+}
+
+const catalogFileSize = 4 * 1024 * 1024
+
+export async function readCatalogWorkflow(directory: string, name: string) {
+  if (name !== basename(name) || !name.toLowerCase().endsWith('.json'))
+    throw new Error('Choose a JSON file in the workflow directory.')
+  const root = await realpath(directory)
+  const file = await open(
+    join(root, name),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  )
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.size > catalogFileSize)
+      throw new Error('Expected a regular workflow file up to 4 MiB.')
+    const buffer = Buffer.alloc(stat.size + 1)
+    const { bytesRead } = await file.read(buffer, 0, buffer.length)
+    if (bytesRead !== stat.size)
+      throw new Error('The saved workflow changed while being read.')
+    const data = buffer.subarray(0, bytesRead)
+    const document = JSON.parse(data.toString('utf8'))
+    if (
+      !document?.registries ||
+      !document.workflow?.nodes ||
+      !document.workflow.edges
+    )
+      throw new Error('Expected a saved workflow document.')
+    return {
+      source: { directory: root, fileName: name, revision: revision(data) },
+      document,
+    }
+  } finally {
+    await file.close()
+  }
+}
+
+export async function listCatalogWorkflows(directory: string) {
+  const entries = await readdir(directory, { withFileTypes: true })
+  const workflows = []
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.json')) continue
+    try {
+      const { source, document } = await readCatalogWorkflow(
+        directory,
+        entry.name
+      )
+      workflows.push({
+        name: source.fileName,
+        revision: source.revision,
+        terms: workflowSearchTerms(document),
+      })
+    } catch {
+      // The workflow directory can also contain profiles and other JSON files.
+    }
+  }
+  return workflows
 }
 
 export async function saveLocalWorkflow(

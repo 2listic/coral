@@ -104,6 +104,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 - [#370](https://github.com/2listic/coral/pull/370) Inside an open group, ports that are not exposed take the theme's handle colour, so they stay visible in dark mode. In the collapsed node palette, tiles are evenly spaced.
 
 - [#320](https://github.com/2listic/coral/pull/320) The dashboard offers unconnected primitive values and other configuration-bound inputs under Exposed inputs.
+- Show a brief confirmation describing the changes that MCP applied to the workflow canvas.
 
 - [#335](https://github.com/2listic/coral/pull/335) Navigate between dashboard playback, dashboard editing, and the graph from the canvas breadcrumb.
 - [#293](https://github.com/2listic/coral/pull/293) Save multiple named workflow dashboards with resizable panels. Follow an evolving PNG or CSV plot during a run with the local Electron mock.

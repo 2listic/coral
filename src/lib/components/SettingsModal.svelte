@@ -26,6 +26,7 @@
     shortcutConflict,
     shortcutSection,
   } from '../shortcuts'
+  import McpConnectionStatus from './McpConnectionStatus.svelte'
   import ParametersView from './ParametersView.svelte'
   import ConfigurationError from './ConfigurationError.svelte'
   import Button from './layout/Button.svelte'
@@ -95,6 +96,14 @@
         )
       : []
   )
+  let savedMcpSettings = ''
+  const mcpSettings = (draft: ParameterTree) => JSON.stringify(
+    ['Enable MCP servers', 'Start backend MCP automatically', 'MCP port', 'Backend MCP command']
+      .map((key) => {
+        const entry = draft[key]
+        return typeof entry === 'object' ? entry?.value : undefined
+      })
+  )
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -123,7 +132,9 @@
     busy = true
     try {
       if (scope === 'frontend') {
-        loadFields(await frontendSettingsState.getConfiguration())
+        const fields = await frontendSettingsState.getConfiguration()
+        loadFields(fields)
+        savedMcpSettings = mcpSettings(fields)
       } else {
         const configuration = workflowService.getConfiguration()
         if (!configuration) return
@@ -181,6 +192,7 @@
     try {
       const draft = $state.snapshot(parameters)
       let workflowSaved = false
+      const mcpChanged = scope === 'frontend' && mcpSettings(draft) !== savedMcpSettings
       if (scope === 'frontend') {
         draft.Shortcuts = shortcutSection(shortcuts)
         if (
@@ -214,7 +226,8 @@
         if (destination === 'workflow')
           workflowSaved = (await onSaveWorkflow?.()) ?? false
       }
-      getModal(modalId)?.close()
+      if (mcpChanged) savedMcpSettings = mcpSettings(draft)
+      else getModal(modalId)?.close()
       toastState.add({
         message:
           scope === 'backend'
@@ -292,6 +305,9 @@
             onEdit={() => (check = undefined)}
           />
         </fieldset>
+        {#if scope === 'frontend'}
+          <McpConnectionStatus />
+        {/if}
       </div>
     {/if}
     {#if error}
