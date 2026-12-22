@@ -9,6 +9,8 @@
   } from '../../stores/nodes.svelte'
   import { onMount, tick, untrack } from 'svelte'
   import { getRegistryBackend } from '../../stores/registryStore.svelte'
+  import { isNetworkCanvasNode } from '../../graph/networkNodeCanvas'
+  import { TypeField } from '../../types/nodeTypes'
   import { importGraphFromProtocol } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/openNewWindow'
@@ -670,6 +672,73 @@
       })
     })
 
+  const selectedGroup = $derived.by(() => {
+    const selected = getNodes().filter((node) => node.selected)
+    const group = selected[0]
+    if (
+      selected.length === 1 &&
+      isNetworkCanvasNode(group) &&
+      group.data.type === TypeField.CORAL_NETWORK &&
+      !group.data.value?.linked_workflow
+    )
+      return group
+  })
+
+  const exportGroup = () =>
+    runAction(async () => {
+      const group = selectedGroup
+      if (!group) return
+      const path = graphStackState.nodePath(group.id, group.data.stable_id)
+      const generation = graphStackState.generation
+      const name =
+        group.data.name?.replace(/[^\p{L}\p{N}._ -]/gu, '_') || 'subnetwork'
+      const defaultPath = await window.electron.workflow.saveDefault(
+        `${name}.network.json`
+      )
+      const target: LocalWorkflowTarget | null = await window.electron.invoke(
+        'pick-save-path',
+        { defaultPath, title: 'Export selected subnetwork' }
+      )
+      if (
+        !target ||
+        generation !== graphStackState.generation ||
+        selectedGroup !== group
+      )
+        return
+      const { source, replace } = await linkedWorkflows.exportGroup(
+        path,
+        target
+      )
+      if (generation !== graphStackState.generation) return
+      if (activeOrigin?.kind === 'archive') {
+        toastState.add({
+          message: `Exported ${source.fileName}. Save the parent locally to link files.`,
+          type: 'success',
+        })
+        return
+      }
+      const link = await confirmAction({
+        title: 'Replace embedded subnetwork?',
+        message: `Exported ${source.fileName}. Linking it will write future edits to this file.${activeOrigin ? '' : ' Save the parent workflow first to store a relative link.'}`,
+        confirmText: 'Replace with link',
+        cancelText: 'Keep embedded',
+      })
+      if (!link || generation !== graphStackState.generation) return
+      if (
+        !activeOrigin &&
+        !(await handleGraphSave({ root: true, createOnly: true }))
+      )
+        return
+      if (activeOrigin?.kind !== 'local') return
+      const { directory, fileName } = activeOrigin.source
+      await replace({ directory, fileName })
+      toastState.add({
+        message:
+          'Linked exported subnetwork. Save the parent to keep this link.',
+        type: 'success',
+      })
+    })
+
   const newLinkedWorkflow = () =>
     runAction(async () => {
       if (graphStackState.canGoBack) {
@@ -770,10 +839,12 @@
     downloadCopy = false,
     includeProfile = false,
     root = false,
+    createOnly = false,
   }: {
     downloadCopy?: boolean
     includeProfile?: boolean
     root?: boolean
+    createOnly?: boolean
   } = {}) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack && !root) {
@@ -837,7 +908,7 @@
             null,
             2
           ),
-          origin?.source.revision
+          createOnly ? null : origin?.source.revision
         )
         if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
@@ -1131,6 +1202,11 @@
         <SidebarGroupButtonItem
           label="Embed a copy"
           onclick={() => insertWorkflow(true)}
+        />
+        <SidebarGroupButtonItem
+          label="Export selected subnetwork"
+          onclick={exportGroup}
+          disabled={!selectedGroup || runActionPending || savingGraph}
         />
         {#if linkedWorkflows.hasLinks}
           <SidebarGroupButtonItem

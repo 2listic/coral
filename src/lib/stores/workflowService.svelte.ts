@@ -281,6 +281,10 @@ export const workflowService = {
     }
   },
 
+  get unresolvedWorkflowProfile() {
+    return profileBlocked
+  },
+
   get workflowProfileAvailable() {
     return Boolean(registry?.__backend.workflow_configuration)
   },
@@ -370,6 +374,7 @@ export const workflowService = {
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Parent wiring is checked against the new groups before replacing the canvas.
     validateLinkedNetwork(network, definitions)
+    return network
   },
 
   applyDesktopDocument(document: SavedWorkflow, checkpoint = true) {

@@ -20,7 +20,8 @@ import type {
 import { WorkflowRequestError } from '../types/executionService'
 import { enterSubnetwork, snapshotRootWorkflow } from './graphNavigation.svelte'
 import { graphHistoryState, graphStackState } from './graphStack.svelte'
-import { getNodesSnapshot } from './nodes.svelte'
+import { getNodes, getNodesSnapshot, setNodes } from './nodes.svelte'
+import { subnetworkExport } from '../graph/subnetworkExport'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
 import { canvasActivityState } from './canvasActivity.svelte'
 import { toastState } from './toastsStore.svelte'
@@ -32,6 +33,16 @@ type Instance = {
   file: LinkedWorkflowFile
   scope: string
   contents: string
+}
+
+function relativeSource(
+  target: LocalWorkflowTarget,
+  source: LocalWorkflowSource
+) {
+  const separator = source.directory.includes('\\') ? '\\' : '/'
+  const file =
+    source.directory.replace(/[/\\]$/, '') + separator + source.fileName
+  return window.electron.workflow.relativeFile(target, file)
 }
 
 function instances(document: LinkedDocument) {
@@ -240,6 +251,98 @@ export const linkedWorkflows = {
     }
   },
 
+  async exportGroup(path: string[], target: LocalWorkflowTarget) {
+    if (workflowService.unresolvedWorkflowProfile)
+      throw new Error(
+        'Resolve the workflow profile before exporting a subnetwork.'
+      )
+    const before = stamp()
+    await this.sync()
+    const assertCurrent = () => {
+      if (stamp() !== before)
+        throw new Error(
+          'The active workflow changed. Export the subnetwork again.'
+        )
+    }
+    assertCurrent()
+    const parent = asLinkedDocument(
+      await workflowService.saveLocalDocument(
+        snapshotRootWorkflow(),
+        target,
+        false
+      )
+    )
+    const { document, key, owner } = subnetworkExport(parent, path)
+    const child = await this.forSave(document, target)
+    workflowService.validateLinkedDocument(
+      await window.electron.workflow.resolveLinks(child, target)
+    )
+    assertCurrent()
+    const source = await window.electron.workflow.saveLocal(
+      target,
+      JSON.stringify(child, null, 2),
+      null
+    )
+
+    // Resolve the new file through the normal importer before changing the canvas.
+    const replace = async (root: LocalWorkflowTarget) => {
+      assertCurrent()
+      const container = owner?.source ?? root
+      const link = { path: await relativeSource(container, source) }
+      const group = { ...document.workflow.nodes[key], link }
+      delete group.workflow
+      const linked = await window.electron.workflow.resolveLinks(
+        {
+          ...document,
+          workflow: { nodes: { [key]: group }, edges: {} },
+        },
+        container
+      )
+      const saved = linked.workflow.nodes[key].metadata?.linked_workflow
+      if (saved?.source.revision !== source.revision)
+        throw new Error(
+          'The exported file changed on disk. Export the subnetwork again.'
+        )
+      const network = workflowService.validateLinkedDocument(linked)
+      assertCurrent()
+      const currentParent = snapshot()
+      const currentGroup = subnetworkExport(currentParent, path).document
+        .workflow.nodes[key]
+      if (
+        JSON.stringify(currentGroup) !==
+        JSON.stringify(document.workflow.nodes[key])
+      )
+        throw new Error('The selected subnetwork changed. Export it again.')
+
+      Object.assign(currentGroup, linked.workflow.nodes[key])
+      workflowService.validateLinkedDocument(currentParent)
+      const identity = JSON.stringify(path)
+      const added = instances(currentParent).find(
+        (item) => item.identity === identity
+      )
+      if (!added) throw new Error('Could not resolve the exported subnetwork.')
+
+      // Only the selected instance changes. Keep the current canvas, its
+      // parent-facing handles, edge IDs, selection and navigation history.
+      graphHistoryState.checkpoint()
+      setNodes(
+        getNodes().map((node) =>
+          node.id === key
+            ? {
+                ...node,
+                data: { ...node.data, ...network.workflow.nodes[key] },
+              }
+            : node
+        )
+      )
+      // Keep any pending writes to siblings and enclosing linked files.
+      if (!this.hasLinks) this.adopt(root)
+      baseline.set(identity, added)
+      revisions.set(linkSourceKey(source), source)
+    }
+    return { source, replace }
+  },
+
   async insert(
     source: LocalWorkflowSource,
     parent: LocalWorkflowTarget | undefined,
@@ -323,15 +426,7 @@ export const linkedWorkflows = {
     for (const { metadata } of linkInstances(graph.workflow)) {
       const { source } = metadata!.linked_workflow!
       if (paths.has(linkSourceKey(source))) continue
-      // Unix paths are supplied by the native file chooser. Convert them to
-      // relative, forward-slash paths in the main process on every platform.
-      const separator = source.directory.includes('\\') ? '\\' : '/'
-      const file =
-        source.directory.replace(/[/\\]$/, '') + separator + source.fileName
-      paths.set(
-        linkSourceKey(source),
-        await window.electron.workflow.relativeFile(target, file)
-      )
+      paths.set(linkSourceKey(source), await relativeSource(target, source))
     }
     return {
       ...graph,
