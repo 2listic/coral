@@ -10,3 +10,17 @@ test('sidebar contains nodes from the default registry', async ({ page }) => {
   await expect(nodes.first()).toBeVisible()
   expect(await nodes.count()).toBeGreaterThan(0)
 })
+
+test('the development preset supplies the desktop service URLs', async ({
+  page,
+}) => {
+  const { configuration } = await page.evaluate(() =>
+    window.electron.frontendSettings.get()
+  )
+  expect(configuration['Project server URL'].value).toBe(
+    'http://localhost:8080'
+  )
+  expect(configuration['VTK visualizer URL'].value).toBe(
+    'http://localhost:8008'
+  )
+})

@@ -9,13 +9,7 @@ interface StorageSchema {
   // The settings the app supplied at the last launch (defaults + preset).
   settings_supplied?: AppSettings
   colorMode?: string
-  registered_nodes?: Record<string, unknown>
-  // Per-location `__backend` header of the synced registry.
-  registry_backends?: Record<string, unknown>
   registered_network_nodes?: Record<string, unknown>
-  jobs?: unknown[]
-  jobIdMap?: Record<string, unknown>
-  localRuns?: unknown[]
 }
 
 /**
@@ -30,12 +24,7 @@ const store = new Store<StorageSchema>({
     settings: { type: 'object' },
     settings_supplied: { type: 'object' },
     colorMode: { type: 'string' },
-    registered_nodes: { type: 'object' },
-    registry_backends: { type: 'object' },
     registered_network_nodes: { type: 'object' },
-    jobs: { type: 'array', default: [] },
-    jobIdMap: { type: 'object', default: {} },
-    localRuns: { type: 'array', default: [] },
   },
 })
 

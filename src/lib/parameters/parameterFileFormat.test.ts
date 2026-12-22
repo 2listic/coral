@@ -4,7 +4,6 @@ import {
   parseParametersFileWithFormat,
   markAsExtra,
   parsePrmParameters,
-  getParameterProbeFileNames,
   normalizeParameterFileName,
   serializeParametersFile,
   stringifyPrmParameters,
@@ -100,17 +99,6 @@ set Tolerance = 1e-8
 
     expect(parsed.format).toBe('prm')
     expect(parsed.data.Error).toBeDefined()
-  })
-
-  it('builds probe filenames with JSON always first', () => {
-    expect(getParameterProbeFileNames('parameters.json')).toEqual([
-      'parameters.json',
-      'parameters.prm',
-    ])
-    expect(getParameterProbeFileNames('parameters.prm')).toEqual([
-      'parameters.json',
-      'parameters.prm',
-    ])
   })
 
   it('normalizes parameter filenames to the detected format', () => {

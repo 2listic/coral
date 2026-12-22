@@ -13,9 +13,8 @@ import { isValidAppSettings } from '../../src/lib/types/settingsTypes.js'
  * defaults, overlaid with the preset file named by `DEALIIX_SETTINGS_PRESET`),
  * keeping what the user changed, and records the supplied settings for the
  * next launch.
- * Runs before the window opens, so the renderer and the SSH handlers read the
- * result. Stored settings of an unknown shape are left to the renderer, which
- * restores the defaults and says so.
+ * The frontend preference loader uses the stored server and visualizer URLs.
+ * Leave stored settings of an unknown shape unchanged.
  *
  * @returns Nothing; the result is written to the electron store.
  */
