@@ -23,7 +23,8 @@ def parameter_tree(values, template):
                 if isinstance(value, str)
                 else json.dumps(value, separators=(",", ":"), ensure_ascii=False)
             )
-            tree[key] = {**(entry or leaf(text, "[Anything]", "")), "value": text}
+            pattern = {bool: "[Bool]", int: "[Integer]", float: "[Double]"}.get(type(value), "[Anything]")
+            tree[key] = {**(entry or leaf(text, pattern, "")), "value": text}
     return tree
 
 

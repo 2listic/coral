@@ -76,10 +76,11 @@ JSON_READERS = {
     "orchestrator::ReadJsonString": "std::string",
     JSON_SELECTION_READER: "selection",
 }
-LITERAL_DEFAULTS = {"bool": "false", "int": "0", "double": "0", "std::string": ""}
+LITERAL_DEFAULTS = {"bool": "false", "int": "0", "unsigned int": "0", "double": "0", "std::string": ""}
 VALUE_TYPES = {*LITERAL_DEFAULTS, SELECTION_TYPE}
 LITERAL_PATTERNS = {
     "bool": "[Bool]", "int": "[Integer range -2147483648...2147483647 (inclusive)]",
+    "unsigned int": "[Integer range 0...4294967295 (inclusive)]",
     "double": "[Double]", "std::string": "[Anything]",
 }
 class Error(Exception):
@@ -736,7 +737,10 @@ def describe(config, discovery, progress=None, *, rejected=None):
     for type_name, value in LITERAL_DEFAULTS.items():
         registry[type_name] = {
             "type": type_name,
-            "scalar": {"bool": "boolean", "int": "integer", "double": "number", "std::string": "string"}[type_name],
+            "scalar": {
+                "bool": "boolean", "int": "integer", "unsigned int": "integer",
+                "double": "number", "std::string": "string",
+            }[type_name],
             "node_type": "elementary_constructor",
             "arguments": [],
             "inputs": [],
@@ -748,7 +752,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
                 "output_value": leaf("{value}", "[Anything]", "Expression used to compute the typed output."),
             },
         }
-    registry["bool"]["display_name"] = "Option"
+    registry["bool"]["display_name"] = "bool"
     registry["std::string"]["display_name"] = "string"
     for type_name, output in JSON_READERS.items():
         name = "string" if output == "std::string" else output
@@ -923,6 +927,9 @@ def describe_target(config, key, discovered):
         outputs.append(len(arguments))
         arguments.append({"name": "Parameter file", "port_id": "Output files", "type": FILE_PORT,
                           "connection_type": "output", "max_connections": 1})
+        inputs.append(len(arguments))
+        arguments.append({"port_id": "schema", "name": "JSON Schema", "type": FILE_PORT,
+                          "connection_type": "input", "min_connections": 0, "max_connections": 1})
     for side, indices in (("inputs", inputs), ("outputs", outputs)):
         for port in arguments_for(target.interface, side):
             indices.append(len(arguments))
