@@ -63,8 +63,9 @@ def with_unavailable(document, registry, unavailable):
                            for key in unavailable if key in signatures}}
 
 
-def resolve(document, registry):
+def resolve(document, registry, *, linked_registries=None):
     check("workflow-v1", document, "invalid_network")
+    linked_registries = linked_registries or {}
     if set(document.get("required_features", [])) - set(
         registry["__backend"].get("features", [])
     ):
@@ -90,6 +91,12 @@ def resolve(document, registry):
                 raise Error("invalid_network", f"Duplicate node ID {identity}", qualified_id=qid)
             ids[identity] = key
             kind = item["kind"]
+            if "link" in item:
+                error = Error("unresolved_workflow_link",
+                              f"Resolve linked workflow {item['link']['path']} before execution",
+                              qualified_id=qid)
+                error.node_path = paths[qid]
+                raise error
             typename = item.get("type", "coral::Network")
             if kind == "group" and typename not in GROUP_TYPES:
                 typename = "coral::Network"
@@ -182,7 +189,7 @@ def resolve(document, registry):
                 registry_child = (
                     ({} if unavailable else definition["value"]["registry"])
                     if nested
-                    else definitions
+                    else linked_registries.get(qid, definitions)
                 )
                 if registry_child is None:
                     raise Error(
@@ -239,12 +246,12 @@ def resolve(document, registry):
                                for label, target in item[direction].items()}
                         for side, direction, index in SIDES
                     }
-                    native_ports = boundary(node, definitions, populate=True)
+                    native_ports = boundary(node, child_definitions, populate=True)
                     if any(
                         binding not in native_ports[side]
                         for side, ports in bindings.items() for binding in ports.values()
                     ):
-                        native_ports = boundary(node, definitions, populate=True, shared_ports=True)
+                        native_ports = boundary(node, child_definitions, populate=True, shared_ports=True)
                     group_ports = {}
                     for side, direction, _ in SIDES:
                         free = native_ports[side]
