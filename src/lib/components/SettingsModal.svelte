@@ -215,6 +215,7 @@
             {parameters}
             {problems}
             {requiredBlanks}
+            completeRequiredEntries
             {sectionRenames}
             {configurationSchema}
             typedAdditions={scope === 'backend'}

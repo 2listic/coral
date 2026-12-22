@@ -20,6 +20,7 @@
   } from '../types/parameterTypes'
   import {
     allowsConfigurationEntry,
+    completeConfigurationEntries,
     configurationEntryIssue,
     configurationEntryAlternatives,
     configurationEntryHints,
@@ -87,6 +88,8 @@
     problems?: ConfigurationProblem[]
     /** Paths of empty fields that still need a value, each marked "required". */
     requiredBlanks?: string[][]
+    /** Add the entries the schema requires after a section is added or a choice changes. */
+    completeRequiredEntries?: boolean
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -111,6 +114,7 @@
     rootHeading,
     problems = [],
     requiredBlanks = [],
+    completeRequiredEntries = false,
     onExposureChange,
   }: Props = $props()
 
@@ -520,21 +524,45 @@
     }
   }
 
+  /** Builds a leaf the schema requires; being required, it is not deletable. */
+  function requiredLeaf(schema: ConfigurationSchema): ParameterLeaf {
+    const root = configurationSchema
+    const type =
+      (root !== undefined && configurationSettingType(root, schema)) || 'text'
+    const { value, choices } = initialSetting(schema, type)
+    const leaf =
+      type === 'selection' && !choices.length
+        ? createLeaf(type, 'option', ['option'], schema)
+        : createLeaf(type, value, choices, schema)
+    delete leaf.__extra
+    return leaf
+  }
+
+  /** Records a choice; in a settings draft, also adds the entries it now requires. */
+  function markChosen(sectionPath: string[]) {
+    if (completeRequiredEntries && configurationSchema !== undefined) {
+      const next = $state.snapshot(parameters) as ParameterTree
+      if (
+        completeConfigurationEntries(
+          configurationSchema,
+          next,
+          sectionPath,
+          requiredLeaf
+        ).length
+      ) {
+        setParameters(next)
+        return
+      }
+    }
+    markEdited()
+  }
+
   function draftEntry(choice: SettingChoice): ParameterNode {
     const root = configurationSchema
     if (choice.type === 'section') {
       const section =
         root !== undefined && choice.schema !== undefined
-          ? seedConfigurationSection(root, choice.schema, (schema) => {
-              const type = configurationSettingType(root, schema) ?? 'text'
-              const { value, choices } = initialSetting(schema, type)
-              const leaf =
-                type === 'selection' && !choices.length
-                  ? createLeaf(type, 'option', ['option'], schema)
-                  : createLeaf(type, value, choices, schema)
-              delete leaf.__extra
-              return leaf
-            })
+          ? seedConfigurationSection(root, choice.schema, requiredLeaf)
           : {}
       return typedAdditions ? { ...section, __extra: true } : section
     }
@@ -753,6 +781,13 @@
       }
     }
     parent[name] = entry
+    if (section && completeRequiredEntries && configurationSchema !== undefined)
+      completeConfigurationEntries(
+        configurationSchema,
+        next,
+        [...sectionPath, name],
+        requiredLeaf
+      )
     setParameters(next)
   }
 
@@ -913,9 +948,9 @@
     return 'text'
   }
 
-  function updateBoolean(leaf: ParameterLeaf, event: Event) {
+  function updateBoolean(leaf: ParameterLeaf, event: Event, path: string[]) {
     leaf.value = (event.target as HTMLInputElement).checked ? 'true' : 'false'
-    markEdited()
+    markChosen(path)
   }
 </script>
 
@@ -1079,7 +1114,7 @@
                   size="small"
                   checked={val.value === 'true'}
                   disabled={inputLocked}
-                  onchange={(event) => updateBoolean(val, event)}
+                  onchange={(event) => updateBoolean(val, event, path)}
                 />
               {:else if inputType === 'selection'}
                 {@const declaredOptions = schemaOptions[key]}
@@ -1096,7 +1131,7 @@
                   disabled={inputLocked}
                   onchange={(e) => {
                     val.value = (e.target as HTMLSelectElement).value
-                    markEdited()
+                    markChosen(path)
                   }}
                 >
                   {#if (declaredOptions || val.selection_options) && !options.includes(val.value)}
