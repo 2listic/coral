@@ -74,7 +74,8 @@
     "svelte-check": "^4.4.5",
     "typescript-eslint": "^8.35.0",
     "vite": "^6.3.5",
-    "vitest": "^4.0.18"
+    "vitest": "^4.0.18",
+    "esbuild": "0.25.9"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.0.0",
@@ -84,7 +85,11 @@
     "electron-store": "^11.0.2",
     "elkjs": "^0.11.1",
     "fs": "^0.0.1-security",
-    "gridstack": "14.1.1"
+    "gridstack": "14.1.1",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/node": "2.1.2",
+    "zod": "4.6.7"
   },
   "lint-staged": {
     "*.{ts,svelte,js,json,md}": "prettier --write"
