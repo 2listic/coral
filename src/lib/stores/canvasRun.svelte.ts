@@ -20,12 +20,12 @@ let activity = $state<Activity>()
 let lastAttempt = 0
 
 export const canvasRunState = {
-  async track(
+  async track<Result extends RunStatus | ValidationResult>(
     graph: number,
     workflow: string,
     operation: 'submit' | 'validate' | 'reconnect',
-    request: () => Promise<RunStatus | ValidationResult>
-  ): Promise<void> {
+    request: () => Promise<Result>
+  ): Promise<Result> {
     const attempt = ++lastAttempt
     const revision = graphHistoryState.revision
     const previous =
@@ -33,7 +33,7 @@ export const canvasRunState = {
         ? activity
         : undefined
     const previousRun = operation === 'validate' ? previous?.runId : undefined
-    if (operation !== 'validate') {
+    if (operation === 'submit') {
       activity = previous?.validated
         ? {
             graph,
@@ -45,15 +45,16 @@ export const canvasRunState = {
     }
     try {
       const result = await request()
-      if (attempt !== lastAttempt) return
+      if (attempt !== lastAttempt) return result
       const runId = 'run_id' in result ? result.run_id : previousRun
       const validated = 'valid' in result ? result.nodes : undefined
       activity =
         runId || validated
           ? { graph, revision, workflow, runId, validated }
           : undefined
+      return result
     } catch (error) {
-      if (attempt === lastAttempt) {
+      if (attempt === lastAttempt && operation !== 'reconnect') {
         const diagnostic =
           error instanceof WorkflowRequestError ? error.diagnostic : undefined
         activity =

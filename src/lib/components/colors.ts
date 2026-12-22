@@ -23,3 +23,10 @@ export function nodeColor(type: string) {
     ? nodeColors[type as keyof typeof nodeColors]
     : fallbackColor
 }
+
+/** Border colours of the dashboard palette's tiles, by kind of tile. */
+export const dashboardTileColors = {
+  layout: 'darkorchid',
+  widget: '#c2410c',
+  port: 'skyblue',
+}

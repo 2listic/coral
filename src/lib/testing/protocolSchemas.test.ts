@@ -23,6 +23,7 @@ const publishedDefault = 'src/lib/data/defaultNodes.json'
 
 const documents: [ProtocolSchema, string][] = [
   ...jsonFiles('examples/graphs').map(checkedBy('network')),
+  ...jsonFiles('examples/workflows').map(checkedBy('workflow-v1')),
   ...jsonFiles('examples/parameters').map(checkedBy('parameters')),
   ['native-registry', nativeDefault],
   ['registry', publishedDefault],
