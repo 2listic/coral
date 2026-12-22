@@ -1,3 +1,4 @@
+import { simulateDragToCanvas } from './helpers'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -401,7 +402,7 @@ test('Backend Settings validates imports and renames declared sections with thei
                 $ref: 'https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf',
                 properties: {
                   value: {
-                    enum: ['cluster', 'local', 'hpc'],
+                    'x-coral-keys-of': ['Hosts'],
                     default: 'local',
                   },
                 },
@@ -464,6 +465,14 @@ test('Backend Settings validates imports and renames declared sections with thei
         'independent::Check': {
           type: 'independent::Check', node_type: 'void_function',
           inputs: {}, outputs: {}, class_name: value,
+        },
+        'independent::QueueExample': {
+          type: 'independent::QueueExample', node_type: 'void_function',
+          inputs: {}, outputs: {}, display_name: 'Queue example', class_name: 'Queue example',
+          configuration: { Catalog: { Queues: { short: {}, long: {} } }, Queue: ${JSON.stringify(leaf('short'))} },
+          configuration_schema: {
+            properties: { Queue: { properties: { value: { 'x-coral-keys-of': ['Catalog', 'Queues'] } } } },
+          },
         },
         'independent::BrokenTemplate': {
           type: 'independent::BrokenTemplate', node_type: 'void_function',
@@ -546,9 +555,9 @@ test('Backend Settings validates imports and renames declared sections with thei
     })
     await label.fill('Rejected by schema')
     await save.click()
-    await expect(backendSettings.getByRole('alert')).toContainText(
-      'Label / value'
-    )
+    await expect(label).toHaveAttribute('aria-invalid', 'true')
+    await expect(label).toBeFocused()
+    await expect(backendSettings.getByText('1 problem')).toBeVisible()
     expect(await readFile(profile, 'utf8')).toEqual(initial)
     await label.fill('Invalid')
     await save.click()
@@ -608,11 +617,7 @@ test('Backend Settings validates imports and renames declared sections with thei
       exact: true,
     })
     await expect(existingTarget).toHaveValue('hpc')
-    await expect(existingTarget.locator('option')).toHaveText([
-      'cluster',
-      'local',
-      'hpc',
-    ])
+    await expect(existingTarget.locator('option')).toHaveText(['local', 'hpc'])
 
     await backendSettings.locator('summary').filter({ hasText: 'hpc' }).click()
     await expect(
@@ -623,7 +628,7 @@ test('Backend Settings validates imports and renames declared sections with thei
         name: 'Add setting to Hosts / hpc',
         exact: true,
       })
-      .selectOption({ label: 'Limits section' })
+      .selectOption({ label: 'Limits (Section) — Limits section' })
     const add = backendSettings.getByRole('button', {
       name: 'Add',
       exact: true,
@@ -730,10 +735,9 @@ test('Backend Settings validates imports and renames declared sections with thei
     await additions.selectOption({ label: 'timeout (Double)' })
     await add.click()
     await save.click()
-    await expect(backendSettings.getByRole('alert')).toContainText(
-      'Executables / local_solver / binary / value'
-    )
+    await expect(binary).toHaveAttribute('aria-invalid', 'true')
     await binary.fill('/bin/echo')
+    await expect(binary).not.toHaveAttribute('aria-invalid')
     await binary.press('Tab')
     await nodeId.fill('LocalSolver')
     await nodeId.press('Tab')
@@ -789,6 +793,18 @@ test('Backend Settings validates imports and renames declared sections with thei
         workflow_locations: { results: { host: leaf('hpc') } },
       },
     })
+    await simulateDragToCanvas(
+      page,
+      sidebar
+        .locator('[data-class-name="Queue example"]')
+        .getByTestId('sidebar-node')
+    )
+    await page.getByRole('button', { name: 'Configure Queue example' }).click()
+    const queue = page.getByRole('combobox', { name: 'Queue', exact: true })
+    await expect(queue.locator('option')).toHaveText(['short', 'long'])
+    await queue.selectOption('long')
+    await expect(queue).toHaveValue('long')
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
     await writeFile(profile, settingsFile('Rejected by schema'))
     const invalidDiscovery = await page.evaluate(() =>
       window.electron?.workflow.exchange({ version: 1, operation: 'describe' })

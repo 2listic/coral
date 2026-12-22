@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
@@ -7,7 +8,11 @@
   import { getNodesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
-  import { assertConfiguration } from '../parameters/configurationSchema'
+  import {
+    assertConfiguration,
+    configurationProblems,
+    configurationRequiredBlanks,
+  } from '../parameters/configurationSchema'
   import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
   import type {
     ConfigurationSchema,
@@ -15,6 +20,7 @@
   } from '../types/parameterTypes'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
   import ParametersView from './ParametersView.svelte'
+  import ConfigurationError from './ConfigurationError.svelte'
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
@@ -36,8 +42,26 @@
   let backendRevision = ''
   let importedTarget: SettingsTarget | undefined
   let busy = $state(false)
-  let error = $state('')
+  let error = $state.raw<Error>()
   let backendProfileFile = $state<string>()
+  let parametersView = $state<ReturnType<typeof ParametersView>>()
+  /** Set by a Save that found problems: from then on they follow the edits. */
+  let checkingDraft = $state(false)
+  // The snapshot reads every field, so a value edited in place re-checks the draft.
+  const problems = $derived(
+    checkingDraft && parameters
+      ? configurationProblems($state.snapshot(parameters), configurationSchema)
+      : []
+  )
+  // Marked before any Save, so the user sees what is still to fill in.
+  const requiredBlanks = $derived(
+    parameters && configurationSchema
+      ? configurationRequiredBlanks(
+          configurationSchema,
+          $state.snapshot(parameters)
+        )
+      : []
+  )
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -48,7 +72,7 @@
       try {
         applyDraft(draft)
       } catch (cause) {
-        error = cause instanceof Error ? cause.message : String(cause)
+        error = cause instanceof Error ? cause : new Error(String(cause))
       }
     }
   }
@@ -59,7 +83,8 @@
       scope === 'frontend' ? frontendSettingsSchema : undefined
     sectionRenames = []
     importedTarget = undefined
-    error = ''
+    error = undefined
+    checkingDraft = false
     busy = true
     try {
       if (scope === 'frontend') {
@@ -74,7 +99,7 @@
         backendProfileFile = await window.electron.workflow.backendProfileFile()
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -82,8 +107,19 @@
 
   async function saveConfiguration(destination?: 'file' | 'workflow') {
     if (!parameters || busy) return
+    error = undefined
+    // The backend checks the same schema: a draft that fails it stays here,
+    // with every problem beside its field.
+    if (
+      configurationProblems($state.snapshot(parameters), configurationSchema)
+        .length
+    ) {
+      checkingDraft = true
+      await tick()
+      parametersView?.showFirstProblem()
+      return
+    }
     busy = true
-    error = ''
     try {
       const draft = $state.snapshot(parameters)
       let workflowSaved = false
@@ -132,7 +168,7 @@
         type: 'success',
       })
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -146,7 +182,7 @@
 
   async function importConfiguration() {
     if (!parameters || busy) return
-    error = ''
+    error = undefined
     busy = true
     try {
       await canvasActivityState.track('Importing settings', async () => {
@@ -160,7 +196,7 @@
         }
       })
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -175,7 +211,11 @@
       <div class="dialog-body">
         <fieldset disabled={busy}>
           <ParametersView
+            bind:this={parametersView}
             {parameters}
+            {problems}
+            {requiredBlanks}
+            completeRequiredEntries
             {sectionRenames}
             {configurationSchema}
             typedAdditions={scope === 'backend'}
@@ -187,11 +227,23 @@
       </div>
     {/if}
     {#if error}
-      <p role="alert">{error}</p>
+      <ConfigurationError {error} />
     {:else if busy && !parameters}
       <p role="status">Loading settings…</p>
     {/if}
     <div class="actions">
+      {#if problems.length}
+        <!-- Save stays enabled: the backend checks rules the schema cannot express. -->
+        <p class="problem-summary" aria-live="polite">
+          {problems.length === 1 ? '1 problem' : `${problems.length} problems`}
+          <button
+            type="button"
+            class="link-button"
+            onclick={() => parametersView?.showFirstProblem()}
+            >Show the first</button
+          >
+        </p>
+      {/if}
       <Button onclick={() => getModal(modalId)?.close()} disabled={busy}
         >Cancel</Button
       >
@@ -255,7 +307,21 @@
   .actions {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
     gap: 0.75rem;
     padding-top: 1rem;
+  }
+  .problem-summary {
+    margin: 0 auto 0 0;
+    color: var(--problem-color);
+  }
+  .link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link-color);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 </style>
