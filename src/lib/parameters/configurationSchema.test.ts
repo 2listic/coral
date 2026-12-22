@@ -13,6 +13,7 @@ import {
   configurationKeyChoices,
   configurationKeyRules,
   configurationProblems,
+  configurationRequiredBlanks,
   preservesConfiguration,
   configurationLeafDefaults,
   seedConfigurationSection,
@@ -283,6 +284,44 @@ describe('registry configuration schema', () => {
         },
       ])
     )
+  })
+
+  it('marks the empty leaves the rules in force require', () => {
+    const leaf = (value: string) => ({
+      value,
+      default_value: '',
+      documentation: '',
+      editor: { kind: 'text' },
+    })
+    const tree = {
+      Hosts: { local: {} },
+      Executables: {
+        tool: {
+          target: leaf('local'),
+          binary: leaf(''),
+          node_id: leaf(''),
+          display_name: leaf(''),
+          outputs: {
+            report: { type: leaf('file'), path: leaf('') },
+            count: { type: leaf('int'), from: { stdout_json: leaf('') } },
+            mode: {
+              type: leaf('selection'),
+              from: { stdout_json: leaf('/mode') },
+              choices: leaf(''),
+            },
+          },
+        },
+      },
+    }
+
+    expect(
+      configurationRequiredBlanks(backendSchema as ConfigurationSchema, tree)
+    ).toEqual([
+      ['Executables', 'tool', 'binary'],
+      ['Executables', 'tool', 'node_id'],
+      ['Executables', 'tool', 'outputs', 'report', 'path'],
+      ['Executables', 'tool', 'outputs', 'mode', 'choices'],
+    ])
   })
 
   it('accepts a plugin_id only beside a plugin', () => {

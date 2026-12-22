@@ -94,6 +94,35 @@ export function configurationProblems(
 }
 
 /**
+ * Lists the empty leaves that still need a value: the rules in force require
+ * them, conditional branches included, and their empty value fails the schema.
+ *
+ * @param schema - The configuration schema.
+ * @param tree - The configuration, unsaved edits included.
+ * @returns The paths of those leaves; empty when the tree breaks the tree format.
+ */
+export function configurationRequiredBlanks(
+  schema: ConfigurationSchema,
+  tree: ParameterTree
+): string[][] {
+  if (!validateTree(tree)) return []
+  const failingValues = new Set(
+    schemaErrors(schema, tree).map((error) => JSON.stringify(errorPath(error)))
+  )
+  return emptyLeafPaths(tree).filter((path) => {
+    if (!failingValues.has(JSON.stringify([...path, 'value']))) return false
+    // Required by the rules in force: without the leaf, the tree misses it.
+    const candidate = structuredClone(tree)
+    delete parameterTreeAtPath(candidate, path.slice(0, -1))?.[path.at(-1)!]
+    return schemaErrors(schema, candidate).some(
+      (error) =>
+        error.keyword === 'required' &&
+        JSON.stringify(errorPath(error)) === JSON.stringify(path)
+    )
+  })
+}
+
+/**
  * Check whether the editor can insert an entry.
  * @param schema The configuration schema.
  * @param tree The original configuration.
@@ -851,6 +880,20 @@ function configurationChoiceSource(
         candidate.every((key) => typeof key === 'string')
     )
   return Array.isArray(path) ? path : undefined
+}
+
+function emptyLeafPaths(tree: ParameterTree, path: string[] = []): string[][] {
+  return Object.entries(tree).flatMap(([key, node]) =>
+    key === '__extra'
+      ? []
+      : isParameterLeaf(node)
+        ? node.value === ''
+          ? [[...path, key]]
+          : []
+        : isParameterTree(node)
+          ? emptyLeafPaths(node, [...path, key])
+          : []
+  )
 }
 
 function collectSchemaObjects(value: unknown, into: WeakSet<object>) {
