@@ -107,6 +107,14 @@ for (const { withFile, destination, label } of cases) {
       await settings
         .getByLabel('max_parallel_stages', { exact: true })
         .fill('3')
+      const check = settings.getByRole('button', { name: 'Check', exact: true })
+      const before = await readFile(profile, 'utf8')
+      await check.click()
+      await expect(
+        settings.getByText('Configuration valid. No changes saved.')
+      ).toBeVisible()
+      await expect(settings).toBeVisible()
+      expect(await readFile(profile, 'utf8')).toBe(before)
       const button =
         destination === 'file' ? 'Save to backend settings' : 'Save to workflow'
       await settings.getByRole('button', { name: button, exact: true }).click()
@@ -199,6 +207,28 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       await directory.fill(info.outputPath('worker', field))
       await directory.press('Tab')
     }
+    const check = settings.getByRole('button', { name: 'Check', exact: true })
+    const local = settings.locator('summary').filter({ hasText: /^local/ })
+    await local.locator('span').first().click()
+    for (const key of ['workdir', 'rundir']) {
+      const entry = local.locator('..').getByLabel(key, { exact: true })
+      await entry.fill(info.outputPath('local', key))
+      await entry.press('Tab')
+    }
+    const runs = info.outputPath('worker', 'rundir')
+    await settings.getByLabel('runs_directory', { exact: true }).fill(runs)
+    await check.click()
+    const field = worker.getByLabel('rundir', { exact: true })
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(
+      worker.getByText('Choose a directory distinct from runs_directory.')
+    ).toBeVisible()
+    await field.fill(info.outputPath('other'))
+    await field.press('Tab')
+    await expect(field).not.toHaveAttribute('aria-invalid')
+    await expect(
+      readFile(resolve(xdg, 'dealiix/orchestrator.json'))
+    ).rejects.toMatchObject({ code: 'ENOENT' })
     await addSection('solver', 'Executable', addExecutable)
     await settings.locator('summary').filter({ hasText: 'solver' }).click()
     const target = settings.getByRole('combobox', {
@@ -216,9 +246,12 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
     await settings
       .getByRole('button', { name: 'Rename section worker', exact: true })
       .click()
-    await settings
-      .getByRole('textbox', { name: 'New section name' })
-      .fill('compute')
+    const newName = settings.getByRole('textbox', { name: 'New section name' })
+    await newName.fill('x'.repeat(65))
+    await settings.getByRole('button', { name: 'Rename', exact: true }).click()
+    await expect(settings.getByText(/At most 64 characters/)).toBeVisible()
+    await expect(target.locator('option')).toHaveText(['local', 'worker'])
+    await newName.fill('compute')
     await settings.getByRole('button', { name: 'Rename', exact: true }).click()
     await expect(target.locator('option')).toHaveText(['local', 'compute'])
     await settings

@@ -18,6 +18,7 @@
     ConfigurationSchema,
     ParameterTree,
   } from '../types/parameterTypes'
+  import type { ConfigurationValidation } from '../types/executionService'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
   import ParametersView from './ParametersView.svelte'
   import ConfigurationError from './ConfigurationError.svelte'
@@ -47,11 +48,17 @@
   let parametersView = $state<ReturnType<typeof ParametersView>>()
   /** Set by a Save that found problems: from then on they follow the edits. */
   let checkingDraft = $state(false)
+  let canCheck = $state(false)
+  let check = $state.raw<ConfigurationValidation>()
   // The snapshot reads every field, so a value edited in place re-checks the draft.
   const problems = $derived(
-    checkingDraft && parameters
-      ? configurationProblems($state.snapshot(parameters), configurationSchema)
-      : []
+    check?.problems ??
+      (checkingDraft && parameters
+        ? configurationProblems(
+            $state.snapshot(parameters),
+            configurationSchema
+          )
+        : [])
   )
   // Marked before any Save, so the user sees what is still to fill in.
   const requiredBlanks = $derived(
@@ -85,6 +92,8 @@
     importedTarget = undefined
     error = undefined
     checkingDraft = false
+    canCheck = false
+    check = undefined
     busy = true
     try {
       if (scope === 'frontend') {
@@ -95,6 +104,7 @@
         sectionRenames = workflowService.getConfigurationSectionRenames()
         parameters = configuration.parameters
         configurationSchema = configuration.schema
+        canCheck = configuration.canCheck
         backendRevision = configuration.digest
         backendProfileFile = await window.electron.workflow.backendProfileFile()
       }
@@ -103,6 +113,28 @@
     } finally {
       busy = false
     }
+  }
+
+  async function checkConfiguration() {
+    if (!parameters || busy || !canCheck) return
+    error = undefined
+    check = undefined
+    checkingDraft = true
+    busy = true
+    try {
+      if (!problems.length)
+        check = await workflowService.checkConfiguration(
+          $state.snapshot(parameters),
+          backendRevision,
+          importedTarget
+        )
+    } catch (cause) {
+      error = cause instanceof Error ? cause : new Error(String(cause))
+    } finally {
+      busy = false
+    }
+    await tick()
+    if (problems.length) parametersView?.showFirstProblem()
   }
 
   async function saveConfiguration(destination?: 'file' | 'workflow') {
@@ -176,6 +208,7 @@
 
   function applyDraft(draft: SettingsDraft) {
     assertConfiguration(draft.parameters, configurationSchema)
+    check = undefined
     parameters = draft.parameters
     importedTarget = draft.target
   }
@@ -220,8 +253,11 @@
             {configurationSchema}
             typedAdditions={scope === 'backend'}
             declaredSettingsOnly={scope === 'frontend'}
-            onChange={(draft) => (parameters = draft)}
-            onEdit={() => {}}
+            onChange={(draft) => {
+              check = undefined
+              parameters = draft
+            }}
+            onEdit={() => (check = undefined)}
           />
         </fieldset>
       </div>
@@ -232,6 +268,9 @@
       <p role="status">Loading settings…</p>
     {/if}
     <div class="actions">
+      {#if check?.valid}
+        <p role="status">Configuration valid. No changes saved.</p>
+      {/if}
       {#if problems.length}
         <!-- Save stays enabled: the backend checks rules the schema cannot express. -->
         <p class="problem-summary" aria-live="polite">
@@ -258,6 +297,9 @@
             disabled={busy}>Save</Button
           >
         {:else}
+          {#if canCheck}
+            <Button onclick={checkConfiguration} disabled={busy}>Check</Button>
+          {/if}
           {#if backendProfileFile}
             <Button
               variant="action"

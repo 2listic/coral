@@ -67,6 +67,7 @@ type BackendSession = {
   launch: BackendLaunch
   operations: NonNullable<RegistryDocument['__backend']['operations']>
   revision?: string
+  configurationValidation?: boolean
   configurationFile?: true
   workflowConfiguration?: true
   profile?: BackendSettingsDocument
@@ -93,6 +94,9 @@ const acceptRegistry = (
   next.revision = revision
   next.identity = registry.__backend
   next.operations = operations ?? []
+  next.configurationValidation = registry.__backend.features?.includes(
+    'configure_validation'
+  )
   next.configurationFile = registry.__backend.configuration_file
   next.workflowConfiguration = registry.__backend.workflow_configuration
   return next
@@ -372,9 +376,20 @@ export function registerWorkflowService(
     if ('result' in response && response.operation !== request.operation) {
       throw new Error('The backend replied to a different operation')
     }
+    if ('result' in response && response.operation === 'configure') {
+      const checked = !('__backend' in response.result)
+      if (
+        request.operation !== 'configure' ||
+        checked !== !!request.validate_only
+      )
+        throw new Error('Unexpected configuration response from the backend')
+      if (checked) return response
+    }
     if (
       'result' in response &&
-      (response.operation === 'describe' || response.operation === 'configure')
+      (response.operation === 'describe' ||
+        response.operation === 'configure') &&
+      '__backend' in response.result
     ) {
       try {
         return {
@@ -702,7 +717,7 @@ export function registerWorkflowService(
       const session =
         isBackendSettings(profile) && base
           ? { ...base, profile }
-          : request.operation === 'configure'
+          : request.operation === 'configure' && !request.validate_only
             ? base
             : (runSession ?? overlay ?? base)
       if (
@@ -728,7 +743,12 @@ export function registerWorkflowService(
           'The active backend does not offer this operation'
         )
       if (request.operation === 'configure') {
-        if (!backendProfileFile())
+        if (request.validate_only && !session.configurationValidation)
+          return errorReply(
+            'unsupported_operation',
+            'The active backend does not offer configuration checks.'
+          )
+        if (!request.validate_only && !backendProfileFile())
           return errorReply(
             'workflow_profile_required',
             'Save backend configuration in the active workflow.'
@@ -771,7 +791,8 @@ export function registerWorkflowService(
         if (
           'result' in response &&
           (response.operation === 'describe' ||
-            response.operation === 'configure')
+            response.operation === 'configure') &&
+          '__backend' in response.result
         ) {
           const next = acceptRegistry(session, response.result)
           if (session === scoped) scoped = next

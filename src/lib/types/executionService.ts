@@ -185,6 +185,7 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
     ))
   | {
       operation: 'configure'
+      validate_only?: true
       configuration: ParameterTree
       configuration_digest: string
     }
@@ -212,9 +213,14 @@ export type RunArtifact = {
   view_path?: string
 }
 
+export type ConfigurationValidation = {
+  valid: boolean
+  problems: { path: string[]; message: string }[]
+}
+
 export type ExecutionResults = {
   describe: RegistryDocument
-  configure: RegistryDocument
+  configure: RegistryDocument | ConfigurationValidation
   validate: ValidationResult
   submit: RunStatus
   status: RunStatus

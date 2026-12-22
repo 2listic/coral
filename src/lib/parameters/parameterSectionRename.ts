@@ -1,4 +1,8 @@
-import type { ParameterTree } from '../types/parameterTypes'
+import { configurationChangeIssue } from './configurationSchema'
+import type {
+  ConfigurationSchema,
+  ParameterTree,
+} from '../types/parameterTypes'
 import {
   isParameterLeaf,
   isParameterTree,
@@ -49,21 +53,21 @@ function renameReferences(
 
 /** Renames a section in a settings draft and updates the declared references. */
 export function renameParameterSection(
-  draft: ParameterTree,
+  original: ParameterTree,
   rule: ConfigurationSectionRename,
   oldName: string,
-  newName: string
-): void {
+  newName: string,
+  schema?: ConfigurationSchema
+): ParameterTree {
+  const draft = structuredClone(original)
   const parent = parameterTreeAtPath(draft, rule.path)
   const section = parent?.[oldName]
   if (!parent || !isParameterTree(section) || isFixedSectionKey(rule, oldName))
     throw new Error('This section cannot be renamed.')
   if (!newName) throw new Error('Enter a section name.')
-  if (oldName === newName) return
+  if (oldName === newName) return original
   if (isFixedSectionKey(rule, newName) || Object.hasOwn(parent, newName))
     throw new Error(`The name “${newName}” is already in use in this section.`)
-  if (rule.key_pattern && !new RegExp(rule.key_pattern).test(newName))
-    throw new Error(`The section name must match ${rule.key_pattern}.`)
 
   for (const path of rule.references ?? []) {
     renameReferences(draft, path, oldName, newName)
@@ -75,4 +79,19 @@ export function renameParameterSection(
     writable: true,
   })
   delete parent[oldName]
+  if (schema !== undefined) {
+    const issue = configurationChangeIssue(schema, original, draft)
+    if (issue) throw issue
+  }
+  checkSectionNamePattern(rule, newName)
+  return draft
+}
+
+/** Older backends may publish a rename pattern without a propertyNames schema. */
+export function checkSectionNamePattern(
+  rule: ConfigurationSectionRename | undefined,
+  name: string
+) {
+  if (rule?.key_pattern && !new RegExp(rule.key_pattern).test(name))
+    throw new Error(`The section name must match ${rule.key_pattern}.`)
 }
