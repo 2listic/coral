@@ -524,6 +524,29 @@ printf 'message to stderr' >&2
         self.assertEqual(len(uploads), 3)
         self.assertEqual(list(archive.iterdir()), [archive / "example.json"])
 
+    def test_configure_reports_all_schema_errors_without_saving(self):
+        before = self.config.read_bytes()
+        header = self.exchange("describe")["result"]["__backend"]
+        settings = self.read_profile()
+        settings["Hosts"]["local"]["rundir"]["value"] = str(self.runs)  # Semantic error.
+        program = settings["Executables"]["Success"]
+        program["target"]["value"] = "missing"
+        program["instance_file_ports"]["value"] = "yes"
+        del program["binary"]
+        request = {"configuration_digest": header["configuration_digest"], "configuration": settings}
+        error = self.exchange("configure", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertEqual(error["message"].splitlines(), [
+            "Executables / Success / binary: This field is required.",
+            "Executables / Success / instance_file_ports: true or false.",
+            "Executables / Success / target: Choose a host defined in Hosts.",
+        ])
+        settings["Executables"]["Success"] = self.read_profile()["Executables"]["Success"]
+        error = self.exchange("configure", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertIn("distinct from runs_directory", error["message"])
+        self.assertEqual(self.config.read_bytes(), before)
+
     def test_configure_discovers_without_a_file_and_writes_through_the_backend(self):
         import os
 

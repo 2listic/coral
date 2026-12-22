@@ -25,7 +25,8 @@ from public_registry import public_registry
 from registry_scopes import node_registry, scope_at
 
 from jsonschema import Draft202012Validator
-from jsonschema.exceptions import best_match
+from jsonschema.exceptions import ValidationError, best_match
+from jsonschema.validators import extend
 from referencing import Registry, Resource
 from rfc8785 import dumps as canonical_json
 
@@ -52,8 +53,6 @@ OPERATIONS = [
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
 LINKED_PROFILE_FEATURE = "linked_workflow_profiles"
 DIRECTORY_VARIABLES = ("workdir", "rundir", "workflowdir")
-ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
-NODE_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*")
 REGISTRY_LABELS = (
     "display_name", "palette_section", "palette_subsection", "class_name",
     "overload_group", "variant_name",
@@ -137,6 +136,69 @@ def check(schema, document, code):
         raise Error(code, f"{error.json_path}: {error.message}")
 
 
+def configuration_problems(tree):
+    """Report each configuration error at its editable field, including section keys."""
+    def keys_of(validator, path, value, schema):
+        section = tree
+        for key in path:
+            section = section.get(key) if isinstance(section, dict) else None
+        if isinstance(value, str) and (
+            value == "__extra" or not isinstance(section, dict) or value not in section
+        ):
+            yield ValidationError(f"Choose a name from {' / '.join(path)}.")
+
+    # jsonschema normally reports missing and forbidden keys at the parent
+    # object, and combines all unexpected keys into one error.
+    def required(validator, names, instance, schema):
+        if isinstance(instance, dict):
+            for name in names:
+                if name not in instance:
+                    yield ValidationError("This field is required.", path=[name])
+
+    def properties(validator, rules, instance, schema):
+        if isinstance(instance, dict):
+            for name, rule in rules.items():
+                if name not in instance:
+                    continue
+                if rule is False:
+                    yield ValidationError("This field is not allowed here.", path=[name])
+                else:
+                    yield from validator.descend(instance[name], rule, path=name, schema_path=name)
+
+    def additional(validator, rule, instance, schema):
+        if rule is not False:
+            yield from Draft202012Validator.VALIDATORS["additionalProperties"](validator, rule, instance, schema)
+        elif isinstance(instance, dict):
+            patterns = schema.get("patternProperties", {})
+            for name in instance.keys() - schema.get("properties", {}).keys():
+                if not any(re.search(pattern, name) for pattern in patterns):
+                    yield ValidationError("This entry is not allowed here.", path=[name])
+
+    validator = extend(Draft202012Validator, {
+        "x-coral-keys-of": keys_of,
+        "required": required,
+        "properties": properties,
+        "additionalProperties": additional,
+    })(SCHEMA_DOCUMENTS["orchestrator-configuration"], registry=SCHEMA_REGISTRY)
+    for error in validator.iter_errors(tree):
+        path = list(error.absolute_path)
+        if "propertyNames" in error.absolute_schema_path:
+            path.append(error.instance)
+        elif path[-1:] == ["value"] and isinstance(error.instance, str):
+            path.pop()
+        message = error.message
+        if error.validator == "enum":
+            message = "Choose one of " + ", ".join(map(json.dumps, error.validator_value)) + "."
+        elif error.validator == "type":
+            message = f"Expected a JSON {error.validator_value}."
+        elif error.validator == "anyOf":
+            message = "Expected a valid parameter entry or section."
+        if error.validator in {"pattern", "enum", "maxLength", "const", "x-coral-keys-of"}:
+            message = error.schema.get("description", message)
+        location = " / ".join(map(str, path)) or "Configuration"
+        yield f"{location}: {message}"
+
+
 def leaf(value, pattern, documentation):
     return {
         "value": value,
@@ -161,13 +223,6 @@ def clean_parameters(tree):
         for key, value in tree.items()
         if key != "__extra"
     }
-
-
-def absolute(path, label):
-    if (not isinstance(path, str) or not path or any(ch in path for ch in "\x00\r\n")
-        or not PurePosixPath(path).is_absolute()):
-        raise Error("invalid_configuration", f"{label} must be an absolute path")
-    return path
 
 
 def positive(value, label, maximum=2147483647):
@@ -264,23 +319,6 @@ class Configuration:
     json_selection_choices: tuple[str, ...] = ("value",)
 
 
-def ssh_settings(name, ssh):
-    if not isinstance(ssh, dict) or ssh.keys() - {
-        "host", "user", "port", "identity_file", "known_hosts_file",
-    }:
-        raise Error("invalid_configuration", f"{name}: invalid ssh section")
-    host, user = ssh.get("host", ""), ssh.get("user", "")
-    if (not all(isinstance(value, str) for value in ssh.values())
-        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", host)
-        or user and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", user)):
-        raise Error("invalid_configuration", f"{name}: invalid SSH host or user")
-    positive(ssh.get("port", "22"), f"{name}.ssh.port", 65535)
-    for field in ("identity_file", "known_hosts_file"):
-        if ssh.get(field):
-            absolute(ssh[field], f"{name}.ssh.{field}")
-    return ssh
-
-
 def mpi_launcher(value, label):
     if not value or any(char in value for char in "\0\r\n") or (
         "/" in value and not PurePosixPath(value).is_absolute()
@@ -300,22 +338,22 @@ def slurm_settings(settings, label):
     return nodes, partition, limit
 
 
+def section_name_pattern(section):
+    """Use the same named-entry rule for editing and loading a section."""
+    schema = SCHEMA_DOCUMENTS["orchestrator-configuration"]["properties"][section]
+    return schema["propertyNames"]["pattern"]
+
+
 def structured_hosts(group):
-    if not isinstance(group, dict):
-        raise Error("invalid_configuration", "Hosts must be a section")
     hosts = {}
     for name, record in group.items():
-        if (not ID.fullmatch(name) or len(name) > 64 or not isinstance(record, dict)
-            or record.keys() - {"address", "display_name", "ssh", "workdir", "rundir", "workflowdir", "visualizer_root", "visualizer_url",
-                                "parameter_directory", "scheduler", "mpi", "slurm", "workflow_locations"}
-            or any(not isinstance(value, str) for key, value in record.items()
-                   if key not in {"ssh", "mpi", "slurm", "workflow_locations"})):
-            raise Error("invalid_configuration", f"Invalid Hosts section {name!r}")
         address = record.get("address", "")
         options = record.get("ssh", {})
-        if not isinstance(options, dict) or "host" in options or (not address and options):
+        if not address and options:
             raise Error("invalid_configuration", f"Hosts.{name}: set address separately from SSH options")
-        ssh = ssh_settings(f"Hosts.{name}", {**options, "host": address}) if address else {}
+        ssh = {**options, "host": address} if address else {}
+        if address:
+            positive(ssh.get("port", "22"), f"Hosts.{name}.ssh.port", 65535)
         workflow = record.get("workflowdir", "")
         parameters = record.get("parameter_directory", "")
         visualizer = record.get("visualizer_root", "")
@@ -333,34 +371,21 @@ def structured_hosts(group):
             if not valid:
                 raise Error("invalid_configuration", f"{label}.visualizer_url requires an HTTP(S) base URL and visualizer_root")
         scheduler = record.get("scheduler", "none")
-        if scheduler not in {"none", "slurm"}:
-            raise Error("invalid_configuration", f"{label}.scheduler must be none or slurm")
         mpi = record.get("mpi", {})
-        if (not isinstance(mpi, dict) or mpi.keys() - {"launcher", "coral_mode"}
-            or any(not isinstance(value, str) for value in mpi.values())):
-            raise Error("invalid_configuration", f"{label}: invalid MPI settings")
         launcher = mpi_launcher(
             mpi.get("launcher", "srun" if scheduler == "slurm" else "mpirun"),
             f"{label}.mpi.launcher",
         )
         coral_mode = mpi.get("coral_mode", "backend")
-        if coral_mode not in {"backend", "application"}:
-            raise Error("invalid_configuration", f"{label}.mpi.coral_mode must be backend or application")
         slurm = record.get("slurm", {})
-        if (not isinstance(slurm, dict) or slurm.keys() - {"nodes", "partition", "time_limit"}
-            or any(not isinstance(value, str) for value in slurm.values())
-            or ("slurm" in record and scheduler != "slurm")):
+        if "slurm" in record and scheduler != "slurm":
             raise Error("invalid_configuration", f"{label}: invalid Slurm settings")
         if scheduler == "slurm":
             slurm_settings(slurm, f"{label}.slurm")
         hosts[name] = Host(
             name, ssh,
-            absolute(record.get("workdir"), f"Hosts.{name}.workdir"),
-            absolute(record.get("rundir"), f"Hosts.{name}.rundir"),
-            absolute(workflow, f"Hosts.{name}.workflowdir") if workflow else "",
-            absolute(parameters, f"Hosts.{name}.parameter_directory") if parameters else "",
-            scheduler, launcher, coral_mode, slurm,
-            absolute(visualizer, f"{label}.visualizer_root") if visualizer else "",
+            record["workdir"], record["rundir"], workflow, parameters,
+            scheduler, launcher, coral_mode, slurm, visualizer,
             record.get("display_name", "").strip(), viewer,
         )
     return hosts
@@ -402,87 +427,34 @@ def profile_configuration(document, machine=None):
 def configuration(tree):
     from json_values import selection_options
 
-    check("parameters", tree, "invalid_configuration")
+    problems = sorted(set(configuration_problems(tree)))
+    if problems:
+        raise Error("invalid_configuration", "\n".join(problems))
     settings = values(tree)
-    settings.setdefault("Parameters", {})
-    root = Path(absolute(settings.pop("runs_directory", ""), "runs_directory"))
-    max_parallel_stages = positive(
-        settings.pop("max_parallel_stages", str(DEFAULT_PARALLEL_STAGES)),
-        "max_parallel_stages", maximum=128,
-    )
-    choices = settings.pop("json_selection_choices", '["value"]')
-    if not isinstance(choices, str):
-        raise Error("invalid_configuration", "json_selection_choices must be a JSON array of strings")
+    root = Path(settings["runs_directory"])
+    max_parallel_stages = int(settings.get("max_parallel_stages", DEFAULT_PARALLEL_STAGES))
+    choices = settings.get("json_selection_choices", '["value"]')
     json_selection_choices = tuple(selection_options(choices, "json_selection_choices"))
-    if settings.keys() != {"Hosts", "Executables", "Parameters"} or any(
-        not isinstance(settings[key], dict) for key in ("Executables", "Parameters")
-    ):
-        raise Error("invalid_configuration", "Use Hosts, Executables and optional Parameters sections, with workflow locations under Hosts")
     hosts = structured_hosts(settings["Hosts"])
     for host in hosts.values():
         if not host.ssh and Path(host.rundir).resolve() == root.resolve():
             raise Error("invalid_configuration", f"Hosts.{host.name}.rundir needs its own directory, distinct from runs_directory")
     targets = {}
     for name, target in settings["Executables"].items():
-        if not ID.fullmatch(name) or not isinstance(target, dict):
-            raise Error("invalid_configuration", f"Invalid target section {name!r}")
-        host_name = target.get("target")
-        if not isinstance(host_name, str) or host_name not in hosts:
-            raise Error("invalid_configuration", f"Executables.{name}.target must name a Hosts section")
-        host = hosts[host_name]
-        unknown = target.keys() - {
-            "target",
-            "binary",
-            "node_id",
-            "file_target_id",
-            *REGISTRY_LABELS,
-            "plugin",
-            "plugin_id",
-            "mpi_enabled",
-            "mpi_processes",
-            "allow_exclusive",
-            "dependency_ports",
-            "script_directory",
-            "argv",
-            "environment", "instance_file_ports", "instance_argv", "inputs", "outputs", "config",
-        }
-        if unknown:
-            raise Error(
-                "invalid_configuration", f"{name}: unknown settings {sorted(unknown)}"
-            )
-        if any(
-            not isinstance(value, str)
-            for key, value in target.items()
-            if key not in {"argv", "environment", "inputs", "outputs", "config"}
-        ):
-            raise Error("invalid_configuration", f"{name}: expected parameter leaves")
+        host = hosts[target["target"]]
         environment = target.get("environment", {})
-        if not isinstance(environment, dict) or any(
-            not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
-            or not isinstance(value, str) or "\0" in value
-            for key, value in environment.items()
-        ):
+        if any("\0" in value or key.endswith("\n") for key, value in environment.items()):
             raise Error("invalid_configuration", f"{name}: invalid environment section")
         plugin = target.get("plugin", "")
         plugin_id = target.get("plugin_id", "")
-        if plugin:
-            absolute(plugin, f"{name}.plugin")
-            if plugin_id and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", plugin_id):
-                raise Error(
-                    "invalid_configuration", f"{name}: invalid logical plugin_id"
-                )
-        elif plugin_id:
-            raise Error("invalid_configuration", f"{name}: plugin_id requires a plugin")
         script_directory = target.get("script_directory", "")
         instance_files = target.get("instance_file_ports", "false")
         instance_argv = target.get("instance_argv", "false")
-        if script_directory:
-            absolute(script_directory, f"{name}.script_directory")
-            if plugin or "argv" in target:
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}: script_directory requires a standalone interpreter without fixed argv",
-                )
+        if script_directory and (plugin or "argv" in target):
+            raise Error(
+                "invalid_configuration",
+                f"{name}: script_directory requires a standalone interpreter without fixed argv",
+            )
         if plugin and "argv" in target:
             raise Error(
                 "invalid_configuration",
@@ -491,15 +463,13 @@ def configuration(tree):
         argv = None
         if "argv" in target:
             arguments = target["argv"]
-            if not isinstance(arguments, dict) or arguments.keys() != {
-                str(index) for index in range(len(arguments))
-            }:
+            if arguments.keys() != {str(index) for index in range(len(arguments))}:
                 raise Error(
                     "invalid_configuration",
                     f"{name}.argv must be a section indexed consecutively from 0",
                 )
             argv = [arguments[str(index)] for index in range(len(arguments))]
-            if any(not isinstance(arg, str) or "\x00" in arg for arg in argv):
+            if any("\x00" in arg for arg in argv):
                 raise Error(
                     "invalid_configuration",
                     f"{name}.argv must contain text leaves without NUL",
@@ -509,14 +479,11 @@ def configuration(tree):
                     "invalid_configuration",
                     f"{name}.argv: connect the parameter file to an input File port and reference that input",
                 )
-        if instance_files not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}: instance_file_ports must be true or false")
-        if instance_argv not in {"true", "false"} or (instance_argv == "true" and (plugin or script_directory)):
-            raise Error("invalid_configuration", f"{name}: instance_argv must be a boolean on standalone executables")
-        if instance_files == "true":
-            if plugin or script_directory:
-                raise Error("invalid_configuration",
-                            f"{name}: instance_file_ports requires a standalone executable")
+        if plugin or script_directory:
+            if instance_argv == "true":
+                raise Error("invalid_configuration", f"{name}: instance_argv requires a standalone executable")
+            if instance_files == "true":
+                raise Error("invalid_configuration", f"{name}: instance_file_ports requires a standalone executable")
         explicit = target.keys() & {"inputs", "outputs"}
         if explicit and plugin:
             raise Error("invalid_configuration", f"{name}: declare CORAL ports on the workflow instance")
@@ -529,30 +496,20 @@ def configuration(tree):
         expand_arguments(argv or (), interface, config_defaults, lambda _: "", lambda _: "", lambda _: "", name)
         enabled = target.get("mpi_enabled", "false")
         processes = target.get("mpi_processes", "1")
-        if enabled not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}.mpi_enabled must be true or false")
         dependency_ports = target.get("dependency_ports", "false")
-        if dependency_ports not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}.dependency_ports must be true or false")
         allow_exclusive = target.get("allow_exclusive", "false")
-        if allow_exclusive not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}.allow_exclusive must be true or false")
         positive(processes, f"{name}.mpi_processes")
-        node_id = target.get("node_id", "")
-        if not NODE_ID.fullmatch(node_id):
-            raise Error("invalid_configuration", f"{name}: invalid node_id")
+        node_id = target["node_id"]
         key = f"orchestrator::{node_id}"
         if key in FILE_TYPES or key in {TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS} or key in targets:
             raise Error("invalid_configuration", f"{name}: duplicate node type {key}")
         file_target_id = target.get("file_target_id", node_id)
-        if not NODE_ID.fullmatch(file_target_id):
-            raise Error("invalid_configuration", f"{name}: invalid file_target_id")
         registry_labels = {field: target[field].strip() for field in REGISTRY_LABELS
                            if field != "display_name" and target.get(field, "").strip()}
         registry_labels.setdefault("palette_subsection", host.display_name or host.name)
         targets[key] = Target(
             file_target_id,
-            absolute(target.get("binary"), f"{name}.binary"),
+            target["binary"],
             host.workdir,
             plugin,
             plugin_id,
@@ -580,25 +537,17 @@ def configuration(tree):
             interface=interface,
             configuration_defaults=config_defaults,
         )
-    for name, spec in settings["Parameters"].items():
+    for name, spec in settings.get("Parameters", {}).items():
         label = f"Parameters.{name}"
         key = f"orchestrator::{name}"
-        if not ID.fullmatch(name) or key in {*targets, *FILE_TYPES, TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS}:
-            raise Error("invalid_configuration", f"{label}: invalid or duplicate node type")
-        if not isinstance(spec, dict) or spec.keys() - {"target", "template", "filename", "dependency_ports"} or any(
-            not isinstance(value, str) for value in spec.values()
-        ):
-            raise Error("invalid_configuration", f"{label}: invalid parameter generator settings")
+        if key in {*targets, *FILE_TYPES, TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS}:
+            raise Error("invalid_configuration", f"{label}: duplicate node type")
         host_name = spec.get("target", "")
         host = hosts.get(host_name)
         if host_name and host is None:
             raise Error("invalid_configuration", f"{label}.target must name a Hosts section")
         template = spec.get("template", "")
-        if template:
-            absolute(template, f"{label}.template")
         dependency_ports = spec.get("dependency_ports", "true")
-        if dependency_ports not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{label}.dependency_ports must be true or false")
         suffix = PurePosixPath(template).suffix if template else ".json"
         filename = spec.get("filename", f"parameters{suffix}")
         formats = {".json", ".prm", ".yaml", ".yml"}
@@ -620,18 +569,16 @@ def configuration(tree):
     if len(names) != len(targets):
         raise Error("invalid_configuration", "Duplicate file target identity")
     locations = host_workflow_locations(settings["Hosts"], hosts)
-    pattern = r"^[A-Za-z][A-Za-z0-9_-]*$"
     references = [["Executables", "*", "target"]]
     if "Parameters" in tree:
         references.append(["Parameters", "*", "target"])
     section_renames = [
-        {"path": ["Hosts"], "key_pattern": pattern,
+        {"path": ["Hosts"], "key_pattern": section_name_pattern("Hosts"),
          "references": references},
-        {"path": ["Executables"], "key_pattern": pattern},
+        {"path": ["Executables"], "key_pattern": section_name_pattern("Executables")},
     ]
     if "Parameters" in tree:
-        section_renames.append({"path": ["Parameters"], "key_pattern": pattern})
-    check("orchestrator-configuration", tree, "invalid_configuration")
+        section_renames.append({"path": ["Parameters"], "key_pattern": section_name_pattern("Parameters")})
     return Configuration(tree, root, targets, locations, hosts, section_renames,
                          max_parallel_stages, json_selection_choices)
 
@@ -641,22 +588,17 @@ def host_workflow_locations(records, hosts):
     for host in hosts.values():
         record = records[host.name]
         collections = record.get("workflow_locations", {})
-        if not isinstance(collections, dict):
-            raise Error("invalid_configuration", f"Hosts.{host.name}.workflow_locations must be a section")
         for name, location in collections.items():
-            if (not ID.fullmatch(name) or len(name) > 64 or name in locations
-                or not isinstance(location, dict)
-                or location.keys() - {"directory", "label", "writable"}
-                or any(not isinstance(value, str) for value in location.values())):
-                raise Error("invalid_configuration", f"Hosts.{host.name}: invalid or duplicate workflow location {name!r}")
+            if name in locations:
+                raise Error("invalid_configuration", f"Hosts.{host.name}: duplicate workflow location {name!r}")
             writable = location.get("writable", "false")
             label = location.get("label", name).strip()
-            if writable not in {"true", "false"} or not label or len(label) > 120:
+            if not label or len(label) > 120:
                 raise Error("invalid_configuration", f"Invalid settings for workflow location {name!r}")
             directory = location.get("directory", host.workflowdir)
-            locations[name] = WorkflowLocation(
-                label, absolute(directory, f"{name}.directory"), writable == "true", host,
-            )
+            if not directory:
+                raise Error("invalid_configuration", f"{name}.directory needs an absolute path or a host workflowdir")
+            locations[name] = WorkflowLocation(label, directory, writable == "true", host)
     if all("workflow_locations" not in record for record in records.values()):
         return {host.name: WorkflowLocation(host.name, host.workflowdir, False, host)
                 for host in hosts.values() if host.workflowdir}
