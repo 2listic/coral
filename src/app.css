@@ -13,6 +13,11 @@
   --slider-bg: #ccc;
   /* Text and outline of a field that fails its rules. */
   --problem-color: #c62828;
+  --json-key: #1654a3;
+  --json-string: #117334;
+  --json-number: #964000;
+  --json-boolean: #7a35ad;
+  --json-null: #b02055;
 
   /* Button variants */
   --button-action-bg: #646cff;
@@ -37,6 +42,11 @@
   --link-color: #58a6ff;
   --slider-bg: #555;
   --problem-color: #ff7b72;
+  --json-key: #87c6ff;
+  --json-string: #95df9e;
+  --json-number: #ffb574;
+  --json-boolean: #d3a7ff;
+  --json-null: #ff9fbb;
 
   color: var(--ternary-color);
 }
