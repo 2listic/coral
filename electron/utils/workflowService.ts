@@ -1,3 +1,4 @@
+import { exchangeOverHttp } from '../../protocol/workflowHttp.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -72,8 +73,15 @@ const linkedEditorOperations = new Set([
 import type { BackendLaunch } from '../../src/lib/types/frontendSettings.js'
 export type { BackendLaunch } from '../../src/lib/types/frontendSettings.js'
 
+export type WorkflowLaunch =
+  | BackendLaunch
+  | {
+      http: { endpoint: string; token: string; origin: string }
+      configuration?: never
+    }
+
 type BackendSession = {
-  launch: BackendLaunch
+  launch: WorkflowLaunch
   operations: NonNullable<RegistryDocument['__backend']['operations']>
   revision?: string
   configurationValidation?: boolean
@@ -85,7 +93,7 @@ type BackendSession = {
   watched: Set<string>
 }
 
-const newSession = (launch: BackendLaunch): BackendSession => ({
+const newSession = (launch: WorkflowLaunch): BackendSession => ({
   launch,
   operations: [],
   watched: new Set(),
@@ -113,8 +121,8 @@ const acceptRegistry = (
   return next
 }
 
-const effectiveLaunch = (session: BackendSession): BackendLaunch =>
-  session.configurationFile
+const effectiveLaunch = (session: BackendSession): WorkflowLaunch =>
+  'http' in session.launch || session.configurationFile
     ? session.launch
     : { command: session.launch.command }
 
@@ -143,7 +151,7 @@ type BackendControl = {
   importSettings(document: unknown): SettingsDraft
   workflowPickerDirectory(): string | undefined
   switchBackend(
-    backend: BackendLaunch | undefined,
+    backend: WorkflowLaunch | undefined,
     persist: () => void
   ): Promise<RegistryDocument | null>
 }
@@ -418,13 +426,13 @@ export function registerWorkflowService(
     }
   )
 
-  const call = async (
+  const callCommand = async (
     { command, configuration }: BackendLaunch,
     request: ExecutionRequest,
     onProgress?: (_batch: RegistryProgress) => void,
     profile?: BackendSettingsDocument
-  ): Promise<ExecutionReply> => {
-    const stdout = await new Promise<string>((resolve, reject) => {
+  ): Promise<string> => {
+    return new Promise<string>((resolve, reject) => {
       const child = execFile(
         command[0],
         [
@@ -477,7 +485,31 @@ export function registerWorkflowService(
         )
       )
     })
-    const document: unknown = JSON.parse(stdout)
+  }
+
+  const call = async (
+    launch: WorkflowLaunch,
+    request: ExecutionRequest,
+    onProgress?: (_batch: RegistryProgress) => void,
+    profile?: BackendSettingsDocument
+  ): Promise<ExecutionReply> => {
+    let document: unknown
+    if ('http' in launch) {
+      const { endpoint, token, origin } = launch.http
+      const reply = await exchangeOverHttp(
+        endpoint,
+        token,
+        profile ? { request, backend_profile: profile } : request,
+        { origin }
+      )
+      if (!reply.ok)
+        throw new Error(`Python backend returned HTTP ${reply.status}.`)
+      document = await reply.json()
+    } else {
+      document = JSON.parse(
+        await callCommand(launch, request, onProgress, profile)
+      )
+    }
     if (!responseSchema(document)) {
       throw new Error('The backend returned an invalid execution response')
     }
@@ -718,7 +750,7 @@ export function registerWorkflowService(
       version: executionVersion,
       operation: 'describe',
     } as const
-    if (session.identity || session.profile)
+    if ('http' in session.launch || session.identity || session.profile)
       return send(session, request, onProgress)
 
     const file = session.launch.configuration
@@ -864,7 +896,11 @@ export function registerWorkflowService(
             'unsupported_operation',
             'The active backend does not offer configuration checks.'
           )
-        if (!request.validate_only && !backendProfileFile())
+        if (
+          !request.validate_only &&
+          !backendProfileFile() &&
+          !('http' in session.launch && !session.workflowConfiguration)
+        )
           return errorReply(
             'workflow_profile_required',
             'Save backend configuration in the active workflow.'
@@ -945,6 +981,8 @@ export function registerWorkflowService(
         const unchanged =
           backend &&
           active &&
+          'command' in active.launch &&
+          'command' in backend &&
           active.launch.configuration === backend.configuration &&
           active.launch.command.length === backend.command.length &&
           active.launch.command.every(

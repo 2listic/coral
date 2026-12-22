@@ -40,8 +40,8 @@ contextBridge.exposeInMainWorld('electron', {
     copyMcpConfiguration: () =>
       ipcRenderer.invoke('frontend-settings:mcp-copy'),
     importConfiguration: () => ipcRenderer.invoke('frontend-settings:import'),
-    save: (configuration: unknown) =>
-      ipcRenderer.invoke('frontend-settings:save', configuration),
+    save: (configuration: unknown, connection?: unknown) =>
+      ipcRenderer.invoke('frontend-settings:save', configuration, connection),
     setTheme: (theme: unknown) =>
       ipcRenderer.invoke('frontend-settings:theme', theme),
   },

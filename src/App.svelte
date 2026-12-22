@@ -25,6 +25,11 @@
   import { workflowService } from './lib/stores/workflowService.svelte'
   import { workflowAssistant } from './lib/stores/workflowAssistant.svelte'
   import NativePiPanel from './lib/components/NativePiPanel.svelte'
+  import { sideBarState } from './lib/stores/sidebar.svelte'
+
+  // Reserve the palette width before the demo fits the graph to the canvas.
+  if (!window.electron && window.matchMedia('(min-width: 900px)').matches)
+    sideBarState.expand()
 
   const canvasSearchScope = $derived(
     JSON.stringify([graphStackState.generation, graphStackState.path])

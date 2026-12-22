@@ -3,7 +3,10 @@
   import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
-  import { frontendSettingsState } from '../stores/frontendSettings.svelte'
+  import {
+    browserFrontendSettingsSchema,
+    frontendSettingsState,
+  } from '../stores/frontendSettings.svelte'
   import { graphStackState } from '../stores/graphStack.svelte'
   import { getNodesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
@@ -37,24 +40,42 @@
     modalId,
     scope,
     onSaveWorkflow,
+    children,
+    onSaveFrontend,
+    onClose,
+    switching = false,
+    connecting = false,
+    disableSave = false,
+    hiddenRootEntries = [],
   }: {
     modalId: string
     scope: 'backend' | 'frontend'
     onSaveWorkflow?: () => Promise<boolean>
+    children?: import('svelte').Snippet
+    onSaveFrontend?: (_draft: ParameterTree) => Promise<void>
+    onClose?: () => void
+    switching?: boolean
+    connecting?: boolean
+    disableSave?: boolean
+    hiddenRootEntries?: string[]
   } = $props()
   const title = $derived(
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
+  const desktop = Boolean(window.electron)
   let parameters = $state<ParameterTree>()
   let shortcuts = $state(readShortcuts())
   const conflict = $derived(
     scope === 'frontend' ? shortcutConflict(shortcuts) : undefined
   )
   // The shortcut section has a dedicated editor, outside the generic tree.
+  const preferences = desktop
+    ? frontendSettingsSchema
+    : browserFrontendSettingsSchema
   const frontendFields = {
-    ...frontendSettingsSchema,
+    ...preferences,
     properties: Object.fromEntries(
-      Object.entries(frontendSettingsSchema.properties).filter(
+      Object.entries(preferences.properties).filter(
         ([key]) => key !== 'Shortcuts'
       )
     ),
@@ -128,7 +149,11 @@
   async function loadConfiguration() {
     parameters = undefined
     configurationSchema =
-      scope === 'frontend' ? frontendSettingsSchema : undefined
+      scope === 'frontend'
+        ? desktop
+          ? frontendSettingsSchema
+          : browserFrontendSettingsSchema
+        : undefined
     sectionRenames = []
     importedTarget = undefined
     error = undefined
@@ -149,7 +174,9 @@
         configurationSchema = configuration.schema
         canCheck = configuration.canCheck
         backendRevision = configuration.digest
-        backendProfileFile = await window.electron.workflow.backendProfileFile()
+        backendProfileFile = desktop
+          ? await window.electron.workflow.backendProfileFile()
+          : undefined
       }
     } catch (cause) {
       error = cause instanceof Error ? cause : new Error(String(cause))
@@ -180,7 +207,9 @@
     if (problems.length) parametersView?.showFirstProblem()
   }
 
-  async function saveConfiguration(destination?: 'file' | 'workflow') {
+  async function saveConfiguration(
+    destination?: 'file' | 'workflow' | 'session'
+  ) {
     if (!parameters || busy || conflict) return
     error = undefined
     // The backend checks the same schema: a draft that fails it stays here,
@@ -199,13 +228,17 @@
       const draft = $state.snapshot(parameters)
       let workflowSaved = false
       const mcpChanged =
-        scope === 'frontend' && mcpSettings(draft) !== savedMcpSettings
+        desktop &&
+        scope === 'frontend' &&
+        mcpSettings(draft) !== savedMcpSettings
       const profileChanged =
-        scope === 'frontend' && frontendSettingsState.changesPiProfile(draft)
+        desktop &&
+        scope === 'frontend' &&
+        frontendSettingsState.changesPiProfile(draft)
       if (scope === 'frontend') {
         draft.Shortcuts = shortcutSection(shortcuts)
         if (
-          frontendSettingsState.changesBackend(draft) &&
+          (switching || frontendSettingsState.changesBackend(draft)) &&
           (getNodesSnapshot().length || graphStackState.canGoBack)
         ) {
           if (
@@ -221,8 +254,15 @@
             return
         }
         await canvasActivityState.track('Saving frontend settings', () =>
-          frontendSettingsState.save(draft)
+          (onSaveFrontend ?? frontendSettingsState.save)(draft)
         )
+      } else if (
+        !desktop &&
+        onSaveWorkflow &&
+        workflowService.workflowProfileAvailable
+      ) {
+        await workflowService.saveBrowserProfile(draft, backendRevision)
+        if (!(await onSaveWorkflow())) return
       } else {
         await canvasActivityState.track('Saving backend settings', () =>
           workflowService.configure(
@@ -285,19 +325,21 @@
   }
 </script>
 
-<Modal id={modalId} closeOnBackdrop={!busy}>
+<Modal id={modalId} closeOnBackdrop={!busy} beforeClose={() => !busy} {onClose}>
   <div class="settings-dialog">
     <h2>{title}</h2>
     {#if parameters}
       <!-- A div scrolls: Chromium does not clip a scrolling fieldset inside a flex column. -->
       <div class="dialog-body">
         <fieldset disabled={busy}>
+          {@render children?.()}
           {#if scope === 'frontend'}
             <ShortcutSettings bind:bindings={shortcuts} {conflict} />
           {/if}
           <ParametersView
             bind:this={parametersView}
             {parameters}
+            {hiddenRootEntries}
             {problems}
             {requiredBlanks}
             completeRequiredEntries
@@ -314,7 +356,7 @@
             onEdit={() => (check = undefined)}
           />
         </fieldset>
-        {#if scope === 'frontend'}
+        {#if desktop && scope === 'frontend'}
           <McpConnectionStatus />
           <PiProfileStatus />
         {/if}
@@ -345,32 +387,52 @@
         >Cancel</Button
       >
       {#if parameters}
-        <Button onclick={importConfiguration} disabled={busy}
-          >Import from file</Button
-        >
-        {#if scope === 'frontend'}
+        {#if canCheck}
+          <Button onclick={checkConfiguration} disabled={busy}>Check</Button>
+        {/if}
+        {#if !desktop}
           <Button
             variant="action"
             onclick={() => saveConfiguration()}
-            disabled={busy || Boolean(conflict)}>Save</Button
+            disabled={busy || disableSave || Boolean(conflict)}
+            >{connecting
+              ? 'Connect'
+              : onSaveWorkflow && workflowService.workflowProfileAvailable
+                ? 'Save to workflow'
+                : 'Save'}</Button
           >
         {:else}
-          {#if canCheck}
-            <Button onclick={checkConfiguration} disabled={busy}>Check</Button>
-          {/if}
-          {#if backendProfileFile}
+          <Button onclick={importConfiguration} disabled={busy}
+            >Import from file</Button
+          >
+          {#if scope === 'frontend'}
             <Button
               variant="action"
-              onclick={() => saveConfiguration('file')}
-              disabled={busy}>Save to backend settings</Button
+              onclick={() => saveConfiguration()}
+              disabled={busy || disableSave || Boolean(conflict)}
+              >{connecting ? 'Connect' : 'Save'}</Button
             >
-          {/if}
-          {#if workflowService.workflowProfileAvailable}
-            <Button
-              variant={backendProfileFile ? 'default' : 'action'}
-              onclick={() => saveConfiguration('workflow')}
-              disabled={busy}>Save to workflow</Button
-            >
+          {:else}
+            {#if backendProfileFile}
+              <Button
+                variant="action"
+                onclick={() => saveConfiguration('file')}
+                disabled={busy}>Save to backend settings</Button
+              >
+            {/if}
+            {#if workflowService.workflowProfileAvailable}
+              <Button
+                variant={backendProfileFile ? 'default' : 'action'}
+                onclick={() => saveConfiguration('workflow')}
+                disabled={busy}>Save to workflow</Button
+              >
+            {:else if frontendSettingsState.httpBackend && !backendProfileFile}
+              <Button
+                variant="action"
+                onclick={() => saveConfiguration('session')}
+                disabled={busy}>Save</Button
+              >
+            {/if}
           {/if}
         {/if}
       {/if}

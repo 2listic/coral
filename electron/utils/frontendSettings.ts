@@ -4,31 +4,61 @@ import { randomUUID } from 'node:crypto'
 import { app, ipcMain, nativeTheme } from 'electron/main'
 import Ajv2020 from 'ajv/dist/2020.js'
 import type {
+  BackendChoice,
+  BackendConnection,
   FrontendPreferences,
   FrontendSettingsSnapshot,
   FrontendSettingsSave,
 } from '../../src/lib/types/frontendSettings.js'
-import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
 import { readShortcuts, shortcutConflict } from '../../src/lib/shortcuts.js'
+import {
+  frontendPreference as leaf,
+  migrateNotificationDurations,
+  sharedFrontendDefaults,
+} from '../../src/lib/parameters/frontendPreferenceDefaults.js'
 import store from './storage.js'
 import { desktopMcpSettings } from './managedMcp.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import {
   registerWorkflowService,
   type BackendLaunch,
+  type WorkflowLaunch,
 } from './workflowService.js'
+import { localPythonUrl, remotePythonUrl } from '../../protocol/workflowHttp.js'
 
-const leaf = (
-  value: string,
-  documentation: string,
-  pattern = '[Anything]'
-): ParameterLeaf => ({
-  value,
-  default_value: value,
-  documentation,
-  pattern,
-  pattern_description: pattern,
-})
+function selectConnection(
+  input: BackendConnection,
+  command?: BackendLaunch
+): { choice: BackendChoice; launch?: WorkflowLaunch } {
+  const { kind } = input
+  if (kind === 'command') return { choice: { kind }, launch: command }
+  if (kind === 'mock') return { choice: { kind } }
+  if (kind !== 'local' && kind !== 'remote')
+    throw new Error('Unknown backend selection.')
+  const { origin, token } = input
+  if (typeof token !== 'string' || !token.trim())
+    throw new Error('Enter a session token.')
+  if (
+    typeof origin !== 'string' ||
+    !URL.canParse(origin) ||
+    new URL(origin).origin !== origin ||
+    !/^https?:\/\//.test(origin)
+  )
+    throw new Error(
+      'Enter the HTTP or HTTPS origin configured on the Python bridge.'
+    )
+  const endpoint =
+    kind === 'local'
+      ? localPythonUrl(input.port)
+      : remotePythonUrl(input.endpoint)
+  return {
+    choice:
+      kind === 'local'
+        ? { kind, port: input.port, origin }
+        : { kind, endpoint, origin },
+    launch: { http: { endpoint, token, origin } },
+  }
+}
 
 function backendLaunch(
   commandValue: string,
@@ -113,38 +143,11 @@ export function registerFrontendSettings(
       '',
       'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
     ),
-    'Success notification duration (ms)': leaf(
-      '',
-      'Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
+    ...sharedFrontendDefaults(
+      previousTheme === 'light' || previousTheme === 'dark'
+        ? previousTheme
+        : 'auto'
     ),
-    'Error notification duration (ms)': leaf(
-      '',
-      'Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
-    ),
-    'Preview refresh interval': leaf(
-      '1000',
-      'Milliseconds between checks for a new revision of a visible dashboard preview.',
-      '[Integer range 100...60000]'
-    ),
-    'Activity animation': {
-      ...leaf(
-        'pulse',
-        'Animation for running nodes and palette discovery.',
-        '[Selection pulse|spin ]'
-      ),
-      value: 'pulse',
-    },
-    Theme: {
-      ...leaf(
-        'auto',
-        'Follow the system appearance with auto.',
-        '[Selection auto|light|dark ]'
-      ),
-      value:
-        previousTheme === 'light' || previousTheme === 'dark'
-          ? previousTheme
-          : 'auto',
-    },
     'VTK visualizer URL': leaf(
       preset?.urlVisualizer ?? '',
       'HTTP(S) endpoint for the VTK visualizer.'
@@ -165,27 +168,6 @@ export function registerFrontendSettings(
   const valid = ajv.compile<FrontendPreferences>(
     schema('desktop/frontend-settings.schema.json')
   )
-  const migrateNotificationDurations = (document: unknown) => {
-    if (!document || typeof document !== 'object' || Array.isArray(document))
-      return document
-
-    const updated = { ...(document as Record<string, unknown>) }
-    for (const kind of ['Success', 'Error'] as const) {
-      const oldName = `${kind} notification duration (s)` as const
-      const name = `${kind} notification duration (ms)` as const
-      if (!Object.hasOwn(updated, oldName)) continue
-      const previous = updated[oldName]
-      delete updated[oldName]
-      if (Object.hasOwn(updated, name)) continue
-
-      const seconds = (previous as Partial<ParameterLeaf> | null)?.value
-      const value = typeof seconds === 'string' && seconds !== ''
-        ? String(Number(seconds) * 1000)
-        : seconds
-      updated[name] = { ...defaults[name], value }
-    }
-    return updated
-  }
   const validate = (document: unknown) => {
     if (!valid(document))
       throw new Error(
@@ -230,26 +212,27 @@ export function registerFrontendSettings(
   }
 
   let preferences = defaults
-  let active: BackendLaunch | undefined
+  let startup: BackendLaunch | undefined
+  let connection: BackendChoice = { kind: 'command' }
   let warning: string | undefined
   try {
     const supplied = migrateNotificationDurations(
       JSON.parse(readFileSync(path, 'utf8'))
     )
-    active = validate(supplied)
+    startup = validate(supplied)
     preferences = { ...defaults, ...(supplied as FrontendPreferences) }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
       warning = `Could not load frontend.config.json: ${error instanceof Error ? error.message : String(error)}`
     try {
-      active = validate(defaults)
+      startup = validate(defaults)
     } catch (error) {
       warning ??= error instanceof Error ? error.message : String(error)
     }
   }
   const service = registerWorkflowService(
     appPath,
-    active,
+    startup,
     () => preferences['Workflow directory']?.value
   )
   const applyTheme = () => {
@@ -257,17 +240,30 @@ export function registerFrontendSettings(
     nativeTheme.themeSource = theme === 'auto' ? 'system' : theme
   }
   applyTheme()
-  void configureMcp(preferences, active)
+  void configureMcp(preferences, startup)
+  let active: WorkflowLaunch | undefined = startup
   const snapshot = (): FrontendSettingsSnapshot => ({
     configuration: preferences,
+    connection,
     warning,
   })
-  const save = async (input: unknown): Promise<FrontendSettingsSave> => {
+  const save = async (
+    input: unknown,
+    selected?: BackendConnection
+  ): Promise<FrontendSettingsSave> => {
     const document = migrateNotificationDurations(input)
-    const launch = validate(document)
+    const command = validate(document)
+    const { choice, launch } = selected
+      ? selectConnection(selected, command)
+      : {
+          choice: connection,
+          launch: connection.kind === 'command' ? command : active,
+        }
     const updated = { ...defaults, ...(document as FrontendPreferences) }
-    const backendChanged = JSON.stringify(launch) !== JSON.stringify(active)
-    const registry = await service.switchBackend(launch, () => {
+    const backendChanged =
+      choice.kind !== connection.kind ||
+      JSON.stringify(launch) !== JSON.stringify(active)
+    const persist = () => {
       const temporary = `${path}.${randomUUID()}.tmp`
       try {
         writeFileSync(temporary, JSON.stringify(updated, null, 2) + '\n', {
@@ -278,12 +274,20 @@ export function registerFrontendSettings(
       } finally {
         rmSync(temporary, { force: true })
       }
-    })
+    }
+    let registry = null
+    if (backendChanged || choice.kind === 'command')
+      registry = await service.switchBackend(launch, persist)
+    else persist()
     active = launch
+    connection = choice
     preferences = updated
     warning = undefined
     applyTheme()
-    await configureMcp(preferences, active)
+    await configureMcp(
+      preferences,
+      active && 'command' in active ? active : undefined
+    )
     return { ...snapshot(), registry, backendChanged }
   }
 
@@ -313,8 +317,10 @@ export function registerFrontendSettings(
     validate(document)
     return { ...defaults, ...(document as FrontendPreferences) }
   })
-  ipcMain.handle('frontend-settings:save', (_event, document: unknown) =>
-    save(document)
+  ipcMain.handle(
+    'frontend-settings:save',
+    (_event, document: unknown, selected?: BackendConnection) =>
+      save(document, selected)
   )
   ipcMain.handle('frontend-settings:theme', (_event, value: unknown) =>
     save({
