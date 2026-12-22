@@ -1,3 +1,5 @@
+import type { FrontendPreferences } from '../types/frontendSettings'
+
 interface Toast {
   id: number
   type: 'success' | 'error' | 'warning' | 'info'
@@ -6,10 +8,32 @@ interface Toast {
   message: string
 }
 
+type DurationPreferences = Pick<
+  FrontendPreferences,
+  'Success notification duration (ms)' | 'Error notification duration (ms)'
+>
+
 let toasts = $state<Toast[]>([])
 let nextId = 0
+let successDuration: number | undefined
+let errorDuration: number | undefined
+
+function notificationDuration(milliseconds: string | undefined) {
+  const duration = Number(milliseconds)
+  return Number.isInteger(duration) && duration >= 1 && duration <= 300_000
+    ? duration
+    : undefined
+}
 
 export const toastState = {
+  useFrontendDurations(preferences: DurationPreferences) {
+    successDuration = notificationDuration(
+      preferences['Success notification duration (ms)']?.value
+    )
+    errorDuration = notificationDuration(
+      preferences['Error notification duration (ms)']?.value
+    )
+  },
   /**
    * Removes a toast from the queue by ID.
    * @param id - The ID of the toast to remove.
@@ -21,21 +45,23 @@ export const toastState = {
     toasts = newToasts
   },
   /**
-   * Queues a new toast notification. Defaults: type `'success'`, dismissible, 5 s timeout (10 s for errors and warnings).
-   * @param toast - Toast fields to display. Only `message` is required; all other fields override the defaults.
+   * Queues a notification. A configured success or error duration overrides
+   * timed notifications of that type. A zero timeout still requires dismissal.
    */
   add(toast: Partial<Toast> & { message: string }) {
     const id = ++nextId
+    const type = toast.type ?? 'success'
     // Warnings linger as long as errors: they report something the user has to act on.
-    const timeoutDefault =
-      toast.type === 'error' || toast.type === 'warning' ? 10000 : 5000
-    const defaults = {
-      id,
-      type: 'success' as const,
-      dismissible: true,
-      timeout: timeoutDefault,
-    }
-    const newToast = { ...defaults, ...toast }
+    const timeoutDefault = type === 'error' || type === 'warning' ? 10000 : 5000
+    const configured =
+      type === 'success'
+        ? successDuration
+        : type === 'error'
+          ? errorDuration
+          : undefined
+    const timeout =
+      toast.timeout === 0 ? 0 : (configured ?? toast.timeout ?? timeoutDefault)
+    const newToast = { dismissible: true, ...toast, id, type, timeout }
     toasts.push(newToast)
 
     if (newToast.timeout) {

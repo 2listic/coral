@@ -427,6 +427,17 @@ export function registerWorkflowService(
       origin?: LocalWorkflowTarget,
       locate = false
     ): Promise<WorkflowProfile | null> => {
+      // Import can start while the renderer's initial registry request is pending.
+      const startup = active
+      if (startup && !startup.identity) {
+        const reply = await discover(startup)
+        if (startup !== active)
+          throw new Error('The active backend has changed.')
+        if ('error' in reply) throw new Error(reply.error.message)
+        if (reply.operation !== 'describe')
+          throw new Error('Expected the backend registry.')
+        active = acceptRegistry(startup, reply.result)
+      }
       const base = active
       if (!base?.workflowConfiguration || !base.identity)
         throw new Error(

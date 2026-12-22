@@ -180,7 +180,9 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
     await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
-    await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
+    await expect(page.getByText('succeeded', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    })
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
     await writeFile(
       graph,

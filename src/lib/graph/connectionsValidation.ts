@@ -42,6 +42,7 @@ import {
 import { graphStackState } from '../stores/graphStack.svelte'
 import { connectionPorts, groupPortLock, groupPortUses } from './groupExposure'
 import { isShareableGroupOutput } from './networkNode'
+import { groupOutputTypeCandidates } from './graphParser'
 
 let connectionCache = new Map<string, boolean>()
 
@@ -249,7 +250,12 @@ export const canvasOutputTypeCandidates = (
     }
   }
 
-  return resolveOutputTypeCandidates(node.data, handleIndex, upstreamTypes)
+  return [
+    ...new Set([
+      ...resolveOutputTypeCandidates(node.data, handleIndex, upstreamTypes),
+      ...groupOutputTypeCandidates(node.data, handleIndex),
+    ]),
+  ]
 }
 
 /** Whether a subnetwork's output on the canvas stands for a parameter output inside it. */

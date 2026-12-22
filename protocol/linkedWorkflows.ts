@@ -114,6 +114,14 @@ export function executionWorkflow(document: LinkedDocument): SavedWorkflow {
   return {
     ...document,
     workflow: compactWorkflow(document.workflow, () => undefined),
+    ...(profiles.length && {
+      required_features: [
+        ...new Set([
+          ...(document.required_features ?? []),
+          'linked_workflow_profiles',
+        ]),
+      ],
+    }),
     ...(links.length && {
       extensions: {
         ...document.extensions,

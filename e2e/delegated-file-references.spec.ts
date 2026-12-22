@@ -25,6 +25,7 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
     [stage]: {
       ...stagePorts,
       type: stage,
+      display_name: 'Reference solver',
       node_type: 'network',
       dynamic_ports: {
         inputs: { type, label: 'Input file', binding: 'alias' },
@@ -114,7 +115,14 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
   })
   try {
     const page = await app.firstWindow()
-    await expect(page.getByTestId('sidebar-node').first()).toBeAttached()
+    const paletteToggle = page.getByTitle(
+      'Switch between fixed and collapsible menu'
+    )
+    if ((await paletteToggle.getAttribute('aria-pressed')) !== 'true')
+      await paletteToggle.click()
+    await expect(
+      page.getByTestId('sidebar-node').filter({ hasText: 'Reference solver' })
+    ).toBeVisible({ timeout: 15000 })
     await page.getByTestId('import-graph-input').setInputFiles(source)
     await page
       .getByRole('group', { name: 'Solver', exact: true })

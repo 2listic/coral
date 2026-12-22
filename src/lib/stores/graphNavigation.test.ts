@@ -125,7 +125,8 @@ vi.mock('../graph/networkNodeCanvas', async () => {
  * arrays in `mockState`, simulating what the real parser would produce when
  * loading a subnetwork's inner workflow.
  */
-vi.mock('../graph/graphParser', () => ({
+vi.mock('../graph/graphParser', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../graph/graphParser')>()),
   nodesFromProtocolToFlow: vi.fn(() =>
     structuredClone(mockState.protocolNodes)
   ),
@@ -186,7 +187,7 @@ describe('graphNavigationState', () => {
    * `mockClear()` resets call counts without clearing return values; `mockReset()`
    * additionally clears any `mockReturnValue(...)` set in a previous test.
    */
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetModules()
     mockState.currentNodes = []
     mockState.currentEdges = []
@@ -201,6 +202,8 @@ describe('graphNavigationState', () => {
     mockState.updateLastNodeId.mockClear()
     mockState.createNetworkNodeDefinition.mockReset()
     mockState.toastAdd.mockReset()
+    // Load the fresh module graph before timing the canvas operations.
+    await import('./graphNavigation.svelte')
   })
 
   it('removes the parent network node when leaving an empty subnetwork', async () => {
