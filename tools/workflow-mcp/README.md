@@ -99,6 +99,8 @@ To edit an existing executable, use `describe_service` with `configuration_path:
 
 For other settings, read the section to see the schema, defaults, draft entries and choices from the current configuration. Use `preview_backend_configuration` to validate a batch of `add`, `replace`, `set_value`, `remove` and supported section `rename` operations. Each operation takes the full entry path. Renaming a host also updates its declared references. Pass the returned configuration and digest to `apply_backend_configuration`.
 
+Use `check_backend_configuration` with the full draft in `configuration` for a local schema and identity check. If `describe_service` advertises `configure_validation` in `features`, set `validate_only` to `true` to also check backend rules without saving. Pass the original `configuration_digest` and any desktop `configuration_revision` to detect stale drafts. After local checks pass, the backend returns `valid` and a list of `problems` with field paths and messages. An unsupported backend check reports `unsupported_operation` and leaves the profile unchanged.
+
 The desktop administration endpoint also returns a `configuration_revision`. Include it when applying settings or registering or updating an executable. Read the settings again after switching workflows or editing the current one. The response identifies the destination. When `save_required` is true, save the active workflow to keep the updated profile. Executable discovery and help inspection describe programs on the MCP host. Remote availability comes from the selected backend's registry and target diagnostics.
 
 ## Reproduce the mesh preflight

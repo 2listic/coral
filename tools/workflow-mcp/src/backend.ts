@@ -18,6 +18,7 @@ export type Diagnostic = ExecutionDiagnostic & {
 type BackendHeader = JsonObject & {
   id: string
   operations?: string[]
+  features?: string[]
   configuration_file?: boolean
   configuration?: JsonObject
   configuration_schema?: JsonObject | boolean
@@ -164,6 +165,15 @@ export class Backend {
         'unsupported_operation',
         `The selected service does not advertise ${operation}`
       )
+    if (
+      operation === 'configure' &&
+      fields.validate_only === true &&
+      !discovery.header.features?.includes('configure_validation')
+    )
+      fail(
+        'unsupported_operation',
+        'The selected service does not advertise configure_validation'
+      )
     return this.exchange(
       operation,
       fields,
@@ -251,10 +261,12 @@ export class Backend {
     const request = { ...fields, version: 1, operation }
     if (!requestSchema(request))
       fail('invalid_request', ajv.errorsText(requestSchema.errors))
+    const checking = operation === 'configure' && fields.validate_only === true
     if (this.transport)
       return this.checkReply(
         await this.transport(request, configurationRevision),
-        operation
+        operation,
+        checking
       )
     const args = [
       ...this.args,
@@ -294,10 +306,14 @@ export class Backend {
     } catch {
       fail('invalid_backend_response', 'Backend exchange did not return JSON')
     }
-    return this.checkReply(reply, operation)
+    return this.checkReply(reply, operation, checking)
   }
 
-  private checkReply(reply: unknown, operation: string): Reply {
+  private checkReply(
+    reply: unknown,
+    operation: string,
+    checking: boolean
+  ): Reply {
     if (
       !replySchema(reply) ||
       (reply.operation !== undefined && reply.operation !== operation)
@@ -310,6 +326,14 @@ export class Backend {
       'result' in reply &&
       (operation === 'describe' || operation === 'configure')
     ) {
+      if (checking) {
+        if ('__backend' in reply.result)
+          fail(
+            'invalid_backend_response',
+            'A draft check returned discovery data'
+          )
+        return reply
+      }
       try {
         return {
           ...reply,

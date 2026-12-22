@@ -259,19 +259,48 @@ export function registerConfigurationTools(
     'check_backend_configuration',
     {
       description:
-        'Validate a proposed configuration with the same schema and diagnostics as the settings editor.',
-      inputSchema: z.object({ configuration: object }),
+        'Check a proposed configuration locally using the settings editor schema. Set validate_only to true to also request backend diagnostics without saving. Requires configure_validation in describe_service features.',
+      inputSchema: z.object({
+        configuration: object,
+        validate_only: z.boolean().default(false),
+        configuration_digest: identifier.optional(),
+        configuration_revision: configurationRevision,
+      }),
       annotations,
     },
-    ({ configuration }) =>
+    ({
+      configuration,
+      validate_only,
+      configuration_digest,
+      configuration_revision,
+    }) =>
       tool(async () => {
         const discovery = await backend.describe()
         readConfiguration(discovery, [])
         validateConfiguration(discovery, configuration)
-        return {
-          valid: true,
-          configuration_digest: discovery.digests.configuration_digest,
-        }
+        const digest = discovery.digests.configuration_digest
+        if (
+          configuration_digest !== undefined &&
+          configuration_digest !== digest
+        )
+          fail(
+            'stale_configuration',
+            'Reload the backend configuration before checking changes'
+          )
+        if (!validate_only) return { valid: true, configuration_digest: digest }
+        const { configuration_revision: revision } = await configurationContext(
+          discovery,
+          configuration_revision
+        )
+        const reply = await backend.call(
+          discovery,
+          'configure',
+          { configuration, configuration_digest: digest, validate_only: true },
+          revision
+        )
+        return 'error' in reply
+          ? reply
+          : { ...reply.result, configuration_digest: digest }
       })
   )
   server.registerTool(

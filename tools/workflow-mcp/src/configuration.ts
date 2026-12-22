@@ -77,7 +77,8 @@ export function writeConfigurationEntry(
   definition: JsonObject,
   replace: boolean
 ) {
-  const tree = structuredClone(configuration(discovery))
+  const original = configuration(discovery)
+  let tree = structuredClone(original)
   const parent = section(tree, path)
   if (entry === '__extra')
     fail(
@@ -174,13 +175,14 @@ export function editConfiguration(
   discovery: Discovery,
   edits: ConfigurationEdit[]
 ) {
-  const tree = structuredClone(configuration(discovery))
+  const original = configuration(discovery)
+  let tree = structuredClone(original)
   const rules = discovery.header.configuration_section_renames as
     | ConfigurationSectionRename[]
     | undefined
   const executables =
     discovery.header.id === 'orchestrator'
-      ? new Map(Object.entries((tree.Executables ?? {}) as JsonObject))
+      ? new Map(Object.entries((original.Executables ?? {}) as JsonObject))
       : undefined
   for (const edit of edits) {
     const path = edit.path.slice(0, -1)
@@ -230,7 +232,15 @@ export function editConfiguration(
           'The backend does not advertise renaming for this section.'
         )
       try {
-        renameParameterSection(tree as ParameterTree, rule, key, edit.name)
+        tree = renameParameterSection(
+          tree as ParameterTree,
+          rule,
+          key,
+          edit.name,
+          discovery.header.configuration_schema as
+            | ConfigurationSchema
+            | undefined
+        ) as JsonObject
       } catch (error) {
         fail(
           'invalid_configuration_entry',
