@@ -6,12 +6,40 @@ import screenshot from '../assets/coral-editor.webp'
 const { data } = Astro.locals.starlightRoute.entry
 const { tagline, actions = [] } = data.hero ?? {}
 const base = import.meta.env.BASE_URL
+const phrases = [
+  ['Visualize', 'algorithms'],
+  ['Compose', 'pipelines'],
+  ['Present', 'results'],
+  ['Visualize', 'C++ code'],
+  ['Visualize', 'Python code'],
+  ['Run', 'executables'],
+]
+const loop = [...phrases, phrases[0]]
 ---
 
 <section class="hero" aria-labelledby="_top">
   <div class="copy">
-    <img class="coral" src={base + 'coral-orange.svg'} width="52" height="52" alt="CORAL" />
-    <h1 id="_top" data-page-title>{data.title}</h1>
+    <div class="hero-brand">
+      <img src={base + 'coral-orange.svg'} width="52" height="52" alt="" />
+      <span>{data.title}</span>
+    </div>
+    <div class="headline" data-rotating-headline>
+      <h1 id="_top" data-page-title aria-label="Visualize, compose, and present workflows with Coral.">
+        <span class="headline-window headline-lead" aria-hidden="true">
+          <span class="headline-track">
+            {loop.map(([lead]) => <span>{lead}</span>)}
+          </span>
+        </span>
+        <span aria-hidden="true">your</span>
+        <span class="headline-window headline-subject" aria-hidden="true">
+          <span class="headline-track">
+            {loop.map(([, subject]) => <span>{subject}.</span>)}
+          </span>
+        </span>
+      </h1>
+      <button type="button" class="headline-toggle" aria-label="Pause headline animation" hidden>
+      </button>
+    </div>
     <p>{tagline}</p>
     <div class="actions">
       {actions.map(({ link, text, variant, icon }) => (
@@ -33,28 +61,148 @@ const base = import.meta.env.BASE_URL
       loading="eager"
       fetchpriority="high"
     />
-    <figcaption>A CORAL workflow for generating, refining, and exporting a mesh.</figcaption>
+    <figcaption>An example workflow that generates, refines, and exports a mesh.</figcaption>
   </figure>
 </section>
+
+<script>
+  const headline = document.querySelector<HTMLElement>('[data-rotating-headline]')
+  const toggle = headline?.querySelector<HTMLButtonElement>('.headline-toggle')
+
+  if (headline && toggle) {
+    toggle.addEventListener('click', () => {
+      const paused = headline.toggleAttribute('data-paused')
+      toggle.setAttribute('aria-label', paused ? 'Resume headline animation' : 'Pause headline animation')
+    })
+    headline.setAttribute('data-animated', '')
+    toggle.hidden = false
+  }
+</script>
 
 <style>
   .hero {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2rem;
     align-items: center;
     padding-block: clamp(2.5rem, 6vw, 5.5rem) 2rem;
   }
 
-  .coral {
-    display: block;
+  .hero-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
     margin-block-end: 0.85rem;
+    font: 680 2rem / 1 var(--font-display);
+    letter-spacing: -0.035em;
+  }
+
+  .headline {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   h1 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.25em;
     margin: 0;
-    font: 650 clamp(2.4rem, 2rem + 2.6vw, 4.65rem) / 1.03 var(--font-display);
-    letter-spacing: -0.06em;
-    text-wrap: balance;
+    font: 650 clamp(0.875rem, 6.4cqi, 2.85rem) / 1.11 var(--font-display);
+    letter-spacing: -0.035em;
+  }
+
+  .headline-window {
+    display: block;
+    flex: none;
+    height: 1.11em;
+    overflow: hidden;
+  }
+
+  .headline-lead {
+    color: #b7c8ff;
+    text-align: end;
+  }
+
+  :global(:root[data-theme='light']) .headline-lead {
+    color: #344b94;
+  }
+
+  .headline-subject {
+    color: var(--sl-color-accent-high);
+  }
+
+  :global(:root[data-theme='light']) .headline-subject {
+    color: var(--sl-color-accent);
+  }
+
+  .headline-track,
+  .headline-track > span {
+    display: block;
+    white-space: nowrap;
+  }
+
+  [data-animated] .headline-track {
+    animation: rotate-headline 18s ease-in-out infinite;
+  }
+
+  [data-paused] .headline-track {
+    animation-play-state: paused;
+  }
+
+  @keyframes rotate-headline {
+    0%, 14% { transform: translateY(0); }
+    16.6667%, 30.6667% { transform: translateY(-1.11em); }
+    33.3333%, 47.3333% { transform: translateY(-2.22em); }
+    50%, 64% { transform: translateY(-3.33em); }
+    66.6667%, 80.6667% { transform: translateY(-4.44em); }
+    83.3333%, 97.3333% { transform: translateY(-5.55em); }
+    100% { transform: translateY(-6.66em); }
+  }
+
+  .headline-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 50%;
+    color: var(--sl-color-gray-2);
+    background: var(--sl-color-bg);
+    cursor: pointer;
+  }
+
+  .headline-toggle[hidden] {
+    display: none;
+  }
+
+  .headline-toggle::before {
+    content: '';
+    width: 0.55rem;
+    height: 0.68rem;
+    border-inline: 2px solid currentColor;
+  }
+
+  [data-paused] .headline-toggle::before {
+    width: 0;
+    height: 0;
+    margin-inline-start: 2px;
+    border: 0.36rem solid transparent;
+    border-inline-start: 0.52rem solid currentColor;
+    border-inline-end: 0;
+  }
+
+  .headline-toggle:is(:hover, :focus-visible) {
+    color: var(--sl-color-text-accent);
+    border-color: currentColor;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-animated] .headline-track { animation: none; }
+    .headline-toggle { display: none; }
   }
 
   p {
@@ -89,7 +237,7 @@ const base = import.meta.env.BASE_URL
     font-size: var(--sl-text-sm);
   }
 
-  @media (min-width: 55rem) {
+  @media (min-width: 63rem) {
     .hero {
       grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
       gap: clamp(2rem, 5vw, 5rem);
