@@ -31,11 +31,7 @@ import {
   parseGraphWithQualifiedIds,
   snapshotCanvasWorkflow,
 } from '../graph/graphParser'
-import {
-  edgeHandle,
-  handleIdToIndex,
-  isParameterHandle,
-} from '../graph/handleIds'
+import { edgeHandle, portIndex, isParameterHandle } from '../graph/handleIds'
 import {
   canvasOutputTypeCandidates,
   clearConnectionCache,
@@ -181,7 +177,8 @@ async function subnetworkContext(
       definitionInRegistry((registry ?? rootCanvasRegistry()).nodes, type)
   )
   const nextEdges = edgesFromProtocolToFlow(
-    networkNodeData.value.workflow.edges
+    networkNodeData.value.workflow.edges,
+    nextNodes
   )
   const explicitGroup = !backendNode
   const forwardsConfigurationInputs = !!(
@@ -198,35 +195,40 @@ async function subnetworkContext(
     lockedGroupPorts = stage.locked
   } else if (explicitGroup) {
     const [inputs, outputs] = internalGroupHandles(nextNodes, networkNodeData)
-    for (const [direction, handles, prefix] of [
+    for (const [direction, handles] of [
       ['inputs', inputs, 'input'],
       ['outputs', outputs, 'output'],
     ] as const) {
-      for (const [index, endpoint] of Object.entries(handles)) {
-        const port = networkNodeData.group_ports![direction][Number(index)]
-        const outerHandle = `${prefix}-${index}`
+      for (const [port, endpoint] of Object.entries(handles)) {
+        const outerHandle = port
         nextNodes = nextNodes.map((node) => {
           if (node.id !== endpoint.nodeId) return node
           const direct = groupPortUses(
             enclosing.current.edges,
             targetNode.id,
-            outerHandle
+            outerHandle,
+            direction
           )
           const inherited =
-            groupPortLock(enclosing.lockedGroupPorts, targetNode, outerHandle)
-              ?.reserved ?? 0
+            groupPortLock(
+              enclosing.lockedGroupPorts,
+              targetNode,
+              outerHandle,
+              direction
+            )?.reserved ?? 0
           if (
             direct ||
             inherited ||
-            getGroupExposure(targetNode, outerHandle) !== undefined
+            getGroupExposure(targetNode, outerHandle, direction) !== undefined
           ) {
-            lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = {
-              direction,
-              port,
-              reserved: Math.max(1, direct + inherited),
-            }
+            lockedGroupPorts[groupPortKey(node, endpoint.handleId, direction)] =
+              {
+                direction,
+                port,
+                reserved: Math.max(1, direct + inherited),
+              }
           }
-          return setGroupExposure(node, endpoint.handleId, port)
+          return setGroupExposure(node, endpoint.handleId, port, direction)
         })
       }
     }
@@ -321,22 +323,16 @@ function rebuildParent(child: GraphContext, parent: GraphContext) {
         throw new Error('Restore the exposed port before leaving this group.')
     }
     for (const edge of parentEdges) {
-      for (const [side, direction, prefix] of [
-        ['source', 'outputs', 'output'],
-        ['target', 'inputs', 'input'],
+      for (const [side, direction] of [
+        ['source', 'outputs'],
+        ['target', 'inputs'],
       ] as const) {
         if (edge[side] !== owner.id) continue
-        const port =
-          owner.data.group_ports![direction][
-            handleIdToIndex(edgeHandle(edge, side))
-          ]
-        const next = updated.group_ports![direction].indexOf(port)
-        if (next < 0)
+        const port = edgeHandle(edge, side)
+        if (!updated.group_ports?.[direction].includes(port))
           throw new Error(
             `Restore connected port ${port} before saving the group.`
           )
-        if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
-        else edge.targetHandle = `${prefix}-${next}`
       }
     }
   }
@@ -525,7 +521,11 @@ const filterStaleParentEdges = (
         return Boolean(valid)
       }
       // Incoming edge: check the target handle exists and types still match.
-      const inputIndex = handleIdToIndex(edge.targetHandle as string)
+      const inputIndex = portIndex(
+        updatedNetworkNode,
+        'inputs',
+        edge.targetHandle as string
+      )
       const argIndex = updatedNetworkNode.inputs[inputIndex]
       if (argIndex == null) {
         removedCount++
@@ -542,7 +542,11 @@ const filterStaleParentEdges = (
       }
     } else {
       // Outgoing edge: check the source handle exists and types still match.
-      const outputIndex = handleIdToIndex(edge.sourceHandle as string)
+      const outputIndex = portIndex(
+        updatedNetworkNode,
+        'outputs',
+        edge.sourceHandle as string
+      )
       const argIndex = updatedNetworkNode.outputs[outputIndex]
       if (argIndex == null) {
         removedCount++
@@ -553,7 +557,11 @@ const filterStaleParentEdges = (
       const targetTypes = targetNode
         ? overloadInputTypes(
             targetNode.data as NodeDefinitions,
-            handleIdToIndex(edge.targetHandle as string)
+            portIndex(
+              targetNode.data as NodeDefinitions,
+              'inputs',
+              edge.targetHandle as string
+            )
           )
         : []
       if (

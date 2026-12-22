@@ -75,7 +75,7 @@ const edge = (target: string, targetHandle: string): Edge =>
   ({
     id: `e-${targetHandle}`,
     source: 'src',
-    sourceHandle: 'output-0',
+    sourceHandle: 'self',
     target,
     targetHandle,
   }) as Edge
@@ -83,8 +83,8 @@ const edge = (target: string, targetHandle: string): Edge =>
 describe('stage inputs', () => {
   it('adds one input per marked child input, named after the child node', () => {
     const nodes = [
-      setGroupExposure(primitive('1', 'Time step'), 'input-0', 'mark'),
-      setGroupExposure(primitive('2', 'Time step'), 'input-0', 'mark'),
+      setGroupExposure(primitive('1', 'Time step'), 'value', 'mark', 'inputs'),
+      setGroupExposure(primitive('2', 'Time step'), 'value', 'mark', 'inputs'),
       primitive('3', 'Unmarked'),
     ]
 
@@ -143,17 +143,17 @@ describe('stage inputs', () => {
       },
     })
     const nodes = [
-      setGroupExposure(primitive('1', 'First'), 'input-0', 'mark'),
-      setGroupExposure(primitive('2', 'Second'), 'input-0', 'mark'),
+      setGroupExposure(primitive('1', 'First'), 'value', 'mark', 'inputs'),
+      setGroupExposure(primitive('2', 'Second'), 'value', 'mark', 'inputs'),
     ]
     // Connected inside the stage, node 1's value can no longer be a stage input.
     const inside = [
       {
         id: 'inside',
         source: '2',
-        sourceHandle: 'output-0',
+        sourceHandle: 'self',
         target: '1',
-        targetHandle: 'input-0',
+        targetHandle: 'value',
       } as Edge,
     ]
 
@@ -164,7 +164,7 @@ describe('stage inputs', () => {
     expect(result.inputs).toEqual([0, 1])
   })
 
-  it('moves parent edges to the renumbered inputs and refuses to drop a connected one', () => {
+  it('keeps parent edges on named inputs and refuses to drop a connected one', () => {
     const before = stage({
       arguments: [
         { name: 'mesh', type: 'std::string', connection_type: 'input' },
@@ -184,19 +184,15 @@ describe('stage inputs', () => {
     }
 
     const edges = remapStageEdges(
-      [edge('S', 'input-0'), edge('S', 'input-2'), edge('other', 'input-2')],
+      [edge('S', 'mesh'), edge('S', 'b'), edge('other', 'b')],
       'S',
       before,
       withoutA
     )
-    expect(edges.map((item) => item.targetHandle)).toEqual([
-      'input-0',
-      'input-1',
-      'input-2',
-    ])
+    expect(edges.map((item) => item.targetHandle)).toEqual(['mesh', 'b', 'b'])
 
     expect(() =>
-      remapStageEdges([edge('S', 'input-1')], 'S', before, withoutA)
+      remapStageEdges([edge('S', 'a')], 'S', before, withoutA)
     ).toThrow('Restore the stage input a')
   })
 
@@ -221,13 +217,12 @@ describe('stage inputs', () => {
     const { nodes, locked } = enterStageInputs(
       [primitive('1', 'First'), primitive('2', 'Second')],
       owner,
-      [edge('S', 'input-2')]
+      [edge('S', 'b')]
     )
 
-    expect(nodes.map((node) => getGroupExposure(node, 'input-0'))).toEqual([
-      'a',
-      'b',
-    ])
+    expect(
+      nodes.map((node) => getGroupExposure(node, 'value', 'inputs'))
+    ).toEqual(['a', 'b'])
     expect(Object.values(locked)).toEqual([
       { direction: 'inputs', port: 'b', reserved: 1 },
     ])

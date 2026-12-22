@@ -1,45 +1,85 @@
-import type { Edge } from '@xyflow/svelte'
-import type { NetworkEdge } from '../types/nodeTypes'
+import type { Edge, Connection } from '@xyflow/svelte'
+import type {
+  NetworkEdge,
+  NodeDefinitions,
+  GroupPortDirection,
+} from '../types/nodeTypes'
 
 const PARAMETER_INPUT_PREFIX = 'parameter-input-'
 const PARAMETER_OUTPUT_PREFIX = 'parameter-output-'
 
-/**
- * Parses an ordinary handle id to its port index.
- * @param handleId - Handle id of the form `input-<n>` or `output-<n>`.
- * @returns The index, or `NaN` for any other id, a parameter handle included.
- */
-export const handleIdToIndex = (handleId: string): number => {
-  const match = /^(?:input|output)-(\d+)$/.exec(handleId)
-  return match ? Number(match[1]) : Number.NaN
+/** The same ID may name an input and an output (a pass-through). */
+export function portName(
+  data: NodeDefinitions,
+  direction: GroupPortDirection,
+  index: number
+): string {
+  const group = 'group_ports' in data && data.group_ports?.[direction][index]
+  if (group) return group
+  const argument = data[direction]?.[index]
+  if (argument === -1) return 'self'
+  const port = data.arguments?.[argument]
+  if (!port)
+    throw new Error(`Missing ${direction} port ${index} on ${data.type}.`)
+  return port.port_id ?? port.name
 }
 
-/**
- * Returns the handle id a canvas edge uses at one of its ends.
- * @param edge - Canvas edge.
- * @param end - The end to read: `'source'` or `'target'`.
- * @returns The edge's handle id at that end, or the node's first handle
- *   (`output-0` / `input-0`) when the edge has none.
- */
+/** Resolve a named endpoint in the current definition's presentation order. */
+export function portIndex(
+  data: NodeDefinitions,
+  direction: GroupPortDirection,
+  id: string
+) {
+  return (
+    data[direction]?.findIndex((_, i) => portName(data, direction, i) === id) ??
+    -1
+  )
+}
+
 export const edgeHandle = (
   edge: Pick<Edge, 'sourceHandle' | 'targetHandle'>,
   end: 'source' | 'target'
 ): string => {
-  const handle = end === 'source' ? edge.sourceHandle : edge.targetHandle
-  return handle || `${end === 'source' ? 'output' : 'input'}-0`
+  const id = end === 'source' ? edge.sourceHandle : edge.targetHandle
+  if (!id) throw new Error(`Missing ${end} port ID.`)
+  return id
 }
 
-/**
- * Returns the canvas handle ids of a protocol edge.
- * @param edge - Protocol edge; its `source_handle` / `target_handle` take
- *   precedence over its port indexes.
- * @returns The source and target handle ids.
- */
+// XYFlow embeds handle IDs in a quoted CSS attribute selector. Encode only
+// unsafe IDs (including generated JSON group IDs) at the widget boundary.
+const escapePrefix = '~port:'
+export const widgetHandle = (id: string) =>
+  id.startsWith(escapePrefix) || /["\\\r\n\f]/.test(id)
+    ? escapePrefix + encodeURIComponent(id)
+    : id
+export const canvasHandle = (id: string) =>
+  id.startsWith(escapePrefix)
+    ? decodeURIComponent(id.slice(escapePrefix.length))
+    : id
+
+export function mapHandles<T extends Connection | Edge>(
+  edge: T,
+  convert: (id: string) => string
+): T {
+  const sourceHandle = edge.sourceHandle && convert(edge.sourceHandle)
+  const targetHandle = edge.targetHandle && convert(edge.targetHandle)
+  return sourceHandle === edge.sourceHandle &&
+    targetHandle === edge.targetHandle
+    ? edge
+    : { ...edge, sourceHandle, targetHandle }
+}
+
+/** Translate native CORAL ordinals once, when importing their owning graph. */
 export const protocolEdgeHandles = (
-  edge: NetworkEdge
-): { sourceHandle: string; targetHandle: string } => ({
-  sourceHandle: edge.source_handle ?? `output-${edge.source_output ?? 0}`,
-  targetHandle: edge.target_handle ?? `input-${edge.target_input ?? 0}`,
+  edge: NetworkEdge,
+  definitions: Record<string, NodeDefinitions>
+) => ({
+  sourceHandle:
+    edge.source_handle ??
+    portName(definitions[edge.source], 'outputs', edge.source_output!),
+  targetHandle:
+    edge.target_handle ??
+    portName(definitions[edge.target], 'inputs', edge.target_input!),
 })
 
 /**

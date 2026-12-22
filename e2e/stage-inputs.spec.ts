@@ -95,7 +95,7 @@ test("a literal's value port forwarded to a CORAL stage becomes a locked stage i
     await stage.getByTitle('Open subnetwork').click()
     const valuePort = page
       .getByRole('group', { name: 'Mesh label', exact: true })
-      .locator('[data-handleid="input-0"]')
+      .locator('[data-handleid="value"]')
     await expect(valuePort).toHaveClass(/group-port-internal/)
     await valuePort.dblclick()
     await expect(valuePort).toHaveClass(/group-port-exposed/)

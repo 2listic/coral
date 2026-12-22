@@ -1,5 +1,4 @@
 import { SvelteSet } from 'svelte/reactivity'
-import { initialNodes, initialEdges } from '../data/flowData'
 import { setLastNodeId, getNextNodeId } from './nodeIdCounter.svelte'
 export { getNextNodeId }
 import type { Node, Edge } from '@xyflow/svelte'
@@ -9,8 +8,8 @@ import { nearestFreePosition } from '../graph/nodePlacement'
 /**
  * Svelte internal nodes and edges states
  */
-let nodes = $state.raw(initialNodes)
-let edges = $state.raw(initialEdges)
+let nodes = $state.raw<Node[]>([])
+let edges = $state.raw<Edge[]>([])
 // One-shot bookkeeping for nodes whose dimensions XYFlow has not measured yet.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
 const pendingPlacements = new Map<

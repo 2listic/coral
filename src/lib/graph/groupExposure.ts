@@ -2,19 +2,10 @@ import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
 import type { Connection, Edge, Node } from '@xyflow/svelte'
 import type { GroupPortDirection, NodeDefinitions } from '../types/nodeTypes'
 import { edgeHandle } from './handleIds'
-import {
-  isShareableGroupOutput,
-  portId,
-  type GroupExposure,
-} from './networkNode'
+import { isShareableGroupOutput, type GroupExposure } from './networkNode'
 
 /** Canvas-only preferences. The group serializes these as boundary bindings. */
 type ExposedNode = Node & { data: { group_exposure?: Record<string, string> } }
-
-export const directionFor = (handle: string): GroupPortDirection =>
-  handle.startsWith('output-') || handle.startsWith('parameter-output-')
-    ? 'outputs'
-    : 'inputs'
 
 /** An instance file keeps its identity when another declared file is removed. */
 export function instanceFilePort(
@@ -39,17 +30,18 @@ export function instanceFilePortKey(
   direction: GroupPortDirection,
   handle: string
 ) {
-  const id = portId(data, direction, handle)
+  const id = handle
   return instanceFilePort(data, direction, id) === undefined ? undefined : id
 }
 
-const exposureKey = (data: NodeDefinitions, handle: string) => {
-  const direction = directionFor(handle)
-  return JSON.stringify([direction, portId(data, direction, handle)])
-}
+export const exposureKey = (direction: GroupPortDirection, handle: string) =>
+  JSON.stringify([direction, handle])
 
-export const groupPortKey = (node: Node, handle: string) =>
-  `${node.id}::${exposureKey(node.data as NodeDefinitions, handle)}`
+export const groupPortKey = (
+  node: Pick<Node, 'id'>,
+  handle: string,
+  direction: GroupPortDirection
+) => `${node.id}::${exposureKey(direction, handle)}`
 
 /**
  * Returns the lock on a handle of the open group level, if it still applies.
@@ -62,26 +54,34 @@ export const groupPortKey = (node: Node, handle: string) =>
 export function groupPortLock<Lock extends { port: string }>(
   locks: Record<string, Lock> | undefined,
   node: Node,
-  handle: string
+  handle: string,
+  direction: GroupPortDirection
 ): Lock | undefined {
-  const lock = locks?.[groupPortKey(node, handle)]
+  const lock = locks?.[groupPortKey(node, handle, direction)]
   // A locked handle always carries the mark of its port; without it the key belongs to a removed node whose id was reused.
-  return lock && getGroupExposure(node, handle) === lock.port ? lock : undefined
+  return lock && getGroupExposure(node, handle, direction) === lock.port
+    ? lock
+    : undefined
 }
 
-export function getGroupExposure(node: Node, handle: string) {
+export function getGroupExposure(
+  node: Node,
+  handle: string,
+  direction: GroupPortDirection
+) {
   return (node as ExposedNode).data.group_exposure?.[
-    exposureKey(node.data as NodeDefinitions, handle)
+    exposureKey(direction, handle)
   ]
 }
 
 export function setGroupExposure(
   node: Node,
   handle: string,
-  value: string | undefined
+  value: string | undefined,
+  direction: GroupPortDirection
 ): Node {
   const group_exposure = { ...(node as ExposedNode).data.group_exposure }
-  const key = exposureKey(node.data as NodeDefinitions, handle)
+  const key = exposureKey(direction, handle)
   if (value === undefined) delete group_exposure[key]
   else group_exposure[key] = value
   return { ...node, data: { ...node.data, group_exposure } }
@@ -89,12 +89,17 @@ export function setGroupExposure(
 
 export const connectionPorts = (connection: Connection | Edge) =>
   [
-    [connection.source, edgeHandle(connection, 'source')],
-    [connection.target, edgeHandle(connection, 'target')],
+    [connection.source, edgeHandle(connection, 'source'), 'outputs'],
+    [connection.target, edgeHandle(connection, 'target'), 'inputs'],
   ] as const
 
-export function groupPortUses(edges: Edge[], nodeId: string, handle: string) {
-  const side = directionFor(handle) === 'outputs' ? 'source' : 'target'
+export function groupPortUses(
+  edges: Edge[],
+  nodeId: string,
+  handle: string,
+  direction: GroupPortDirection
+) {
+  const side = direction === 'outputs' ? 'source' : 'target'
   return edges.filter(
     (edge) => edge[side] === nodeId && edgeHandle(edge, side) === handle
   ).length
@@ -113,20 +118,14 @@ export function explicitGroupExposure(
         GroupPortDirection,
         string,
       ]
-      const prefix = direction.slice(0, -1)
-      const handle = named.startsWith('parameter-')
-        ? named
-        : data[direction]
-            .map((_, i) => `${prefix}-${i}`)
-            .find((candidate) => exposureKey(data, candidate) === encoded)
-      if (!handle) continue
-      const used = groupPortUses(edges, node.id, handle)
+      const handle = named
+      const used = groupPortUses(edges, node.id, handle, direction)
       if (
         direction === 'outputs'
           ? isShareableGroupOutput(data, handle, used)
           : !used
       )
-        exposed.set(`${node.id}::${handle}`, id)
+        exposed.set(groupPortKey(node, handle, direction), id)
     }
   }
   return exposed
@@ -149,15 +148,16 @@ export function clearConnectedExposures(
   )
   return nodes.map((node) =>
     connectionPorts(connection).reduce(
-      (current, [id, handle]) =>
+      (current, [id, handle, direction]) =>
         id === current.id &&
-        getGroupExposure(current, handle) !== undefined &&
-        !isShareableGroupOutput(
-          current.data as NodeDefinitions,
-          handle,
-          1 + groupPortUses(others, id, handle)
-        )
-          ? setGroupExposure(current, handle, undefined)
+        getGroupExposure(current, handle, direction) !== undefined &&
+        (direction === 'inputs' ||
+          !isShareableGroupOutput(
+            current.data as NodeDefinitions,
+            handle,
+            1 + groupPortUses(others, id, handle, direction)
+          ))
+          ? setGroupExposure(current, handle, undefined, direction)
           : current,
       node
     )

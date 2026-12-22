@@ -1,3 +1,5 @@
+import { portName } from './handleIds'
+import { groupPortKey } from './groupExposure'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import {
@@ -108,7 +110,11 @@ const consumer = canvasNode('consumer', {
 const connect = (source: string, target: string, targetHandle: string) =>
   isValidConnection({
     source,
-    sourceHandle: 'output-0',
+    sourceHandle: portName(
+      nodes.find((item) => item.id === source)!.data as NodeDefinitions,
+      'outputs',
+      0
+    ),
     target,
     targetHandle,
   })
@@ -149,8 +155,9 @@ describe('isValidConnection', () => {
     // Entering a group marks every locked handle with the port it exposes.
     const source = setGroupExposure(
       unmarked,
-      'output-0',
-      'flow'
+      'out',
+      'flow',
+      'outputs'
     ) as typeof unmarked
     nodes = [
       source,
@@ -161,7 +168,7 @@ describe('isValidConnection', () => {
     const spy = vi.spyOn(graphStackState, 'getTopContext').mockReturnValue({
       ...context,
       lockedGroupPorts: {
-        [groupPortKey(source, 'output-0')]: {
+        [groupPortKey(source, 'out', 'outputs')]: {
           direction: 'outputs',
           port: 'flow',
           reserved: 1,
@@ -169,17 +176,17 @@ describe('isValidConnection', () => {
       },
     })
     try {
-      expect(connect('producer', 'a', 'input-0')).toBe(true)
+      expect(connect('producer', 'a', 'field')).toBe(true)
       edges = [
         {
           id: 'inner',
           source: 'producer',
-          sourceHandle: 'output-0',
+          sourceHandle: 'out',
           target: 'a',
-          targetHandle: 'input-0',
+          targetHandle: 'field',
         },
       ]
-      expect(connect('producer', 'b', 'input-0')).toBe(false)
+      expect(connect('producer', 'b', 'field')).toBe(false)
     } finally {
       spy.mockRestore()
     }
@@ -236,7 +243,7 @@ describe('isValidConnection', () => {
   })
 
   it('accepts a family output into an ordinary input of the same type', () => {
-    expect(connect('family', 'consumer', 'input-0')).toBe(true)
+    expect(connect('family', 'consumer', 'value')).toBe(true)
   })
 
   it('accepts a literal into a primitive value port and rejects a computed output', () => {
@@ -247,8 +254,8 @@ describe('isValidConnection', () => {
         is_valid: true,
       })
     )
-    expect(connect('literal', 'primitive', 'input-0')).toBe(true)
-    expect(connect('norm', 'primitive', 'input-0')).toBe(false)
+    expect(connect('literal', 'primitive', 'value')).toBe(true)
+    expect(connect('norm', 'primitive', 'value')).toBe(false)
   })
 
   it('enforces value input rules through nested groups and on import', async () => {
@@ -268,8 +275,14 @@ describe('isValidConnection', () => {
         [canvasNode('0', data)],
         [],
         new Map([
-          ['0::input-0', 'level'],
-          ['0::output-0', 'out'],
+          [
+            groupPortKey({ id: '0' }, portName(data, 'inputs', 0), 'inputs'),
+            'level',
+          ],
+          [
+            groupPortKey({ id: '0' }, portName(data, 'outputs', 0), 'outputs'),
+            'out',
+          ],
         ])
       )
     const group = wrap(wrap(definition))
@@ -298,9 +311,9 @@ describe('isValidConnection', () => {
       canvasNode('plain', wrap(primitive({ value: leaf('1') })))
     )
     for (const source of ['literal', 'wrapped', 'config', 'runtime'])
-      expect(connect(source, 'group', 'input-0')).toBe(true)
-    expect(connect('norm', 'group', 'input-0')).toBe(false)
-    expect(connect('runtime', 'plain', 'input-0')).toBe(false)
+      expect(connect(source, 'group', 'level')).toBe(true)
+    expect(connect('norm', 'group', 'level')).toBe(false)
+    expect(connect('runtime', 'plain', 'value')).toBe(false)
     const [, invalid] = validateGraphData(
       {
         ...group.value,
@@ -339,9 +352,9 @@ describe('isValidConnection', () => {
       ),
       canvasNode('plain', primitive({ value: leaf('2') }))
     )
-    expect(connect('stage', 'evaluated', 'input-0')).toBe(true)
-    expect(connect('stage', 'plain', 'input-0')).toBe(false)
-    expect(connect('stage', 'consumer', 'input-0')).toBe(false)
+    expect(connect('stage', 'evaluated', 'value')).toBe(true)
+    expect(connect('stage', 'plain', 'value')).toBe(false)
+    expect(connect('stage', 'consumer', 'value')).toBe(false)
   })
 })
 
@@ -430,31 +443,31 @@ describe('declared port limits', () => {
       {
         id: 'in',
         source: 'first',
-        sourceHandle: 'output-0',
+        sourceHandle: 'File',
         target: 'stage',
-        targetHandle: 'input-0',
+        targetHandle: 'File',
       },
       {
         id: 'transfer-in',
         source: 'first',
-        sourceHandle: 'output-0',
+        sourceHandle: 'File',
         target: 'transfer',
-        targetHandle: 'input-0',
+        targetHandle: 'File',
       },
       {
         id: 'out',
         source: 'stage',
-        sourceHandle: 'output-0',
+        sourceHandle: 'File',
         target: 'output',
-        targetHandle: 'input-0',
+        targetHandle: 'File',
       },
     ]
     clearConnectionCache()
-    expect(connect('second', 'stage', 'input-0')).toBe(true)
-    expect(connect('first', 'stage', 'input-0')).toBe(false)
-    expect(connect('another', 'output', 'input-0')).toBe(false)
-    expect(connect('second', 'transfer', 'input-0')).toBe(false)
-    expect(connect('stage', 'another', 'input-0')).toBe(false)
+    expect(connect('second', 'stage', 'File')).toBe(true)
+    expect(connect('first', 'stage', 'File')).toBe(false)
+    expect(connect('another', 'output', 'File')).toBe(false)
+    expect(connect('second', 'transfer', 'File')).toBe(false)
+    expect(connect('stage', 'another', 'File')).toBe(false)
   })
 })
 
@@ -501,12 +514,12 @@ describe('isValidConnection with a function output_type and bases', () => {
   })
 
   it('accepts the output_type and refuses its base', () => {
-    expect(connect('function', 'derived', 'input-0')).toBe(true)
-    expect(connect('function', 'base', 'input-0')).toBe(false)
+    expect(connect('function', 'derived', 'value')).toBe(true)
+    expect(connect('function', 'base', 'value')).toBe(false)
   })
 
   it('accepts the output_type and refuses its base from a family', () => {
-    expect(connect('functionFamily', 'derived', 'input-0')).toBe(true)
-    expect(connect('functionFamily', 'base', 'input-0')).toBe(false)
+    expect(connect('functionFamily', 'derived', 'value')).toBe(true)
+    expect(connect('functionFamily', 'base', 'value')).toBe(false)
   })
 })

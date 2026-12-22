@@ -18,9 +18,10 @@ import {
   type SubGraphNodeDefinition,
   type GroupPortDirection,
 } from '../types/nodeTypes'
+import { groupPortKey } from './groupExposure'
 import { parseGraphToProtocol } from './graphParser'
 import { getRegistryBackend } from '../stores/registryStore.svelte'
-import { edgeHandle, handleIdToIndex, parameterHandle } from './handleIds'
+import { edgeHandle, portName, portIndex, parameterHandle } from './handleIds'
 import {
   parameterExposureArgument,
   parameterInputExposures,
@@ -69,54 +70,26 @@ export function isShareableGroupOutput(
   used: number
 ): boolean {
   if (handle.startsWith('parameter-output-')) return true
-  if (!handle.startsWith('output-')) return false
-  const argument = data.outputs[handleIdToIndex(handle)]
+  const argument = data.outputs[portIndex(data, 'outputs', handle)]
   const limit = data.arguments[argument]?.max_connections
   return argument !== undefined && (limit == null || used < limit)
 }
 
-export function portId(
-  data: NodeDefinitions,
-  direction: GroupPortDirection,
-  handle: string
-): string | undefined {
-  if (handle.startsWith(`parameter-${direction.slice(0, -1)}-`)) return handle
-  const index = handleIdToIndex(handle)
-  const argument = data[direction][index]
-  if (argument === -1) return 'self'
-  if (argument === undefined) return undefined
-  const definition = data.arguments[argument]
-  return (
-    ('group_ports' in data
-      ? data.group_ports?.[direction][index]
-      : undefined) ??
-    definition?.port_id ??
-    definition?.name ??
-    `arg-${argument}`
-  )
-}
-
+/** Resolve each bound child by its stable node identity. The endpoint already names its handle. */
 export function internalGroupHandles(
   nodes: Node[],
   definition: SubGraphNodeDefinition
-): HandleMaps['networkInputToInternalHandle'][] {
+) {
   return (['inputs', 'outputs'] as const).map((direction) => {
-    const endpoints: HandleMaps['networkInputToInternalHandle'] = {}
+    const endpoints: Record<string, { nodeId: string; handleId: string }> =
+      Object.create(null)
     definition.group_bindings?.[direction].forEach((endpoint, index) => {
       const node = nodes.find(
         ({ id, data }) => (data.stable_id ?? id) === endpoint.node
       )
-      if (!node) return
-      const data = node.data as NodeDefinitions
-      const handles = data[direction].map(
-        (_, i) => `${direction.slice(0, -1)}-${i}`
-      )
-      const handle = endpoint.port.startsWith('parameter-')
-        ? endpoint.port
-        : handles.find(
-            (candidate) => portId(data, direction, candidate) === endpoint.port
-          )
-      if (handle) endpoints[index] = { nodeId: node.id, handleId: handle }
+      const port = definition.group_ports?.[direction][index]
+      if (node && port)
+        endpoints[port] = { nodeId: node.id, handleId: endpoint.port }
     })
     return endpoints
   })
@@ -175,11 +148,11 @@ export function groupInterface(
       const data = node.data as NodeDefinitions
       const endpoint = {
         node: data.stable_id ?? nodeId,
-        port: portId(data, direction, handleId)!,
+        port: handleId,
       }
       return {
         id:
-          exposed?.get(`${nodeId}::${handleId}`) ||
+          exposed?.get(groupPortKey({ id: nodeId }, handleId, direction)) ||
           JSON.stringify([endpoint.node, endpoint.port]),
         endpoint,
       }
@@ -290,13 +263,13 @@ export const analyzeNetworkBoundary = (
 
   for (const node of sortedNodes) {
     const nodeData = node.data as NodeDefinitions
-    const visible = (handle: string) =>
-      !exposed || exposed.has(`${node.id}::${handle}`)
+    const visible = (handle: string, direction: GroupPortDirection) =>
+      !exposed || exposed.has(groupPortKey(node, handle, direction))
 
     // Check for free inputs
     if (nodeData.inputs && Array.isArray(nodeData.inputs)) {
       nodeData.inputs.forEach((argIndex, inputIndex) => {
-        const targetHandle = `input-${inputIndex}`
+        const targetHandle = portName(nodeData, 'inputs', inputIndex)
         const isConnected = currentEdges.some(
           (edge) =>
             edge.target === node.id && edge.targetHandle === targetHandle
@@ -304,7 +277,7 @@ export const analyzeNetworkBoundary = (
 
         if (
           !isConnected &&
-          visible(targetHandle) &&
+          visible(targetHandle, 'inputs') &&
           nodeData.arguments &&
           nodeData.arguments[argIndex]
         ) {
@@ -332,14 +305,14 @@ export const analyzeNetworkBoundary = (
     // Check for free outputs
     if (nodeData.outputs && Array.isArray(nodeData.outputs)) {
       nodeData.outputs.forEach((argIndex, outputIndex) => {
-        const sourceHandle = `output-${outputIndex}`
+        const sourceHandle = portName(nodeData, 'outputs', outputIndex)
         const used = currentEdges.filter(
           (edge) =>
             edge.source === node.id &&
             edgeHandle(edge, 'source') === sourceHandle
         ).length
         if (
-          visible(sourceHandle) &&
+          visible(sourceHandle, 'outputs') &&
           (!used || exposed) &&
           isShareableGroupOutput(nodeData, sourceHandle, used)
         ) {
@@ -409,7 +382,7 @@ export const analyzeNetworkBoundary = (
       const isConnected = currentEdges.some(
         (edge) => edge.target === node.id && edge.targetHandle === handle
       )
-      if (!isConnected && visible(handle)) {
+      if (!isConnected && visible(handle, 'inputs')) {
         registerFreeParameterPort(
           node.id,
           parameterExposureArgument(exposure),
@@ -423,7 +396,7 @@ export const analyzeNetworkBoundary = (
       const isConnected = currentEdges.some(
         (edge) => edge.source === node.id && edge.sourceHandle === handle
       )
-      if (visible(handle) && (!isConnected || exposed)) {
+      if (visible(handle, 'outputs') && (!isConnected || exposed)) {
         registerFreeParameterPort(
           node.id,
           parameterExposureArgument(exposure),
@@ -488,8 +461,9 @@ export const analyzeNetworkBoundary = (
         }
       }
       conn.inputHandles.forEach((handle) => {
-        internalHandleToNetworkInput[`${conn.nodeId}::${handle}`] =
-          networkInputHandleIndex
+        internalHandleToNetworkInput[
+          groupPortKey({ id: conn.nodeId }, handle, 'inputs')
+        ] = networkInputHandleIndex
       })
     }
 
@@ -507,8 +481,9 @@ export const analyzeNetworkBoundary = (
         }
       }
       conn.outputHandles.forEach((handle) => {
-        internalHandleToNetworkOutput[`${conn.nodeId}::${handle}`] =
-          networkOutputHandleIndex
+        internalHandleToNetworkOutput[
+          groupPortKey({ id: conn.nodeId }, handle, 'outputs')
+        ] = networkOutputHandleIndex
       })
     }
   })

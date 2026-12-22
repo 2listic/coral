@@ -109,6 +109,7 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
+  import { portName } from '../../graph/handleIds'
   import { groupLiteral } from '../../graph/groupLiteral'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
@@ -606,7 +607,10 @@
       ? data.inputs.map((_, index) => {
           const field = groupLiteral(data, index)
           if (!field) return
-          const source = primitiveValueSource(id, `input-${index}`)
+          const source = primitiveValueSource(
+            id,
+            portName(data, 'inputs', index)
+          )
           return {
             name: groupInputLabels[index]?.label ?? field.name,
             value: field.value,
@@ -866,7 +870,7 @@
       {/each}
 
       {#each data.inputs as i, index (index)}
-        {@const isValueInput = valueHandle === `input-${index}`}
+        {@const isValueInput = valueHandle === portName(data, 'inputs', index)}
         {@const groupEditor = groupEditors[index]}
         <div
           class="port-label input-port"
@@ -874,7 +878,7 @@
         >
           <GroupPortHandle
             nodeId={id}
-            id={`input-${index}`}
+            id={portName(data, 'inputs', index)}
             type="target"
             position={Position.Left}
             portType={inputPortTypes(i, index).join(' | ')}
@@ -923,7 +927,7 @@
         >
           <GroupPortHandle
             nodeId={id}
-            id={`output-${index}`}
+            id={portName(data, 'outputs', index)}
             type="source"
             position={Position.Right}
             portType={output?.types.join(' | ') ?? ''}

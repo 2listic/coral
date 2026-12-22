@@ -59,7 +59,7 @@ import { type Node, type Edge, Position } from '@xyflow/svelte'
 import { buildExportMeta } from './exportMeta'
 import { defaultNodePosition, topLeftNodePosition } from './nodePlacement'
 import {
-  handleIdToIndex,
+  portIndex,
   parameterHandlePath,
   protocolEdgeHandles,
 } from './handleIds'
@@ -108,7 +108,7 @@ async function loadNormalizedGraph(
 
   // Resolve the new canvas before replacing the current workflow.
   const xyflowNodes = nodesFromProtocolToFlow(nodes)
-  const xyFlowEdges = edgesFromProtocolToFlow(edges)
+  const xyFlowEdges = edgesFromProtocolToFlow(edges, xyflowNodes)
 
   // Reset then load (ensures UI updates correctly)
   setNodes([])
@@ -202,9 +202,10 @@ export function normalizeGroups(
       resolved[id] = { ...node, value }
       continue
     }
+    const childNodes = nodesFromProtocolToFlow(children, lookup)
     const boundary = groupInterface(
-      nodesFromProtocolToFlow(children, lookup),
-      edgesFromProtocolToFlow(workflow.edges)
+      childNodes,
+      edgesFromProtocolToFlow(workflow.edges, childNodes)
     )
     // Keep positional parent handles on their original arguments if discovery
     // has since added ports, e.g. a primitive's optional value input.
@@ -518,11 +519,20 @@ const mergeNodeData = (
  * @param {Object.<string, NetworkEdge>} edges - Dictionary of edges keyed by edge ID
  * @returns {Edge[]} Array of edges formatted for the flow editor
  */
-export const edgesFromProtocolToFlow = (edges: {
-  [id: string]: NetworkEdge
-}): Edge[] => {
+export const edgesFromProtocolToFlow = (
+  edges: {
+    [id: string]: NetworkEdge
+  },
+  nodes: Node[]
+): Edge[] => {
+  const definitions = Object.fromEntries(
+    nodes.map(({ id, data }) => [id, data as NodeDefinitions])
+  )
   return Object.values(edges).map((edge) => {
-    const { sourceHandle, targetHandle } = protocolEdgeHandles(edge)
+    const { sourceHandle, targetHandle } = protocolEdgeHandles(
+      edge,
+      definitions
+    )
     return {
       id: `xy-edge__${edge.source}${sourceHandle}-${edge.target}${targetHandle}`,
       source: edge.source.toString(),
@@ -640,7 +650,7 @@ export const validateGraphData = (
     }
 
     // Only ordinary ports and native parameter files allow widening.
-    const handles = protocolEdgeHandles(edge)
+    const handles = protocolEdgeHandles(edge, nodeDataById)
     const exact = isConfigurationInput(targetNodeData, handles.targetHandle)
     if (
       exact &&
@@ -666,8 +676,16 @@ export const validateGraphData = (
       })
       return
     }
-    const offered = selectionDomain(sourceNodeData, handles.sourceHandle)
-    const accepted = selectionDomain(targetNodeData, handles.targetHandle)
+    const offered = selectionDomain(
+      sourceNodeData,
+      handles.sourceHandle,
+      'outputs'
+    )
+    const accepted = selectionDomain(
+      targetNodeData,
+      handles.targetHandle,
+      'inputs'
+    )
     if (
       accepted
         ? !acceptsSelection(offered, accepted)
@@ -804,16 +822,32 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
     return acc
   }, {})
 
+  const definitions = new Map(
+    concreteNodes.map(({ id, data }) => [id, data as NodeDefinitions])
+  )
   const edgesGraph = edges.reduce<NetworkEdges>((acc, obj, index) => {
     const sourceHandle = obj.sourceHandle as string
     const targetHandle = obj.targetHandle as string
-    const sourceOutput = handleIdToIndex(sourceHandle)
-    const targetInput = handleIdToIndex(targetHandle)
+    const sourceOutput = portIndex(
+      definitions.get(obj.source)!,
+      'outputs',
+      sourceHandle
+    )
+    const targetInput = portIndex(
+      definitions.get(obj.target)!,
+      'inputs',
+      targetHandle
+    )
+    if (
+      (sourceOutput < 0 && !parameterHandlePath(sourceHandle)) ||
+      (targetInput < 0 && !parameterHandlePath(targetHandle))
+    )
+      throw new Error(`Unknown endpoint in ${obj.id}.`)
     acc[index] = {
       source: parseInt(obj.source),
       target: parseInt(obj.target),
-      ...(Number.isNaN(sourceOutput) ? {} : { source_output: sourceOutput }),
-      ...(Number.isNaN(targetInput) ? {} : { target_input: targetInput }),
+      ...(sourceOutput < 0 ? {} : { source_output: sourceOutput }),
+      ...(targetInput < 0 ? {} : { target_input: targetInput }),
       ...(parameterHandlePath(sourceHandle)
         ? { source_handle: sourceHandle }
         : {}),

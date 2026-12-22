@@ -13,7 +13,7 @@ import {
   groupPortUses,
   setGroupExposure,
 } from './groupExposure'
-import { edgeHandle, handleIdToIndex, parameterHandlePath } from './handleIds'
+import { edgeHandle, parameterHandlePath } from './handleIds'
 import {
   createNetworkNodeDefinition,
   internalGroupHandles,
@@ -96,36 +96,23 @@ export function stageInterface(
   }
 }
 
-/**
- * Moves the parent's edges into a stage to the stage's rebuilt inputs.
- * @param edges - Parent canvas edges (snapshots; changed in place).
- * @param ownerId - Canvas id of the stage on the parent canvas.
- * @param before - The stage's data before the rebuild.
- * @param after - The rebuilt interface from {@link stageInterface}.
- * @returns The same edges, with stage-input handles renumbered.
- * @throws {Error} If an edge reaches a stage input that is no longer marked.
- */
+/** Stage labels are stable. Reject removal of a connected input. */
 export function remapStageEdges(
   edges: Edge[],
   ownerId: string,
   before: SubGraphNodeDefinition,
   after: StageInterface
-): Edge[] {
-  const previous = before.stage_inputs ?? {}
+) {
   for (const edge of edges) {
     if (edge.target !== ownerId) continue
     const handle = edgeHandle(edge, 'target')
-    if (!handle?.startsWith('input-')) continue
-    const arg = before.arguments[before.inputs[handleIdToIndex(handle)]]
-    if (!arg || !isStageArgument(arg, previous)) continue
-    const next = after.inputs.findIndex(
-      (index) => after.arguments[index]?.port_id === arg.port_id
+    if (
+      Object.hasOwn(before.stage_inputs ?? {}, handle) &&
+      !Object.hasOwn(after.stage_inputs ?? {}, handle)
     )
-    if (next < 0)
       throw new Error(
-        `Restore the stage input ${arg.port_id} before leaving: it is connected on the parent canvas.`
+        `Restore the stage input ${handle} before leaving: it is connected on the parent canvas.`
       )
-    edge.targetHandle = `input-${next}`
   }
   return edges
 }
@@ -150,29 +137,26 @@ export function enterStageInputs(
   const locked: NonNullable<GraphContext['lockedGroupPorts']> = {}
   const [handles] = internalGroupHandles(nodes, {
     ...data,
+    group_ports: { inputs: entries.map(([label]) => label), outputs: [] },
     group_bindings: {
       inputs: entries.map(([, endpoint]) => endpoint),
       outputs: [],
     },
   })
   let marked = nodes
-  entries.forEach(([label], i) => {
-    const endpoint = handles[i]
+  entries.forEach(([label]) => {
+    const endpoint = handles[label]
     if (!endpoint) return
-    const outer = data.inputs.findIndex(
-      (index) => data.arguments[index]?.port_id === label
-    )
-    const reserved =
-      outer < 0 ? 0 : groupPortUses(parentEdges, owner.id, `input-${outer}`)
+    const reserved = groupPortUses(parentEdges, owner.id, label, 'inputs')
     marked = marked.map((node) => {
       if (node.id !== endpoint.nodeId) return node
       if (reserved)
-        locked[groupPortKey(node, endpoint.handleId)] = {
+        locked[groupPortKey(node, endpoint.handleId, 'inputs')] = {
           direction: 'inputs',
           port: label,
           reserved,
         }
-      return setGroupExposure(node, endpoint.handleId, label)
+      return setGroupExposure(node, endpoint.handleId, label, 'inputs')
     })
   })
   return { nodes: marked, locked }

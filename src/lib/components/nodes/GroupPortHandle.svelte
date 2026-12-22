@@ -2,13 +2,12 @@
   import { Handle, Position } from '@xyflow/svelte'
   import './group-port-handle.css'
   import {
-    directionFor,
     getGroupExposure,
     groupPortLock,
     setGroupExposure,
   } from '../../graph/groupExposure'
-  import { edgeHandle } from '../../graph/handleIds'
-  import { isShareableGroupOutput, portId } from '../../graph/networkNode'
+  import { edgeHandle, widgetHandle } from '../../graph/handleIds'
+  import { isShareableGroupOutput } from '../../graph/networkNode'
   import { getEdges, getNodes, setNodes } from '../../stores/nodes.svelte'
   import {
     graphHistoryState,
@@ -38,9 +37,9 @@
   const context = $derived(graphStackState.getTopContext())
   const node = $derived(getNodes().find((item) => item.id === nodeId))
   const nodeData = $derived(node?.data as NodeDefinitions | undefined)
-  const stableId = $derived(nodeData && portId(nodeData, directionFor(id), id))
+  const direction = $derived(type === 'source' ? 'outputs' : 'inputs')
   const locked = $derived(
-    node && groupPortLock(context?.lockedGroupPorts, node, id)
+    node && groupPortLock(context?.lockedGroupPorts, node, id, direction)
   )
   const used = $derived(
     getEdges().filter(
@@ -73,7 +72,9 @@
   )
   const exposed = $derived(
     Boolean(
-      node && !blockedByInternalEdge && getGroupExposure(node, id) !== undefined
+      node &&
+        !blockedByInternalEdge &&
+        getGroupExposure(node, id, direction) !== undefined
     )
   )
   const showExposure = $derived(
@@ -84,13 +85,18 @@
     if (!togglable) return
     event.stopPropagation()
     event.preventDefault()
-    if (!node || !nodeData || !stableId || reason) return
+    if (!node || !nodeData || reason) return
     graphHistoryState.checkpoint()
-    const externalId = JSON.stringify([nodeData.stable_id ?? nodeId, stableId])
+    const externalId = JSON.stringify([nodeData.stable_id ?? nodeId, id])
     setNodes(
       getNodes().map((item) =>
         item.id === nodeId
-          ? setGroupExposure(item, id, exposed ? undefined : externalId)
+          ? setGroupExposure(
+              item,
+              id,
+              exposed ? undefined : externalId,
+              direction
+            )
           : item
       )
     )
@@ -98,7 +104,7 @@
 </script>
 
 <Handle
-  {id}
+  id={widgetHandle(id)}
   {type}
   {position}
   class={[
@@ -108,7 +114,7 @@
   title={showExposure
     ? [
         exposed ? 'Exposed on parent' : 'Internal port',
-        `ID: ${stableId ?? id}`,
+        `ID: ${id}`,
         `Type: ${portType}`,
         tooltip,
         togglable ? (reason ?? 'Double-click to change exposure.') : undefined,
@@ -117,7 +123,7 @@
         .join('\n')
     : tooltip}
   aria-label={showExposure
-    ? `${exposed ? 'Exposed' : 'Internal'} port ${stableId ?? id}, ${portType}`
+    ? `${exposed ? 'Exposed' : 'Internal'} port ${id}, ${portType}`
     : undefined}
   tabindex={togglable ? 0 : undefined}
   ondblclick={toggle}

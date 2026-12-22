@@ -9,7 +9,7 @@ import {
   type ParameterPortType,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { handleIdToIndex, parameterHandlePath } from '../graph/handleIds'
+import { portIndex, parameterHandlePath } from '../graph/handleIds'
 import {
   isBooleanParameter,
   isParameterLeaf,
@@ -49,9 +49,10 @@ export const configurationInputPath = (
 ): string[] | undefined => {
   const port = parameterHandlePath(handle)
   if (port) return port.direction === 'input' ? port.path : undefined
-  if (!handle?.startsWith('input-')) return undefined
-  return data.arguments?.[data.inputs?.[handleIdToIndex(handle)] ?? -1]
-    ?.configuration_path
+  if (!handle) return undefined
+  return data.arguments?.[
+    data.inputs?.[portIndex(data, 'inputs', handle)] ?? -1
+  ]?.configuration_path
 }
 
 /** Returns the frontend port type implied by a parameter template description. */
@@ -96,12 +97,13 @@ export function parameterExposureForField(
     leaf.editor?.port_type ??
     (choices
       ? 'selection'
-      : previous?.type ??
+      : (previous?.type ??
         (isBooleanParameter(leaf)
           ? 'bool'
           : leaf.editor
-            ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ?? 'string')
-            : parameterPortType(leaf.pattern_description)))
+            ? ({ integer: 'int', number: 'double' }[leaf.editor.kind] ??
+              'string')
+            : parameterPortType(leaf.pattern_description))))
   return {
     path: [...path],
     ...(choices && { choices: [...choices] }),

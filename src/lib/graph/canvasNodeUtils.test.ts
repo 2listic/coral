@@ -99,14 +99,15 @@ describe('canvasNodeUtils', () => {
     }
     const start = {
       nodeId: '1',
-      handleId: 'output-0',
+      handleId: 'file',
       handleType: 'source' as const,
     }
     const node = { id: '1', position: { x: 0, y: 0 }, data: producer }
     expect(
       compatibleNodeOptionLabel({
         nodeDefinition: producer,
-        handleId: 'output-0',
+        handleId: 'file',
+        direction: 'outputs',
         argumentName: producer.arguments[0].name,
       })
     ).toBe('Write integer to file (File)')
@@ -182,7 +183,7 @@ describe('canvasNodeUtils', () => {
       ],
     }
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { nodeId: '1', handleId: 'caption', handleType: 'source' },
       { id: '1', position: { x: 0, y: 0 }, data: source },
       [destination]
     )
@@ -236,7 +237,7 @@ describe('canvasNodeUtils', () => {
       },
     }
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { nodeId: '1', handleId: 'Selected value', handleType: 'source' },
       { id: '1', position: { x: 0, y: 0 }, data: source },
       [destination]
     )
@@ -258,7 +259,7 @@ describe('canvasNodeUtils', () => {
       ),
     }
 
-    expect(getOutputTypeAndName(sourceNode, 'output-0')).toEqual({
+    expect(getOutputTypeAndName(sourceNode, 'triangulation')).toEqual({
       connectionType: 'dealii::Triangulation<2, 2>',
       connectionName: 'triangulation',
     })
@@ -276,7 +277,7 @@ describe('canvasNodeUtils', () => {
       },
     }
 
-    expect(getOutputTypeAndName(sourceNode, 'output-0')).toEqual({
+    expect(getOutputTypeAndName(sourceNode, 'self')).toEqual({
       connectionType: 'dealii::FiniteElement<2, 2> | dealii::FE_Q<2, 2>',
       connectionTypes: ['dealii::FiniteElement<2, 2>', 'dealii::FE_Q<2, 2>'],
       connectionName: 'my_fe',
@@ -306,7 +307,7 @@ describe('canvasNodeUtils', () => {
       inputs: [0],
       outputs: [],
     }
-    const outputInfo = getOutputTypeAndName(sourceNode, 'output-0')
+    const outputInfo = getOutputTypeAndName(sourceNode, 'self')
 
     expect(outputInfo?.connectionTypes).toEqual(['Base', 'Root', 'Derived'])
     expect(
@@ -342,7 +343,7 @@ describe('canvasNodeUtils', () => {
       },
     }
 
-    expect(getOutputTypeAndName(sourceNode, 'output-0')).toEqual({
+    expect(getOutputTypeAndName(sourceNode, 'self')).toEqual({
       connectionType: 'ImmersX::FiniteElementSpaceView<2,2>',
       connectionName:
         'Finite element space::std::function<Space(const Problem &)>',
@@ -381,7 +382,7 @@ describe('canvasNodeUtils', () => {
       output_type: 'ImmersX::Field<2,2,Scalar>',
     }
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: '1', handleId: 'output-0', handleType: 'source' },
+      { nodeId: '1', handleId: 'self', handleType: 'source' },
       sourceNode,
       [scalarFieldNode, baseConsumerNode] as unknown as NodeDefinitions[]
     )
@@ -404,7 +405,7 @@ describe('canvasNodeUtils', () => {
       data: { ...structuredClone(registry['int']), name: 'my_integer' },
     }
 
-    expect(getOutputTypeAndName(sourceNode, 'output-0')).toEqual({
+    expect(getOutputTypeAndName(sourceNode, 'self')).toEqual({
       connectionType: 'int',
       connectionName: 'my_integer',
     })
@@ -433,9 +434,9 @@ describe('canvasNodeUtils', () => {
         option.argumentName,
       ])
     ).toEqual([
-      ['LaplaceProblem::run<2>', 'input-2', 'rhs'],
-      ['LaplaceProblem::run<2>', 'input-3', 'preconditioner_name'],
-      ['LaplaceProblem::run<2>', 'input-4', 'output_dir'],
+      ['LaplaceProblem::run<2>', 'rhs', 'rhs'],
+      ['LaplaceProblem::run<2>', 'preconditioner_name', 'preconditioner_name'],
+      ['LaplaceProblem::run<2>', 'output_dir', 'output_dir'],
     ])
   })
 
@@ -473,7 +474,7 @@ describe('canvasNodeUtils', () => {
 
     expect(options).toHaveLength(1)
     expect(options[0].nodeDefinition).toBe(initializeParameters)
-    expect(options[0].handleId).toBe('input-0')
+    expect(options[0].handleId).toBe('input 0')
   })
 
   it('includes network nodes in compatibility results', () => {
@@ -506,7 +507,7 @@ describe('canvasNodeUtils', () => {
       data: structuredClone(registry['dealii::FE_Q<2, 2>']),
     }
 
-    expect(getInputTypeAndName(targetNode, 'input-0')).toEqual({
+    expect(getInputTypeAndName(targetNode, 'fe_degree')).toEqual({
       connectionType: Type.UNSIGNED_INT,
       connectionName: 'fe_degree',
     })
@@ -819,7 +820,7 @@ describe('canvasNodeUtils', () => {
     }
 
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: 'source', handleId: 'output-0', handleType: 'source' },
+      { nodeId: 'source', handleId: 'self', handleType: 'source' },
       sourceNode,
       [stringSpecialization, intSpecialization] as NodeDefinitions[]
     )
@@ -855,14 +856,14 @@ describe('canvasNodeUtils', () => {
     const source = createCanvasNode(integer, { x: 0, y: 0 })
     const start = {
       nodeId: source.id,
-      handleId: 'output-0',
+      handleId: 'self',
       handleType: 'source',
     } as const
     const resolved = resolveConnectionAndCompatibleNodes(start, source, [
       integer,
       published.bool,
     ])
-    const valueHandle = 'input-0'
+    const valueHandle = 'value'
 
     expect(resolved?.compatibleOptions).toMatchObject([
       { nodeDefinition: integer, handleId: valueHandle, argumentName: 'value' },
@@ -883,7 +884,7 @@ describe('canvasNodeUtils', () => {
     const integer = published.int
     const source = createCanvasNode({ ...integer, value: '5' }, { x: 0, y: 0 })
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: source.id, handleId: 'output-0', handleType: 'source' },
+      { nodeId: source.id, handleId: 'self', handleType: 'source' },
       source,
       [integer]
     )
@@ -931,7 +932,7 @@ describe('compatibleNodeOptionLabel', () => {
     expect(
       compatibleNodeOptionLabel({
         nodeDefinition: scalarField(2),
-        handleId: 'input-0',
+        handleId: 'space',
         argumentName: 'space',
       })
     ).toBe('Scalar field (space)')
@@ -945,7 +946,7 @@ describe('compatibleNodeOptionLabel', () => {
     expect(
       compatibleNodeOptionLabel({
         nodeDefinition: family,
-        handleId: 'input-0',
+        handleId: 'space',
         argumentName: 'space',
       })
     ).toBe('Field of scalars (space)')
@@ -956,7 +957,7 @@ describe('compatibleNodeOptionLabel', () => {
     expect(
       compatibleNodeOptionLabel({
         nodeDefinition: subnetwork,
-        handleId: 'input-0',
+        handleId: 'space',
         argumentName: null,
       })
     ).toBe(returnNodeName(subnetwork))
@@ -966,7 +967,7 @@ describe('compatibleNodeOptionLabel', () => {
     expect(
       compatibleNodeOptionLabel({
         nodeDefinition: scalarField(2),
-        handleId: 'input-0',
+        handleId: 'space',
         argumentName: 'Scalar field',
       })
     ).toBe('Scalar field')
@@ -976,7 +977,7 @@ describe('compatibleNodeOptionLabel', () => {
     expect(
       compatibleNodeOptionLabel({
         nodeDefinition: scalarField(2),
-        handleId: 'output-0',
+        handleId: 'self',
         argumentName: null,
       })
     ).toBe('Scalar field')

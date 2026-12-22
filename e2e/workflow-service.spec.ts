@@ -184,7 +184,9 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       name: 'Opened check',
       exact: true,
     })
-    await expect(configured.locator('[data-handleid="output-0"]')).toBeVisible()
+    await expect(
+      configured.locator('[data-handleid="parameters"]')
+    ).toBeVisible()
     await expect(
       configured.getByText('Parameters', { exact: true })
     ).toBeVisible()

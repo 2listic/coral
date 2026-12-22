@@ -639,7 +639,7 @@ describe('parameter-node graph persistence', () => {
       {
         id: 'input',
         source: '2',
-        sourceHandle: 'output-0',
+        sourceHandle: 'self',
         target: '1',
         targetHandle: inputHandle,
       },
@@ -648,7 +648,7 @@ describe('parameter-node graph persistence', () => {
         source: '1',
         sourceHandle: outputHandle,
         target: '3',
-        targetHandle: 'input-0',
+        targetHandle: 'value',
       },
     ] as any
 
@@ -663,7 +663,7 @@ describe('parameter-node graph persistence', () => {
     expect(graph.workflow.edges['0'].target_handle).toBe(inputHandle)
     expect(graph.workflow.edges['1'].source_handle).toBe(outputHandle)
 
-    const restoredEdges = edgesFromProtocolToFlow(graph.workflow.edges)
+    const restoredEdges = edgesFromProtocolToFlow(graph.workflow.edges, nodes)
     expect(restoredEdges[0].targetHandle).toBe(inputHandle)
     expect(restoredEdges[1].sourceHandle).toBe(outputHandle)
 
