@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { nodeColor } from '../colors'
   import type { Node as FlowNode } from '@xyflow/svelte'
   import type {
     SubGraphNodeDefinition,
@@ -77,7 +78,6 @@
     primitiveConfiguration,
   } from '../../parameters/primitiveConfiguration'
   import {
-    nodeColors,
     ConnectionType,
     NodeType,
     SELF,
@@ -202,11 +202,7 @@
       ? (data as SubGraphNodeDefinition).value?.linked_workflow
       : undefined
   )
-  let color = $derived(
-    link
-      ? 'var(--linked-workflow-border)'
-      : nodeColors[type as keyof typeof nodeColors]
-  )
+  let color = $derived(link ? 'var(--linked-workflow-border)' : nodeColor(type))
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -1093,7 +1089,6 @@
 
 <style>
   .custom-node {
-    --linked-workflow-border: #b45309;
     position: relative;
     padding: 15px;
     border-radius: 5px;
@@ -1107,28 +1102,24 @@
       background-color 0.18s ease;
   }
 
-  :global(.dark) .custom-node {
-    --linked-workflow-border: #fbbf24;
-  }
-
   .custom-node[data-run-state] {
-    --node-run-bg: #fff;
-    --ternary-color: #262626;
-    --secondary-color: #ebebeb;
+    --node-run-bg: var(--run-waiting-bg);
+    --ternary-color: var(--run-text);
+    --secondary-color: var(--run-secondary);
     color: var(--ternary-color);
     transition-property: box-shadow, border-color, filter;
   }
 
   .custom-node[data-run-state='running'] {
-    --node-run-bg: #ffe2bd;
+    --node-run-bg: var(--run-running-bg);
   }
 
   .custom-node[data-run-state='succeeded'] {
-    --node-run-bg: #d8f3dc;
+    --node-run-bg: var(--run-succeeded-bg);
   }
 
   .custom-node[data-run-state='failed'] {
-    --node-run-bg: #f6b0b0;
+    --node-run-bg: var(--run-failed-bg);
   }
 
   .run-status-description {
@@ -1193,7 +1184,7 @@
 
   .overload-status[data-status='resolved'],
   .overload-status[data-status='finalized'] {
-    --status-color: #8fd694;
+    --status-color: var(--status-ok-color);
   }
 
   .overload-status[data-status='finalized'] {
@@ -1201,7 +1192,7 @@
   }
 
   .overload-status[data-status='invalid'] {
-    --status-color: #ff8a80;
+    --status-color: var(--status-error-color);
   }
 
   .overload-action {
@@ -1293,16 +1284,15 @@
   }
 
   input.vtk-file-input {
-    background-color: var(--button-vtk-bg, #287f8f);
-    border-color: var(--button-vtk-bg, #287f8f);
-    color: white;
+    background-color: var(--button-vtk-bg);
+    border-color: var(--button-vtk-bg);
+    color: var(--button-vtk-text);
     font-family: monospace;
   }
 
   input.vtk-file-input:focus {
-    border-color: var(--button-vtk-hover, #35a5b8);
-    outline: 2px solid
-      color-mix(in srgb, var(--button-vtk-bg, #287f8f) 35%, transparent);
+    border-color: var(--button-vtk-hover);
+    outline: 2px solid color-mix(in srgb, var(--button-vtk-bg) 35%, transparent);
   }
 
   /* Inputs, passthrough guides, outputs; the middle column is empty, so

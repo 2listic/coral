@@ -7,7 +7,7 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: #188445;
+  background: var(--exposed-port-color);
 }
 .svelte-flow__handle.group-port-internal {
   width: 8px;

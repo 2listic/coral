@@ -138,22 +138,6 @@ export const HIDDEN_SIDEBAR_NODE_TYPES: NodeType[] = [
   NodeType.NETWORK,
 ]
 
-export const nodeColors = {
-  [NodeType.ELEMENTARY_CONSTRUCTOR]: 'yellowgreen',
-  [NodeType.EMPTY_CONSTRUCTOR]: 'gray',
-  [NodeType.CONSTRUCTOR]: 'gray',
-  [NodeType.ABSTRACT]: 'gray',
-  [NodeType.VOID_METHOD]: 'skyblue',
-  [NodeType.VOID_CONST_METHOD]: 'skyblue',
-  [NodeType.METHOD]: 'skyblue',
-  [NodeType.CONST_METHOD]: 'skyblue',
-  [NodeType.VOID_FUNCTION]: 'skyblue',
-  [NodeType.FUNCTION]: 'skyblue',
-  [NodeType.NETWORK]: 'darkorchid',
-  [NodeType.OVERLOAD]: 'skyblue',
-  [NodeType.PRIMITIVE]: 'yellowgreen',
-}
-
 /** Border colour of a string literal marked as a parameter file. */
 
 export enum Type {
