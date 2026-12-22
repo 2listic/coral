@@ -74,8 +74,10 @@ let documentScopes: Map<string, Record<string, unknown>> | undefined
 export const documentScope = (id?: string) =>
   id ? documentScopes?.get(id) : undefined
 
+export const rootCanvasRegistry = () => rootRegistry ?? bundledRegistry
+
 const activeRegistry = () =>
-  graphStackState.getTopContext()?.registry ?? rootRegistry ?? bundledRegistry
+  graphStackState.getTopContext()?.registry ?? rootCanvasRegistry()
 
 /** Registry snapshot for document I/O when the execution service is offline. */
 export function bundledEditorRegistry() {

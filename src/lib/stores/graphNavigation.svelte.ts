@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/svelte'
 import {
+  getEdgesSnapshot,
   getNodesSnapshot,
   setEdges,
   setNodes,
@@ -8,8 +9,7 @@ import {
 import {
   addNetworkNode,
   documentScope,
-  getAvailableNodes,
-  getNodeData,
+  rootCanvasRegistry,
   getNetworkNodeDefinition,
   isNodeInNetworkNodes,
   removeNetworkNode,
@@ -94,149 +94,27 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       throw new Error(`Node '${nodeId}' is not a subnetwork`)
     }
 
-    // Convert the subnetwork's stored protocol graph to @xyflow format.
-    const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
     const enclosing = graphStackState.getTopContext()
-    const enclosingRegistry = enclosing?.registry
-    const networkNodeData =
-      (backendNode || enclosingRegistry || targetNode.data.group_bindings) &&
-      targetNode.data.value
-        ? targetNode.data
-        : getNetworkNodeDefinition(targetNode.data.name)
-    let registry = enclosingRegistry
-    let linkedBackend = enclosing?.linkedBackend
-    const linked = targetNode.data.value?.linked_workflow?.backend_profile
-    if (linked) {
-      const generation = graphStackState.generation
-      const revision = graphHistoryState.revision
-      try {
-        const profile = await window.electron.workflow.inspectProfile(
-          linked.document
-        )
-        if (!profile)
-          throw new Error('The linked workflow profile is unavailable.')
-        if (
-          linked.digest &&
-          linked.digest !== profile.registry.__backend.configuration_digest
-        )
-          throw new Error('The linked workflow profile changed on disk.')
-        const definitions = canvasRegistry(profile.registry)
-        registry = {
-          nodes: {
-            ...Object.fromEntries(
-              getAvailableNodes().map((node) => [node.type, node])
-            ),
-            ...filterValidNodes(definitions)[0],
-          },
-          backend: registryBackend(definitions),
-        }
-        linkedBackend = profile
-      } catch (error) {
-        linkedBackend = {
-          error: errorMessage(
-            error,
-            'Could not open the linked workflow profile'
-          ),
-        }
-        toastState.add({ message: linkedBackend.error, type: 'error' })
-      }
-      if (
-        generation !== graphStackState.generation ||
-        revision !== graphHistoryState.revision ||
-        enclosing !== graphStackState.getTopContext()
-      )
-        return
-    }
-
-    // Snapshot the current canvas into the top of the stack before leaving.
-    graphStackState.syncCurrent()
-    if (backendNode) {
-      const document =
-        documentScope(targetNode.data.value?.editor_scope) ??
-        embeddedRegistry(getNodeData(targetNode.data.type))
-      if (!document)
-        throw new Error('Sync the parent registry to open the CORAL workflow')
-      registry = {
-        nodes: filterValidNodes(document)[0],
-        backend: registryBackend(document),
-      }
-    }
-    let nextNodes = nodesFromProtocolToFlow(
-      networkNodeData.value.workflow.nodes,
-      registry && ((type) => definitionInRegistry(registry.nodes, type))
-    )
-    const nextEdges = edgesFromProtocolToFlow(
-      networkNodeData.value.workflow.edges
-    )
-    const explicitGroup = Boolean(networkNodeData.group_bindings)
-    const forwardsConfigurationInputs = !!(
-      backendNode && networkNodeData.workflow_inputs
-    )
-    let lockedGroupPorts: NonNullable<GraphContext['lockedGroupPorts']> = {}
-    if (forwardsConfigurationInputs) {
-      const stage = enterStageInputs(
-        nextNodes,
-        targetNode,
-        graphStackState.getTopContext()?.current.edges ?? []
-      )
-      nextNodes = stage.nodes
-      lockedGroupPorts = stage.locked
-    } else if (explicitGroup) {
-      const [inputs, outputs] = internalGroupHandles(nextNodes, networkNodeData)
-      for (const [direction, handles, prefix] of [
-        ['inputs', inputs, 'input'],
-        ['outputs', outputs, 'output'],
-      ] as const) {
-        for (const [index, endpoint] of Object.entries(handles)) {
-          const port = networkNodeData.group_ports![direction][Number(index)]
-          const outerHandle = `${prefix}-${index}`
-          nextNodes = nextNodes.map((node) => {
-            if (node.id !== endpoint.nodeId) return node
-            const parent = graphStackState.getTopContext()
-            const direct = groupPortUses(
-              parent?.current.edges ?? [],
-              nodeId,
-              outerHandle
-            )
-            const inherited =
-              groupPortLock(parent?.lockedGroupPorts, targetNode, outerHandle)
-                ?.reserved ?? 0
-            if (
-              direct ||
-              inherited ||
-              getGroupExposure(targetNode, outerHandle) !== undefined
-            ) {
-              lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = {
-                direction,
-                port,
-                reserved: Math.max(1, direct + inherited),
-              }
-            }
-            return setGroupExposure(node, endpoint.handleId, port)
-          })
-        }
-      }
-    }
-
-    // Push a new context for the subnetwork level, recording the parent
-    // node ID so it can be updated when navigating back.
-    graphStackState.pushContext({
-      label: targetNode.data.name,
-      originalName: targetNode.data.name,
-      parentNodeId: nodeId,
-      usesRegistryPorts: backendNode,
-      forwardsConfigurationInputs,
-      explicitGroup,
-      lockedGroupPorts,
-      registry,
-      linkedBackend,
-      current: { nodes: cloneNodes(nextNodes), edges: cloneEdges(nextEdges) },
-      past: [],
-      future: [],
+    if (!enclosing) throw new Error('The active workflow has no canvas.')
+    const generation = graphStackState.generation
+    const revision = graphHistoryState.revision
+    const next = await subnetworkContext(targetNode, {
+      ...enclosing,
+      current: { nodes: currentNodes, edges: getEdgesSnapshot() },
     })
+    if (
+      generation !== graphStackState.generation ||
+      revision !== graphHistoryState.revision ||
+      enclosing !== graphStackState.getTopContext()
+    )
+      return
+    if (next.linkedBackend && 'error' in next.linkedBackend)
+      toastState.add({ message: next.linkedBackend.error, type: 'error' })
+    graphStackState.syncCurrent()
+    graphStackState.pushContext(next)
 
     // Replace the canvas with the inner graph.
-    applyCanvasState(nextNodes, nextEdges)
+    applyCanvasState(next.current.nodes, next.current.edges)
   } catch (error) {
     console.error('Failed to enter subnetwork:', error)
     toastState.add({
@@ -244,6 +122,176 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       type: 'error',
     })
   }
+}
+
+/** Load the same scoped graph and profile for navigation or read-only inspection. */
+async function subnetworkContext(
+  targetNode: Node<SubGraphNodeDefinition>,
+  enclosing: GraphContext
+): Promise<GraphContext> {
+  const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
+  const enclosingRegistry = enclosing.registry
+  const networkNodeData =
+    (backendNode || enclosingRegistry || targetNode.data.group_bindings) &&
+    targetNode.data.value
+      ? targetNode.data
+      : getNetworkNodeDefinition(targetNode.data.name)
+  let registry = enclosingRegistry
+  let linkedBackend = enclosing.linkedBackend
+  const linked = targetNode.data.value?.linked_workflow?.backend_profile
+  if (linked) {
+    try {
+      const profile = await window.electron.workflow.inspectProfile(
+        linked.document
+      )
+      if (!profile)
+        throw new Error('The linked workflow profile is unavailable.')
+      if (
+        linked.digest &&
+        linked.digest !== profile.registry.__backend.configuration_digest
+      )
+        throw new Error('The linked workflow profile changed on disk.')
+      const definitions = canvasRegistry(profile.registry)
+      registry = {
+        nodes: {
+          ...(enclosingRegistry ?? rootCanvasRegistry()).nodes,
+          ...filterValidNodes(definitions)[0],
+        },
+        backend: registryBackend(definitions),
+      }
+      linkedBackend = profile
+    } catch (error) {
+      linkedBackend = {
+        error: errorMessage(
+          error,
+          'Could not open the linked workflow profile'
+        ),
+      }
+    }
+  }
+
+  if (backendNode) {
+    const document =
+      documentScope(targetNode.data.value?.editor_scope) ??
+      embeddedRegistry(
+        definitionInRegistry(
+          (enclosingRegistry ?? rootCanvasRegistry()).nodes,
+          targetNode.data.type
+        )
+      )
+    if (!document)
+      throw new Error('Sync the parent registry to open the CORAL workflow')
+    registry = {
+      nodes: filterValidNodes(document)[0],
+      backend: registryBackend(document),
+    }
+  }
+  let nextNodes = nodesFromProtocolToFlow(
+    networkNodeData.value.workflow.nodes,
+    (type) =>
+      definitionInRegistry((registry ?? rootCanvasRegistry()).nodes, type)
+  )
+  const nextEdges = edgesFromProtocolToFlow(
+    networkNodeData.value.workflow.edges
+  )
+  const explicitGroup = Boolean(networkNodeData.group_bindings)
+  const forwardsConfigurationInputs = !!(
+    backendNode && networkNodeData.workflow_inputs
+  )
+  let lockedGroupPorts: NonNullable<GraphContext['lockedGroupPorts']> = {}
+  if (forwardsConfigurationInputs) {
+    const stage = enterStageInputs(
+      nextNodes,
+      targetNode,
+      enclosing.current.edges
+    )
+    nextNodes = stage.nodes
+    lockedGroupPorts = stage.locked
+  } else if (explicitGroup) {
+    const [inputs, outputs] = internalGroupHandles(nextNodes, networkNodeData)
+    for (const [direction, handles, prefix] of [
+      ['inputs', inputs, 'input'],
+      ['outputs', outputs, 'output'],
+    ] as const) {
+      for (const [index, endpoint] of Object.entries(handles)) {
+        const port = networkNodeData.group_ports![direction][Number(index)]
+        const outerHandle = `${prefix}-${index}`
+        nextNodes = nextNodes.map((node) => {
+          if (node.id !== endpoint.nodeId) return node
+          const direct = groupPortUses(
+            enclosing.current.edges,
+            targetNode.id,
+            outerHandle
+          )
+          const inherited =
+            groupPortLock(enclosing.lockedGroupPorts, targetNode, outerHandle)
+              ?.reserved ?? 0
+          if (
+            direct ||
+            inherited ||
+            getGroupExposure(targetNode, outerHandle) !== undefined
+          ) {
+            lockedGroupPorts[groupPortKey(node, endpoint.handleId)] = {
+              direction,
+              port,
+              reserved: Math.max(1, direct + inherited),
+            }
+          }
+          return setGroupExposure(node, endpoint.handleId, port)
+        })
+      }
+    }
+  }
+
+  return {
+    label: targetNode.data.name,
+    originalName: targetNode.data.name,
+    parentNodeId: targetNode.id,
+    usesRegistryPorts: backendNode,
+    forwardsConfigurationInputs,
+    explicitGroup,
+    lockedGroupPorts,
+    registry,
+    linkedBackend,
+    current: { nodes: cloneNodes(nextNodes), edges: cloneEdges(nextEdges) },
+    past: [],
+    future: [],
+  }
+}
+
+/** Resolve a stable path against a snapshot, keeping the visible canvas in place. */
+export async function inspectCanvasNode(path: string[]) {
+  const ancestry = graphStackState.snapshotContexts()
+  const currentPath = graphStackState.path
+  let sharedDepth = 0
+  while (
+    sharedDepth + 1 < path.length &&
+    currentPath[sharedDepth] === path[sharedDepth]
+  )
+    sharedDepth++
+  const contexts = ancestry.slice(0, sharedDepth + 1)
+  for (let depth = sharedDepth; depth < path.length; depth++) {
+    const current = contexts.at(-1)!
+    const node = current.current.nodes.find(
+      ({ id, data }) => String(data.stable_id ?? id) === path[depth]
+    )
+    if (!node)
+      throw new Error(
+        `Node ${JSON.stringify(path.slice(0, depth + 1))} does not exist in the active workflow.`
+      )
+    if (depth === path.length - 1)
+      return {
+        node,
+        contexts,
+        registry: current.registry ?? rootCanvasRegistry(),
+      }
+    if (!isNetworkCanvasNode(node))
+      throw new Error(
+        `Node ${JSON.stringify(path.slice(0, depth + 1))} is not a subnetwork.`
+      )
+    contexts.push(await subnetworkContext(node, current))
+  }
+  throw new Error('Provide a node path in the active workflow.')
 }
 
 /** Snapshot the root while keeping the open canvas and its undo stack in place. */
