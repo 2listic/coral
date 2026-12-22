@@ -4,10 +4,9 @@ import {
   NodeType,
   type SubGraphNodeDefinition,
   type StandardNodeDefinition,
-  type RegisteredNodes,
 } from '../types/nodeTypes'
 import { normalizeGroups } from './graphParser'
-import defaultRegistry from '../data/defaultNodes.json'
+import { bundledCanvasNodes } from '../registry/bundledRegistry'
 import networkNodeGraph from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
 
 const mockStore = vi.hoisted(() => ({
@@ -61,14 +60,14 @@ const makeEdge = (
     targetHandle,
   }) as Edge
 
+const defaultRegistry = bundledCanvasNodes()
+
 // Build a canvas node from a lean protocol node using defaultRegistry for the full definition.
 const protoNodeToCanvas = (
   id: string,
   protoNode: { type: string; position?: { x: number; y: number } }
 ): Node => {
-  const data = defaultRegistry[
-    protoNode.type as keyof typeof defaultRegistry
-  ] as unknown as StandardNodeDefinition
+  const data = defaultRegistry[protoNode.type]
   return makeCanvasNode(
     id,
     data,
@@ -93,7 +92,7 @@ const protoEdgeToCanvas = (edge: {
 
 describe('networkNodeCanvas utilities', () => {
   beforeEach(() => {
-    mockStore.nodeDataByType = defaultRegistry as unknown as RegisteredNodes
+    mockStore.nodeDataByType = defaultRegistry
   })
 
   it('exploding the Step1 network node rewires outer edges to match the flat graph', () => {

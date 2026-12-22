@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
+import { publicRegistry } from '../../../protocol/registry.mjs'
 import { protocolErrors, type ProtocolSchema } from './protocolSchemas'
 
 const ROOT = process.cwd()
@@ -17,10 +18,17 @@ const checkedBy =
   (schema: ProtocolSchema) =>
   (path: string): [ProtocolSchema, string] => [schema, path]
 
+const nativeDefault = 'test_files/native-default-nodes.json'
+const publishedDefault = 'src/lib/data/defaultNodes.json'
+
 const documents: [ProtocolSchema, string][] = [
   ...jsonFiles('examples/graphs').map(checkedBy('network')),
   ...jsonFiles('examples/parameters').map(checkedBy('parameters')),
-  ...jsonFiles('src/lib/data').map(checkedBy('native-registry')),
+  ['native-registry', nativeDefault],
+  ['registry', publishedDefault],
+  ...jsonFiles('src/lib/data')
+    .filter((file) => file !== publishedDefault)
+    .map(checkedBy('native-registry')),
   ...jsonFiles('test_files', 'network-').map(checkedBy('network')),
   ...jsonFiles('test_files', 'poisson-').map(checkedBy('network')),
   ...jsonFiles('e2e/fixtures').map(checkedBy('network')),
@@ -36,6 +44,23 @@ const documents: [ProtocolSchema, string][] = [
 ]
 
 describe('protocol schemas', () => {
+  it('ships the public registry generated from the native CORAL fixture', () => {
+    const native = read(nativeDefault) as Record<string, unknown>
+    const registry = read(publishedDefault)
+    expect(registry).toEqual(
+      publicRegistry({ ...native, __backend: { id: 'coral' } })
+    )
+    expect(registry).toMatchObject({
+      'Triangulation<2>::refine_global': {
+        outputs: { triangulation: { passthrough_input: 'triangulation' } },
+      },
+      'PoissonSolver<1, 1>': {
+        outputs: { self: { type: 'PoissonSolver<1, 1>' } },
+      },
+      int: { inputs: { value: { configuration_path: ['value'] } } },
+    })
+  })
+
   it('distinguishes a configuration check from an update', () => {
     const request = {
       version: 1,

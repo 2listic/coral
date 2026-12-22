@@ -78,6 +78,8 @@ Update `CHANGELOG.md` under `## [Unreleased]` alongside every commit that touche
 
 The desktop discovers a workflow service through `describe`. Its registry publishes named input and output ports. The desktop saves and submits the canonical [workflow document](schemas/workflow-v1.schema.json). A backend adapter translates that document to its execution engine. The [v1 contract](schemas/workflow-contract-v1.md) defines discovery, named ports, validation and execution.
 
+Offline editing uses the published registry in `src/lib/data/defaultNodes.json`. To update it, replace the native CORAL fixture in `test_files/native-default-nodes.json` and run `node scripts/generate-offline-registry.mjs`. The protocol tests check both schemas and verify that the generated definitions match the fixture.
+
 The canvas and CORAL adapter also work with the [native registry](schemas/native-registry.schema.json) and [native network](schemas/network.schema.json). The positional examples below describe this representation.
 
 **Key conversion functions** in `src/lib/graph/graphParser.ts`:

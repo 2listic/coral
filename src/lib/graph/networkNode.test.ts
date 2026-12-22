@@ -24,7 +24,7 @@ import {
   type SubGraphNodeDefinition,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import defaultRegistry from '../data/defaultNodes.json'
+import { bundledCanvasNodes } from '../registry/bundledRegistry'
 import flatGraph from '../../../test_files/network-mwe-simplified-qualified.json'
 import networkNodeGraph from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
 
@@ -68,14 +68,14 @@ const makeEdge = (
     targetHandle,
   }) as Edge
 
+const defaultRegistry = bundledCanvasNodes()
+
 // Build a canvas node from a lean protocol node using defaultRegistry for the full definition.
 const protoNodeToCanvas = (
   id: string,
   protoNode: { type: string; position?: { x: number; y: number } }
 ): Node => {
-  const data = defaultRegistry[
-    protoNode.type as keyof typeof defaultRegistry
-  ] as unknown as StandardNodeDefinition
+  const data = defaultRegistry[protoNode.type]
   return makeCanvasNode(
     id,
     data,
@@ -105,9 +105,7 @@ const STEP1_SUBGRAPH_IDS = new Set(['3', '5', '8', '10', '11'])
 
 describe('networkNode utilities', () => {
   it('keeps an explicitly exposed shareable output when a CORAL group is wired internally', () => {
-    const data = defaultRegistry[
-      'Triangulation<2>::refine_global'
-    ] as unknown as StandardNodeDefinition
+    const data = defaultRegistry['Triangulation<2>::refine_global']
     const source = setGroupExposure(
       setGroupExposure(makeCanvasNode('5', data), 'input-0', 'in'),
       'output-0',
@@ -250,9 +248,7 @@ describe('networkNode utilities', () => {
     // fixture. Wrapping it alone (no edges) leaves both its pass_through handles free,
     // so the triangulation argument becomes PASSTHROUGH at the network boundary, while
     // n_refinements (input-only) becomes INPUT.
-    const refineData = defaultRegistry[
-      'Triangulation<2>::refine_global'
-    ] as unknown as StandardNodeDefinition
+    const refineData = defaultRegistry['Triangulation<2>::refine_global']
     const refineNode = makeCanvasNode('5', refineData, NodeType.VOID_METHOD)
 
     const networkNode = createNetworkNodeDefinition(
@@ -285,9 +281,7 @@ describe('networkNode utilities', () => {
   })
 
   it('exposes dangling SELF outputs as network outputs', () => {
-    const triData = defaultRegistry[
-      'dealii::Triangulation<2, 2>'
-    ] as unknown as StandardNodeDefinition
+    const triData = defaultRegistry['dealii::Triangulation<2, 2>']
     const triNode = makeCanvasNode('4', triData, NodeType.EMPTY_CONSTRUCTOR, {
       x: 20,
       y: 40,
@@ -541,7 +535,7 @@ describe('networkNode utilities', () => {
 it('keeps only the remaining output capacity on a collapsed pass-through', () => {
   const data = structuredClone(
     defaultRegistry['Triangulation<2>::refine_global']
-  ) as unknown as StandardNodeDefinition
+  )
   const output = data.outputs[0]
   data.arguments[output].max_connections = 2
   const source = setGroupExposure(makeCanvasNode('5', data), 'output-0', 'mesh')

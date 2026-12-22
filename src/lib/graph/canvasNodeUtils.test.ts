@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import defaultRegistry from '../data/defaultNodes.json'
+import nativeRegistry from '../../../test_files/native-default-nodes.json'
 import defaultNetworkNodes from '../data/defaultNetworkNodes.json'
-import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
+import { bundledCanvasNodes } from '../registry/bundledRegistry'
 import {
   ConnectionType,
   isOverloadNodeDefinition,
@@ -36,11 +36,9 @@ import {
 } from '../registry/overloadResolution'
 import { parameterHandle } from './handleIds'
 
-const registry = defaultRegistry as unknown as RegisteredNodes
+const registry = nativeRegistry as unknown as RegisteredNodes
 // The bundled registry as the store serves it, with each primitive's `value` port.
-const published = canvasRegistry(
-  publicRegistry({ ...defaultRegistry, __backend: { id: 'coral' } })
-) as unknown as RegisteredNodes
+const published = bundledCanvasNodes()
 const networkNodes = defaultNetworkNodes as unknown as RegisteredSubGraphNodes
 
 /** A bundled registry entry without its registry metadata, for tests that set their own labels. */
