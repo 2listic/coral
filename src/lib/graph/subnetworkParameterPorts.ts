@@ -1,3 +1,5 @@
+import { boundStage } from './groupPortLabels'
+import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
 import { analyzeNetworkBoundary } from './networkNode'
 import { edgesFromProtocolToFlow } from './graphParser'
 import { handleIdToIndex, parameterHandlePath } from './handleIds'
@@ -22,6 +24,20 @@ export function isSubnetworkParameterOutput(
   handle: string,
   definitionOf: (type: string) => StandardNodeDefinition
 ): boolean {
+  if (subnetwork.group_bindings) {
+    const source = boundStage(subnetwork, 'outputs', handleIdToIndex(handle))
+    if (!source || isSubGraphNodeDefinition(source.node)) return false
+    const inner = { ...definitionOf(source.node.type), ...source.node }
+    const parameter = parameterHandlePath(source.port)
+    return (
+      (source.port === 'self' &&
+        Boolean(elementaryValueConfiguration(inner))) ||
+      (parameter?.direction === 'output' &&
+        Boolean(
+          findParameterExposure(parameterOutputExposures(inner), parameter.path)
+        ))
+    )
+  }
   const { nodes, edges } = subnetwork.value.workflow
   const definitions = Object.entries(nodes).map(([id, node]) => ({
     id,

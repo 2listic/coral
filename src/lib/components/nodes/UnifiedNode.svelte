@@ -109,6 +109,7 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
+  import { groupLiteral } from '../../graph/groupLiteral'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
   import OpenIcon from '../icons/OpenIcon.svelte'
@@ -571,11 +572,11 @@
     )
   }
 
-  const isValidNum = (value: string | null | undefined) => {
+  const isValidNum = (value: string | null | undefined, type = literalType) => {
     // Primitive/elementary nodes may start with a null value; coerce so `.trim()` is always safe.
     const safeValue = value ?? ''
     const numValue = Number(safeValue)
-    switch (literalType) {
+    switch (type) {
       case Type.UNSIGNED_INT:
       case Type.UNSIGNED:
         return (
@@ -594,6 +595,40 @@
         return Number.isFinite(numValue) && safeValue.trim() !== ''
     }
   }
+
+  const literalEditor = $derived({
+    name: nodeDisplayName,
+    value: literalInputValue(),
+    boolean: isBooleanLiteral,
+    connected: connectedValue,
+    invalid: !isValid || unresolved.length > 0,
+    update: updateLiteralInput,
+  })
+
+  const groupEditors = $derived(
+    isNetworkNode
+      ? data.inputs.map((_, index) => {
+          const field = groupLiteral(data, index)
+          if (!field) return
+          const source = primitiveValueSource(id, `input-${index}`)
+          return {
+            name: groupInputLabels[index]?.label ?? field.name,
+            value: field.value,
+            boolean: field.type === Type.BOOLEAN,
+            connected: source && {
+              text: `from ${source.source}`,
+              tooltip: `Value from ${source.source}`,
+            },
+            invalid:
+              !source &&
+              isNumericType(field.type) &&
+              !isValidNum(field.value, field.type),
+            update: (value: string) =>
+              updateNodeData(id, { value: field.withValue(value) }),
+          }
+        })
+      : []
+  )
 
   /**
    * Validate elementary constructor values on mount and when value changes
@@ -836,6 +871,7 @@
 
       {#each data.inputs as i, index (index)}
         {@const isValueInput = valueHandle === `input-${index}`}
+        {@const groupEditor = groupEditors[index]}
         <div
           class="port-label input-port"
           style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
@@ -849,18 +885,27 @@
             className={isPassthroughArgument(i)
               ? 'passthrough-handle'
               : undefined}
-            tooltip={isValueInput ? connectedValue?.tooltip : undefined}
+            tooltip={isValueInput
+              ? connectedValue?.tooltip
+              : groupEditor?.connected?.tooltip}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label" title={groupInputLabels[index]?.title}>
-              {groupInputLabels[index]?.label ?? data.arguments[i].name}
+              {groupEditor?.name ??
+                groupInputLabels[index]?.label ??
+                data.arguments[i].name}
             </div>
             {#if isValueInput}
-              {@render literalField()}
+              {@render literalField(literalEditor)}
             {:else}
               {#each inputPortTypes(i, index) as portType (portType)}
-                <div class="input-type">{displayTypeName(portType)}</div>
+                <div class="input-type">
+                  {displayTypeName(portType)}{groupEditor ? ' · optional' : ''}
+                </div>
               {/each}
+              {#if groupEditor}
+                {@render literalField(groupEditor)}
+              {/if}
             {/if}
           {/if}
         </div>
@@ -952,25 +997,25 @@
   <ConfigurationPorts {id} {data} />
 
   <!-- Literal input field: in the `value` port row, or below the ports for a node without one -->
-  {#snippet literalField()}
-    <div class="value-row" class:nodrag={isBooleanLiteral}>
-      {#if connectedValue}
+  {#snippet literalField(field: typeof literalEditor)}
+    <div class="value-row" class:nodrag={field.boolean}>
+      {#if field.connected}
         <input
           type="text"
-          aria-label={`Input value for ${nodeDisplayName}`}
-          title={connectedValue.tooltip}
-          value={connectedValue.text}
+          aria-label={`Input value for ${field.name}`}
+          title={field.connected.tooltip}
+          value={field.connected.text}
           disabled
         />
-      {:else if isBooleanLiteral}
+      {:else if field.boolean}
         <ToggleSwitch
           size="small"
-          checked={literalInputValue() === 'true'}
-          ariaLabel={`Toggle ${nodeDisplayName}`}
-          title={`Toggle ${nodeDisplayName}`}
+          checked={field.value === 'true'}
+          ariaLabel={`Toggle ${field.name}`}
+          title={`Toggle ${field.name}`}
           onchange={(event) => {
             graphHistoryState.checkpoint()
-            updateLiteralInput(
+            field.update(
               (event.currentTarget as HTMLInputElement).checked
                 ? 'true'
                 : 'false'
@@ -982,19 +1027,19 @@
         <!-- onfocus/onblur bracket the edit gesture so undo restores the pre-edit value -->
         <input
           type="text"
-          aria-label={`Input value for ${nodeDisplayName}`}
-          class:is-invalid={!isValid || unresolved.length > 0}
-          aria-invalid={!isValid || unresolved.length > 0}
+          aria-label={`Input value for ${field.name}`}
+          class:is-invalid={field.invalid}
+          aria-invalid={field.invalid}
           aria-describedby={unresolved.length
             ? 'file-warning-' + id
             : undefined}
           class:vtk-file-input={Boolean(vtkFile)}
-          value={literalInputValue()}
+          value={field.value}
           readonly={hasLegacyParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {
-            updateLiteralInput(evt.currentTarget.value)
+            field.update(evt.currentTarget.value)
           }}
         />
       {/if}
@@ -1003,7 +1048,7 @@
 
   {#if isLiteral}
     {#if !valueHandle}
-      {@render literalField()}
+      {@render literalField(literalEditor)}
     {/if}
     {#if fileReferences?.choices.length}
       <select

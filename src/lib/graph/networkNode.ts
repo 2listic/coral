@@ -228,6 +228,9 @@ export const analyzeNetworkBoundary = (
     return {
       connection_type: connectionType,
       ...(argument.choices && { choices: [...argument.choices] }),
+      ...(argument.configuration_path && {
+        configuration_path: [...argument.configuration_path],
+      }),
       ...(argument.runtime_value && { runtime_value: true }),
       ...(argument.runtime_input && { runtime_input: true }),
       ...(argument.file_path !== undefined && {

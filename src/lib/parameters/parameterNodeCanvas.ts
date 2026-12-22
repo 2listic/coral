@@ -18,6 +18,7 @@ import type {
   ParameterExposure,
   RunCondition,
   StandardNodeDefinition,
+  SubGraphNodeDefinition,
 } from '../types/nodeTypes'
 import { getEdges, getNodes, setEdges, setNodes } from '../stores/nodes.svelte'
 import {
@@ -70,34 +71,72 @@ export function primitiveValueHandle(
 
 /**
  * Returns what feeds a primitive's `value` input on the current graph level.
- * @param id - Id of the primitive node.
- * @returns The input's handle and a label for its source: the source node's name for an edge, or "the parent canvas" for a value exposed there; undefined when nothing feeds it or the node has no `value` input.
+ * @param id - Id of the primitive or group node.
+ * @param exposedHandle - Group input forwarding the primitive's value.
+ * @returns The input handle and its source label, or undefined when the literal is free.
  */
 export function primitiveValueSource(
-  id: string
+  id: string,
+  exposedHandle?: string
 ): { handle: string; source: string } | undefined {
   const node = getNodes().find((item) => item.id === id)
-  const handle = node && primitiveValueHandle(node.data as NodeDefinitions)
+  const handle =
+    exposedHandle ??
+    (node && primitiveValueHandle(node.data as NodeDefinitions))
   if (!node || !handle) return undefined
-  const edge = getEdges().find(
-    (item) => item.target === id && item.targetHandle === handle
+  const source = valueSource(
+    node,
+    handle,
+    getNodes(),
+    getEdges(),
+    graphStackState.getTopContext(),
+    0
+  )
+  return source === undefined ? undefined : { handle, source }
+}
+
+// An exposure reserves a port, but only a wire overrides its stored value.
+function valueSource(
+  node: Node,
+  handle: string,
+  nodes: Node[],
+  edges: Edge[],
+  context: GraphContext | undefined,
+  depth: number
+): string | undefined {
+  const edge = edges.find(
+    (item) => item.target === node.id && edgeHandle(item, 'target') === handle
   )
   if (edge) {
-    const source = getNodes().find((item) => item.id === edge.source)
-    return {
-      handle,
-      source: source
-        ? returnNodeName(source.data as NodeDefinitions)
-        : edge.source,
-    }
+    const source = nodes.find((item) => item.id === edge.source)
+    return source ? returnNodeName(source.data as NodeDefinitions) : edge.source
   }
-  const context = graphStackState.getTopContext()
-  const exposed = Boolean(
-    (context?.explicitGroup || context?.forwardsConfigurationInputs) &&
-      (groupPortLock(context.lockedGroupPorts, node, handle) ||
-        getGroupExposure(node, handle) !== undefined)
+  if (!context?.explicitGroup && !context?.forwardsConfigurationInputs) return
+  const port = getGroupExposure(node, handle)
+  if (
+    port === undefined &&
+    !groupPortLock(context.lockedGroupPorts, node, handle)
   )
-  return exposed ? { handle, source: 'the parent canvas' } : undefined
+    return
+  if (!context.explicitGroup || !context.parentNodeId)
+    return 'the parent canvas'
+  const parent = graphStackState.getParentContext(depth + 1)
+  const owner = parent?.current.nodes.find(
+    (item) => item.id === context.parentNodeId
+  )
+  if (!parent || !owner || port === undefined) return
+  const index = (
+    owner.data as SubGraphNodeDefinition
+  ).group_ports?.inputs.indexOf(port)
+  if (index === undefined || index < 0) return
+  return valueSource(
+    owner,
+    `input-${index}`,
+    parent.current.nodes,
+    parent.current.edges,
+    parent,
+    depth + 1
+  )
 }
 
 /**

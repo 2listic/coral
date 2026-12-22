@@ -55,6 +55,7 @@ import {
 } from '../parameters/parameterFileFormat'
 import { instanceFilePort } from './groupExposure'
 import { portId } from './networkNode'
+import { groupLiteral } from './groupLiteral'
 
 /** Actual choices at a named or exposed canvas endpoint, including literal instances. */
 export function selectionDomain(
@@ -576,12 +577,14 @@ export const findCompatibleSourceNodesAsOptions = (
  * @param source - Source node definition and output handle.
  * @param target - Target node definition and input handle.
  * @param isSubnetworkParameterOutput - Whether the source stands for a parameter output inside a subnetwork; called only when needed.
+ * @param definitionOf - Registry for the imported graph when it differs from the active canvas.
  * @returns False when the source cannot supply the input.
  */
 export const acceptsConnectionSource = (
   source: { data: NodeDefinitions; handle: string },
   target: { data: NodeDefinitions; handle: string },
-  isSubnetworkParameterOutput: () => boolean = () => false
+  isSubnetworkParameterOutput: () => boolean = () => false,
+  definitionOf?: (type: string) => StandardNodeDefinition
 ): boolean => {
   const output =
     source.data.arguments?.[
@@ -597,7 +600,11 @@ export const acceptsConnectionSource = (
     runtime &&
     targetPath?.length === 1 &&
     targetPath[0] === 'value' &&
-    Boolean(primitiveConfiguration(target.data))
+    Boolean(
+      primitiveConfiguration(target.data) ||
+        groupLiteral(target.data, handleIdToIndex(target.handle), definitionOf)
+          ?.runtime
+    )
   if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
   if (!targetPath || runtimeTarget) return true
   return Boolean(

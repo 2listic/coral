@@ -23,6 +23,7 @@ import {
 import {
   ConnectionType,
   isOverloadNodeDefinition,
+  isSubGraphNodeDefinition,
   isTypeCompatible,
   NodeType,
 } from '../types/nodeTypes'
@@ -263,7 +264,9 @@ const isCanvasSubnetworkParameterOutput = (
   node: Node<NodeDefinitions>,
   handle: string
 ): boolean => {
-  // Canvas subnetwork nodes carry no content; it lives in the registry.
+  if (isSubGraphNodeDefinition(node.data) && node.data.group_bindings)
+    return isSubnetworkParameterOutput(node.data, handle, getNodeData)
+  // Reusable subnetwork content lives in the registry.
   const name = node.data.node_type === NodeType.NETWORK ? node.data.name : null
   if (!name || !isNodeInNetworkNodes(name)) return false
   return isSubnetworkParameterOutput(

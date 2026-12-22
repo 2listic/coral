@@ -2,15 +2,24 @@ import { parameterHandlePath } from './handleIds'
 import {
   isSubGraphNodeDefinition,
   type GroupPortDirection,
+  type LeanNodes,
   type NodeDefinitions,
   type SubGraphNodeDefinition,
 } from '../types/nodeTypes'
 
-function boundStage(
+export function boundStage(
   group: SubGraphNodeDefinition,
   direction: GroupPortDirection,
   index: number
-): { name: string; path: string; id: string } | undefined {
+):
+  | {
+      name: string
+      path: string
+      ids: string[]
+      node: LeanNodes[string]
+      port: string
+    }
+  | undefined {
   const endpoint = group.group_bindings?.[direction][index]
   if (!endpoint) return
 
@@ -29,11 +38,11 @@ function boundStage(
         return {
           ...child,
           path: `${name} / ${child.path}`,
-          id: `${id}/${child.id}`,
+          ids: [id, ...child.ids],
         }
     }
   }
-  return { name, path: name, id }
+  return { name, path: name, ids: [id], node, port: endpoint.port }
 }
 
 export function groupPortLabels(
@@ -90,7 +99,7 @@ export function groupPortLabels(
     let label = owner.name
     if (peers.some((other) => other?.name === owner.name)) label = owner.path
     if (peers.some((other) => other?.path === owner.path))
-      label += ` · ${owner.id}`
+      label += ` · ${owner.ids.join('/')}`
     if (parameterLabels[index]) label = `${label} · ${parameterLabels[index]}`
     return { label, title: `${owner.path} · ${ports[index]}` }
   })

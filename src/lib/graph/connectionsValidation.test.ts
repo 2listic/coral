@@ -21,6 +21,8 @@ vi.mock('../stores/nodes.svelte', () => ({
 }))
 vi.mock('../stores/registryStore.svelte', () => ({
   getNodeData: vi.fn(),
+  getRegistryBackend: () => undefined,
+  isNodeInRegistry: () => true,
   getNetworkNodeDefinition: vi.fn(),
   isNodeInNetworkNodes: () => false,
 }))
@@ -248,6 +250,71 @@ describe('isValidConnection', () => {
     )
     expect(connect('literal', 'primitive', 'input-0')).toBe(true)
     expect(connect('norm', 'primitive', 'input-0')).toBe(false)
+  })
+
+  it('enforces value input rules through nested groups and on import', async () => {
+    const { getNodeData } = await import('../stores/registryStore.svelte')
+    const { createNetworkNodeDefinition } = await import('./networkNode')
+    const { validateGraphData } = await import('./graphParser')
+    const definition = primitive({
+      value: leaf('3'),
+      output_value: leaf('{value}'),
+    })
+    const computed = { ...doubleFunction('norm', 'double'), is_valid: true }
+    const registry = (type: string) => (type === 'norm' ? computed : definition)
+    vi.mocked(getNodeData).mockImplementation(registry)
+    const wrap = (data: NodeDefinitions) =>
+      createNetworkNodeDefinition(
+        'Mesh',
+        [canvasNode('0', data)],
+        [],
+        new Map([
+          ['0::input-0', 'level'],
+          ['0::output-0', 'out'],
+        ])
+      )
+    const group = wrap(wrap(definition))
+    const output = (arg: {
+      runtime_value?: true
+      configuration_path?: string[]
+    }) => ({
+      ...computed,
+      arguments: [
+        {
+          name: 'Result',
+          connection_type: ConnectionType.OUTPUT,
+          type: Type.DOUBLE,
+          ...arg,
+        },
+      ],
+      inputs: [],
+      outputs: [0],
+    })
+    nodes.push(
+      canvasNode('group', group),
+      canvasNode('wrapped', wrap(definition)),
+      canvasNode('norm', computed),
+      canvasNode('config', output({ configuration_path: ['tolerance'] })),
+      canvasNode('runtime', output({ runtime_value: true })),
+      canvasNode('plain', wrap(primitive({ value: leaf('1') })))
+    )
+    for (const source of ['literal', 'wrapped', 'config', 'runtime'])
+      expect(connect(source, 'group', 'input-0')).toBe(true)
+    expect(connect('norm', 'group', 'input-0')).toBe(false)
+    expect(connect('runtime', 'plain', 'input-0')).toBe(false)
+    const [, invalid] = validateGraphData(
+      {
+        ...group.value,
+        workflow: {
+          nodes: { '0': { type: 'norm' }, '1': group },
+          edges: {
+            '0': { source: 0, source_output: 0, target: 1, target_input: 0 },
+          },
+        },
+      },
+      registry
+    )
+    expect(invalid[0]?.error).toMatch(/incompatible source/)
   })
 
   it('accepts a runtime value only into a primitive value port with output_value', () => {
