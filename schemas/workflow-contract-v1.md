@@ -121,6 +121,7 @@ which declares how its inputs are ordered.
 
 Public type IDs match exactly by default. A backend can publish accepted base types on its outputs.
 A scope that advertises `__backend.type_matching: "coral-cpp"` also matches native C++ types that differ only in spelling: whitespace, `const`, the ABI namespaces `__cxx11::` and `__1::`, `std::basic_string<char, …>` read as `std::string`, and `, std::monostate` in a template argument list. `coral-cpp` converts no values: an `int` output does not feed an `unsigned int` or `double` input.
+A scope that advertises `__backend.type_matching: "coral-python"` accepts the same public type ID, a declared base type, or `any` at either endpoint. Numeric values can widen from `bool` to `int` or `float`, and from `int` to `float`. Other IDs retain their Python spelling, including `str`. These rules apply only inside that scope.
 A definition's optional `scalar` selects its literal editor independently of its type ID.
 
 ### Parameter editors

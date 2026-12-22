@@ -393,6 +393,7 @@ Specific value: `""`
 Must be one of:
 * "exact"
 * "coral-cpp"
+* "coral-python"
 
 </blockquote>
 </details>

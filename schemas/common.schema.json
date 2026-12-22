@@ -486,7 +486,7 @@
       "$ref": "#/$defs/backendIdentity",
       "properties": {
         "type_matching": {
-          "enum": ["exact", "coral-cpp"],
+          "enum": ["exact", "coral-cpp", "coral-python"],
           "description": "Type identity rules within this scope. Defaults to exact public IDs."
         },
         "configuration": {
