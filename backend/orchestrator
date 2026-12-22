@@ -669,6 +669,7 @@ def collect_status(run):
         if qid not in nodes or phases[phase] > phases[nodes[qid]["state"]]:
             nodes[qid] = {"qualified_id": qid, "state": phase}
     file_errors = {}
+    started_stages = set()
     for data in snapshot["stages"].values():
         qid = data["qid"]
         path = run / qid / "state.json"
@@ -683,6 +684,8 @@ def collect_status(run):
         if record.get("error", {}).get("code") == "dependency_failed":
             record["outcome"] = "blocked"
         nodes[qid] = record
+        if not terminal and record["state"] in {"running", "succeeded"}:
+            started_stages.add(qid)
         for binding in data.get("inputs", {}).values():
             file_id = binding["qid"]
             if terminal and binding["optional"] and file_id not in verified:
@@ -719,7 +722,7 @@ def collect_status(run):
                 nodes[qid] = {"qualified_id": qid, "state": "cancelled", "error": {
                     **state["error"], "qualified_id": qid,
                 }}
-    report_group_states(nodes, snapshot["groups"])
+    report_group_states(nodes, snapshot["groups"], started=started_stages)
     return state
 
 

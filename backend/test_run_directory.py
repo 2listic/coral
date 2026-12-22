@@ -84,7 +84,7 @@ class RunDirectoryTest(unittest.TestCase):
         record("heart", "running")
         self.assertEqual(phases(), ("running", "running"))
         record("heart", "succeeded", reused=True)
-        self.assertEqual(phases(), ("queued", "succeeded"))
+        self.assertEqual(phases(), ("running", "succeeded"))
         record("filter", "cancelled")
         self.assertEqual(phases(), ("cancelled", "succeeded"))
         error = {"code": "missing_input", "message": "Missing file", "qualified_id": "input"}
