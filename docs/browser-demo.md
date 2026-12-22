@@ -1,0 +1,233 @@
+# Coral browser demo
+
+Build the Svelte app into the `demo/` directory of the Pages artifact. Run this
+after the documentation build if assembling the whole site.
+
+```sh
+npm ci
+npx vite build --outDir site/dist/demo
+python3 -m http.server 4173 --bind 127.0.0.1 --directory site/dist
+```
+
+Open the [local demo](http://127.0.0.1:4173/demo/), then select **Dashboard**.
+Move the **Threshold** slider (0 to 1) and select **Start run** to compare the raw mean,
+filtered mean, and sample count. **Dashboard editor** lists the exposed input
+and outputs in its palette. To run from the graph editor, use **Run → Validate
+graph**, then **Run → Run new job**. The run table updates automatically.
+
+## Browser examples
+
+Use **Examples** to load a different graph. **Starter task** is the smallest
+mock workflow. The default **Sample analysis (simulated)** example branches a
+fixed sample stream, compares its raw and filtered means, and counts the samples
+at or above the threshold. Open the **Filter
+and summarize** subnetwork to edit its nodes, or change **Threshold** in the
+outer graph. The mock checks connections and reports synthetic per-node run
+states in dependency order.
+
+After **Start run**, the two lower panels show the temperature map and CSV
+profile from the [thermal dashboard example](../backend/examples/thermal-dashboard/).
+Select **Preview file** to inspect either output. These prepared Board A files
+use an 8 K threshold, a 6 mm² minimum area and visible contours. Changing the
+sample threshold updates the statistics above and leaves this reference scan
+unchanged.
+
+**ImmersX Coupled Poisson (validation only)** uses the [coupled Poisson example
+distributed with ImmersX](https://github.com/luca-heltai/immersx/blob/df42fa98b3afff8b1eb7f903c2ebdea3c3323003/coral/examples/coupled_poisson_2d.json).
+The definitions were exported by `coral -p libcoral_backend_immersx_2.so register`
+from `ghcr.io/luca-heltai/immersx@sha256:0eccf835b7560a014d43b5798fd3efb47e63381340e621c187b665b4ff1bf3b1`,
+whose revision matches the example. The browser fixture adapts the
+native port indices to Coral v1 named endpoints and resolves compiler-specific
+type spellings against the exported registry. Its 61 nodes and 81 connections
+are arranged in seven subnetworks with named boundary ports:
+
+- **Parameter initialization** supplies both problems, the multiplier space,
+  the linear adapter, and VTK output.
+- **Bulk Poisson (2D)** and **Embedded Poisson (1D in 2D)** each assemble their
+  problem and expose its finite-element space.
+- **Multiplier space and field** builds the space and scalar field for continuity.
+- **Coupling and continuity constraint** registers the two problems and attaches
+  the constraint to the shared linear adapter.
+- **Coupled solve and residual check** solves the shared state and checks the residual.
+- **VTK output** connects the bulk, embedded, and multiplier fields to their writers.
+
+**Validate graph** checks port types, required inputs, and cycles across the
+subnetwork boundaries. Loading the parameter file, checking numerical settings,
+and solving require the native plugin. The fixture is distributed under the
+[ImmersX license](../public/third-party/ImmersX-LICENSE.md).
+
+## Run the Python backend in Docker
+
+Once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend
+```
+
+Open the **Open demo** link printed by the container. It opens the
+[Pages demo](https://2listic.github.io/coral/demo/) and asks you to connect to
+the Python backend on your computer. Select **Connect** and allow loopback
+access if the browser asks. Then use
+**Run → Validate graph** and **Run → Run new job**. The bundled profile
+generates a parameter file and runs `wc -l` inside the container.
+
+The link carries the session token in its fragment. The demo removes it on
+startup and sends it only to `http://127.0.0.1:8765/exchange` after you select
+**Connect**. A denied permission or an unavailable connector leaves the mock
+active. Check the Docker port mapping and the browser's site permissions and
+try again. If the connector rejects the token, reopen the link from the current
+container. See [Chrome's Local Network Access guide](https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access).
+
+Without the link, open **Settings → Frontend Settings → Connect local backend**
+on Pages, paste the token printed by Docker or the native bridge, and select
+**Connect**. The regular backend dropdown on Pages still offers mock and
+remote Python.
+
+`docker run ghcr.io/2listic/coral-backend` starts the same backend. The browser
+needs the `-p 127.0.0.1:8765:8765` mapping to reach it from the host.
+
+To build the image from this checkout and use it with the local demo:
+
+```sh
+docker build -f docker/backend.Dockerfile -t ghcr.io/2listic/coral-backend .
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend \
+  --demo-url http://127.0.0.1:4173/demo/
+```
+
+The bridge accepts requests from the origin of the demo URL. With the local
+override, the link opens **Frontend Settings** with **Local Python** selected.
+
+If the default port is occupied, publish the container on another loopback port
+and pass that same port to the bridge. The container still listens on 8765.
+
+```sh
+docker run --rm -p 127.0.0.1:18765:8765 ghcr.io/2listic/coral-backend \
+  --demo-url https://2listic.github.io/coral/demo/ --published-port 18765
+```
+
+The link fills in the port as well as the token. For manual pairing, enter
+the port in **Frontend Settings**. Changing the port clears the token field.
+For a native bridge, `--published-port` also changes the listening port.
+
+## Connect to a remote Python backend
+
+Open **Settings → Frontend Settings**, select **Remote Python**, and enter the
+full HTTPS exchange URL and its session token. The browser sends the token in
+the Authorization header and rejects redirects. The regular Pages selector
+offers mock and remote Python. The **Local Python** option is available in the
+selector when the web editor runs on a loopback origin.
+
+In Electron, **Settings → Frontend Settings → Backend** offers four choices.
+**Local command** uses the saved command and configuration file. **Browser
+mock** opens the simulated sample graph. **Local Python** connects over HTTP
+to the specified loopback port. **Remote Python** requires HTTPS. For either
+Python option, set **Bridge origin** to the origin accepted by the bridge
+and enter its session token. Electron starts with the local command on the
+next launch. HTTP credentials stay in memory.
+
+The bridge can stay on loopback behind an HTTPS reverse proxy. Start it with the
+exact editor origin, for example `--origin https://2listic.github.io` for the
+Pages demo, and use a profile intended for the demo. Configure your existing
+proxy to pass through the editor's Origin and session Authorization headers,
+and set the upstream Host expected by the loopback bridge. An nginx location
+inside an existing TLS virtual host can use:
+
+```nginx
+location = /exchange {
+    proxy_pass http://127.0.0.1:8765;
+    proxy_set_header Host 127.0.0.1:8765;
+}
+```
+
+## Run the Python backend directly
+
+Start the bridge in a second terminal from the repository root.
+The example profile uses the Python parameter generator and `/usr/bin/wc -l`.
+
+```sh
+python3 -m venv .venv.local
+.venv.local/bin/python -m pip install -r backend/requirements.txt
+.venv.local/bin/python backend/orchestrator compile-profile \
+  backend/examples/browser-demo.profile.json > browser-demo.backend.local
+.venv.local/bin/python backend/demo_http.py --origin http://127.0.0.1:4173 \
+  --configuration browser-demo.backend.local
+```
+
+Open **Settings → Frontend Settings**, select **Local Python**, paste the
+printed session token, and select **Connect**. Confirm **Switch backend**
+if prompted. Switching closes the current graph and clears its run list.
+The app loads the Python example. Validate
+and submit it through **Run**. The backend writes the run records under
+`/tmp/coral-browser-demo/runs`.
+
+## Use the same backend from MCP
+
+Start the standalone MCP over stdio with the URL printed by the connector.
+Set `CORAL_BACKEND_TOKEN` in the MCP client's environment to the connector's
+session token. The origin must match the one configured on the connector.
+
+```sh
+npm run build:mcp
+node dist-electron/tools/workflow-mcp/server.mjs \
+  --backend-url http://127.0.0.1:8765/exchange \
+  --backend-origin http://127.0.0.1:4173
+```
+
+Call `describe_service` to see which operations are available on this
+connection. The demo supports validation, submission, status and published
+results. It exposes configuration editing when the connector enables it.
+Desktop canvas, native file selection and assistant proposal review belong to
+the desktop session. [Coral MCP guide](../tools/workflow-mcp/README.md)
+
+| Connection | Available scope | Integration check |
+| --- | --- | --- |
+| Standalone MCP over stdio with a local backend command | Saved workflow editing, execution and configuration through the supported backend operations | [Standalone mock demo](../tools/workflow-mcp/demo.mjs) and [configuration test](../e2e/mcp-backend-configuration.spec.ts) |
+| Standalone MCP over stdio with the browser's HTTP connector | Saved workflow editing and the subset of execution operations published by the connector | [Browser connector test](../e2e/mcp-browser-backend.spec.ts) |
+| Desktop MCP over Streamable HTTP | Live canvas, linked workflows, dashboard inputs, native file chooser and optional backend companion | [Managed MCP test](../e2e/mcp-settings.spec.ts) and [dashboard run test](../e2e/dashboard-file-input.spec.ts) |
+| Embedded AI Assistant | Reads, previews, approved workflow proposals and backend executable registration | [Pi assistant test](../e2e/workflow-assistant.spec.ts) |
+
+With the demo connector, run logs and scheduling controls are available only
+if the selected endpoint advertises them. The desktop can discover a companion
+from the backend descriptor or use an explicitly configured companion command.
+The desktop settings report when a companion is unavailable.
+
+## Executables and frontend preferences
+
+**Settings → Backend Settings** appears only when the active backend advertises
+`configure`. It opens the backend configuration editor directly. The mock
+offers synthetic runs and has no backend settings. With the bundled Docker profile, edit
+**Executables → CountLines → argv → 0**. Its choices are `-l` for lines, `-w`
+for words, and `-c` for bytes. The bridge validates the other fields against
+its trusted profile before applying any changes.
+
+Select **Save to workflow** to attach the configuration to the network and
+download the JSON. Reimport it with the same compatible Python backend to
+restore the settings and registry. **Export with backend configuration**
+produces the portable version, which uses the backend machine profile for
+host resources and executable paths. The endpoint and token are session data
+and are omitted from both downloads.
+
+For the native bridge, add `--edit-demo-executable` with the bundled profile
+to enable the same editor. To edit a full profile, a trusted local web page
+can use a native bridge started with `--edit-local-profile`. The bridge
+continues to reject workflow-selected scripts and unrestricted instance
+argument lists. A remote HTTPS backend can offer its own authenticated
+configuration and workflow-profile capabilities.
+
+**Settings → Frontend Settings** saves browser preferences for theme, preview
+refresh, notification durations, activity animation, and the optional VTK
+visualizer URL on the current origin.
+
+## Reopen run results
+
+Connect to the backend with the same run storage and reopen the workflow.
+Use **Run → Reconnect to run** with the run ID, then **Run → View latest
+outputs**. The orchestrator validates the workflow for reconnecting and checks
+the producer, filename, and revision when reading artifacts. Run storage can
+persist across bridge restarts.
+
+The browser can preview text and download files up to 32 MiB. For VTK/PVD
+results, open the viewer link advertised by the backend, or set a visualizer
+URL when the backend lists a path under the viewer's shared data directory.
+With `coral-visualizer:v0.3.0`, the link can open the viewer while leaving its
+default dataset selected. Check the pipeline for the requested filename.

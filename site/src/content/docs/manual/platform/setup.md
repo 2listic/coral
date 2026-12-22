@@ -11,10 +11,12 @@ Start without a workflow to learn the canvas. For a solver-free developer exerci
 
 ## Choose and verify a workflow service
 
-1. Open **Settings → Frontend Settings**. Set the workflow service command using the backend's own setup instructions. In a source checkout, use absolute paths for the interpreter, executable and configuration.
+1. Open **Settings → Frontend Settings**. Choose **Local command** and set the workflow service command using the backend's own setup instructions. In a source checkout, use absolute paths for the interpreter, executable and configuration.
 2. Select a backend configuration file if discovery offers that option. Keep the installation's connection details separate from the graph you plan to share.
 3. Save and wait for the palette to refresh. Search for a type you expect to see. Partial discovery can leave other node types available while reporting a missing target.
-4. Open **Backend Settings** if the service supports configuration. Changes there affect the selected installation. Use a placed node's gear for settings on that instance.
+4. Open **Backend Settings** if the service advertises `configure`. Changes there affect the selected installation. Use a placed node's gear for settings on that instance.
+
+To try a different service, use the same **Backend** selector in **Frontend Settings**. **Browser mock** loads a sample workflow with synthetic results. **Local Python** uses HTTP on `127.0.0.1` and **Remote Python** takes an HTTPS exchange URL. For Python, enter the bridge origin and session token, select **Connect**, and confirm the switch if prompted. Save your graph first. Switching clears the current graph and run list. The next desktop launch uses the local command again.
 
 | Settings | Examples | Scope |
 | --- | --- | --- |
