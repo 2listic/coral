@@ -281,8 +281,8 @@ def preparation(document, config, registry, *, allow_partial=False, machine=None
         if scoped:
             documents["linked-registries.json"] = scoped
         if allow_partial:
-            registry = with_unavailable(document, registry, config.targets.keys() - registry.keys())
-            scoped = {qid: with_unavailable(document, live, profiles[qid].targets.keys() - live.keys())
+            registry = with_unavailable(document, registry, config.targets)
+            scoped = {qid: with_unavailable(document, live, profiles[qid].targets)
                       for qid, live in scoped.items()}
         document, paths = resolve(document, registry, linked_registries=scoped)
         if scoped:

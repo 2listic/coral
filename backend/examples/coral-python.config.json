@@ -1,0 +1,64 @@
+{
+  "backend": {
+    "id": "orchestrator"
+  },
+  "configuration": {
+    "runs_directory": {
+      "value": "/tmp/coral-python-demo/records",
+      "default_value": "/tmp/coral-python-demo/records",
+      "pattern": "[DirectoryName]",
+      "pattern_description": "[DirectoryName]",
+      "documentation": "Run records."
+    },
+    "Hosts": {
+      "local": {
+        "workdir": {
+          "value": "/tmp/coral-python-demo/work",
+          "default_value": "/tmp/coral-python-demo/work",
+          "pattern": "[DirectoryName]",
+          "pattern_description": "[DirectoryName]",
+          "documentation": "Local execution directory."
+        },
+        "rundir": {
+          "value": "/tmp/coral-python-demo/work/runs",
+          "default_value": "/tmp/coral-python-demo/work/runs",
+          "pattern": "[DirectoryName]",
+          "pattern_description": "[DirectoryName]",
+          "documentation": "Stage runs."
+        }
+      }
+    },
+    "Executables": {
+      "PythonMath": {
+        "target": {
+          "value": "local",
+          "default_value": "local",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Host name."
+        },
+        "node_id": {
+          "value": "PythonMath",
+          "default_value": "PythonMath",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Stable node ID."
+        },
+        "binary": {
+          "value": "/opt/coral-python/.venv/bin/coral",
+          "default_value": "/opt/coral-python/.venv/bin/coral",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "coral-python executable."
+        },
+        "python_plugins": {
+          "value": "math",
+          "default_value": "math",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": "Installed Python plugins."
+        }
+      }
+    }
+  }
+}

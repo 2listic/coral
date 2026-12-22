@@ -116,6 +116,6 @@ def resolve_files(config, key, connections):
     target = config.targets.get(key)
     if target and target.parameter_generator:
         return preview_parameters(config, target, connections)
-    if target and target.plugin:
+    if target and target.delegated:
         return delegated_references(target, connections)
     raise Error("unknown_file_target", "Select an installed target that offers a File preview")

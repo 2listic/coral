@@ -332,9 +332,23 @@
           }
         },
         "binary": {
-          "description": "Absolute path on the selected host to the executable.",
-          "$ref": "#/$defs/absolutePath",
-          "properties": { "value": { "examples": ["/usr/bin/python3"] } }
+          "description": "Absolute path on the selected host to the executable. A coral-python target also accepts a command on PATH.",
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "examples": ["/usr/bin/python3"]
+            }
+          }
+        },
+        "python_plugins": {
+          "description": "Comma-separated coral-python plugin names for -p, for example math,string. Omit the native plugin library and MPI settings.",
+          "$ref": "#/$defs/leaf",
+          "properties": {
+            "value": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*(?:,[A-Za-z0-9][A-Za-z0-9_.-]*)*$(?!\\n)",
+              "examples": ["math"]
+            }
+          }
         },
         "node_id": {
           "description": "Stable registry identifier for the node. Keep it unchanged when renaming the entry.",
@@ -473,6 +487,26 @@
         }
       },
       "required": ["target", "binary", "node_id"],
+      "allOf": [
+        {
+          "if": { "not": { "required": ["python_plugins"] } },
+          "then": {
+            "properties": { "binary": { "$ref": "#/$defs/absolutePath" } }
+          },
+          "else": {
+            "properties": {
+              "binary": {
+                "properties": {
+                  "value": {
+                    "description": "An absolute path or a command name available on PATH.",
+                    "pattern": "^(?:/[^\\u0000\\r\\n]*|[A-Za-z0-9_][A-Za-z0-9_.-]*)$(?!\\n)"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
       "additionalProperties": false,
       "if": {
         "anyOf": [
