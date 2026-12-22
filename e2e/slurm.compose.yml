@@ -1,0 +1,20 @@
+services:
+  scheduler:
+    build:
+      context: ..
+      dockerfile: Dockerfile.coral
+      target: scheduler
+    hostname: slurm
+    ports:
+      - '127.0.0.1::22'
+    volumes:
+      - ${CORAL_TEST_PUBLIC_KEY:?Supply the temporary SSH public key}:/tmp/ssh_key.pub:ro
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          "sinfo -h -o '%T' | grep -qx idle && test -s /run/sshd.pid",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 35
