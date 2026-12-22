@@ -495,7 +495,11 @@ test('marks the required fields and adds the fields a choice requires', async ({
     // A new output port gains the fields its first type requires...
     await addSection('outputs', 'outputs:section', 'Executables / solver')
     await expand('outputs')
-    await addSection('result', 'section', 'Executables / solver / outputs')
+    await addSection(
+      'result',
+      { label: 'Port' },
+      'Executables / solver / outputs'
+    )
     await expand('result')
     // The sections around the port hold its summary too; the port's own is innermost.
     const port = section('result').last()

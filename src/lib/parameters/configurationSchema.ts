@@ -251,6 +251,31 @@ export function configurationKeyRules(
 }
 
 /**
+ * Joins the rules that share a name or a key pattern (a section's own and a
+ * shared definition's), so an editor offers one entry with all its rules.
+ *
+ * @param rules - A section's rules, from `configurationEntryRules`.
+ * @returns One rule per name, per key pattern and for other keys, in their
+ *   first order; a rule shared by several joins their schemas with `allOf`.
+ */
+export function joinConfigurationEntryRules(
+  rules: ConfigurationEntryRule[]
+): ConfigurationEntryRule[] {
+  const joined = new Map<string, ConfigurationEntryRule>()
+  for (const rule of rules) {
+    const id = JSON.stringify([rule.name, rule.pattern])
+    const earlier = joined.get(id)
+    joined.set(
+      id,
+      earlier
+        ? { ...earlier, schema: { allOf: [earlier.schema, rule.schema] } }
+        : rule
+    )
+  }
+  return [...joined.values()]
+}
+
+/**
  * Merges an entry's rules (references and `allOf`, the most local winning)
  * into the fields an editor needs to seed it; Ajv still does the validation.
  *
@@ -521,7 +546,9 @@ export function configurationFieldHelp(
   key: string,
   tree?: ParameterTree
 ): ConfigurationFieldHelp {
-  const rules = configurationKeyRules(configurationEntryRules(root, path), key)
+  const rules = joinConfigurationEntryRules(
+    configurationKeyRules(configurationEntryRules(root, path), key)
+  )
   // A rule naming the key wins over a pattern that also matches it.
   const entry = rules.find(({ name }) => name === key) ?? rules[0]
   return entry === undefined

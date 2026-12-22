@@ -18,6 +18,8 @@ import {
   configurationKeyRules,
   configurationProblems,
   configurationRequiredBlanks,
+  configurationSchemaHelp,
+  joinConfigurationEntryRules,
   preservesConfiguration,
   configurationLeafDefaults,
   seedConfigurationSection,
@@ -398,6 +400,27 @@ describe('registry configuration schema', () => {
     expect(allows({ type: leaf('int') })).toBe(true)
     // A field the type forbids still blocks the entry.
     expect(allows({ type: leaf('int'), path: leaf('out.json') })).toBe(false)
+  })
+
+  it('offers one output port entry with the help and seed of all its rules', () => {
+    const root = backendSchema as ConfigurationSchema
+    const outputs = ['Executables', 'tool', 'outputs']
+    const rules = configurationEntryRules(root, outputs)
+    const ports = joinConfigurationEntryRules(rules).filter(
+      ({ pattern }) => pattern
+    )
+
+    // The section's own conditional rule and the shared port rule share a pattern.
+    expect(rules.filter(({ pattern }) => pattern)).toHaveLength(2)
+    expect(ports).toHaveLength(1)
+    expect(configurationSchemaHelp(root, ports[0].schema).title).toBe('Port')
+    // An added port's header and ⓘ take the same help.
+    expect(configurationFieldHelp(root, outputs, 'result').title).toBe('Port')
+    expect(
+      Object.keys(
+        seedConfigurationSection(root, ports[0].schema, () => setting)
+      )
+    ).toEqual(['type'])
   })
 
   it('accepts a plugin_id only beside a plugin', () => {

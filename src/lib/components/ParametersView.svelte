@@ -31,6 +31,7 @@
     configurationSchemaHelp,
     configurationLeafDefaults,
     configurationSettingType,
+    joinConfigurationEntryRules,
     preservesConfiguration,
     seedConfigurationSection,
     type ConfigurationFieldHelp,
@@ -597,7 +598,9 @@
     if (root === undefined) return genericChoices
     const snapshot = $state.snapshot(parameters) as ParameterTree
     const choices: Record<string, SettingChoice> = {}
-    for (const rule of configurationEntryRules(root, path)) {
+    for (const rule of joinConfigurationEntryRules(
+      configurationEntryRules(root, path)
+    )) {
       const { name, pattern } = rule
       if (declaredSettingsOnly && !name) continue
       if (name && name in tree) continue
