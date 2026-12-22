@@ -19,7 +19,7 @@ The client holds the workflow JSON between calls and can save the returned docum
 
 ## Connect a standalone client
 
-Use Node.js 22.18 or newer. Build the shared MCP entry points at the repository root and supply the command that launches any v1 service. This example uses the JavaScript mock. Run `npm ci` at the repository root to install the mock's dependencies.
+Use Node.js 22.18 or newer. Build the shared MCP entry points at the repository root and supply the command that launches any v1 service. This example uses the JavaScript mock. Run `npm ci` at the repository root. The standalone server, desktop bundle and mock share the root manifest and lockfile. The package under `tools/workflow-mcp` only provides the commands below.
 
 ```sh
 npm ci
