@@ -42,7 +42,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           ...process.env,
           E2E_TEST: '1',
           ELECTRON_USERDATA: tempUserData,
-          DEALIIX_SETTINGS_PRESET: 'docker/presets/dev-stack.json',
+          CORAL_SETTINGS_PRESET: 'docker/presets/dev-stack.json',
         },
       })
 

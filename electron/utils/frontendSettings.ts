@@ -107,11 +107,15 @@ export function registerFrontendSettings(
   const previousTheme = store.get('colorMode')
   const defaults: FrontendPreferences = {
     'Backend command': leaf(
-      process.env.DEALIIX_BACKEND_COMMAND ?? '',
+      process.env.CORAL_BACKEND_COMMAND ??
+        process.env.DEALIIX_BACKEND_COMMAND ??
+        '',
       'JSON array of executable and arguments. The first entry must be an absolute path.'
     ),
     'Backend configuration file': leaf(
-      process.env.DEALIIX_CONFIGURATION ?? '',
+      process.env.CORAL_CONFIGURATION ??
+        process.env.DEALIIX_CONFIGURATION ??
+        '',
       'Optional absolute file path. Used if the backend advertises configuration-file support.'
     ),
     'Enable MCP servers': {

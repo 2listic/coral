@@ -119,8 +119,8 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile,
     },
   })
   try {
@@ -494,8 +494,8 @@ test('Backend Settings validates imports and renames declared sections with thei
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile,
     },
   })
   try {

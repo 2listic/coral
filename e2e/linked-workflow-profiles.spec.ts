@@ -98,10 +98,8 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   try {
@@ -384,12 +382,10 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
     env: {
       ...process.env,
       E2E_TEST: '1',
-      DEALIIX_MCP_SOCKET: socket,
+      CORAL_MCP_SOCKET: socket,
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   const client = new Client({ name: 'linked-profile-test', version: '1' })
