@@ -87,6 +87,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 - [#385](https://github.com/2listic/coral/pull/385) Backend and Frontend Settings check the draft when Save is pressed: while it breaks the backend's configuration schema nothing is sent, and each problem shows under its field, worded by the rule that failed, with a count and a link to the first; the problems then follow the edits.
 
+- [#388](https://github.com/2listic/coral/pull/388) Backend and Frontend Settings mark "required" each empty field that the backend's configuration schema still requires, and add the fields a new section or a choice requires, such as the `path` of a new output port of type `file`; fields that a new choice forbids stay until deleted, so changing a choice loses no value. The add menu can now add an output port, offered as one "Port" entry.
+
 - Configuration validation now identifies the affected fields, explains their accepted values, and links to documentation when provided by the schema.
 
 - [#261](https://github.com/2listic/coral/pull/261) A fresh install now starts with an empty remote target and no visualizer or remote server URL, instead of the values of the development Docker stack. Settings can be preset from a file named by `DEALIIX_SETTINGS_PRESET`: a setting follows the preset until you change it, and your changes survive later launches, also when the preset changes. Development runs (`npm run dev`, `npm start`) load the development stack's preset; the remote executable and ImmersX guides have their own. Settings already saved are kept.
