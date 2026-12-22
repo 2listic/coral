@@ -85,6 +85,8 @@
     rootHeading?: string
     /** Failures of the tree, each shown under the entry it concerns. */
     problems?: ConfigurationProblem[]
+    /** Paths of empty fields that still need a value, each marked "required". */
+    requiredBlanks?: string[][]
     /** Called when a parameter input/output switch changes; false keeps the old state. */
     onExposureChange?: (
       _exposures: ParameterExposure[],
@@ -108,6 +110,7 @@
     primitive = false,
     rootHeading,
     problems = [],
+    requiredBlanks = [],
     onExposureChange,
   }: Props = $props()
 
@@ -140,6 +143,10 @@
         .map(({ message }) => message)
     ),
   ]
+
+  const requiredKeys = $derived(
+    new Set(requiredBlanks.map((path) => JSON.stringify(path)))
+  )
 
   /** Problems on a section and on everything inside it. */
   const problemsWithin = (path: string[]) =>
@@ -1029,6 +1036,7 @@
           {@const problemId = rowProblems.length
             ? `${fieldId}-problems`
             : undefined}
+          {@const required = requiredKeys.has(JSON.stringify([...path, key]))}
           <div class="param-leaf" class:invalid={!!problemId}>
             {#if documentation || help.form || help.example}
               <FieldHelp
@@ -1083,6 +1091,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   value={val.value}
                   disabled={inputLocked}
                   onchange={(e) => {
@@ -1102,6 +1111,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   type="number"
                   value={val.value}
                   placeholder={help.example}
@@ -1125,6 +1135,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   rows="5"
                   value={val.value}
                   placeholder={help.example}
@@ -1139,6 +1150,7 @@
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
                   aria-describedby={problemId}
+                  aria-required={required || undefined}
                   type="text"
                   value={val.value}
                   placeholder={help.example}
@@ -1148,6 +1160,9 @@
                     markEdited()
                   }}
                 />
+              {/if}
+              {#if required}
+                <small class="required-note">required</small>
               {/if}
               {#if exposure?.input && !readOnly}
                 <small
@@ -1571,6 +1586,7 @@
     opacity: 0.85;
   }
 
+  .required-note,
   .exposed-note {
     font-size: 0.7rem;
     font-style: italic;
