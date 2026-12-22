@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { shell } from 'electron'
 import {
   BrowserWindow,
   dialog,
@@ -16,6 +17,7 @@ import {
 import {
   executionVersion,
   type BackendAssociation,
+  type DashboardInputFile,
   type ExecutionReply,
   type LocalWorkflowTarget,
   type LocalWorkflowSource,
@@ -32,7 +34,13 @@ import type {
 } from '../../src/lib/types/settingsFile.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
-import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
+import { localInputFile, stageLocalInput } from './dashboardInputFiles.js'
+import {
+  readDashboardCsv,
+  readDashboardVideo,
+  readLocalWorkflow,
+  saveLocalWorkflow,
+} from './localWorkflowFiles.js'
 import {
   createWorkflowLink,
   resolveWorkflowLinks,
@@ -72,6 +80,7 @@ type BackendSession = {
   workflowConfiguration?: true
   profile?: BackendSettingsDocument
   identity?: SettingsTarget
+  configuration?: RegistryDocument['__backend']['configuration']
   watched: Set<string>
 }
 
@@ -93,6 +102,7 @@ const acceptRegistry = (
       : session
   next.revision = revision
   next.identity = registry.__backend
+  next.configuration = registry.__backend.configuration
   next.operations = operations ?? []
   next.configurationValidation = registry.__backend.features?.includes(
     'configure_validation'
@@ -249,6 +259,18 @@ export function registerWorkflowService(
   )
 
   ipcMain.handle(
+    'workflow:read-dashboard-csv',
+    (_event, directory: string, path: string) =>
+      readDashboardCsv(directory, path)
+  )
+
+  ipcMain.handle(
+    'workflow:read-dashboard-video',
+    (_event, directory: string, path: string) =>
+      readDashboardVideo(directory, path)
+  )
+
+  ipcMain.handle(
     'workflow:save-local',
     (_event, target, content, expectedRevision) =>
       saveLocalWorkflow(target, content, expectedRevision)
@@ -307,6 +329,91 @@ export function registerWorkflowService(
       registries: SavedWorkflow['registries'],
       scope: string
     ) => saveLinkedWorkflow(link, group, registries, scope, checkDocument)
+  )
+
+  const pendingInputProfiles = new Map<string, Promise<RegistryDocument>>()
+  const inputTarget = async (file: DashboardInputFile) => {
+    const base = active
+    const baseRevision = base?.revision
+    const session = scoped ?? base
+    const revision = session?.revision
+    const generation = profileRevision
+    const checkCurrent = () => {
+      if (
+        session !== (scoped ?? active) ||
+        revision !== session?.revision ||
+        base !== active ||
+        baseRevision !== base?.revision ||
+        generation !== profileRevision
+      )
+        throw new Error('The active backend has changed. Reopen the dashboard.')
+    }
+    let configuration = session?.configuration
+    if (file?.linked_profile) {
+      const { document, digest } = file.linked_profile
+      if (!base) return
+      const key = JSON.stringify([generation, baseRevision, document])
+      let pending = pendingInputProfiles.get(key)
+      if (!pending) {
+        pending = describeProfile(base, document).finally(() =>
+          pendingInputProfiles.delete(key)
+        )
+        pendingInputProfiles.set(key, pending)
+      }
+      const { __backend: backend } = await pending
+      if (digest && digest !== backend.configuration_digest)
+        throw new Error('The linked workflow profile changed on disk.')
+      configuration = backend.configuration
+    }
+    const target = await localInputFile(configuration, file)
+    checkCurrent()
+    return target && { target, checkCurrent }
+  }
+
+  ipcMain.handle(
+    'workflow:input-file-status',
+    async (_event, file: DashboardInputFile) => {
+      const resolved = await inputTarget(file)
+      if (!resolved) return 'unavailable'
+      return resolved.target.existing ? 'available' : 'missing'
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:choose-input-file',
+    async (event, file: DashboardInputFile) => {
+      const resolved = await inputTarget(file)
+      if (!resolved)
+        throw new Error(
+          'Select a local backend with a single directory for this input.'
+        )
+      const { target, checkCurrent } = resolved
+      const options: OpenDialogOptions = {
+        title:
+          'Select input file' +
+          (typeof file.label === 'string' ? ' · ' + file.label : ''),
+        defaultPath: target.existing ?? target.root,
+        properties: ['openFile'],
+      }
+      const parent = BrowserWindow.fromWebContents(event.sender)
+      const { canceled, filePaths } = parent
+        ? await dialog.showOpenDialog(parent, options)
+        : await dialog.showOpenDialog(options)
+      if (canceled || !filePaths[0]) return null
+      checkCurrent()
+      return stageLocalInput(target, filePaths[0])
+    }
+  )
+
+  ipcMain.handle(
+    'workflow:open-input-file',
+    async (_event, file: DashboardInputFile) => {
+      const resolved = await inputTarget(file)
+      if (!resolved?.target.existing)
+        throw new Error('The input file is unavailable.')
+      const error = await shell.openPath(resolved.target.existing)
+      if (error) throw new Error(error)
+    }
   )
 
   const call = async (
@@ -416,6 +523,26 @@ export function registerWorkflowService(
     progress?: (_batch: RegistryProgress) => void
   ) => call(effectiveLaunch(session), request, progress, session.profile)
 
+  const describeProfile = async (base: BackendSession, document: unknown) => {
+    if (!base.workflowConfiguration || !base.identity)
+      throw new Error(
+        'The active backend does not support workflow configuration.'
+      )
+    if (!isBackendSettings(document))
+      throw new Error('Invalid backend profile.')
+    requireSettingsTarget(document.backend, base.identity)
+    const reply = await send(
+      { ...base, profile: document },
+      { version: executionVersion, operation: 'describe' }
+    )
+    if (base !== active) throw new Error('The active backend has changed.')
+    if ('error' in reply) throw new Error(reply.error.message)
+    if (reply.operation !== 'describe')
+      throw new Error('Expected the backend registry.')
+    requireSettingsTarget(document.backend, reply.result.__backend)
+    return reply.result
+  }
+
   ipcMain.handle(
     'workflow:relative-file',
     (_event, target: LocalWorkflowTarget, file: string) => {
@@ -484,20 +611,7 @@ export function registerWorkflowService(
       if (!isBackendSettings(document))
         throw new Error('Invalid backend profile.')
       requireSettingsTarget(association.backend, base.identity)
-      requireSettingsTarget(document.backend, base.identity)
-      const reply = await send(
-        { ...base, profile: document },
-        {
-          version: executionVersion,
-          operation: 'describe',
-        }
-      )
-      if (base !== active) throw new Error('The active backend has changed.')
-      if ('error' in reply) throw new Error(reply.error.message)
-      if (reply.operation !== 'describe')
-        throw new Error('Expected the backend registry.')
-      requireSettingsTarget(document.backend, reply.result.__backend)
-      return { document, registry: reply.result, file }
+      return { document, registry: await describeProfile(base, document), file }
     }
   )
 

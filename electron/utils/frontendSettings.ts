@@ -89,6 +89,11 @@ export function registerFrontendSettings(appPath: string): void {
       '',
       'Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
     ),
+    'Preview refresh interval': leaf(
+      '1000',
+      'Milliseconds between checks for a new revision of a visible dashboard preview.',
+      '[Integer range 100...60000]'
+    ),
     'Activity animation': {
       ...leaf(
         'pulse',
@@ -162,6 +167,16 @@ export function registerFrontendSettings(appPath: string): void {
         throw new Error(`${name} must be an HTTP(S) URL.`)
       }
     }
+    const interval = document['Preview refresh interval']?.value
+    if (
+      interval !== undefined &&
+      (!/^\d+$/.test(interval) ||
+        Number(interval) < 100 ||
+        Number(interval) > 60_000)
+    )
+      throw new Error(
+        'Preview refresh interval must be 100 to 60000 milliseconds.'
+      )
     const workflowDirectory = document['Workflow directory']?.value
     if (
       workflowDirectory &&

@@ -15,10 +15,15 @@ export type ConfirmationRequest = {
   confirmVariant?: 'default' | 'action' | 'delete'
   /** Label of a second action button, shown only when set. */
   alternativeText?: string
+  overwriteText?: string
 }
 
 /** The button that answered the dialog; `cancel` also covers any other close. */
-export type ConfirmationAnswer = 'confirm' | 'alternative' | 'cancel'
+export type ConfirmationAnswer =
+  | 'confirm'
+  | 'alternative'
+  | 'overwrite'
+  | 'cancel'
 
 let request = $state<ConfirmationRequest | null>(null)
 /** Resolves the waiting caller's promise; set while a request waits for an answer. */

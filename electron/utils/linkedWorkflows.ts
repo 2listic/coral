@@ -9,12 +9,14 @@ import type { BackendSettingsDocument } from '../../src/lib/types/settingsFile.j
 import {
   asLinkedDocument,
   compactWorkflow,
+  linkInstances,
   relativeWorkflowPath,
   type LinkedDocument,
   type LinkedWorkflowFile,
   type WorkflowGraph,
   type WorkflowNode,
 } from '../../protocol/linkedWorkflows.js'
+import { dashboardKey } from '../../src/lib/dashboard/layout.js'
 import { readLocalWorkflow, saveLocalWorkflow } from './localWorkflowFiles.js'
 
 type CheckDocument = (_document: unknown) => SavedWorkflow
@@ -215,6 +217,7 @@ export async function resolveWorkflowLinks(
           if (!document.required_features.length)
             delete document.required_features
           node.workflow = body
+          const dashboard = referenced.extensions?.[dashboardKey]
           node.metadata = {
             ...node.metadata,
             linked_workflow: {
@@ -222,6 +225,15 @@ export async function resolveWorkflowLinks(
               source: loaded.source,
               wrapper: unwrap ? wrapper : undefined,
               ...(backend_profile && { backend_profile }),
+              ...(dashboard !== undefined && {
+                dashboard_template: {
+                  document: dashboard,
+                  ...(unwrap &&
+                    wrapper !== undefined && {
+                      wrapper: exported.id ?? wrapper,
+                    }),
+                },
+              }),
             },
           }
           delete node.link
@@ -288,6 +300,10 @@ export async function createWorkflowLink(
   const resolved = await resolveWorkflowLinks(parent, origin, check)
   if (embed) {
     const node = resolved.workflow.nodes[key]
+    for (const embedded of [node, ...linkInstances(node.workflow!)]) {
+      const linked = embedded.metadata?.linked_workflow?.dashboard_template
+      if (linked) embedded.metadata!.dashboard_template = linked
+    }
     delete node.metadata?.linked_workflow
     node.workflow = compactWorkflow(node.workflow!, () => undefined)
   }

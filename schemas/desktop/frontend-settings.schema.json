@@ -33,6 +33,10 @@
       "description": "Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.",
       "$ref": "#/$defs/notificationDuration"
     },
+    "Preview refresh interval": {
+      "description": "Milliseconds between dashboard preview checks. Defaults to 1000.",
+      "$ref": "../parameters.schema.json#/$defs/leaf"
+    },
     "Activity animation": {
       "description": "Animation used for running nodes and registry discovery.",
       "allOf": [

@@ -9,6 +9,7 @@ export type FrontendPreferences = ParameterTree & {
   'Workflow directory'?: ParameterLeaf
   'Success notification duration (ms)'?: ParameterLeaf
   'Error notification duration (ms)'?: ParameterLeaf
+  'Preview refresh interval'?: ParameterLeaf
   'Activity animation'?: ParameterLeaf & { value: 'pulse' | 'spin' }
   Shortcuts?: ParameterTree
   Theme: ParameterLeaf & { value: FrontendTheme }

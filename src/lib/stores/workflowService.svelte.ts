@@ -1,3 +1,4 @@
+import { carryRunOverrides } from '../dashboard/runOverrides'
 import { pendingSubmit } from './pendingSubmit'
 import { linkedWorkflows } from './linkedWorkflows.svelte'
 import { snapshotRootWorkflow } from './graphNavigation.svelte'
@@ -35,11 +36,16 @@ import {
   rememberWorkflowMetadata,
   validateGraphData,
 } from '../graph/graphParser'
+import { dashboardKey, parseDashboards } from '../dashboard/model'
+import {
+  dashboardReferenceDiagnostics,
+  newDashboardReferenceError,
+} from '../dashboard/references'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
   isSubGraphNodeDefinition,
-  type StandardNodeDefinition,
   type Network,
+  type StandardNodeDefinition,
   type LeanNodes,
 } from '../types/nodeTypes'
 import type {
@@ -47,6 +53,7 @@ import type {
   SettingsTarget,
 } from '../types/settingsFile'
 import {
+  copyRunArtifactSource,
   executionVersion,
   WorkflowRequestError,
   type BackendAssociation,
@@ -61,6 +68,7 @@ import {
   type ExecutionRequest,
   type LocalWorkflowSource,
   type RegistryDocument,
+  type RunArtifactSource,
   type RunStatus,
   type ValidationResult,
   type WorkflowDocument,
@@ -384,6 +392,33 @@ export const workflowService = {
     )
     const { network } = openWorkflow(document, definitions, true)
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    if (checkpoint) {
+      const layout = parseDashboards(network.extensions?.[dashboardKey])
+      if (layout) {
+        const diagnostics = dashboardReferenceDiagnostics(
+          layout,
+          network,
+          (type) => definitions[type] as StandardNodeDefinition | undefined
+        )
+        if (diagnostics.some(({ severity }) => severity === 'error')) {
+          const before = snapshotRootWorkflow()
+          const previous = parseDashboards(before.extensions?.[dashboardKey])
+          const priorRegistry: Record<string, unknown> = editorRegistry()
+          const issue = newDashboardReferenceError(
+            diagnostics,
+            previous
+              ? dashboardReferenceDiagnostics(
+                  previous,
+                  before,
+                  (type) =>
+                    priorRegistry[type] as StandardNodeDefinition | undefined
+                )
+              : []
+          )
+          if (issue) throw new Error(issue.message)
+        }
+      }
+    }
     const nodes = nodesFromProtocolToFlow(
       network.workflow.nodes,
       (type) => definitions[type] as StandardNodeDefinition
@@ -797,9 +832,10 @@ export const workflowService = {
 
   async submit(
     network: WorkflowDocument,
-    consent?: string
+    consent?: string,
+    retainRunInputs = false
   ): Promise<RunStatus> {
-    const reply = await graphRequest('submit', network, consent)
+    const reply = await graphRequest('submit', network, consent, retainRunInputs)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
     return record(reply.result)
@@ -830,8 +866,13 @@ export const workflowService = {
     return record(reply.result)
   },
 
-  async outputs(run_id: string) {
-    const reply = await exchange({ operation: 'outputs', run_id })
+  async outputs(run_id: string, quiet = false) {
+    const reply = await exchange(
+      { operation: 'outputs', run_id },
+      undefined,
+      undefined,
+      quiet
+    )
     if (reply.operation !== 'outputs')
       throw new Error('Expected the run outputs')
     return Object.entries(reply.result.outputs).map(([key, files]) => ({
@@ -839,6 +880,56 @@ export const workflowService = {
       files,
       path: reply.result.node_paths?.[key],
     }))
+  },
+
+  async artifactBytes(
+    run_id: string,
+    source: RunArtifactSource,
+    initialRevision: string | undefined,
+    signal: AbortSignal,
+    prefixBytes?: number
+  ) {
+    const selector = copyRunArtifactSource(source)
+    const chunks: ArrayBuffer[] = []
+    let offset: number | null = 0
+    let revision = initialRevision
+    while (offset !== null) {
+      signal.throwIfAborted()
+      const reply = await exchange({
+        operation: 'artifact',
+        run_id,
+        ...selector,
+        offset,
+        artifact_revision: revision,
+      })
+      signal.throwIfAborted()
+      if (reply.operation !== 'artifact')
+        throw new Error('Expected artifact bytes')
+      const chunk = reply.result
+      if (revision && chunk.artifact_revision !== revision)
+        throw new Error('Artifact revision changed')
+      revision = chunk.artifact_revision
+      const bytes = Uint8Array.from(atob(chunk.data), (character) =>
+        character.charCodeAt(0)
+      )
+      if (
+        chunk.next_offset !== null &&
+        (chunk.next_offset !== offset + bytes.length || !bytes.length)
+      )
+        throw new Error('Invalid artifact continuation')
+      if (prefixBytes !== undefined && offset + bytes.length >= prefixBytes) {
+        const remaining = prefixBytes - offset
+        chunks.push(bytes.slice(0, remaining).buffer)
+        const truncated = bytes.length > remaining || chunk.next_offset !== null
+        return { revision, chunks, truncated }
+      }
+      if (offset + bytes.length > 32 * 1024 * 1024)
+        throw new Error('Preview exceeds 32 MiB')
+      chunks.push(bytes.buffer)
+      offset = chunk.next_offset
+    }
+    if (!revision) throw new Error('Missing artifact revision')
+    return { revision, chunks, truncated: false }
   },
 
   async refreshRuns(): Promise<void> {
@@ -1001,7 +1092,8 @@ function validateLinkedNetwork(
 async function graphRequest(
   operation: 'validate' | 'submit',
   network: WorkflowDocument,
-  consent?: string
+  consent?: string,
+  retainRunInputs = false
 ) {
   if (profileBlocked)
     throw new Error('Select a compatible backend profile to run this workflow.')
@@ -1010,13 +1102,17 @@ async function graphRequest(
       'Select a backend that supports workflow validation or execution'
     )
   const { configuration_digest, registry_digest } = registry.__backend
+  const inputs = retainRunInputs && linkedWorkflows.hasLinks
+    ? { base: workflowService.saveDocument(snapshotRootWorkflow()), draft: workflowService.saveDocument(network) }
+    : undefined
   if (linkedWorkflows.hasLinks) {
     await linkedWorkflows.sync()
     network = { ...snapshotRootWorkflow(), extensions: network.extensions }
   }
-  const saved = await linkedWorkflows.forExecution(
+  let saved = await linkedWorkflows.forExecution(
     workflowService.saveDocument(network)
   )
+  if (inputs) saved = carryRunOverrides(inputs.base, inputs.draft, saved)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
   const attempt = await pendingSubmit(registry.__backend.id, args, consent)
@@ -1042,7 +1138,8 @@ async function graphRequest(
 async function exchange(
   request: Request,
   target?: SettingsTarget,
-  profile?: BackendSettingsDocument
+  profile?: BackendSettingsDocument,
+  quiet = false
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
     const reply = await window.electron.workflow.exchange(
@@ -1054,7 +1151,7 @@ async function exchange(
     return reply
   }
   const label = activityLabels[request.operation]
-  return label ? canvasActivityState.track(label, send) : send()
+  return label && !quiet ? canvasActivityState.track(label, send) : send()
 }
 
 function record(run: RunStatus): RunStatus {
