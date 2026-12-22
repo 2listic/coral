@@ -96,6 +96,7 @@
   import PaletteTile from './layout/PaletteTile.svelte'
   import DashboardArtifact from './DashboardArtifact.svelte'
   import DashboardRunStages from './DashboardRunStages.svelte'
+  import WorkflowAssistant from './WorkflowAssistant.svelte'
 
   let {
     onsave,
@@ -150,8 +151,8 @@
   let config = $state(readDashboards(undefined))
   let retainedDraft = false
   let savedTemplates = $state.raw<SubnetworkDashboardTemplate[]>([])
-  const confirmationModalId = 'dashboard-confirm-action'
   let savedLayout = ''
+  const confirmationModalId = 'dashboard-confirm-action'
   let viewId = $state('')
   type LayoutEntry = { layout: DashboardDocument; trail: string[] }
   let history = $state.raw<History<LayoutEntry>>({ past: [], future: [] })
@@ -385,6 +386,7 @@
     run_controls: 'Run controls',
     run_status: 'Run status',
     stages: 'Run stages',
+    ai_assistant: 'AI Assistant',
     text: 'Text',
     open_artifact: 'Open result',
   }
@@ -860,8 +862,7 @@
   }
 
   onDestroy(() => {
-    destroyGrid()
-    if (shown) onvisibilitychange(false)
+    if (shown) close()
   })
 
   $effect(() => {
@@ -1272,6 +1273,7 @@
         case 'run_controls':
         case 'run_status':
         case 'stages':
+        case 'ai_assistant':
           insertItem({ id, kind: tool.kind }, destination)
           return
       }
@@ -2190,7 +2192,9 @@
       </form>
     {/if}
   </Modal>
-  {#if shown}<ConfirmationModal modalId={confirmationModalId} />{/if}
+  {#if shown}
+    <ConfirmationModal modalId={confirmationModalId} />
+  {/if}
 </dialog>
 
 {#snippet paletteTile(
@@ -2438,7 +2442,7 @@
               >
                 {#if editing && item.kind !== 'dashboard_link'}
                   <div class="item-tools">
-                    {#if item.kind !== 'stages' || panel.label !== itemLabel(item)}
+                    {#if item.kind !== 'ai_assistant' && (item.kind !== 'stages' || panel.label !== itemLabel(item))}
                       <span>{itemLabel(item)}</span>
                     {/if}
                     {@render itemActions(panel, item)}
@@ -2573,6 +2577,8 @@
                         viewTrail.includes(item.view_id)}
                       onclick={() => navigate(item.view_id)}
                     />
+                  {:else if shown && item.kind === 'ai_assistant'}
+                    <WorkflowAssistant label={itemLabel(item)} />
                   {:else if item.kind === 'text'}
                     <p
                       class="dashboard-text"
