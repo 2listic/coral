@@ -14,6 +14,7 @@
         dismissible={toast.dismissible}
         dismiss={() => toastState.dismiss(toast.id)}
         message={toast.message}
+        timeout={toast.timeout}
       ></Toast>
     {/each}
   </section>
