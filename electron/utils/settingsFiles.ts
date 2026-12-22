@@ -9,8 +9,8 @@ import {
 export async function pickSettingsFile(
   event: IpcMainInvokeEvent,
   title: string,
-  defaultPath: string
-): Promise<{ document: unknown } | undefined> {
+  defaultPath: string | undefined
+): Promise<{ document: unknown; file: string } | undefined> {
   const options: OpenDialogOptions = {
     title,
     defaultPath,
@@ -22,5 +22,8 @@ export async function pickSettingsFile(
     ? await dialog.showOpenDialog(parent, options)
     : await dialog.showOpenDialog(options)
   if (canceled || !filePaths[0]) return
-  return { document: JSON.parse(await readFile(filePaths[0], 'utf8')) }
+  return {
+    document: JSON.parse(await readFile(filePaths[0], 'utf8')),
+    file: filePaths[0],
+  }
 }

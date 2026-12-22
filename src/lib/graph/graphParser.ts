@@ -11,7 +11,13 @@ import { analyzeNetworkBoundary } from './networkNode'
  *   Validation:       validateGraphData()
  */
 
-import { setEdges, setNodes, updateLastNodeId } from '../stores/nodes.svelte'
+import {
+  getEdgesSnapshot,
+  getNodesSnapshot,
+  setEdges,
+  setNodes,
+  updateLastNodeId,
+} from '../stores/nodes.svelte'
 import { graphStackState } from '../stores/graphStack.svelte'
 import {
   addNetworkNode,
@@ -137,6 +143,11 @@ export const importGraphFromProtocol = async (
     cleanedGraph.workflow.nodes,
     validEdges
   )
+  rememberWorkflowMetadata(graph)
+  return { invalidEdges, registeredNetworkNodes }
+}
+
+export function rememberWorkflowMetadata(graph: Network | QualifiedNetwork) {
   importedMetadata = {
     ...(graph[editorSource] && { [editorSource]: graph[editorSource] }),
     ...(graph.extensions && { extensions: graph.extensions }),
@@ -145,7 +156,13 @@ export const importGraphFromProtocol = async (
     }),
   }
   importedGeneration = graphStackState.generation
-  return { invalidEdges, registeredNetworkNodes }
+}
+
+export function snapshotCanvasWorkflow() {
+  return {
+    ...parseGraphWithQualifiedIds(getNodesSnapshot(), getEdgesSnapshot()),
+    version: 1 as const,
+  }
 }
 
 /** Derive implicit boundaries bottom-up on reusable networks only. Explicit groups own their ports. */
@@ -206,7 +223,8 @@ const addNetworkNodesFromGraph = async (
 
 /** Returns the registry definition used to resolve graph edge types. */
 const validationNodeData = (
-  node: LeanNodes[string]
+  node: LeanNodes[string],
+  definitionFor: typeof getNodeData
 ): StandardNodeDefinition | SubGraphNodeDefinition => {
   if (isSubGraphNodeDefinition(node)) {
     if (
@@ -215,7 +233,7 @@ const validationNodeData = (
     ) {
       return node
     }
-    const definition = getNodeData(node.type)
+    const definition = definitionFor(node.type)
     const instance = withInstanceFilePorts(definition, node)
     return {
       ...instance,
@@ -226,7 +244,7 @@ const validationNodeData = (
   }
 
   return {
-    ...withInstanceFilePorts(getNodeData(node.type), node),
+    ...withInstanceFilePorts(definitionFor(node.type), node),
     ...('run_when' in node && node.run_when && { run_when: node.run_when }),
     ...(node.base !== undefined && { base: node.base }),
     ...(node.bases !== undefined && { bases: [...node.bases] }),
@@ -443,12 +461,14 @@ export const edgesFromProtocolToFlow = (edges: {
 /**
  * Validates workflow data from a graph object and returns valid and invalid edges,
  * where invalid edges are those that connect incompatible output to input types
- * @param {Network} graphData - The graph data object to validate
+ * @param graphData - The graph data object to validate
+ * @param definitionFor - Resolves node definitions in the graph being validated
  * @throws {Error} If graph data is invalid or missing required fields
  * @returns {Array} Tuple containing [validEdges, invalidEdges]
  */
 export const validateGraphData = (
-  graphData: Network
+  graphData: Pick<Network, 'workflow'>,
+  definitionFor = getNodeData
 ): [
   { [id: string]: NetworkEdge },
   Array<{ edgeId: string; edge: NetworkEdge; error: string }>,
@@ -481,7 +501,7 @@ export const validateGraphData = (
     StandardNodeDefinition | SubGraphNodeDefinition
   > = {}
   for (const [nodeId, node] of Object.entries(nodes)) {
-    nodeDataById[nodeId] = validationNodeData(node)
+    nodeDataById[nodeId] = validationNodeData(node, definitionFor)
   }
 
   Object.entries(edges).forEach(([edgeId, edge]) => {

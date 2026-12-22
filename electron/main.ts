@@ -18,23 +18,34 @@ function createWindow() {
   // After compilation the output lands in dist-electron/electron/, so we use
   // app.getAppPath() (project root) for resources that live outside dist-electron/.
   const appPath = app.getAppPath()
+  const icon = path.join(appPath, 'electron/assets/coral-orange.png')
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
   // Use a fixed size in E2E tests so bounding-box calculations and fitView
   // results are identical across machines and CI environments.
   const windowWidth = process.env.E2E_TEST ? 1280 : Math.round(width * 0.8)
   const windowHeight = process.env.E2E_TEST ? 800 : Math.round(height * 0.8)
 
+  const backgroundTest =
+    process.platform === 'darwin' &&
+    process.env.E2E_TEST === '1' &&
+    process.env.DEALIIX_E2E_BACKGROUND === '1'
+  if (backgroundTest) app.setActivationPolicy('accessory')
   mainWindow = new BrowserWindow({
+    show: !backgroundTest,
+    focusable: !backgroundTest,
     width: windowWidth,
     height: windowHeight,
-    icon: path.join(appPath, 'electron/assets/coral-orange.png'),
+    icon,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
+      backgroundThrottling: !backgroundTest,
     },
   })
+
+  if (!app.isPackaged) app.dock?.setIcon(icon)
 
   const developmentUrl = process.env.DEALIIX_DEV_SERVER_URL
   if (

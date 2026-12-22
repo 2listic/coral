@@ -8,6 +8,7 @@ import {
 import {
   addNetworkNode,
   documentScope,
+  getAvailableNodes,
   getNodeData,
   getNetworkNodeDefinition,
   isNodeInNetworkNodes,
@@ -34,6 +35,8 @@ import {
 import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
+  parseGraphWithQualifiedIds,
+  snapshotCanvasWorkflow,
 } from '../graph/graphParser'
 import { resolveOutputTypeCandidates } from '../graph/canvasNodeUtils'
 import {
@@ -66,7 +69,12 @@ import {
   filterValidNodes,
   registryBackend,
 } from '../registry/registryValidator'
-import { graphStackState, type GraphContext } from './graphStack.svelte'
+import {
+  graphHistoryState,
+  graphStackState,
+  type GraphContext,
+} from './graphStack.svelte'
+import { canvasRegistry } from '../../../protocol/registry.mjs'
 
 /**
  * Drills into a subnetwork node, replacing the canvas with its inner graph.
@@ -87,18 +95,62 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       throw new Error(`Node '${nodeId}' is not a subnetwork`)
     }
 
-    // Snapshot the current canvas into the top of the stack before leaving.
-    graphStackState.syncCurrent()
-
     // Convert the subnetwork's stored protocol graph to @xyflow format.
     const backendNode = targetNode.data.type !== TypeField.CORAL_NETWORK
-    const enclosingRegistry = graphStackState.getTopContext()?.registry
+    const enclosing = graphStackState.getTopContext()
+    const enclosingRegistry = enclosing?.registry
     const networkNodeData =
       (backendNode || enclosingRegistry || targetNode.data.group_bindings) &&
       targetNode.data.value
         ? targetNode.data
         : getNetworkNodeDefinition(targetNode.data.name)
     let registry = enclosingRegistry
+    let linkedBackend = enclosing?.linkedBackend
+    const linked = targetNode.data.value?.linked_workflow?.backend_profile
+    if (linked) {
+      const generation = graphStackState.generation
+      const revision = graphHistoryState.revision
+      try {
+        const profile = await window.electron.workflow.inspectProfile(
+          linked.document
+        )
+        if (!profile)
+          throw new Error('The linked workflow profile is unavailable.')
+        if (
+          linked.digest &&
+          linked.digest !== profile.registry.__backend.configuration_digest
+        )
+          throw new Error('The linked workflow profile changed on disk.')
+        const definitions = canvasRegistry(profile.registry)
+        registry = {
+          nodes: {
+            ...Object.fromEntries(
+              getAvailableNodes().map((node) => [node.type, node])
+            ),
+            ...filterValidNodes(definitions)[0],
+          },
+          backend: registryBackend(definitions),
+        }
+        linkedBackend = profile
+      } catch (error) {
+        linkedBackend = {
+          error: errorMessage(
+            error,
+            'Could not open the linked workflow profile'
+          ),
+        }
+        toastState.add({ message: linkedBackend.error, type: 'error' })
+      }
+      if (
+        generation !== graphStackState.generation ||
+        revision !== graphHistoryState.revision ||
+        enclosing !== graphStackState.getTopContext()
+      )
+        return
+    }
+
+    // Snapshot the current canvas into the top of the stack before leaving.
+    graphStackState.syncCurrent()
     if (backendNode) {
       const document =
         documentScope(targetNode.data.value?.editor_scope) ??
@@ -178,6 +230,7 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       explicitGroup,
       lockedGroupPorts,
       registry,
+      linkedBackend,
       current: { nodes: cloneNodes(nextNodes), edges: cloneEdges(nextEdges) },
       past: [],
       future: [],
@@ -192,6 +245,82 @@ export const enterSubnetwork = async (nodeId: string): Promise<void> => {
       type: 'error',
     })
   }
+}
+
+/** Snapshot the root while keeping the open canvas and its undo stack in place. */
+export function snapshotRootWorkflow() {
+  const contexts = graphStackState.snapshotContexts()
+  if (contexts.length < 2) return snapshotCanvasWorkflow()
+  for (let depth = contexts.length - 1; depth > 0; depth--) {
+    const child = contexts[depth]
+    const parent = contexts[depth - 1]
+    const { nodes, edges } = child.current
+    const index = parent.current.nodes.findIndex(
+      ({ id }) => id === child.parentNodeId
+    )
+    const owner = parent.current.nodes[index]
+    if (!isNetworkCanvasNode(owner))
+      throw new Error('Missing parent subnetwork.')
+    const updated = child.explicitGroup
+      ? createNetworkNodeDefinition(
+          child.label,
+          nodes,
+          edges,
+          explicitGroupExposure(nodes, edges)
+        )
+      : createNetworkNodeDefinition(child.label, nodes, edges)
+    const parentEdges = parent.current.edges
+    const stage = child.forwardsConfigurationInputs
+      ? stageInterface(owner.data, nodes, edges)
+      : undefined
+    if (stage) remapStageEdges(parentEdges, owner.id, owner.data, stage)
+    if (child.explicitGroup) {
+      for (const edge of parentEdges) {
+        for (const [side, direction, prefix] of [
+          ['source', 'outputs', 'output'],
+          ['target', 'inputs', 'input'],
+        ] as const) {
+          if (edge[side] !== owner.id) continue
+          const port =
+            owner.data.group_ports![direction][
+              handleIdToIndex(edgeHandle(edge, side))
+            ]
+          const next = updated.group_ports![direction].indexOf(port)
+          if (next < 0)
+            throw new Error(
+              `Restore connected port ${port} before saving the linked workflow.`
+            )
+          if (side === 'source') edge.sourceHandle = `${prefix}-${next}`
+          else edge.targetHandle = `${prefix}-${next}`
+        }
+      }
+    }
+    parent.current.nodes[index] = {
+      ...owner,
+      data: {
+        ...owner.data,
+        name: child.label,
+        ...(child.usesRegistryPorts
+          ? stage && {
+              arguments: stage.arguments,
+              inputs: stage.inputs,
+              stage_inputs: stage.stage_inputs,
+            }
+          : {
+              arguments: updated.arguments,
+              inputs: updated.inputs,
+              outputs: updated.outputs,
+            }),
+        ...(child.explicitGroup && {
+          group_bindings: updated.group_bindings,
+          group_ports: updated.group_ports,
+        }),
+        value: { ...owner.data.value, workflow: updated.value.workflow },
+      },
+    }
+  }
+  const { nodes, edges } = contexts[0].current
+  return { ...parseGraphWithQualifiedIds(nodes, edges), version: 1 as const }
 }
 
 /**
