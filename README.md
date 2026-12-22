@@ -271,3 +271,12 @@ Coral svg free icon by [SVG Repo](https://www.svgrepo.com/svg/170626/coral) with
 With the dealii-X Virtual Human tutorial Compose stack running, build the desktop and run
 `DEALIIX_SLURM_E2E=1 npx playwright test e2e/slurm-reconnect.spec.ts`.
 The test copies this checkout's service into the backend container, submits a short job via SSH and Slurm, closes Electron, starts it with the same profile and retrieves the output through the protocol. The scientific workflow is unnecessary for this test.
+
+The **Electron Slurm reconnect** CI job runs the same test on a private
+Compose network. It builds the scheduler stage of `Dockerfile.coral`,
+without fetching a C++ runtime. The test job runs `/bin/sh` on Slurm.
+The runner creates a temporary client key, reads the host public key from
+the scheduler container, and connects through a loopback-only port. The
+test verifies the node status, log and result bytes after restart and
+cancels a second job. The CI artifact contains the two job and run IDs,
+the output revision and scheduler logs.
