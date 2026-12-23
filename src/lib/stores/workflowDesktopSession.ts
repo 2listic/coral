@@ -1,4 +1,4 @@
-import { describeDesktopActions } from '../graph/desktopActionCatalog'
+import { describeDesktopActions } from './desktopActionCatalog'
 import { configurationInstancePorts } from '../../../protocol/workflow.mjs'
 import {
   asLinkedDocument,
@@ -668,6 +668,26 @@ async function desktopInstance(
   }
 }
 
+function liveEditBlocker(
+  action: Command['action'],
+  session = currentDesktopDashboardSession()
+) {
+  if (
+    (graphStackState.canGoBack && action !== 'history') ||
+    parameterNodeEditorState.isOpen
+  )
+    return {
+      code: 'canvas_busy',
+      message: 'Return to the root canvas and close the parameter editor',
+    }
+  if (session?.draftOpen())
+    return {
+      code: 'dashboard_busy',
+      message:
+        'Save or close the dashboard editor before applying live changes',
+    }
+}
+
 async function applyDesktopEdit(
   document: SavedWorkflow,
   current: ReturnType<typeof snapshot>,
@@ -675,21 +695,8 @@ async function applyDesktopEdit(
   summary?: string,
   details?: Record<string, unknown>
 ) {
-  if (graphStackState.canGoBack || parameterNodeEditorState.isOpen)
-    return {
-      error: {
-        code: 'canvas_busy',
-        message: 'Return to the root canvas and close the parameter editor',
-      },
-    }
-  if (session.draftOpen())
-    return {
-      error: {
-        code: 'dashboard_busy',
-        message:
-          'Save or close the dashboard editor before applying live changes',
-      },
-    }
+  const error = liveEditBlocker('apply', session)
+  if (error) return { error }
   const updated = linkedWorkflows.bindActiveLinks(document)
   if (JSON.stringify(updated) === JSON.stringify(current.document))
     return { result: { ...current, ...details } }
@@ -740,13 +747,7 @@ export async function serveDesktopSession(value: unknown) {
         result: describeDesktopActions(
           workflowService.enabled,
           session?.state(),
-          Boolean(
-            saveActive &&
-              session &&
-              !session.draftOpen() &&
-              !graphStackState.canGoBack &&
-              !parameterNodeEditorState.isOpen
-          )
+          Boolean(saveActive && session && !liveEditBlocker('save', session))
         ),
       }
     }
@@ -911,26 +912,10 @@ export async function serveDesktopSession(value: unknown) {
       })
       return { result: { opened: command.name } }
     }
-    if (
-      (graphStackState.canGoBack && command.action !== 'history') ||
-      parameterNodeEditorState.isOpen
-    )
-      return {
-        error: {
-          code: 'canvas_busy',
-          message: 'Return to the root canvas and close the parameter editor',
-        },
-      }
+    const error = liveEditBlocker(command.action)
+    if (error) return { error }
     const current = snapshot()
     const session = desktopDashboardSession()
-    if (session.draftOpen())
-      return {
-        error: {
-          code: 'dashboard_busy',
-          message:
-            'Save or close the dashboard editor before applying live changes',
-        },
-      }
     if (command.action === 'open_dashboard') {
       if (command.run_id) await workflowService.followRun(command.run_id)
       await session.show(command.view, command.run_id)

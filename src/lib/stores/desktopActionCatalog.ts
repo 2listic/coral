@@ -1,7 +1,13 @@
 import type { ActionCatalog } from '../../../protocol/actionCatalog'
 import type { DashboardState } from '../dashboard/desktopSession'
 
-/** Describe only actions that apply to the current desktop surface. */
+/**
+ * Describe a subset of the actions relevant to the active desktop.
+ * @param connected Whether a workflow service is enabled.
+ * @param dashboard Current dashboard state, if mounted.
+ * @param canSave Whether the editor is ready to preview and save.
+ * @returns The partial catalog for the current surface.
+ */
 export function describeDesktopActions(
   connected: boolean,
   dashboard: DashboardState | undefined,
@@ -29,5 +35,5 @@ export function describeDesktopActions(
       )
     }
   }
-  return { version: 1, context, actions }
+  return { version: 1, coverage: 'partial', context, actions }
 }

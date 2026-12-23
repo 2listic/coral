@@ -30,7 +30,7 @@ This reference uses the v1 execution service schema, the action catalog and MCP 
 
 ## Desktop action prerequisites
 
-Read the resource `coral://actions/v1` for metadata about the active desktop. Use the existing tool for invocation and `tools/list` for its argument schema.
+The resource `coral://actions/v1` declares `coverage: partial`. It describes selected desktop tools. Omitted tools may still be available. Use `tools/list` for tools and argument schemas.
 
 | Tool                           | Required input source                              |
 | ------------------------------ | -------------------------------------------------- |

@@ -8,20 +8,30 @@ import type { JsonObject } from './backend.ts'
 
 type Desktop = (request: JsonObject) => Promise<unknown>
 
-/** Relay desktop metadata without calling backend discovery or registering tools. */
+/**
+ * Register the read-only desktop action resource.
+ * @param server MCP server that publishes the catalog.
+ * @param desktop Optional bridge to the active desktop session.
+ * @returns Nothing. Standalone servers publish an empty partial catalog.
+ */
 export function registerActionCatalog(server: McpServer, desktop?: Desktop) {
   server.registerResource(
     'coral-action-catalog',
     actionCatalogUri,
     {
       description:
-        'Read action metadata for the active desktop session. Use tools/list for argument schemas.',
+        'This partial catalog describes selected desktop actions. Omitted tools may still be available. Use tools/list for tools and argument schemas.',
       mimeType: 'application/json',
     },
     async () => {
       const reply = desktop
         ? await desktop({ action: 'action_catalog' })
-        : { version: 1, context: { surface: 'standalone' }, actions: [] }
+        : {
+            version: 1,
+            coverage: 'partial',
+            context: { surface: 'standalone' },
+            actions: [],
+          }
       const result = actionCatalogSchema.safeParse(reply)
       if (!result.success)
         fail(

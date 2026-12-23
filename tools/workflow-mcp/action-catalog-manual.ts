@@ -8,7 +8,7 @@ import {
   actionCatalogSchema,
   actionCatalogUri,
 } from '../../protocol/actionCatalog.ts'
-import { describeDesktopActions } from '../../src/lib/graph/desktopActionCatalog.ts'
+import { describeDesktopActions } from '../../src/lib/stores/desktopActionCatalog.ts'
 import {
   createAdministrationServer,
   registerConfigurationTools,
@@ -157,7 +157,7 @@ try {
     '',
     '## Desktop action prerequisites',
     '',
-    'Read the resource `coral://actions/v1` for metadata about the active desktop. Use the existing tool for invocation and `tools/list` for its argument schema.',
+    `The resource ${code(actionCatalogUri)} declares ${code('coverage: ' + desktopView.catalog.coverage)}. It describes selected desktop tools. Omitted tools may still be available. Use \`tools/list\` for tools and argument schemas.`,
     '',
     row(['Tool', 'Required input source']),
     row(['---', '---']),

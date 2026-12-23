@@ -70,7 +70,10 @@ export function desktopDashboardSession() {
   return active
 }
 
-/** Read the registered dashboard session, if the renderer has mounted it. */
+/**
+ * Read the dashboard session without requiring a mounted renderer.
+ * @returns The registered session or undefined while the dashboard is unmounted.
+ */
 export function currentDesktopDashboardSession() {
   return active
 }

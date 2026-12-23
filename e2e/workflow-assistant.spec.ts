@@ -364,6 +364,7 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       const graphActions = modelContext(
         provider.requests[0].input
       ).action_catalog
+      expect(graphActions.coverage).toBe('partial')
       expect(graphActions.context).toEqual({ surface: 'graph' })
       expect(graphActions.actions).toContainEqual({
         tool: 'preview_active_workflow_save',

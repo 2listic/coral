@@ -63,7 +63,7 @@ export function createWorkflowServer(
     {
       instructions: [
         'Use the simplest solution that satisfies the request. Look for an equivalent node on the canvas or in the registry before adding one. Reuse existing scripts and executables and use their ports and arguments directly. Create a script, executable definition, or node only when an existing equivalent cannot do the job.',
-        `Use describe_service for backend capabilities and revisions. Desktop action metadata is available at ${actionCatalogUri}. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.`,
+        `Use describe_service for backend capabilities and revisions. Partial desktop action metadata is available at ${actionCatalogUri}. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.`,
       ].join(' '),
     }
   )

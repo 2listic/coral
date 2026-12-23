@@ -26,6 +26,11 @@ an executable for a configurable backend.
 
 ## Discover available actions
 
+The desktop catalog declares `"coverage": "partial"`. Each entry describes
+one tool in the current context. An omitted tool may still be available.
+Use `tools/list` to discover registered tools. The desktop checks the current
+editor state and revision when you invoke a save.
+
 Call `describe_service` for the active backend's capabilities. Read
 `coral://actions/v1` for desktop actions and their prerequisites. Fetch the
 tool's schema with `tools/list` and call the named tool. For example, the

@@ -6,6 +6,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Documentation and installation
 
+- [#391](https://github.com/2listic/coral/pull/391) MCP clients and Pi can read `coral://actions/v1` for prerequisites of selected desktop actions. The manual now includes a generated reference for MCP tools and service operations.
+
 - [#312](https://github.com/2listic/coral/pull/312) The C++ backend defaults now use the `coral-cpp` checkout and executable, including the tutorial container launchers.
 
 - [#311](https://github.com/2listic/coral/pull/311) The Coral desktop and workflow platform now lives at `2listic/coral`. The C++ runtime lives at `2listic/coral-cpp`, and the documentation site is at [2listic.github.io/coral](https://2listic.github.io/coral/).
