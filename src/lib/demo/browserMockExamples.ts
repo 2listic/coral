@@ -5,7 +5,7 @@ import type { SavedWorkflow } from '../types/executionService'
 import poisson from './immersxCoupledPoisson.json'
 
 export const browserMockExamples = {
-  starter: 'Starter task',
+  starter: 'Generate samples',
   sampling: 'Sample analysis (simulated)',
   immersx: 'ImmersX Coupled Poisson (validation only)',
 }
@@ -28,6 +28,44 @@ const node = (type: string, x: number, y: number, options = {}) => ({
   position: { x, y },
   ...options,
 })
+
+const starter = {
+  nodes: {
+    '0': node('demo::SampleStatistics', 0, 0, {
+      name: browserMockExamples.starter,
+    }),
+  },
+  edges: {},
+}
+
+const starterDashboard: DashboardDocument = {
+  version: 1,
+  default_view: 'samples',
+  views: {
+    samples: {
+      name: browserMockExamples.starter,
+      panels: [
+        {
+          id: 'samples',
+          label: 'Sample statistics',
+          grid: { x: 0, y: 0, w: 12, h: 5 },
+          items: [
+            { id: 'run', kind: 'run_controls' },
+            { id: 'status', kind: 'run_status' },
+            ...Object.entries(
+              mockDefinitions['demo::SampleStatistics'].outputs
+            ).map(([port, output]) => ({
+              id: port,
+              kind: 'value' as const,
+              label: output.name,
+              source: { node_path: ['0'], port },
+            })),
+          ],
+        },
+      ],
+    },
+  },
+}
 
 // Saved from Layout → Horizontal on the rendered example and both groups.
 const sampling = {
@@ -179,13 +217,11 @@ export function browserMockFixture(example: BrowserMockExample): {
     }
   return {
     definitions: mockDefinitions,
-    workflow:
-      example === 'sampling'
-        ? sampling
-        : { nodes: { '0': node('browser-demo::Task', 0, 0) }, edges: {} },
+    workflow: example === 'sampling' ? sampling : starter,
     backend: 'browser-demo',
-    ...(example === 'sampling' && {
-      extensions: { [dashboardKey]: samplingDashboard },
-    }),
+    extensions: {
+      [dashboardKey]:
+        example === 'sampling' ? samplingDashboard : starterDashboard,
+    },
   }
 }

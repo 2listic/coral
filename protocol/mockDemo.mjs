@@ -69,7 +69,13 @@ export const mockDefinitions = {
       },
     },
   },
-  'browser-demo::Task': task('browser-demo::Task', 'Simulated task'),
+  'demo::SampleStatistics': {
+    ...task('demo::SampleStatistics', 'Sample statistics'),
+    outputs: {
+      mean: { name: 'Sample mean', type: double, runtime_value: true },
+      count: { name: 'Sample count', type: integer, runtime_value: true },
+    },
+  },
   'demo::Sample': task('demo::Sample', 'Generate samples', {}, { samples }),
   'demo::Filter': task(
     'demo::Filter',
@@ -83,6 +89,13 @@ export const mockDefinitions = {
   int: scalar(integer, 'Integer', 'integer'),
 }
 
+const sampleSeries = [0.125, 0.25, 0.5, 0.75, 0.875]
+
+function sampleMean(values) {
+  const total = values.reduce((sum, sample) => sum + sample, 0)
+  return Number((total / values.length).toFixed(6))
+}
+
 function simulate(type, inputs, configuredValue) {
   const { samples, threshold, value } = inputs
   switch (type) {
@@ -93,22 +106,17 @@ function simulate(type, inputs, configuredValue) {
         ? { self: scalar }
         : {}
     }
+    case 'demo::SampleStatistics':
+      return { mean: sampleMean(sampleSeries), count: sampleSeries.length }
     case 'demo::Sample':
-      return { samples: [0.125, 0.25, 0.5, 0.75, 0.875] }
+      return { samples: sampleSeries }
     case 'demo::Filter':
       return Array.isArray(samples) && typeof threshold === 'number'
         ? { samples: samples.filter((sample) => sample >= threshold) }
         : {}
     case 'demo::Mean':
       return Array.isArray(samples) && samples.length > 0
-        ? {
-            mean: Number(
-              (
-                samples.reduce((sum, sample) => sum + sample, 0) /
-                samples.length
-              ).toFixed(6)
-            ),
-          }
+        ? { mean: sampleMean(samples) }
         : {}
     case 'demo::Count':
       return Array.isArray(samples) ? { count: samples.length } : {}

@@ -127,12 +127,39 @@ describe('browser demo workflows', () => {
     }
   )
 
-  it('runs the starter and completes the analysis subnetwork in dependency order', async () => {
+  it('runs Generate samples as one node with a double mean and integer count', async () => {
     vi.useFakeTimers()
-    const starter = await fixture('starter')
-    expect(await starter.submit(starter.document)).toMatchObject({
-      result: { state: 'queued' },
+    const { registry, document, submit, exchange } = await fixture('starter')
+    const { nodes, edges } = document.workflow
+    expect(Object.keys(nodes)).toEqual(['0'])
+    expect(edges).toEqual({})
+    expect(nodes['0']).toMatchObject({
+      name: 'Generate samples',
+      type: 'demo::SampleStatistics',
     })
+    expect(registry['demo::SampleStatistics']).toHaveProperty('outputs', {
+      mean: { name: 'Sample mean', type: 'double', runtime_value: true },
+      count: { name: 'Sample count', type: 'int', runtime_value: true },
+    })
+    const run = await submit(document)
+    if (!('result' in run) || run.operation !== 'submit')
+      throw new Error(JSON.stringify(run))
+    vi.advanceTimersByTime(1200)
+    const status = await exchange({
+      version: 1,
+      operation: 'status',
+      run_id: run.result.run_id,
+    })
+    expect(status).toMatchObject({
+      result: {
+        state: 'succeeded',
+        nodes: { '0': { port_values: { mean: 0.5, count: 5 } } },
+      },
+    })
+  })
+
+  it('completes the analysis subnetwork in dependency order', async () => {
+    vi.useFakeTimers()
     const { exchange, validate, submit, document } = await fixture('sampling')
     expect(await validate(document)).toMatchObject({ result: { valid: true } })
     const run = await submit(document)

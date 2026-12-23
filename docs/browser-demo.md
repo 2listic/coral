@@ -17,8 +17,13 @@ graph**, then **Run → Run new job**. The run table updates automatically.
 
 ## Browser examples
 
-Use **Examples** to load a different graph. **Starter task** is the smallest
-mock workflow. The default **Sample analysis (simulated)** example branches a
+Select **Examples → Generate samples** to start with a single node. Run it
+from the dashboard to see **Sample mean** (0.5) and **Sample count** (5).
+The mean is a `double` and the count is an `int`. Drag each output to an
+empty spot on the canvas to create a connected **Double** or **Integer** node,
+respectively.
+
+The default **Sample analysis (simulated)** example branches a
 fixed sample stream, compares its raw and filtered means, and counts the samples
 at or above the threshold. Open the **Filter
 and summarize** subnetwork to edit its nodes, or change **Threshold** in the
