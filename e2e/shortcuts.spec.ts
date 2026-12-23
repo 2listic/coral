@@ -121,6 +121,8 @@ test('remaps shortcuts on the current subnetwork, protects native editors and re
   await expect(settings).toBeHidden()
   await page.keyboard.press('ControlOrMeta+z')
   await expect(nodes).toHaveCount(2)
+  // The grouping controls occupy the navigation area while multiple nodes are selected.
+  await page.locator('.svelte-flow__pane').click({ position: { x: 12, y: 12 } })
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await expect(nodes).toHaveCount(1)
 })

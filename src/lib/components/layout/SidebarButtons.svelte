@@ -21,7 +21,10 @@
     LocalWorkflowSource,
     LocalWorkflowTarget,
     RunArtifact,
+    RunArtifactSource,
+    WorkflowDocument,
     WorkflowSource,
+    SavedWorkflow,
   } from '../../types/executionService'
   import { linkedWorkflows } from '../../stores/linkedWorkflows.svelte'
   import { editorSource } from '../../../../protocol/workflow.mjs'
@@ -33,7 +36,8 @@
   import { toastState } from '../../stores/toastsStore.svelte'
   import { graphHistoryState } from '../../stores/graphStack.svelte'
   import UploadIcon from '../icons/UploadIcon.svelte'
-  import SettingsIcon from '../icons/SettingsIcon.svelte'
+  import GearIcon from '../icons/GearIcon.svelte'
+  import ProjectIcon from '../icons/ProjectIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
@@ -44,6 +48,8 @@
   import { chooseAction, confirmAction } from '../../stores/confirmation.svelte'
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
+  import EditorActions from './EditorActions.svelte'
+  import EditorBreadcrumb from './EditorBreadcrumb.svelte'
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
@@ -58,6 +64,34 @@
     obsolete,
     workflowService,
   } from '../../stores/workflowService.svelte'
+
+  import WorkflowDashboard from '../WorkflowDashboard.svelte'
+  import ArtifactPreview from '../ArtifactPreview.svelte'
+  import { artifactPreviewKind } from '../../dashboard/artifactPreview'
+  import {
+    dashboardKey,
+    parseDashboards,
+    readDashboards,
+    type DashboardDocument,
+  } from '../../dashboard/model'
+  import {
+    dashboardLayoutError,
+    mergeDashboardLayout,
+  } from '../../dashboard/layout'
+  import {
+    dashboardReferences,
+    linkedDashboardEdits,
+    mountLinkedDashboardViews,
+    type SubnetworkDashboardTemplate,
+  } from '../../dashboard/templates'
+
+  let { dashboardOpen = $bindable(false) }: { dashboardOpen?: boolean } =
+    $props()
+  let dashboard = $state<ReturnType<typeof WorkflowDashboard>>()
+  let artifactPreview: ReturnType<typeof ArtifactPreview>
+  let dashboardLayout:
+    | { generation: number; layout: DashboardDocument }
+    | undefined
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
   const nodesInitialized = useNodesInitialized()
@@ -104,6 +138,7 @@
       : undefined
   )
   let savingGraph = $state(false)
+  let insertedWorkflowGeneration: number | undefined
   let firstRunGeneration: number | undefined
   const canOpenArchive = $derived(
     workflowService.operations.includes('list_workflows') &&
@@ -135,12 +170,7 @@
 
   const token = $derived(auth.token)
   const username = $derived(auth.username)
-  const loginText = $derived.by(() => {
-    return token ? username : 'Login'
-  })
-  const loginTitle = $derived.by(() => {
-    return token ? 'logout' : 'Login'
-  })
+  const loginTitle = $derived(token ? `Log out (${username})` : 'Login')
 
   let importGraphInput: HTMLInputElement | undefined = $state()
 
@@ -261,33 +291,60 @@
     })
 
   const artifactAction = (artifact: RunArtifact) => {
+    if (
+      workflowService.operations.includes('artifact') &&
+      artifactPreviewKind(artifact)
+    )
+      return 'Preview file'
+    if (!artifact.viewer_url && !(hasVisualizer && artifact.view_path)) return
     if (artifact.media_type === 'application/vnd.vtk') return 'Open VTK dataset'
     if (artifact.media_type === 'application/vnd.paraview.state+xml')
       return 'Restore ParaView scene'
     return artifact.viewer_url ? 'Open in viewer' : undefined
   }
 
-  const accessOutput = (artifact: RunArtifact) =>
-    runAction(async () => {
-      if (artifact.viewer_url) {
-        const viewer = new URL(artifact.viewer_url)
-        if (
-          !['http:', 'https:'].includes(viewer.protocol) ||
-          viewer.username ||
-          viewer.password
-        )
-          throw new Error('Invalid artifact viewer URL')
-        await openNewWindow(viewer.href)
-        return
-      }
-      if (!artifact.view_path) return
-      await openNewWindow(
-        buildVtkVisualizerUrl(
-          frontendSettingsState.visualizerUrl,
-          artifact.view_path,
-          'open'
-        )
+  async function openOutput(
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource,
+    cachedMedia?: Blob
+  ) {
+    if (
+      workflowService.operations.includes('artifact') &&
+      artifactPreviewKind(artifact)
+    )
+      return artifactPreview.open(artifact, runId, source, cachedMedia)
+    if (artifact.viewer_url) {
+      const viewer = new URL(artifact.viewer_url)
+      if (
+        !['http:', 'https:'].includes(viewer.protocol) ||
+        viewer.username ||
+        viewer.password
       )
+        throw new Error('Invalid artifact viewer URL')
+      return openNewWindow(viewer.href)
+    }
+    if (!artifact.view_path || !frontendSettingsState.visualizerUrl)
+      throw new Error(
+        'Configure the VTK visualizer or publish a viewer URL for this artifact'
+      )
+    return openNewWindow(
+      buildVtkVisualizerUrl(
+        frontendSettingsState.visualizerUrl,
+        artifact.view_path,
+        'open'
+      )
+    )
+  }
+
+  const accessOutput = (
+    artifact: RunArtifact,
+    runId: string,
+    source: RunArtifactSource,
+    cachedMedia?: Blob
+  ) =>
+    runAction(async () => {
+      await openOutput(artifact, runId, source, cachedMedia)
     })
 
   const cancelLatestRun = () =>
@@ -612,16 +669,27 @@
    * Saves the graph as the editor holds it, with its parameter-file markers,
    * exposures and their connections, so Import Graph can load it back.
    */
-  const snapshotWorkflow = () => ({
-    ...parseGraphWithQualifiedIds(
+  const snapshotWorkflow = (dashboards?: DashboardDocument) => {
+    const network = parseGraphWithQualifiedIds(
       getNodesSnapshot(),
       getEdgesSnapshot(),
       getRegistryBackend()
-    ),
-    version: 1 as const,
-  })
+    )
+    const saved =
+      dashboards ??
+      (dashboardLayout?.generation === graphStackState.generation
+        ? dashboardLayout.layout
+        : undefined)
+    if (saved) {
+      network.extensions = {
+        ...network.extensions,
+        [dashboardKey]: saved,
+      }
+    }
+    return { ...network, version: 1 as const }
+  }
 
-  const workflowExecutionKey = (network: ReturnType<typeof snapshotWorkflow>) =>
+  const workflowExecutionKey = (network: WorkflowDocument) =>
     JSON.stringify(network.workflow, function (key, value: unknown) {
       // Canvas labels, placement and serialization timestamps do not affect the run.
       if (
@@ -632,6 +700,45 @@
       if (this.workflow && key === 'date_time_utc') return undefined
       return value
     })
+
+  const submitDashboardRun = (draft: WorkflowDocument) =>
+    canvasRunState.track(
+      graphStackState.generation,
+      workflowExecutionKey(draft),
+      'submit',
+      () => workflowService.submit(draft, undefined, true)
+    )
+
+  /**
+   * Says why the dashboard cannot open now.
+   * @returns The reason, or undefined when the dashboard can open
+   */
+  export function dashboardUnavailableReason(): string | undefined {
+    if (graphStackState.canGoBack)
+      return `dashboards belong to the whole workflow, go back to ${graphStackState.breadcrumbs[0]}`
+    if (isParameterEditorOpen) return 'close the Parameters editor first'
+    if (runActionPending) return 'available when the current action finishes'
+    return undefined
+  }
+
+  export function openDashboard(configure = false) {
+    if (dashboardUnavailableReason() !== undefined) return
+    return runAction(async () => {
+      const label =
+        activeOrigin?.kind === 'local'
+          ? activeOrigin.source.fileName
+          : activeOrigin?.kind === 'archive'
+            ? activeOrigin.source.name
+            : graphStackState.currentLabel
+      await dashboard?.open(
+        snapshotWorkflow(),
+        label,
+        configure,
+        undefined,
+        canvasRunState.runId(graphStackState.generation)
+      )
+    })
+  }
 
   onMount(() => {
     const timer = setInterval(() => void linkedWorkflows.poll(), 900)
@@ -666,6 +773,7 @@
       )
         return
       await linkedWorkflows.insert(source.source, parent, embed)
+      insertedWorkflowGeneration = generation
       toastState.add({
         message: embed ? 'Embedded workflow copy' : 'Linked workflow file',
         type: 'success',
@@ -726,7 +834,7 @@
       if (!link || generation !== graphStackState.generation) return
       if (
         !activeOrigin &&
-        !(await handleGraphSave({ root: true, createOnly: true }))
+        !(await handleGraphSave({ root: true, newFileOnly: true }))
       )
         return
       if (activeOrigin?.kind !== 'local') return
@@ -786,6 +894,7 @@
         )
           throw new Error('The active workflow changed.')
         await linkedWorkflows.insert(source, parent, false)
+        insertedWorkflowGeneration = generation
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         throw new Error(
@@ -838,13 +947,17 @@
   const handleGraphSave = async ({
     downloadCopy = false,
     includeProfile = false,
+    dashboards,
     root = false,
-    createOnly = false,
+    newFileOnly = false,
+    overwriteRevision,
   }: {
     downloadCopy?: boolean
     includeProfile?: boolean
+    dashboards?: DashboardDocument
     root?: boolean
-    createOnly?: boolean
+    newFileOnly?: boolean
+    overwriteRevision?: string
   } = {}) => {
     if (savingGraph) return false
     if (graphStackState.canGoBack && !root) {
@@ -865,7 +978,7 @@
             location_id,
             configuration_digest,
             name,
-            root ? snapshotRootWorkflow() : snapshotWorkflow(),
+            root ? snapshotRootWorkflow() : snapshotWorkflow(dashboards),
             revision
           )
           rememberGraphOrigin({ kind: 'archive', source }, generation)
@@ -889,7 +1002,9 @@
           (graphStackState.canGoBack && !root)
         )
           return false
-        const network = root ? snapshotRootWorkflow() : snapshotWorkflow()
+        const network = root
+          ? snapshotRootWorkflow()
+          : snapshotWorkflow(dashboards)
         const document = await workflowService.saveLocalDocument(
           network,
           target,
@@ -908,10 +1023,12 @@
             null,
             2
           ),
-          createOnly ? null : origin?.source.revision
+          newFileOnly ? null : (overwriteRevision ?? origin?.source.revision)
         )
         if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
+          if (insertedWorkflowGeneration === generation)
+            insertedWorkflowGeneration = undefined
         }
         toastState.add({
           message: `Graph saved in ${source.directory}`,
@@ -919,6 +1036,45 @@
         return true
       })
     } catch (error) {
+      if (origin?.kind === 'local' && isWorkflowSaveConflict(error)) {
+        const latest = await readDashboardFile(origin.source)
+        const answer = await resolveSaveConflict(origin.source.fileName)
+        if (generation !== graphStackState.generation) return false
+        if (answer === 'confirm') {
+          savingGraph = false
+          return await handleGraphSave({
+            downloadCopy: true,
+            includeProfile: true,
+            dashboards,
+            root,
+            newFileOnly: true,
+          })
+        }
+        if (answer === 'alternative') {
+          await runAction(async () => {
+            const opened = await readDashboardFile(origin.source)
+            const previous = { kind: 'local', source: opened.source } as const
+            const network = await workflowService.openSavedDocument(
+              JSON.parse(opened.content),
+              previous
+            )
+            await importGraphData(
+              network as Parameters<typeof importGraphData>[0],
+              previous
+            )
+          })
+        }
+        if (answer === 'overwrite') {
+          savingGraph = false
+          return await handleGraphSave({
+            includeProfile,
+            dashboards,
+            root,
+            overwriteRevision: latest.source.revision,
+          })
+        }
+        return false
+      }
       console.error('Failed to save graph:', error)
       toastState.add({
         message:
@@ -949,50 +1105,195 @@
     firstRunGeneration = undefined
     return true
   }
+
+  async function saveDashboardFile(
+    target: LocalWorkflowSource,
+    before: DashboardDocument,
+    layout: DashboardDocument
+  ) {
+    const { content, source } = await readDashboardFile(target)
+    const document = JSON.parse(content) as SavedWorkflow & {
+      extensions?: Record<string, unknown>
+    }
+    if (!document.workflow?.nodes || !document.workflow.edges)
+      throw new Error(
+        'The saved file is no longer a Coral workflow. Your edits are still open.'
+      )
+    const current = readDashboards(document.extensions?.[dashboardKey])
+    try {
+      const merged = mergeDashboardLayout(before, layout, current)
+      const error = dashboardLayoutError(merged)
+      if (
+        !parseDashboards(merged) ||
+        (error && error !== dashboardLayoutError(current))
+      )
+        throw new Error(
+          error ??
+            'The dashboard changes conflict with the saved layout. Your edits are still open.'
+        )
+      document.extensions = { ...document.extensions, [dashboardKey]: merged }
+      const saved = await window.electron.workflow.saveLocal(
+        source,
+        JSON.stringify(document, null, 2),
+        source.revision
+      )
+      return { source: saved, dashboard: merged }
+    } catch (error) {
+      if (!isWorkflowSaveConflict(error)) throw error
+      const latest = await readDashboardFile(target)
+      const latestDocument = JSON.parse(latest.content) as typeof document
+      const latestLayout = readDashboards(
+        latestDocument.extensions?.[dashboardKey]
+      )
+      const answer = await resolveSaveConflict(source.fileName)
+      if (answer === 'cancel') throw error
+      if (answer === 'overwrite') {
+        const merged = mergeDashboardLayout(before, layout, latestLayout, true)
+        const diagnostic = dashboardLayoutError(merged)
+        if (
+          !parseDashboards(merged) ||
+          (diagnostic && diagnostic !== dashboardLayoutError(latestLayout))
+        )
+          throw new Error(diagnostic ?? 'The dashboard layout is invalid.')
+        latestDocument.extensions = {
+          ...latestDocument.extensions,
+          [dashboardKey]: merged,
+        }
+        const saved = await window.electron.workflow.saveLocal(
+          latest.source,
+          JSON.stringify(latestDocument, null, 2),
+          latest.source.revision
+        )
+        return { source: saved, dashboard: merged }
+      }
+      if (answer === 'confirm') {
+        const copyName = source.fileName.replace(/(\.json)?$/i, '-copy.json')
+        const copy = (await window.electron.invoke('pick-save-path', {
+          defaultPath: `${source.directory}/${copyName}`,
+        })) as LocalWorkflowTarget | undefined
+        if (!copy) throw error
+        const output = {
+          ...document,
+          extensions: { ...document.extensions, [dashboardKey]: layout },
+        }
+        await window.electron.workflow.saveLocal(
+          copy,
+          JSON.stringify(output, null, 2),
+          null
+        )
+        toastState.add({ message: `Dashboard copy saved as ${copy.fileName}` })
+      }
+      return {
+        source: latest.source,
+        dashboard: latestLayout,
+      }
+    }
+  }
+
+  function readDashboardFile(source: LocalWorkflowTarget) {
+    return window.electron.workflow.readLocal(
+      `${source.directory}/${source.fileName}`
+    )
+  }
+
+  function isWorkflowSaveConflict(error: unknown) {
+    return error instanceof Error && /changed on disk/u.test(error.message)
+  }
+
+  function resolveSaveConflict(fileName: string) {
+    return chooseAction({
+      title: 'Workflow changed on disk',
+      message: `${fileName} was updated after you opened it.`,
+      confirmText: 'Save a copy',
+      alternativeText: 'Reopen file',
+      overwriteText: 'Overwrite',
+      cancelText: 'Keep draft',
+    })
+  }
+
+  async function saveDashboard(
+    layout: DashboardDocument,
+    before: DashboardDocument,
+    templates: SubnetworkDashboardTemplate[]
+  ) {
+    const generation = graphStackState.generation
+    const origin = activeOrigin
+    const baseline = dashboardReferences(before)
+    let parent = dashboardReferences(layout, baseline)
+    for (const edit of linkedDashboardEdits(before, layout, templates)) {
+      const saved = await saveDashboardFile(
+        edit.source,
+        edit.base,
+        edit.document
+      )
+      for (const template of templates) {
+        if (
+          template.source?.directory === edit.source.directory &&
+          template.source?.fileName === edit.source.fileName
+        ) {
+          template.source = saved.source
+          template.document = saved.dashboard
+        }
+      }
+    }
+    if (JSON.stringify(parent) !== JSON.stringify(baseline)) {
+      // A template can refer to a group inserted since the last graph save,
+      // including a copied dashboard with no linked_source of its own.
+      const needsGraphSave = Object.entries(parent.views).some(
+        ([id, view]) =>
+          (view.linked_source && !baseline.views[id]?.linked_source) ||
+          (insertedWorkflowGeneration === generation && !baseline.views[id])
+      )
+      if (origin?.kind === 'local' && !needsGraphSave) {
+        const saved = await saveDashboardFile(origin.source, baseline, parent)
+        rememberGraphOrigin({ kind: 'local', source: saved.source }, generation)
+        parent = saved.dashboard
+      } else if (origin && !(await handleGraphSave({ dashboards: parent })))
+        return false as const
+    }
+    if (generation !== graphStackState.generation) return false as const
+    dashboardLayout = { generation, layout: parent }
+    return mountLinkedDashboardViews(parent, templates, (path) =>
+      Object.values(layout.views).flatMap(({ linked_source, panels }) =>
+        JSON.stringify(linked_source?.node_path) === JSON.stringify(path)
+          ? panels.flatMap(({ items }) =>
+              items.flatMap((item) =>
+                item.kind === 'inputs' ? (item.fields ?? []) : []
+              )
+            )
+          : []
+      )
+    )
+  }
 </script>
 
-<aside>
+{#snippet graphActions(disabled: boolean)}
   <!-- Login (standalone) -->
   <div class="button-container">
     <label
-      for="login-button"
+      for={disabled ? 'dashboard-login-button' : 'login-button'}
       class="element-label"
-      class:disabled={!hasRemoteServer}
+      class:disabled={disabled || !hasRemoteServer}
       title={loginTitle}
     >
-      <LoginIcon width="30px" height="30px" />
+      <LoginIcon width="24px" height="24px" />
     </label>
     <button
-      id="login-button"
+      id={disabled ? 'dashboard-login-button' : 'login-button'}
       onclick={handleLoginLogout}
-      disabled={!hasRemoteServer}
+      disabled={disabled || !hasRemoteServer}
       style="display: none"
       aria-label="Login"
     ></button>
-    <span class="button-text" data-testid="login-status">
-      {loginText}
-    </span>
   </div>
 
-  <Modal id={loginModalId}>
-    <LoginForm modalId={loginModalId} />
-  </Modal>
-
   <!-- Project group -->
-  <SidebarGroupButton title="Project" disabled={!hasRemoteServer || !token}>
+  <SidebarGroupButton
+    title="Project"
+    disabled={disabled || !hasRemoteServer || !token}
+  >
     {#snippet icon()}
-      <svg
-        fill="var(--ternary-color)"
-        width="30px"
-        height="30px"
-        viewBox="0 0 32 32"
-        version="1.1"
-        xmlns="http://www.w3.org/2000/svg"
-      >
-        <path
-          d="M23.845 8.124c-1.395-3.701-4.392-6.045-8.921-6.045-5.762 0-9.793 4.279-10.14 9.86-2.778 0.889-4.784 3.723-4.784 6.933 0 3.93 3.089 7.249 6.744 7.249h2.889c0.552 0 1-0.448 1-1s-0.448-1-1-1h-2.889c-2.572 0-4.776-2.404-4.776-5.249 0-2.514 1.763-4.783 3.974-5.163l0.907-0.156-0.080-0.916-0.008-0.011c0-4.871 3.205-8.545 8.161-8.545 3.972 0 6.204 1.957 7.236 5.295l0.214 0.688 0.721 0.015c3.715 0.078 6.972 3.092 6.972 6.837 0 3.408-2.259 7.206-5.678 7.206h-2.285c-0.552 0-1 0.448-1 1s0.448 1 1 1l2.277-0.003c5-0.132 7.605-4.908 7.605-9.203 0-4.616-3.617-8.305-8.14-8.791zM16.75 16.092c-0.006-0.006-0.008-0.011-0.011-0.016l-0.253-0.264c-0.139-0.146-0.323-0.219-0.508-0.218-0.184-0.002-0.368 0.072-0.509 0.218l-0.253 0.264c-0.005 0.005-0.006 0.011-0.011 0.016l-3.61 3.992c-0.28 0.292-0.28 0.764 0 1.058l0.252 0.171c0.28 0.292 0.732 0.197 1.011-0.095l2.128-2.373v10.076c0 0.552 0.448 1 1 1s1-0.448 1-1v-10.066l2.199 2.426c0.279 0.292 0.732 0.387 1.011 0.095l0.252-0.171c0.279-0.293 0.279-0.765 0-1.058z"
-        ></path>
-      </svg>
+      <ProjectIcon width="24px" height="24px" />
     {/snippet}
     {#snippet items()}
       <SidebarGroupButtonItem
@@ -1006,17 +1307,10 @@
     {/snippet}
   </SidebarGroupButton>
 
-  <Modal id={saveProjectModalId} size="sm">
-    <SaveProjectForm modalId={saveProjectModalId} />
-  </Modal>
-  <Modal id={projectsModalId}>
-    <ProjectsList modalId={projectsModalId} />
-  </Modal>
-
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Run">
+    <SidebarGroupButton title="Run" {disabled}>
       {#snippet icon()}
-        <ExecuteIcon width="30px" height="30px" />
+        <ExecuteIcon width="24px" height="24px" />
       {/snippet}
       {#snippet items()}
         <SidebarGroupButtonItem
@@ -1077,29 +1371,32 @@
     <!-- VTK Visualizer (standalone) -->
     <div class="button-container">
       <label
-        for="vtk-visualizer-button"
+        for={disabled
+          ? 'dashboard-vtk-visualizer-button'
+          : 'vtk-visualizer-button'}
         class="element-label"
-        class:disabled={!hasVisualizer}
+        class:disabled={disabled || !hasVisualizer}
         title="Open VTK Visualizer"
       >
-        <CubeIcon width="30px" height="30px" />
+        <CubeIcon width="24px" height="24px" />
       </label>
       <button
-        id="vtk-visualizer-button"
+        id={disabled
+          ? 'dashboard-vtk-visualizer-button'
+          : 'vtk-visualizer-button'}
         onclick={handleOpenVisualizer}
-        disabled={!hasVisualizer}
+        disabled={disabled || !hasVisualizer}
         style="display: none"
         aria-label="Open VTK Visualizer"
       ></button>
-      <span class="button-text">Visualiz.</span>
     </div>
   {/if}
 
   <!-- Layout group (auto-layout + undo/redo) -->
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Layout">
+    <SidebarGroupButton title="Layout" {disabled}>
       {#snippet icon()}
-        <GridIcon width="28px" height="28px" />
+        <GridIcon width="24px" height="24px" />
       {/snippet}
       {#snippet items()}
         <SidebarGroupButtonItem
@@ -1129,57 +1426,11 @@
     </SidebarGroupButton>
   {/if}
 
-  <Modal id={reconnectModalId} size="sm">
-    <form
-      onsubmit={(event) => {
-        event.preventDefault()
-        void reconnectToRun()
-      }}
-    >
-      <h2>Reconnect to run</h2>
-      <label for="reconnect-run-id">Run ID</label>
-      <input id="reconnect-run-id" bind:value={reconnectRunId} required />
-      <button
-        type="submit"
-        disabled={runActionPending || !reconnectRunId.trim()}
-      >
-        Reconnect
-      </button>
-    </form>
-  </Modal>
-
-  <WorkflowArchiveModal
-    bind:this={archiveModal}
-    getNetwork={() => {
-      if (
-        archiveSaveGeneration !== graphStackState.generation ||
-        graphStackState.canGoBack
-      )
-        throw new Error(
-          'The active workflow changed. Reopen Save Remote Graph.'
-        )
-      return snapshotWorkflow()
-    }}
-    onOpen={async (network, source) => {
-      await importGraphData(network as Parameters<typeof importGraphData>[0], {
-        kind: 'archive',
-        source,
-      })
-    }}
-    onSave={(source) => {
-      rememberGraphOrigin({ kind: 'archive', source }, archiveSaveGeneration)
-      toastState.add({
-        message: `Graph saved as ${source.name}`,
-        type: 'success',
-      })
-    }}
-  />
-
   <!-- Import group -->
   {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Import / Export">
+    <SidebarGroupButton title="Import / Export" {disabled}>
       {#snippet icon()}
-        <UploadIcon width="30px" height="30px" />
+        <UploadIcon width="24px" height="24px" />
       {/snippet}
       {#snippet items()}
         <SidebarGroupButtonItem
@@ -1258,9 +1509,9 @@
     style="display: none"
   />
 
-  <SidebarGroupButton title="Settings">
+  <SidebarGroupButton title="Settings" {disabled}>
     {#snippet icon()}
-      <SettingsIcon width="30px" height="30px" />
+      <GearIcon width="24px" height="24px" />
     {/snippet}
     {#snippet items()}
       <SidebarGroupButtonItem
@@ -1279,18 +1530,77 @@
       />
     {/snippet}
   </SidebarGroupButton>
-  <Settings
-    bind:this={backendSettings}
-    modalId="settings-modal"
-    scope="backend"
-    onSaveWorkflow={() => handleGraphSave({ root: true })}
+{/snippet}
+
+<EditorActions label="Workflow actions">
+  {@render graphActions(false)}
+  <EditorBreadcrumb
+    current="graph-editor"
+    disabledReason={dashboardUnavailableReason()}
+    navigate={(view) => openDashboard(view === 'dashboard-editor')}
   />
-  <Settings
-    bind:this={frontendSettings}
-    modalId="frontend-settings-modal"
-    scope="frontend"
-  />
-</aside>
+</EditorActions>
+
+<WorkflowArchiveModal
+  bind:this={archiveModal}
+  getNetwork={() => {
+    if (
+      archiveSaveGeneration !== graphStackState.generation ||
+      graphStackState.canGoBack
+    )
+      throw new Error('The active workflow changed. Reopen Save Remote Graph.')
+    return snapshotWorkflow()
+  }}
+  onOpen={async (network, source) => {
+    await importGraphData(network as Parameters<typeof importGraphData>[0], {
+      kind: 'archive',
+      source,
+    })
+  }}
+  onSave={(source) => {
+    rememberGraphOrigin({ kind: 'archive', source }, archiveSaveGeneration)
+    toastState.add({
+      message: `Graph saved as ${source.name}`,
+      type: 'success',
+    })
+  }}
+/>
+<Settings
+  bind:this={backendSettings}
+  modalId="settings-modal"
+  scope="backend"
+  onSaveWorkflow={() => handleGraphSave({ root: true })}
+/>
+<Settings
+  bind:this={frontendSettings}
+  modalId="frontend-settings-modal"
+  scope="frontend"
+/>
+
+<Modal id={loginModalId}>
+  <LoginForm modalId={loginModalId} />
+</Modal>
+<Modal id={saveProjectModalId} size="sm">
+  <SaveProjectForm modalId={saveProjectModalId} />
+</Modal>
+<Modal id={projectsModalId}>
+  <ProjectsList modalId={projectsModalId} />
+</Modal>
+<Modal id={reconnectModalId} size="sm">
+  <form
+    onsubmit={(event) => {
+      event.preventDefault()
+      void reconnectToRun()
+    }}
+  >
+    <h2>Reconnect to run</h2>
+    <label for="reconnect-run-id">Run ID</label>
+    <input id="reconnect-run-id" bind:value={reconnectRunId} required />
+    <button type="submit" disabled={runActionPending || !reconnectRunId.trim()}>
+      Reconnect
+    </button>
+  </form>
+</Modal>
 
 <Modal id={outputsModalId} size="lg">
   <h2>{outputsTitle}</h2>
@@ -1298,13 +1608,17 @@
     <h3>Node {path?.join(' → ') ?? key}</h3>
     <ul class="run-outputs">
       {#each files as artifact (artifact.name)}
+        {@const label = artifactAction(artifact)}
         <li>
           <span>{artifact.name}</span>
-          {#if artifact.viewer_url || (hasVisualizer && artifact.view_path)}
-            {@const label = artifactAction(artifact)}
-            {#if label}
-              <button onclick={() => accessOutput(artifact)}>{label}</button>
-            {/if}
+          {#if label}
+            <button
+              onclick={() =>
+                accessOutput(artifact, outputsRunId, {
+                  name: artifact.name,
+                  ...(path ? { node_path: path } : { qualified_id: key }),
+                })}>{label}</button
+            >
           {/if}
           {#if workflowService.operations.includes('artifact')}
             <button
@@ -1331,6 +1645,26 @@
   <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
 </Modal>
 
+<ArtifactPreview bind:this={artifactPreview} />
+
+{#key graphStackState.generation}
+  <WorkflowDashboard
+    bind:this={dashboard}
+    {graphActions}
+    onvisibilitychange={(visible) => (dashboardOpen = visible)}
+    beforerun={prepareWorkflowRun}
+    submitrun={submitDashboardRun}
+    onsave={saveDashboard}
+    onopen={accessOutput}
+    localDirectory={activeOrigin?.kind === 'local'
+      ? activeOrigin.source.directory
+      : undefined}
+    onopencsv={(name, content) => artifactPreview.openLocalCsv(name, content)}
+    onopenvideo={(name, content) =>
+      artifactPreview.openLocalVideo(name, content)}
+  />
+{/key}
+
 <style>
   .run-outputs {
     overflow-wrap: anywhere;
@@ -1342,19 +1676,6 @@
 
   .run-outputs button {
     margin-inline-start: 0.5rem;
-  }
-
-  aside {
-    --btn-size: clamp(36px, 5.5vh, 50px);
-    height: 100vh;
-    background: var(--primary-color);
-    display: flex;
-    flex-direction: column;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    align-content: center;
-    padding-inline: 0.5rem;
   }
 
   .button-container {
@@ -1386,15 +1707,5 @@
   .element-label.disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-
-  .button-text {
-    font-size: 0.8rem;
-    color: var(--ternary-color);
-    text-align: center;
-    font-weight: bold;
-    line-height: 1.2;
-    max-width: calc(var(--btn-size) + 15px);
-    word-wrap: break-word;
   }
 </style>

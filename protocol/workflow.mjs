@@ -214,6 +214,7 @@ function ports(definition, direction) {
         'type',
         'max_connections',
         'min_connections',
+        'file_path',
         'configuration_path',
         'bases',
         'passthrough_input',
@@ -799,6 +800,7 @@ export function saveWorkflow(network, registry) {
           'plugin',
           'backend',
           'linked_workflow',
+          'dashboard_template',
         ])
         if (metadata.backend)
           metadata.backend = pick(metadata.backend, ['id', 'plugin'])

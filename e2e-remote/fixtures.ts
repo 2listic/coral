@@ -98,8 +98,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       timeout: 30_000,
     })
     // Wait for auth state to propagate to the UI.
-    await expect(page.locator('[data-testid="login-status"]')).toHaveText(
-      TEST_USER.username,
+    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
+      'title',
+      `Log out (${TEST_USER.username})`,
       { timeout: 5_000 }
     )
     await clearCanvas(page)
@@ -134,7 +135,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       timeout: 30_000,
     })
     // Confirm we are logged out before handing the page to the test.
-    await expect(page.locator('[data-testid="login-status"]')).toHaveText(
+    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
+      'title',
       'Login',
       { timeout: 5_000 }
     )

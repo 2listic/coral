@@ -536,7 +536,26 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Activity_animation"></a>7. [Optional] Property Frontend settings > Activity animation</strong>  
+<strong> <a id="Preview_refresh_interval"></a>7. [Optional] Property Frontend settings > Preview refresh interval</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+**Description:** Milliseconds between dashboard preview checks. Defaults to 1000.
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Activity_animation"></a>8. [Optional] Property Frontend settings > Activity animation</strong>  
 
 </summary>
 <blockquote>
@@ -558,7 +577,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="Activity_animation_allOf_i0"></a>7.1. Property `Frontend settings > Activity animation > allOf > leaf`
+### <a id="Activity_animation_allOf_i0"></a>8.1. Property `Frontend settings > Activity animation > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -570,7 +589,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="Activity_animation_allOf_i1"></a>7.2. Property `Frontend settings > Activity animation > allOf > item 1`
+### <a id="Activity_animation_allOf_i1"></a>8.2. Property `Frontend settings > Activity animation > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -580,7 +599,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Activity_animation_allOf_i1_value"></a>7.2.1. [Optional] Property Frontend settings > Activity animation > allOf > item 1 > value</strong>  
+<strong> <a id="Activity_animation_allOf_i1_value"></a>8.2.1. [Optional] Property Frontend settings > Activity animation > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -606,7 +625,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts"></a>8. [Optional] Property Frontend settings > Shortcuts</strong>  
+<strong> <a id="Shortcuts"></a>9. [Optional] Property Frontend settings > Shortcuts</strong>  
 
 </summary>
 <blockquote>
@@ -621,7 +640,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Undo"></a>8.1. [Optional] Property Frontend settings > Shortcuts > Undo</strong>  
+<strong> <a id="Shortcuts_Undo"></a>9.1. [Optional] Property Frontend settings > Shortcuts > Undo</strong>  
 
 </summary>
 <blockquote>
@@ -642,7 +661,7 @@ Must be one of:
 
 <blockquote>
 
-#### <a id="Shortcuts_Undo_allOf_i0"></a>8.1.1. Property `Frontend settings > Shortcuts > Undo > allOf > leaf`
+#### <a id="Shortcuts_Undo_allOf_i0"></a>9.1.1. Property `Frontend settings > Shortcuts > Undo > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -654,7 +673,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-#### <a id="Shortcuts_Undo_allOf_i1"></a>8.1.2. Property `Frontend settings > Shortcuts > Undo > allOf > item 1`
+#### <a id="Shortcuts_Undo_allOf_i1"></a>9.1.2. Property `Frontend settings > Shortcuts > Undo > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -664,7 +683,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Undo_allOf_i1_value"></a>8.1.2.1. [Optional] Property Frontend settings > Shortcuts > Undo > allOf > item 1 > value</strong>  
+<strong> <a id="Shortcuts_Undo_allOf_i1_value"></a>9.1.2.1. [Optional] Property Frontend settings > Shortcuts > Undo > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -691,7 +710,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Redo"></a>8.2. [Optional] Property Frontend settings > Shortcuts > Redo</strong>  
+<strong> <a id="Shortcuts_Redo"></a>9.2. [Optional] Property Frontend settings > Shortcuts > Redo</strong>  
 
 </summary>
 <blockquote>
@@ -708,7 +727,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Delete"></a>8.3. [Optional] Property Frontend settings > Shortcuts > Delete</strong>  
+<strong> <a id="Shortcuts_Delete"></a>9.3. [Optional] Property Frontend settings > Shortcuts > Delete</strong>  
 
 </summary>
 <blockquote>
@@ -728,7 +747,7 @@ Must be one of:
 
 <blockquote>
 
-#### <a id="Shortcuts_Delete_allOf_i0"></a>8.3.1. Property `Frontend settings > Shortcuts > Delete > allOf > leaf`
+#### <a id="Shortcuts_Delete_allOf_i0"></a>9.3.1. Property `Frontend settings > Shortcuts > Delete > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -740,7 +759,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-#### <a id="Shortcuts_Delete_allOf_i1"></a>8.3.2. Property `Frontend settings > Shortcuts > Delete > allOf > item 1`
+#### <a id="Shortcuts_Delete_allOf_i1"></a>9.3.2. Property `Frontend settings > Shortcuts > Delete > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -750,7 +769,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Delete_allOf_i1_value"></a>8.3.2.1. [Optional] Property Frontend settings > Shortcuts > Delete > allOf > item 1 > value</strong>  
+<strong> <a id="Shortcuts_Delete_allOf_i1_value"></a>9.3.2.1. [Optional] Property Frontend settings > Shortcuts > Delete > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -776,7 +795,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Multi-select"></a>8.4. [Optional] Property Frontend settings > Shortcuts > Multi-select</strong>  
+<strong> <a id="Shortcuts_Multi-select"></a>9.4. [Optional] Property Frontend settings > Shortcuts > Multi-select</strong>  
 
 </summary>
 <blockquote>
@@ -797,7 +816,7 @@ Must be one of:
 
 <blockquote>
 
-#### <a id="Shortcuts_Multi-select_allOf_i0"></a>8.4.1. Property `Frontend settings > Shortcuts > Multi-select > allOf > leaf`
+#### <a id="Shortcuts_Multi-select_allOf_i0"></a>9.4.1. Property `Frontend settings > Shortcuts > Multi-select > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -809,7 +828,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-#### <a id="Shortcuts_Multi-select_allOf_i1"></a>8.4.2. Property `Frontend settings > Shortcuts > Multi-select > allOf > item 1`
+#### <a id="Shortcuts_Multi-select_allOf_i1"></a>9.4.2. Property `Frontend settings > Shortcuts > Multi-select > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -819,7 +838,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Multi-select_allOf_i1_value"></a>8.4.2.1. [Optional] Property Frontend settings > Shortcuts > Multi-select > allOf > item 1 > value</strong>  
+<strong> <a id="Shortcuts_Multi-select_allOf_i1_value"></a>9.4.2.1. [Optional] Property Frontend settings > Shortcuts > Multi-select > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -846,7 +865,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Selection_box"></a>8.5. [Optional] Property Frontend settings > Shortcuts > Selection box</strong>  
+<strong> <a id="Shortcuts_Selection_box"></a>9.5. [Optional] Property Frontend settings > Shortcuts > Selection box</strong>  
 
 </summary>
 <blockquote>
@@ -866,7 +885,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="VTK_visualizer_URL"></a>9. [Required] Property Frontend settings > VTK visualizer URL</strong>  
+<strong> <a id="VTK_visualizer_URL"></a>10. [Required] Property Frontend settings > VTK visualizer URL</strong>  
 
 </summary>
 <blockquote>
@@ -883,7 +902,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Project_server_URL"></a>10. [Required] Property Frontend settings > Project server URL</strong>  
+<strong> <a id="Project_server_URL"></a>11. [Required] Property Frontend settings > Project server URL</strong>  
 
 </summary>
 <blockquote>
@@ -900,7 +919,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties"></a>11. Property Frontend settings > additionalProperties</strong>  
+<strong> <a id="additionalProperties"></a>12. Property Frontend settings > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -920,7 +939,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i0"></a>11.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
+### <a id="additionalProperties_anyOf_i0"></a>12.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -932,7 +951,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i1"></a>11.2. Property `Frontend settings > additionalProperties > anyOf > tree`
+### <a id="additionalProperties_anyOf_i1"></a>12.2. Property `Frontend settings > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -943,7 +962,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1___extra"></a>11.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
+<strong> <a id="additionalProperties_anyOf_i1___extra"></a>12.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
 
 </summary>
 <blockquote>
@@ -961,7 +980,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>11.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
+<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>12.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -981,7 +1000,7 @@ Must be one of:
 
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>11.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>12.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -993,7 +1012,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>11.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>12.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |

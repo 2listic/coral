@@ -3,6 +3,8 @@ import type {
   RegistryDocument,
   SavedWorkflow,
   WorkflowProfile,
+  DashboardInputFile,
+  DashboardInputFileStatus,
   ExecutionReply,
   ExecutionRequest,
   LocalWorkflowSource,
@@ -46,6 +48,11 @@ export interface ElectronAPI {
       content: string
       source: LocalWorkflowSource
     } | null>
+    inputFileStatus(file: DashboardInputFile): Promise<DashboardInputFileStatus>
+    chooseInputFile(file: DashboardInputFile): Promise<string | null>
+    openInputFile(file: DashboardInputFile): Promise<void>
+    readDashboardCsv(directory: string, path: string): Promise<string>
+    readDashboardVideo(directory: string, path: string): Promise<ArrayBuffer>
     readLocal(
       file: string
     ): Promise<{ content: string; source: LocalWorkflowSource }>

@@ -42,7 +42,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "check:electron": "tsc -p tsconfig.electron.json --noEmit && tsc -p tsconfig.electron.preload.json --noEmit",
     "format": "prettier . --write",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dashboard:demo": "sh scripts/demo-workflow-dashboard.sh"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.8.1",
@@ -82,7 +83,8 @@
     "electron-squirrel-startup": "^1.0.1",
     "electron-store": "^11.0.2",
     "elkjs": "^0.11.1",
-    "fs": "^0.0.1-security"
+    "fs": "^0.0.1-security",
+    "gridstack": "14.1.1"
   },
   "lint-staged": {
     "*.{ts,svelte,js,json,md}": "prettier --write"

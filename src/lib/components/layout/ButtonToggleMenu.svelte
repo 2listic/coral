@@ -4,9 +4,10 @@
   const toggleExpandSidebar = () => sideBarState.toggle()
 </script>
 
-<div id="button-sidebar-expansion-wrapper">
+<div class="button-sidebar-expansion-wrapper">
   <button
-    id="button-sidebar-expansion"
+    class="button-sidebar-expansion"
+    aria-pressed={sideBarState.isExpanded}
     title="Switch between fixed and collapsible menu"
     onclick={toggleExpandSidebar}
   >
@@ -61,7 +62,7 @@
 </div>
 
 <style>
-  #button-sidebar-expansion-wrapper {
+  .button-sidebar-expansion-wrapper {
     position: absolute;
     z-index: 101;
     top: 0;
@@ -71,7 +72,7 @@
     height: 5vh;
   }
 
-  #button-sidebar-expansion {
+  .button-sidebar-expansion {
     position: absolute;
     z-index: 102;
     top: 0;
@@ -82,7 +83,7 @@
     border-radius: 5px;
     cursor: pointer;
   }
-  #button-sidebar-expansion:hover {
+  .button-sidebar-expansion:hover {
     border-color: var(--border-color-hover);
   }
 </style>

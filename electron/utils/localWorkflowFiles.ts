@@ -1,17 +1,27 @@
 import { createHash } from 'node:crypto'
+import { constants } from 'node:fs'
 import {
   chmod,
   link,
   lstat,
   mkdir,
   mkdtemp,
+  open,
   readFile,
   realpath,
   rename,
   rm,
   writeFile,
 } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  sep,
+} from 'node:path'
 import type {
   LocalWorkflowSource,
   LocalWorkflowTarget,
@@ -37,6 +47,75 @@ export async function readLocalWorkflow(
       fileName: basename(file),
       revision: revision(data),
     },
+  }
+}
+
+const maximumVideoSize = 32 * 1024 * 1024
+
+async function dashboardSidecar(
+  directory: string,
+  path: string,
+  extension: '.mp4' | '.csv'
+) {
+  if (
+    typeof directory !== 'string' ||
+    !isAbsolute(directory) ||
+    typeof path !== 'string' ||
+    isAbsolute(path) ||
+    extname(path).toLowerCase() !== extension
+  )
+    throw new Error(`Choose a ${extension} file inside the workflow directory.`)
+  const root = await realpath(directory)
+  const sidecar = await realpath(join(root, path))
+  const location = relative(root, sidecar)
+  if (
+    location === '..' ||
+    location.startsWith('..' + sep) ||
+    isAbsolute(location)
+  )
+    throw new Error(`Choose a ${extension} file inside the workflow directory.`)
+  return sidecar
+}
+
+export async function readDashboardVideo(directory: string, path: string) {
+  const video = await dashboardSidecar(directory, path, '.mp4')
+  const file = await open(
+    video,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  )
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.size < 12 || stat.size > maximumVideoSize)
+      throw new Error('Expected a regular MP4 file up to 32 MiB.')
+    const buffer = Buffer.alloc(stat.size + 1)
+    const { bytesRead } = await file.read(buffer, 0, buffer.length)
+    if (bytesRead !== stat.size || buffer.toString('ascii', 4, 8) !== 'ftyp')
+      throw new Error('Expected a complete MP4 file.')
+    return Uint8Array.from(buffer.subarray(0, bytesRead)).buffer
+  } finally {
+    await file.close()
+  }
+}
+
+export async function readDashboardCsv(directory: string, path: string) {
+  const sidecar = await dashboardSidecar(directory, path, '.csv')
+  const file = await open(
+    sidecar,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  )
+  try {
+    const stat = await file.stat()
+    if (!stat.isFile() || stat.size > 2 * 1024 * 1024)
+      throw new Error('Expected a regular CSV file up to 2 MiB.')
+    const buffer = Buffer.alloc(stat.size + 1)
+    const { bytesRead } = await file.read(buffer, 0, buffer.length)
+    if (bytesRead !== stat.size)
+      throw new Error('The CSV changed while being read.')
+    return new TextDecoder('utf-8', { fatal: true }).decode(
+      buffer.subarray(0, bytesRead)
+    )
+  } finally {
+    await file.close()
   }
 }
 

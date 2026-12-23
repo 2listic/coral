@@ -102,13 +102,15 @@ function literalValue(item, definition, qualified_id) {
         'Literal does not match its registry definition',
         qualified_id
       )
+  const keys = Object.keys(item.configuration ?? {})
   if (
-    'configuration' in item ||
+    keys.some((key) => key !== 'value' && key !== 'output_value') ||
     (item.parameter_bindings && item.type !== 'std::string')
   )
     fail('invalid_network', 'Literal nodes use value', qualified_id)
 
-  const value = item.value ?? definition.value
+  const value =
+    item.configuration?.value?.value ?? item.value ?? definition.value
   if (item.type === 'std::string') return value
   if (item.type === 'bool' && (value === 'true' || value === 'false'))
     return value
