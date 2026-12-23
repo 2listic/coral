@@ -9,6 +9,7 @@ import { workflowService } from './workflowService.svelte'
 import { auth } from './auth.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
 import { toastState } from './toastsStore.svelte'
+import { workflowAssistant } from './workflowAssistant.svelte'
 
 let configuration = $state<FrontendSettingsSnapshot['configuration']>()
 const shortcuts = $derived(readShortcuts(configuration))
@@ -26,6 +27,9 @@ async function load() {
 void load()
 
 async function applySavedSettings(saved: FrontendSettingsSave) {
+  const profileChanged =
+    (configuration?.['Pi profile directory']?.value ?? '') !==
+    (saved.configuration['Pi profile directory']?.value ?? '')
   if (
     configuration?.['Project server URL'].value !==
     saved.configuration['Project server URL'].value
@@ -36,6 +40,7 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
   configuration = saved.configuration
   toastState.useFrontendDurations(configuration)
   workflowService.adoptBackend(saved.registry, saved.backendChanged)
+  if (profileChanged) void workflowAssistant.reload()
 }
 
 export const frontendSettingsState = {
@@ -75,6 +80,13 @@ export const frontendSettingsState = {
           value.value !== previous.value
         )
       }
+    )
+  },
+  changesPiProfile(draft: ParameterTree) {
+    const entry = draft['Pi profile directory']
+    return (
+      (typeof entry === 'object' ? (entry.value ?? '') : '') !==
+      (configuration?.['Pi profile directory']?.value ?? '')
     )
   },
   async save(draft: ParameterTree) {

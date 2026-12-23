@@ -105,6 +105,8 @@ Use `check_backend_configuration` with the full draft in `configuration` for a l
 
 The desktop administration endpoint also returns a `configuration_revision`. Include it when applying settings or registering or updating an executable. Read the settings again after switching workflows or editing the current one. The response identifies the destination. When `save_required` is true, save the active workflow to keep the updated profile. Executable discovery and help inspection describe programs on the MCP host. Remote availability comes from the selected backend's registry and target diagnostics.
 
+The desktop AI Assistant uses `describe_backend_configuration`, `register_executable` and `update_executable` when you ask it to create or edit a node type on a configurable backend. It saves the backend change before staging canvas edits. Apply the workflow proposal to place a node on the canvas.
+
 ## Reproduce the mesh preflight
 
 Use an existing CORAL installation with the deal.II plugin and the orchestrator's Python environment. The demo uses the CORAL mesh and `populate_field.py` from [mesh_scene](../../backend/examples/mesh_scene/README.md). It exercises preflight, so VTK and ParaView are only needed if you run the corresponding workflow stages.
