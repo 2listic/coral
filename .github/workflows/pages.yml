@@ -86,7 +86,17 @@ jobs:
         run: |
           npm run build --prefix site
           npm run docs:pdf
-          python3 site/scripts/check-publication.py
+
+      - name: Build browser demo
+        env:
+          VITE_CORAL_PREVIEW_PR: ${{ env.CORAL_PREVIEW_PR }}
+        run: node node_modules/vite/bin/vite.js build --outDir site/dist/demo
+
+      - name: Verify the complete Pages site
+        run: python3 site/scripts/check-publication.py
+
+      - name: Exercise the built demo and the loopback bridge
+        run: npm run test:web
 
       - name: Compare with the last successful manual build on the base branch
         if: github.event_name == 'pull_request'

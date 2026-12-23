@@ -11,10 +11,12 @@ Start without a workflow to learn the canvas. For a solver-free developer exerci
 
 ## Choose and verify a workflow service
 
-1. Open **Settings → Frontend Settings**. Set **Backend command** to a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Coral backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backend/orchestrator"]`, replacing both paths with those on your machine.
+1. Open **Settings → Frontend Settings**. Choose **Local command** and set **Backend command** to a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Coral backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backend/orchestrator"]`, replacing both paths with those on your machine.
 2. Select a backend configuration file if discovery offers that option. Keep the installation's connection details separate from the graph you plan to share.
 3. Save and wait for the palette to refresh. Search for a type you expect to see. Partial discovery can leave other node types available while reporting a missing target.
-4. Open **Backend Settings** if the service supports configuration. Use [configuration and profiles](/manual/platform/configuration/) to choose where changes are saved. Use a placed node’s gear for settings on that instance.
+4. Open **Backend Settings** if the service advertises `configure`. Use [configuration and profiles](/manual/platform/configuration/) to choose where changes are saved. Use a placed node’s gear for settings on that instance.
+
+To try a different service, use the same **Backend** selector in **Frontend Settings**. **Browser mock** loads a sample workflow with synthetic results. **Local Python** uses HTTP on `127.0.0.1` and **Remote Python** takes an HTTPS exchange URL. For Python, enter the bridge origin and session token, select **Connect**, and confirm the switch if prompted. Save your graph first. Switching clears the current graph and run list. The next desktop launch uses the local command again.
 
 | Settings  | Examples                                                                                        | Scope                                           |
 | --------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
