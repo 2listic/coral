@@ -2,6 +2,7 @@ import path from 'path'
 import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { simulateDragToCanvas } from './helpers'
+import { manualSnapshot } from './tutorials/manual-snapshot'
 
 const EMPTY_GRAPH = path.resolve('e2e/fixtures/empty-graph.json')
 const TRIANGULATION = 'Triangulation'
@@ -49,6 +50,10 @@ test('choosing a variant on one family narrows the family connected to it', asyn
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
   await expect(status(triangulation)).toHaveText('6 variants')
   await expect(status(generator)).toHaveText('6 variants')
+  if (process.env.CORAL_MANUAL_CAPTURE) {
+    await page.setViewportSize({ width: 1600, height: 1000 })
+  }
+  await manualSnapshot(page, 'unified-node-overload', triangulation)
 
   await chooseVariant(triangulation).selectOption({
     label: 'dealii::Triangulation<2, 2>',
@@ -59,6 +64,10 @@ test('choosing a variant on one family narrows the family connected to it', asyn
   await expect(
     generator.getByRole('button', { name: 'Finalize' })
   ).toBeVisible()
+  await expect(
+    generator.getByText('↔ passthrough', { exact: true })
+  ).toBeVisible()
+  await manualSnapshot(page, 'unified-node-passthrough', generator)
 
   await triangulation.getByRole('button', { name: 'Show variants' }).click()
 

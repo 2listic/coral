@@ -1,0 +1,45 @@
+name: Video tutorial preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      tutorial:
+        description: Tutorial ID to record. Leave blank for the whole catalog.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    env:
+      ELECTRON_DISABLE_SANDBOX: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            site/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix site
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+      - run: npx playwright install ffmpeg
+      - name: Record and encode the tutorials
+        env:
+          TUTORIAL_ID: ${{ inputs.tutorial }}
+        run: |
+          args=()
+          if [[ -n "$TUTORIAL_ID" ]]; then args+=("$TUTORIAL_ID"); fi
+          xvfb-run --auto-servernum npm run tutorials:record -- "${args[@]}"
+      - run: npm run build --prefix site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video-tutorial-preview
+          path: site/dist

@@ -25,14 +25,23 @@ function createWindow() {
   const windowWidth = process.env.E2E_TEST ? 1280 : Math.round(width * 0.8)
   const windowHeight = process.env.E2E_TEST ? 800 : Math.round(height * 0.8)
 
+  const captureTutorial = Boolean(
+    process.env.E2E_TEST &&
+      (process.env.DEALIIX_TUTORIAL_DIR || process.env.CORAL_MANUAL_CAPTURE)
+  )
+  const hideTutorialWindow =
+    captureTutorial && process.env.DEALIIX_TUTORIAL_INTERACTIVE !== '1'
   const backgroundTest =
     process.platform === 'darwin' &&
     process.env.E2E_TEST === '1' &&
-    process.env.DEALIIX_E2E_BACKGROUND === '1'
-  if (backgroundTest) app.setActivationPolicy('accessory')
+    process.env.DEALIIX_E2E_BACKGROUND === '1' &&
+    process.env.DEALIIX_TUTORIAL_INTERACTIVE !== '1'
+  const hidden = backgroundTest || hideTutorialWindow
+  if (hidden && process.platform === 'darwin')
+    app.setActivationPolicy('accessory')
   mainWindow = new BrowserWindow({
-    show: !backgroundTest,
-    focusable: !backgroundTest,
+    show: !hidden,
+    focusable: !hidden,
     width: windowWidth,
     height: windowHeight,
     icon,
@@ -41,7 +50,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
-      backgroundThrottling: !backgroundTest,
+      backgroundThrottling: !hidden,
     },
   })
 
