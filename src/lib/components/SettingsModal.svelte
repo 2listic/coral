@@ -292,9 +292,6 @@
       <!-- A div scrolls: Chromium does not clip a scrolling fieldset inside a flex column. -->
       <div class="dialog-body">
         <fieldset disabled={busy}>
-          {#if scope === 'frontend'}
-            <ShortcutSettings bind:bindings={shortcuts} {conflict} />
-          {/if}
           <ParametersView
             bind:this={parametersView}
             {parameters}
@@ -317,6 +314,9 @@
         {#if scope === 'frontend'}
           <McpConnectionStatus />
           <PiProfileStatus />
+          <fieldset disabled={busy}>
+            <ShortcutSettings bind:bindings={shortcuts} {conflict} />
+          </fieldset>
         {/if}
       </div>
     {/if}
