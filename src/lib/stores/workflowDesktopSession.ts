@@ -1,5 +1,6 @@
 import { PRIMITIVE_NODE_TYPES } from '../../../protocol/registry.mjs'
 import { describeDesktopActions } from './desktopActionCatalog'
+import { configurationInstancePorts } from '../../../protocol/workflow.mjs'
 import {
   asLinkedDocument,
   linkedInterfaceSelection,
@@ -48,12 +49,14 @@ import type {
   StandardNodeDefinition,
 } from '../types/nodeTypes'
 import type { ParameterTree } from '../types/parameterTypes'
-import { edgeHandle, parameterHandle, portName } from '../graph/handleIds'
+import { edgeHandle, portName } from '../graph/handleIds'
 import { groupPortLock } from '../graph/groupExposure'
 import { definitionInRegistry } from '../registry/registryValidator'
 import { configurationPreviewConnections } from '../graph/fileConnections'
 import { delegatedFileReferences } from '../graph/delegatedFileReferences'
 import {
+  assignParameterPortIds,
+  parameterPortId,
   configurationInputPath,
   findParameterExposure,
   legacyParameterResource,
@@ -437,7 +440,7 @@ async function desktopInstance(
     ...data.inputs.map((_, index) => portName(data, 'inputs', index)),
     ...exposed
       .filter(({ input }) => input)
-      .map(({ path }) => parameterHandle('input', path)),
+      .map((entry) => parameterPortId(entry, 'input')),
   ]) {
     if (groupPortLock(context.lockedGroupPorts, node, handle, 'inputs'))
       handles.add(handle)
@@ -524,10 +527,13 @@ async function desktopInstance(
         'This parameter resource is read-only',
         path
       )
-    const next = prepareParameterExposure(
-      stored ? stored.parameters : effective,
-      exposed,
-      command.edit
+    const next = assignParameterPortIds(
+      data,
+      prepareParameterExposure(
+        stored ? stored.parameters : effective,
+        exposed,
+        command.edit
+      )
     )
     try {
       checkParameterExposureChange(node, exposed, next, {
@@ -548,7 +554,7 @@ async function desktopInstance(
         const endpoint = direction === 'input' ? edge.target : edge.source
         return (
           (endpoint.node === entryKey || endpoint.node === entry.id) &&
-          endpoint.port === parameterHandle(direction, path)
+          endpoint.port === parameterPortId(previous, direction)
         )
       })
     )
@@ -558,13 +564,21 @@ async function desktopInstance(
         'Preview this change and set disconnect to remove the listed connections',
         path
       )
-    const storage = resource ? 'parameter_bindings' : 'configuration_exposures'
-    if (next.length) {
-      entry[storage] = { exposures: next }
-      if (!resource) entry.configuration ??= {}
-    } else {
-      delete entry[storage]
+    const ports = configurationInstancePorts(next)
+    const existing = entry.instance_ports as
+      | Partial<Record<'inputs' | 'outputs', Record<string, unknown>[]>>
+      | undefined
+    const combined: Record<string, unknown[]> = {}
+    for (const side of ['inputs', 'outputs'] as const) {
+      const files =
+        existing?.[side]?.filter((port) => !('configuration_path' in port)) ??
+        []
+      const updated = [...files, ...(ports[side] ?? [])]
+      if (updated.length) combined[side] = updated
     }
+    if (Object.keys(combined).length) entry.instance_ports = combined
+    else delete entry.instance_ports
+    if (!resource && next.length) entry.configuration ??= {}
     for (const [key] of removed) delete graph.edges[key]
     const change = {
       node_path,

@@ -6,6 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Workflows and integrations
 
+- [#389](https://github.com/2listic/coral/pull/389) Exposed configuration fields use stable port IDs. Convert workflows that use path-based handles before opening them.
 - [#377](https://github.com/2listic/coral/pull/377) The browser demo shares the mock backend with Node and supports local and remote Python services. You can inspect workflows offline and activate them after reviewing their programs. The Python bridge accepts machine directory grants with `--permissions FILE` or trusted workflow programs with `--workflow-profiles`. The [Compose example](https://github.com/2listic/coral/raw/main/public/manual/examples/compose.yaml) uses the multi-platform backend image with read-only programs and writable work and run directories.
   - Desktop registry discovery sets `CORAL_REGISTRY_PROGRESS` and its previous name for one transition release.
   - `npm run dev`, `npm start` and `npm run start:debug` use `CORAL_DEFAULT_SETTINGS_PRESET` for the development fallback. An explicit `CORAL_SETTINGS_PRESET` takes precedence.

@@ -1,12 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 
 import {
   edgeHandle,
   portIndex,
   portName,
-  isParameterHandle,
-  parameterHandle,
-  parameterHandlePath,
   protocolEdgeHandles,
 } from './handleIds'
 
@@ -42,24 +39,8 @@ it('resolves native ordinals at the graph boundary and preserves parameter handl
     sourceHandle: 'self',
     targetHandle: 'mesh',
   })
-  const handle = parameterHandle('input', ['Mesh', 'Size'])
+  const handle = 'mesh_size'
   expect(protocolEdgeHandles({ ...edge, target_handle: handle }, defs)).toEqual(
     { sourceHandle: 'self', targetHandle: handle }
   )
-})
-
-describe('parameter handles', () => {
-  it('round-trips a parameter path', () => {
-    const handle = parameterHandle('output', ['Mesh', 'Refinements'])
-    expect(parameterHandlePath(handle)).toEqual({
-      direction: 'output',
-      path: ['Mesh', 'Refinements'],
-    })
-    expect(isParameterHandle(handle)).toBe(true)
-  })
-
-  it('returns null for ordinary handles', () => {
-    expect(parameterHandlePath('input-0')).toBeNull()
-    expect(isParameterHandle('output-1')).toBe(false)
-  })
 })

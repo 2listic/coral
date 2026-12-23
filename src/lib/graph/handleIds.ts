@@ -5,9 +5,6 @@ import type {
   GroupPortDirection,
 } from '../types/nodeTypes'
 
-const PARAMETER_INPUT_PREFIX = 'parameter-input-'
-const PARAMETER_OUTPUT_PREFIX = 'parameter-output-'
-
 /** The same ID may name an input and an output (a pass-through). */
 export function portName(
   data: NodeDefinitions,
@@ -81,60 +78,3 @@ export const protocolEdgeHandles = (
     edge.target_handle ??
     portName(definitions[edge.target], 'inputs', edge.target_input!),
 })
-
-/**
- * Creates the stable handle id of a parameter port.
- * @param direction - `'input'` or `'output'`.
- * @param path - Section names followed by the entry name.
- * @returns The handle id.
- */
-export const parameterHandle = (
-  direction: 'input' | 'output',
-  path: string[]
-): string => {
-  const prefix =
-    direction === 'input' ? PARAMETER_INPUT_PREFIX : PARAMETER_OUTPUT_PREFIX
-  return `${prefix}${encodeURIComponent(JSON.stringify(path))}`
-}
-
-/**
- * Decodes a parameter handle id.
- * @param handle - Any handle id.
- * @returns The port's direction and parameter path, or null for an ordinary
- *   or malformed handle.
- */
-export const parameterHandlePath = (
-  handle: string | null | undefined
-): { direction: 'input' | 'output'; path: string[] } | null => {
-  if (!handle) return null
-  const prefix = handle.startsWith(PARAMETER_INPUT_PREFIX)
-    ? PARAMETER_INPUT_PREFIX
-    : handle.startsWith(PARAMETER_OUTPUT_PREFIX)
-      ? PARAMETER_OUTPUT_PREFIX
-      : null
-  if (!prefix) return null
-
-  try {
-    const path = JSON.parse(decodeURIComponent(handle.slice(prefix.length)))
-    if (
-      !Array.isArray(path) ||
-      !path.every((part) => typeof part === 'string')
-    ) {
-      return null
-    }
-    return {
-      direction: prefix === PARAMETER_INPUT_PREFIX ? 'input' : 'output',
-      path,
-    }
-  } catch {
-    return null
-  }
-}
-
-/**
- * Whether a handle id belongs to a parameter port.
- * @param handle - Any handle id.
- * @returns True for a well-formed parameter handle.
- */
-export const isParameterHandle = (handle: string | null | undefined): boolean =>
-  parameterHandlePath(handle) !== null

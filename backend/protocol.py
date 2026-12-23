@@ -1776,7 +1776,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
 
     profiles = profiles or {}
     network = deepcopy(network)
-    check("network", network, "invalid_network")
+    check("network#/$defs/network" if canonical else "network", network, "invalid_network")
     backend = network.get("backend", IDENTITY)
     if backend["id"] != IDENTITY["id"] or backend.get("plugin"):
         raise Error(
@@ -1790,6 +1790,11 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
         )
     occupied = set()
     identify(network, "", occupied)
+    authored = network
+    if not canonical:
+        from instance_ports import lower_native_ports
+        network = deepcopy(authored)
+        lower_native_ports(network, registry)
     workflow = flatten_workflow(network["workflow"], registry)
     check_root_connections(workflow, registry)
     # File roles describe the authored graph, even if every reader is
@@ -1969,7 +1974,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     for key, (source, _) in runtime_inputs.items():
         if key in stages:
             parents[key].add(source)
-    return network, stages, parents, native_registries, occupied, primitive_values
+    return authored, stages, parents, native_registries, occupied, primitive_values
 
 
 def parameter_text(parameters, name):

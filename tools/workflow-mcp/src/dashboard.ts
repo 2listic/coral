@@ -13,6 +13,7 @@ import {
   newDashboardReferenceError,
 } from '../../../src/lib/dashboard/references.ts'
 import {
+  configurationPortId,
   editorDefinitions,
   openWorkflow,
   saveWorkflow,
@@ -616,7 +617,10 @@ export function registerDashboardTools(
     ({ document, node_path, parameter_path, type, choices }) =>
       tool(async () => {
         const updated = structuredClone(checkWorkflow(document)) as Workflow
-        const { graph, delegated } = graphAt(updated, node_path.slice(0, -1))
+        const { graph, scope, delegated } = graphAt(
+          updated,
+          node_path.slice(0, -1)
+        )
         const target = locateNode(graph, node_path.at(-1)!)
         if (
           parameter_path.length === 1 &&
@@ -667,27 +671,39 @@ export function registerDashboardTools(
         }
         if (!['boolean', 'string', 'number'].includes(typeof value))
           fail('invalid_parameter', 'Select a scalar configuration value')
-        const previous = target.configuration_exposures as
-          | { exposures?: (JsonObject & { path: string[] })[] }
-          | undefined
-        const exposures = previous?.exposures ?? []
-        const existing = exposures.find(
-          (entry) =>
-            JSON.stringify(entry.path) === JSON.stringify(parameter_path)
-        )
+        const signature = (
+          updated.registries[scope] as Record<
+            string,
+            {
+              inputs?: Record<string, { configuration_path?: string[] }>
+            }
+          >
+        )?.[target.type ?? '']
+        const declared = signature?.inputs ?? {}
+        const matches = (port: { configuration_path?: string[] }) =>
+          JSON.stringify(port.configuration_path) ===
+          JSON.stringify(parameter_path)
+        // The registry already exposes some fields, including a literal's value.
+        if (Object.values(declared).some(matches)) return { document: updated }
+        const inputs = target.instance_ports?.inputs ?? []
+        const existing = inputs.find(matches)
         const entry = {
-          ...existing,
-          path: parameter_path,
+          port_id:
+            existing?.port_id ??
+            configurationPortId(parameter_path, [
+              ...Object.keys(declared),
+              ...inputs.map((port) => port.port_id),
+            ]),
+          name: existing?.name ?? parameter_path.at(-1)!,
+          configuration_path: parameter_path,
           type,
-          input: true,
-          output: existing?.output ?? false,
           ...(choices && { choices }),
         }
-        target.configuration_exposures = {
-          ...previous,
-          exposures: existing
-            ? exposures.map((item) => (item === existing ? entry : item))
-            : [...exposures, entry],
+        target.instance_ports = {
+          ...target.instance_ports,
+          inputs: existing
+            ? inputs.map((port) => (port === existing ? entry : port))
+            : [...inputs, entry],
         }
         return { document: checkWorkflow(updated) }
       })

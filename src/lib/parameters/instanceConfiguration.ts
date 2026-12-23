@@ -66,7 +66,8 @@ export function prepareParameterExposure(
     next.type = 'selection'
     next.choices = [...choices]
   }
-  const updated = { ...next, input, output }
+  const updated = { ...previous, ...next, input, output }
+  if (!next.choices) delete updated.choices
   return previous
     ? exposures.map((entry) => (entry === previous ? updated : entry))
     : [...exposures, updated]

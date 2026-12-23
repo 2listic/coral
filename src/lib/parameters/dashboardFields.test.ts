@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
-import { parameterHandle } from '../graph/handleIds'
 import {
   NodeType,
   TypeField,
@@ -24,6 +23,7 @@ it('offers only exposed input leaves without an upstream producer', () => {
   }
   const input = (path: string[]) => ({
     path,
+    input_port_id: path.at(-1),
     type: 'int',
     input: true,
     output: false,
@@ -54,7 +54,7 @@ it('offers only exposed input leaves without an upstream producer', () => {
         0: {
           source: 0,
           target: 1,
-          target_handle: parameterHandle('input', ['Solver', 'tolerance']),
+          target_handle: 'tolerance',
         },
       },
     },
@@ -67,7 +67,7 @@ it('offers only exposed input leaves without an upstream producer', () => {
 })
 
 const path = (name: string) => ['parameters', name]
-const input = (name: string) => parameterHandle('input', path(name))
+const input = (name: string) => name
 
 function group(
   name: string,
@@ -118,6 +118,7 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
         configuration_exposures: {
           exposures: ['condition', 'internal', 'size', 'wired'].map((name) => ({
             path: path(name),
+            input_port_id: name,
             type: 'selection',
             choices: ['normal', 'severe'],
             input: true,
@@ -158,6 +159,7 @@ it('offers a disconnected parameter exposed through every enclosing group', () =
   const selected = ['condition', 'internal', 'size', 'wired'].map((name) => ({
     node_path: ['25', 'simulation', 'solver'],
     configuration_path: path(name),
+    input_port_id: name,
     label: name,
   }))
   expect(

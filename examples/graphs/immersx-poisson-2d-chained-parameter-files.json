@@ -26,17 +26,22 @@
           "y": 166
         },
         "value": "poisson_2d.prm",
-        "parameter_bindings": {
-          "exposures": [
+        "qualified_id": "2",
+        "parameter_resource": true,
+        "instance_ports": {
+          "inputs": [
             {
-              "path": ["ImmersX Coral Poisson", "Domain", "Initial refinement"],
+              "port_id": "initial_refinement",
+              "name": "Initial refinement",
               "type": "string",
-              "input": true,
-              "output": false
+              "configuration_path": [
+                "ImmersX Coral Poisson",
+                "Domain",
+                "Initial refinement"
+              ]
             }
           ]
-        },
-        "qualified_id": "2"
+        }
       },
       "3": {
         "type": "Initialize parameters::std::function<void(dealii::ParameterAcceptor&, const std::__cxx11::basic_string<char>&)>",
@@ -109,17 +114,18 @@
           "y": 170.86436701482876
         },
         "value": "refinement.prm",
-        "parameter_bindings": {
-          "exposures": [
+        "qualified_id": "12",
+        "parameter_resource": true,
+        "instance_ports": {
+          "outputs": [
             {
-              "path": ["Mesh", "Initial refinement"],
+              "port_id": "initial_refinement",
+              "name": "Initial refinement",
               "type": "string",
-              "input": false,
-              "output": true
+              "configuration_path": ["Mesh", "Initial refinement"]
             }
           ]
-        },
-        "qualified_id": "12"
+        }
       }
     },
     "edges": {
@@ -186,8 +192,8 @@
       "10": {
         "source": 12,
         "target": 2,
-        "source_handle": "parameter-output-%5B%22Mesh%22%2C%22Initial%20refinement%22%5D",
-        "target_handle": "parameter-input-%5B%22ImmersX%20Coral%20Poisson%22%2C%22Domain%22%2C%22Initial%20refinement%22%5D"
+        "source_handle": "initial_refinement",
+        "target_handle": "initial_refinement"
       }
     }
   },

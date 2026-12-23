@@ -105,7 +105,7 @@ the canvas then changes the selected value within that list.
 For a node with an open configuration section, add a parameter in its gear,
 choose **Selection input…** beside the parameter, enter the accepted choices
 and default value, then apply and save. The workflow records the domain in
-`configuration_exposures` on that input. Values such as `"4"` and `"5"`
+the `choices` of that entry in `instance_ports.inputs`. Values such as `"4"` and `"5"`
 remain strings. Every choice offered by a connected selector must be
 accepted by each consumer.
 

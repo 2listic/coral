@@ -23,8 +23,6 @@ const instanceFields = [
   'position',
   'configuration',
   'choices',
-  'parameter_bindings',
-  'configuration_exposures',
   'bases',
   'file_inputs',
   'file_outputs',
@@ -47,40 +45,124 @@ const error = (message, code = 'invalid_network', location = {}) => {
   throw Object.assign(new Error(message), { code, ...location })
 }
 
-function parameterHandle(path, direction) {
-  return (
-    'parameter-' + direction + '-' + encodeURIComponent(JSON.stringify(path))
-  )
+// Allocate once, when a port is first exposed. Subsequent edits keep its ID.
+export function configurationPortId(path, usedIds) {
+  const base =
+    path
+      .at(-1)
+      .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'parameter'
+  const used = new Set(usedIds)
+  let id = base
+  for (let suffix = 2; used.has(id); ++suffix) id = base + '_' + suffix
+  return id
 }
 
-function parameterHandlePath(handle, direction) {
-  const prefix = 'parameter-' + direction + '-'
-  if (!handle.startsWith(prefix)) return undefined
-  try {
-    const path = JSON.parse(decodeURIComponent(handle.slice(prefix.length)))
-    return Array.isArray(path) ? path : undefined
-  } catch {
-    return undefined
-  }
-}
-
+const isConfiguration = (entry) => has(entry, 'configuration_path')
+const legacyHandle = (id) => /^parameter-(input|output)-/.test(id)
 const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-function withoutValueExposure(node) {
-  const exposures = node.configuration_exposures?.exposures
-  if (!exposures) return
-  const kept = exposures.filter(
-    (entry) => !samePath(entry.path, PRIMITIVE_VALUE_PATH)
-  )
-  if (kept.length)
-    node.configuration_exposures = {
-      ...node.configuration_exposures,
-      exposures: kept,
-    }
-  else delete node.configuration_exposures
+function reservePort(id, used, location) {
+  if (!id || legacyHandle(id) || used.has(id))
+    error(
+      'Invalid or duplicate configuration port: ' + id,
+      'incompatible_port',
+      location
+    )
+  used.add(id)
 }
 
-// The native adapter addresses a forwarded child input by its path in the stage.
+export function configurationInstancePorts(exposures, reserved = {}) {
+  const result = {}
+  for (const [, direction] of sides) {
+    const field = direction.slice(0, -1)
+    const active = exposures.filter((entry) => entry[field])
+    if (!active.length) continue
+    const used = new Set(reserved[direction])
+    for (const entry of active) {
+      const id = entry[field + '_port_id']
+      if (id !== undefined) reservePort(id, used)
+    }
+    result[direction] = active.map((entry) => {
+      const port_id =
+        entry[field + '_port_id'] ?? configurationPortId(entry.path, used)
+      used.add(port_id)
+      return {
+        port_id,
+        name: entry[field + '_name'] ?? entry.path.at(-1),
+        type: entry.type,
+        configuration_path: entry.path,
+        ...(entry.choices && { choices: entry.choices }),
+      }
+    })
+  }
+  return result
+}
+
+export function configurationExposures(
+  instancePorts,
+  reserved = {},
+  location = {}
+) {
+  const fields = new Map()
+  for (const direction of ['inputs', 'outputs']) {
+    const side = direction.slice(0, -1)
+    const used = new Set(reserved[direction])
+    const entries = instancePorts?.[direction] ?? []
+    for (const port of entries)
+      if (!isConfiguration(port)) used.add(port.port_id)
+    for (const port of entries) {
+      if (!isConfiguration(port)) continue
+      const { port_id, name, type, configuration_path: path, choices } = port
+      reservePort(port_id, used, location)
+      if (
+        !Array.isArray(path) ||
+        !path.length ||
+        path[0] === '$workflow' ||
+        !path.every((key) => typeof key === 'string' && key.length)
+      )
+        error(
+          'Invalid configuration path for ' + port_id,
+          'invalid_parameters',
+          location
+        )
+      const key = JSON.stringify(path)
+      const entry = fields.get(key) ?? {
+        path,
+        type,
+        ...(choices && { choices }),
+        input: false,
+        output: false,
+      }
+      if (
+        entry[side] ||
+        entry.type !== type ||
+        !samePath(entry.choices, choices)
+      )
+        error(
+          'Conflicting configuration ports for ' + key,
+          'incompatible_port',
+          location
+        )
+      entry[side] = true
+      entry[side + '_port_id'] = port_id
+      if (name !== path.at(-1)) entry[side + '_name'] = name
+      fields.set(key, entry)
+    }
+  }
+  return [...fields.values()]
+}
+
+function instanceConfiguration(node, reserved) {
+  const metadata = node.configuration_exposures ?? node.parameter_bindings
+  return metadata
+    ? configurationInstancePorts(metadata.exposures, reserved)
+    : node.instance_ports
+}
+
+// Forwarding targets a named input on a child, even when its configuration path moves.
 function stageInputHandles(saved, definition, childDefinitions, location) {
   if (!definition.workflow_inputs)
     error(
@@ -104,7 +186,9 @@ function stageInputHandles(saved, definition, childDefinitions, location) {
     const childDefinition =
       child.kind === 'registered' && childDefinitions[child.type]
     const path =
-      parameterHandlePath(target.port, 'input') ??
+      child.instance_ports?.inputs?.find(
+        (entry) => entry.port_id === target.port
+      )?.configuration_path ??
       (childDefinition
         ? (ports(childDefinition, 'inputs').get(target.port)
             ?.configuration_path ??
@@ -129,30 +213,8 @@ function stageInputHandles(saved, definition, childDefinitions, location) {
         'invalid_edge',
         location
       )
-    return parameterHandle(['$workflow', key, ...path], 'input')
+    return { address: key, port: target.port }
   })
-}
-
-// Saved workflows reach a stage's child inputs and a primitive's value only
-// through their declared ports.
-function rejectFormerInput(node, definition, port, location) {
-  const path = parameterHandlePath(port, 'input')
-  if (node.kind === 'delegated' && path?.[0] === '$workflow')
-    error(
-      'Unknown stage input ' + port + ': bind the child input on the stage',
-      'invalid_edge',
-      location
-    )
-  if (
-    node.kind === 'registered' &&
-    primitiveValuePort(definition) &&
-    samePath(path, PRIMITIVE_VALUE_PATH)
-  )
-    error(
-      "Reconnect this edge to the primitive's value port",
-      'invalid_edge',
-      location
-    )
 }
 
 function parameterValues(tree, original = {}) {
@@ -257,8 +319,11 @@ export function withInstanceFilePorts(definition, node, location = {}) {
     ['outputs', 'file_outputs'],
   ]) {
     const family = definition.dynamic_ports?.[direction]
-    const entries = node.instance_ports?.[direction]?.length
-      ? namedInstanceEntries(node.instance_ports[direction], family, direction)
+    const dynamic = node.instance_ports?.[direction]?.filter(
+      (entry) => !isConfiguration(entry)
+    )
+    const entries = dynamic?.length
+      ? namedInstanceEntries(dynamic, family, direction, location)
       : node[field]
     if (!entries?.length) continue
     if (!family)
@@ -293,10 +358,7 @@ export function withInstanceFilePorts(definition, node, location = {}) {
     entries.forEach((entry, index) => {
       const id = instancePortId(entry, direction, index)
       const name = instanceFileName(entry)
-      if (
-        id.startsWith('parameter-input-') ||
-        id.startsWith('parameter-output-')
-      )
+      if (legacyHandle(id))
         error(
           `Reserved instance port ID on ${definition.type}: ${id}`,
           'incompatible_port',
@@ -374,8 +436,6 @@ function groupBoundary(
       node.node_type === 'network' ? node : definitionFor(definitions, node)
     const free = new Map()
     for (const [side, direction, indexField] of [sides[1], sides[0]]) {
-      const field = direction.slice(0, -1)
-      const parameters = node.configuration_exposures ?? node.parameter_bindings
       const candidates = (def[direction] ?? []).map((arg, index) => {
         const a =
           arg === -1
@@ -392,23 +452,21 @@ function groupBoundary(
             : a
         return { argument, identity: arg, port: id, field: indexField, index }
       })
-      for (const exposure of parameters?.exposures ?? []) {
-        if (!exposure[field]) continue
-        const handle =
-          'parameter-' +
-          field +
-          '-' +
-          encodeURIComponent(JSON.stringify(exposure.path))
+      const exposed = instanceConfiguration(node, {
+        [direction]: candidates.map((c) => c.port),
+      })
+      for (const port of exposed?.[direction] ?? []) {
+        if (!isConfiguration(port)) continue
         candidates.push({
           argument: {
-            name: exposure.path.join(' / '),
-            type: exposure.type === 'string' ? 'std::string' : exposure.type,
-            ...(exposure.choices && { choices: exposure.choices }),
+            name: port.name,
+            type: port.type === 'string' ? 'std::string' : port.type,
+            ...(port.choices && { choices: port.choices }),
           },
-          identity: JSON.stringify(exposure.path),
-          port: handle,
+          identity: JSON.stringify(port.configuration_path),
+          port: port.port_id,
           field: side + '_handle',
-          index: handle,
+          index: port.port_id,
         })
       }
       for (const c of candidates) {
@@ -586,6 +644,7 @@ export function flattenGroups(workflow, registry) {
 
 // Keep the source alongside editor objects. Symbols survive object spread but
 // never enter JSON when submitting a native document or saving a project.
+export const stageInputBindings = Symbol('resolved child inputs')
 export const editorSource = Symbol('saved workflow')
 export const editorScopes = Symbol('editor registry scopes')
 
@@ -759,19 +818,40 @@ export function saveWorkflow(network, registry) {
         type: node.type,
         ...pick(node, instanceFields),
       }
-      if (!child && primitiveValuePort(current)) withoutValueExposure(saved)
+      const resource =
+        node.parameter_resource === true ||
+        node.parameter_bindings ||
+        current.parameter_resource
+      if (resource && !current.parameter_resource)
+        saved.parameter_resource = true
+      const exposed = instanceConfiguration(node, interfaces[key])
+      delete saved.instance_ports
       for (const direction of ['inputs', 'outputs']) {
         const field = `file_${direction}`
         const family = current.dynamic_ports?.[direction]
-        if (family?.binding !== 'name' || !saved[field]) continue
-        saved.instance_ports ??= {}
-        saved.instance_ports[direction] = saved[field].map((entry, i) => ({
-          port_id: instancePortId(entry, direction, i),
-          name: instanceFileName(entry),
-          type: family.type,
-        }))
-        delete saved[field]
+        let dynamic =
+          node.instance_ports?.[direction]?.filter(
+            (entry) => !isConfiguration(entry)
+          ) ?? []
+        if (family?.binding === 'name' && saved[field]) {
+          dynamic = saved[field].map((entry, i) => ({
+            port_id: instancePortId(entry, direction, i),
+            name: instanceFileName(entry),
+            type: family.type,
+          }))
+          delete saved[field]
+        }
+        const entries = [
+          ...dynamic,
+          ...(exposed?.[direction]?.filter(isConfiguration) ?? []),
+        ]
+        if (entries.length) {
+          saved.instance_ports ??= {}
+          saved.instance_ports[direction] = entries
+        }
       }
+      if (saved.instance_ports)
+        configurationExposures(saved.instance_ports, interfaces[key])
       const configuration = { ...node.configuration }
       const primitive = primitiveTemplate(
         node.type,
@@ -779,7 +859,7 @@ export function saveWorkflow(network, registry) {
         current.scalar
       )
       if (
-        (!primitive || !node.parameter_bindings) &&
+        (!primitive || !resource) &&
         (node.configuration || (primitive && node.value != null))
       ) {
         if (primitive) {
@@ -794,7 +874,7 @@ export function saveWorkflow(network, registry) {
           configuration,
           previous?.configuration
         )
-      } else if (saved.configuration_exposures) {
+      } else if (node.configuration_exposures) {
         saved.configuration = {}
       }
       if (node.stable_id !== undefined) saved.id = node.stable_id
@@ -838,13 +918,13 @@ export function saveWorkflow(network, registry) {
           }
         }
       } else if (
-        (!primitive || node.parameter_bindings) &&
+        (!primitive || resource) &&
         (configuration.value?.value !== undefined ||
           node.value !== undefined ||
           current.value !== undefined)
       ) {
         const elementary =
-          !node.parameter_bindings &&
+          !resource &&
           ['elementary_constructor', 'primitive'].includes(current.node_type)
         const value = elementary
           ? (configuration.value?.value ?? node.value)
@@ -863,7 +943,8 @@ export function saveWorkflow(network, registry) {
           const key = String(edge[side])
           const port =
             edge[side + '_handle'] ?? interfaces[key][direction][edge[index]]
-          if (!port) error('Unknown ' + side + ' endpoint at ' + key)
+          if (!port || legacyHandle(port))
+            error('Unknown ' + side + ' endpoint at ' + key)
           consumeGroupPort(
             groupUses,
             key,
@@ -926,6 +1007,15 @@ export function openWorkflow(document, registry, editor = false) {
           'invalid_network',
           location
         )
+      if (
+        has(saved, 'configuration_exposures') ||
+        has(saved, 'parameter_bindings')
+      )
+        error(
+          'Use named instance_ports for configuration fields',
+          'invalid_network',
+          location
+        )
       let fileShape =
         'file_inputs' in saved
           ? { file_inputs: saved.file_inputs }
@@ -934,9 +1024,10 @@ export function openWorkflow(document, registry, editor = false) {
             : {}
       if (saved.file_outputs)
         fileShape = { ...fileShape, file_outputs: saved.file_outputs }
-      for (const [direction, entries] of Object.entries(
+      for (const [direction, all] of Object.entries(
         saved.instance_ports ?? {}
       )) {
+        const entries = all.filter((entry) => !isConfiguration(entry))
         if (!entries.length) continue
         const family = definitions[type]?.dynamic_ports?.[direction]
         if (saved[`file_${direction}`]?.length)
@@ -993,10 +1084,33 @@ export function openWorkflow(document, registry, editor = false) {
         )
       interfaces[key] = def
       const node = { type, ...pick(saved, instanceFields), ...fileShape }
-      if (editor) delete node.instance_ports
-      // The declared `value` port replaces the exposure older editors saved for it.
-      if (saved.kind === 'registered' && primitiveValuePort(def))
-        withoutValueExposure(node)
+      const reserved =
+        saved.kind === 'group'
+          ? {}
+          : {
+              inputs: [
+                ...ports(def, 'inputs').keys(),
+                ...Object.keys(saved.inputs ?? {}),
+              ],
+              outputs: ports(def, 'outputs').keys(),
+            }
+      const exposures = configurationExposures(
+        saved.instance_ports,
+        reserved,
+        location
+      )
+      const resource = saved.parameter_resource || def.parameter_resource
+      if (exposures.length && !resource && primitiveValuePort(def))
+        error(
+          "Use the primitive's declared value input and self output",
+          'incompatible_port',
+          location
+        )
+      if (editor) {
+        delete node.instance_ports
+        if (resource) node.parameter_bindings = { exposures }
+        else if (exposures.length) node.configuration_exposures = { exposures }
+      } else if (saved.parameter_resource) node.parameter_resource = true
       if (!editor && Object.keys(fileShape).length) {
         Object.assign(node, pick(def, ['arguments', 'inputs', 'outputs']))
         if (saved.instance_ports) {
@@ -1004,11 +1118,10 @@ export function openWorkflow(document, registry, editor = false) {
           for (const [direction, entries] of Object.entries(
             saved.instance_ports
           ))
-            if (entries.length) delete node[`file_${direction}`]
+            if (entries.some((entry) => !isConfiguration(entry)))
+              delete node[`file_${direction}`]
         }
       }
-      if (!editor && node.configuration_exposures && !saved.configuration)
-        node.configuration = {}
       if (saved.configuration)
         node.configuration = parameterTree(
           saved.configuration,
@@ -1068,7 +1181,10 @@ export function openWorkflow(document, registry, editor = false) {
             stageInputs[key] = Object.fromEntries(
               labels.map((label, i) => [label, declared + i])
             )
-          } else stageInputs[key] = handles
+          } else {
+            stageInputs[key] = handles
+            node[stageInputBindings] = handles
+          }
         }
         if (!nested) {
           const candidate = groupBoundary(
@@ -1111,6 +1227,11 @@ export function openWorkflow(document, registry, editor = false) {
       }
       return node
     })
+    function configurationEndpoint(key, direction, id) {
+      return graph.nodes[key].instance_ports?.[direction]?.some(
+        (entry) => isConfiguration(entry) && entry.port_id === id
+      )
+    }
     function checkedPort(endpoint, direction, key) {
       const definition = interfaces[key]
       const port = endpoint.port
@@ -1138,7 +1259,8 @@ export function openWorkflow(document, registry, editor = false) {
         if (
           key !== undefined &&
           graph.nodes[key].kind !== 'group' &&
-          !endpoint.port.startsWith('parameter-' + direction.slice(0, -1) + '-')
+          !configurationEndpoint(key, direction, endpoint.port) &&
+          !(direction === 'inputs' && has(stageInputs[key], endpoint.port))
         )
           checkedPort(endpoint, direction, key)
       }
@@ -1159,12 +1281,16 @@ export function openWorkflow(document, registry, editor = false) {
         if (direction === 'inputs' && has(stageInputs[key], port)) {
           // The editor reaches a stage input by its position, adapters by its child handle.
           if (editor) decoded[index] = stageInputs[key][port]
-          else decoded.target_handle = stageInputs[key][port]
+          else decoded.target_handle = port
           continue
         }
-        if (port.startsWith('parameter-' + direction.slice(0, -1) + '-')) {
-          if (direction === 'inputs')
-            rejectFormerInput(graph.nodes[key], interfaces[key], port, location)
+        if (legacyHandle(port))
+          error(
+            'Use a stable named port instead of a parameter path',
+            'invalid_edge',
+            location
+          )
+        if (configurationEndpoint(key, direction, port)) {
           decoded[side + '_handle'] = port
           continue
         }
@@ -1184,7 +1310,7 @@ export function openWorkflow(document, registry, editor = false) {
               'incompatible_port',
               location
             )
-          decoded.target_handle = parameterHandle(PRIMITIVE_VALUE_PATH, 'input')
+          decoded.target_handle = port
           continue
         }
         const definition = interfaces[key]

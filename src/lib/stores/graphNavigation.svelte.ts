@@ -31,7 +31,7 @@ import {
   parseGraphWithQualifiedIds,
   snapshotCanvasWorkflow,
 } from '../graph/graphParser'
-import { edgeHandle, portIndex, isParameterHandle } from '../graph/handleIds'
+import { edgeHandle, portIndex } from '../graph/handleIds'
 import {
   canvasOutputTypeCandidates,
   clearConnectionCache,
@@ -42,7 +42,6 @@ import {
 } from '../parameters/parameterPorts'
 import type {
   NodeDefinitions,
-  StandardNodeDefinition,
   SubGraphNodeDefinition,
 } from '../types/nodeTypes'
 import { isTypeCompatible, TypeField } from '../types/nodeTypes'
@@ -509,16 +508,17 @@ const filterStaleParentEdges = (
     }
 
     if (edge.target === parentNodeId) {
-      if (isParameterHandle(edge.targetHandle)) {
-        const updatedData = parentNodes.find((node) => node.id === parentNodeId)
-          ?.data as StandardNodeDefinition | undefined
-        const port =
-          updatedData &&
-          parameterExposureForHandle(updatedData, edge.targetHandle, 'input')
-        const valid =
-          port && sourceTypes(edge).includes(parameterPortCoralType(port.type))
+      const port = parameterExposureForHandle(
+        updatedNetworkNode,
+        edge.targetHandle,
+        'input'
+      )
+      if (port) {
+        const valid = sourceTypes(edge).includes(
+          parameterPortCoralType(port.type)
+        )
         if (!valid) removedCount++
-        return Boolean(valid)
+        return valid
       }
       // Incoming edge: check the target handle exists and types still match.
       const inputIndex = portIndex(

@@ -4,13 +4,42 @@ import type {
 } from '../src/lib/types/executionService'
 import type {
   LeanStandardNode,
+  ParameterExposure,
   StandardNodeDefinition,
 } from '../src/lib/types/nodeTypes'
 
 type EditorRegistry = Record<string, unknown> & { __backend: { id: string } }
 
+export const stageInputBindings: unique symbol
 export const editorScopes: unique symbol
 export const editorSource: unique symbol
+export type ConfigurationInstancePort = {
+  port_id: string
+  name: string
+  type: ParameterExposure['type']
+  configuration_path: string[]
+  choices?: string[]
+}
+type ReservedIds = { inputs?: Iterable<string>; outputs?: Iterable<string> }
+type InstancePorts<T> = { inputs?: T[]; outputs?: T[] }
+export function configurationPortId(
+  path: readonly string[],
+  usedIds: Iterable<string>
+): string
+export function configurationInstancePorts(
+  exposures: readonly ParameterExposure[],
+  reserved?: ReservedIds
+): InstancePorts<ConfigurationInstancePort>
+export function configurationExposures(
+  ports?: InstancePorts<{
+    port_id: string
+    name: string
+    type: string
+    configuration_path?: string[]
+    choices?: string[]
+  }>,
+  reserved?: ReservedIds
+): ParameterExposure[]
 export function groupPortId(endpoint: { node: string; port: string }): string
 export function flattenGroups(
   workflow: WorkflowDocument['workflow'],

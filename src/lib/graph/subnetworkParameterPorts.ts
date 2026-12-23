@@ -1,10 +1,7 @@
 import { boundStage } from './groupPortLabels'
 import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
-import { portIndex, parameterHandlePath } from './handleIds'
-import {
-  findParameterExposure,
-  parameterOutputExposures,
-} from '../parameters/parameterPorts'
+import { portIndex } from './handleIds'
+import { parameterExposureForHandle } from '../parameters/parameterPorts'
 import {
   isSubGraphNodeDefinition,
   type StandardNodeDefinition,
@@ -29,12 +26,8 @@ export function isSubnetworkParameterOutput(
   )
   if (!source || isSubGraphNodeDefinition(source.node)) return false
   const inner = { ...definitionOf(source.node.type), ...source.node }
-  const parameter = parameterHandlePath(source.port)
   return (
     (source.port === 'self' && Boolean(elementaryValueConfiguration(inner))) ||
-    (parameter?.direction === 'output' &&
-      Boolean(
-        findParameterExposure(parameterOutputExposures(inner), parameter.path)
-      ))
+    Boolean(parameterExposureForHandle(inner, source.port, 'output'))
   )
 }

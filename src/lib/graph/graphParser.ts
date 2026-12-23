@@ -58,11 +58,7 @@ import {
 import { type Node, type Edge, Position } from '@xyflow/svelte'
 import { buildExportMeta } from './exportMeta'
 import { defaultNodePosition, topLeftNodePosition } from './nodePlacement'
-import {
-  portIndex,
-  parameterHandlePath,
-  protocolEdgeHandles,
-} from './handleIds'
+import { portIndex, protocolEdgeHandles } from './handleIds'
 import {
   isConfigurationInput,
   parameterExposureForHandle,
@@ -75,6 +71,7 @@ import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
 import {
+  configurationExposures,
   editorSource,
   withInstanceFilePorts,
 } from '../../../protocol/workflow.mjs'
@@ -722,6 +719,37 @@ export const validateGraphData = (
   return [validEdges, invalidEdges]
 }
 
+/** Convert native instance ports to canvas metadata before validating any nested edges. */
+function nativeEditorPorts(node: LeanNodes[string]): LeanNodes[string] {
+  const { instance_ports, ...fields } = node as LeanNodes[string] & {
+    instance_ports?: Parameters<typeof configurationExposures>[0]
+  }
+  const resource =
+    (node as { parameter_resource?: unknown }).parameter_resource === true
+  if (!instance_ports && !resource) return node
+  if ('parameter_resource' in fields && resource)
+    delete fields.parameter_resource
+  const exposures = configurationExposures(instance_ports)
+  for (const side of ['inputs', 'outputs'] as const) {
+    const files = instance_ports?.[side]?.filter(
+      (port) => !port.configuration_path
+    )
+    if (files?.length)
+      fields[`file_${side}`] = files.map(({ port_id, name }) => ({
+        port_id,
+        id: name,
+      }))
+  }
+  return {
+    ...fields,
+    ...(resource
+      ? { parameter_bindings: { exposures } }
+      : exposures.length
+        ? { configuration_exposures: { exposures } }
+        : {}),
+  }
+}
+
 /**
  * Removes the `qualified_id` field from every node in a Network, including
  * recursively in nested network nodes' `value` fields. Inverse of `addQualifiedIds`.
@@ -738,11 +766,12 @@ export const removeQualifiedIds = (
       qualified_id?: string
     }
 
-    if (isSubGraphNodeDefinition(rest)) {
-      const cleanedValue = removeQualifiedIds(rest.value)
-      cleanedNodes[nodeId] = { ...rest, value: cleanedValue }
+    const adapted = nativeEditorPorts(rest)
+    if (isSubGraphNodeDefinition(adapted)) {
+      const cleanedValue = removeQualifiedIds(adapted.value)
+      cleanedNodes[nodeId] = { ...adapted, value: cleanedValue }
     } else {
-      cleanedNodes[nodeId] = rest
+      cleanedNodes[nodeId] = adapted
     }
   }
 
@@ -776,6 +805,11 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         ...(data.group_ports && { group_ports: data.group_ports }),
         ...(data.group_bindings && { group_bindings: data.group_bindings }),
         ...(data.stage_inputs && { stage_inputs: data.stage_inputs }),
+        ...(data.configuration_exposures && {
+          configuration_exposures: normalizeParameterFile(
+            data.configuration_exposures
+          ),
+        }),
         ...(data.file_inputs && { file_inputs: data.file_inputs }),
         ...(data.file_outputs && { file_outputs: data.file_outputs }),
         arguments: data.arguments,
@@ -845,22 +879,30 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
       'inputs',
       targetHandle
     )
+    const exposedSource = parameterExposureForHandle(
+      definitions.get(obj.source)!,
+      sourceHandle,
+      'output'
+    )
+    const exposedTarget = parameterExposureForHandle(
+      definitions.get(obj.target)!,
+      targetHandle,
+      'input'
+    )
     if (
-      (sourceOutput < 0 && !parameterHandlePath(sourceHandle)) ||
-      (targetInput < 0 && !parameterHandlePath(targetHandle))
+      (sourceOutput < 0 && !exposedSource) ||
+      (targetInput < 0 && !exposedTarget)
     )
       throw new Error(`Unknown endpoint in ${obj.id}.`)
     acc[index] = {
       source: parseInt(obj.source),
       target: parseInt(obj.target),
-      ...(sourceOutput < 0 ? {} : { source_output: sourceOutput }),
-      ...(targetInput < 0 ? {} : { target_input: targetInput }),
-      ...(parameterHandlePath(sourceHandle)
+      ...(exposedSource
         ? { source_handle: sourceHandle }
-        : {}),
-      ...(parameterHandlePath(targetHandle)
+        : { source_output: sourceOutput }),
+      ...(exposedTarget
         ? { target_handle: targetHandle }
-        : {}),
+        : { target_input: targetInput }),
     }
     return acc
   }, {})

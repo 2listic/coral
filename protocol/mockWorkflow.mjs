@@ -1,5 +1,10 @@
 import * as executable from './mockExecutable.mjs'
-import { flattenGroups, withInstanceFilePorts } from './workflow.mjs'
+import {
+  configurationExposures,
+  stageInputBindings,
+  flattenGroups,
+  withInstanceFilePorts,
+} from './workflow.mjs'
 
 const isFile = (type) =>
   ['mock::LocalFile', 'mock::RemoteFile', 'mock::GenericFile'].includes(type)
@@ -105,7 +110,7 @@ function literalValue(item, definition, qualified_id) {
   const keys = Object.keys(item.configuration ?? {})
   if (
     keys.some((key) => key !== 'value' && key !== 'output_value') ||
-    (item.parameter_bindings && item.type !== 'std::string')
+    (item.parameter_resource && item.type !== 'std::string')
   )
     fail('invalid_network', 'Literal nodes use value', qualified_id)
 
@@ -128,35 +133,19 @@ function literalValue(item, definition, qualified_id) {
   )
 }
 
-function parameterPath(handle, direction) {
-  const prefix = 'parameter-' + direction + '-'
-  if (!handle?.startsWith(prefix))
-    fail('invalid_edge', 'Expected a ' + direction + ' parameter handle')
-  try {
-    const path = JSON.parse(decodeURIComponent(handle.slice(prefix.length)))
-    if (Array.isArray(path) && path.every((part) => typeof part === 'string'))
-      return path
-  } catch {
-    // The diagnostic below covers malformed encoding and invalid JSON.
-  }
-  fail('invalid_edge', 'Malformed parameter path')
-}
-
 function exposure(node, handle, direction) {
-  const path = parameterPath(handle, direction)
-  const ports =
-    (node.configuration_exposures ?? node.parameter_bindings)?.exposures ?? []
-  const port = ports.find(
-    (item) =>
-      JSON.stringify(item.path) === JSON.stringify(path) && item[direction]
+  const port = node.instance_ports?.[direction]?.find(
+    (item) => item.port_id === handle && item.configuration_path
   )
   if (!port) fail('invalid_edge', 'Parameter exposure is undeclared')
-  return port
+  return { ...port, path: port.configuration_path }
 }
 
-const isPrimitive = (definition) =>
-  definition?.node_type === 'elementary_constructor'
-const isValuePath = (path) => JSON.stringify(path) === '["value"]'
+function configurationInput(node, port, definition) {
+  if (port === 'value' && definition?.node_type === 'elementary_constructor')
+    return { path: ['value'], type: node.type, primitive: true }
+  return exposure(node, port, 'inputs')
+}
 
 // A connected primitive reports its value as a typed scalar.
 function typedScalar(type, text) {
@@ -165,35 +154,9 @@ function typedScalar(type, text) {
   return text
 }
 
-function workflowInput(node, address, path, childRegistry) {
-  if (!address || !/^\d+(?:_\d+)*$/.test(address))
-    fail('invalid_edge', 'Invalid child workflow address')
-  let graph = node.value?.workflow
-  const keys = address.split('_')
-  const target = keys.pop()
-  for (const key of keys) graph = graph?.nodes[key]?.value?.workflow
-  const file = graph?.nodes[target]
-  const matches = (value) => JSON.stringify(value) === JSON.stringify(path)
-  const port =
-    isValuePath(path) && isPrimitive(childRegistry?.[file?.type])
-      ? { path, type: file.type, primitive: true }
-      : file?.parameter_bindings?.exposures.find(
-          (item) => item.input && matches(item.path)
-        )
-  if (
-    !port ||
-    Object.values(graph.edges).some(
-      (edge) =>
-        String(edge.target) === target &&
-        edge.target_handle &&
-        matches(parameterPath(edge.target_handle, 'input'))
-    )
-  )
-    fail(
-      'invalid_edge',
-      'Embedded workflow input is undeclared or connected internally'
-    )
-  return port
+function workflowInput(node, { address, port }, childRegistry) {
+  const child = node.value.workflow.nodes[address]
+  return configurationInput(child, port, childRegistry[child.type])
 }
 
 function setFileParameter(tree, [key, ...path], value) {
@@ -312,7 +275,14 @@ function prepare(network, registry, resource, checks) {
           'Qualified ID does not match the workflow level',
           qualified_id
         )
-      if (item.configuration_exposures && !definition.configuration_exposable)
+      const exposed = configurationExposures(item.instance_ports)
+      const resourceNode =
+        item.parameter_resource || definition.parameter_resource
+      if (
+        exposed.length &&
+        !resourceNode &&
+        !definition.configuration_exposable
+      )
         fail(
           'invalid_parameters',
           'Node cannot expose configuration',
@@ -326,7 +296,7 @@ function prepare(network, registry, resource, checks) {
           item.configuration ?? {}
         )
       )
-      for (const { path } of item.configuration_exposures?.exposures ?? []) {
+      for (const { path } of resourceNode ? [] : exposed) {
         if (
           typeof parameter(definition.configuration, path)?.value !== 'string'
         )
@@ -361,7 +331,7 @@ function prepare(network, registry, resource, checks) {
         domains[key] = options
         parameters[key].choice.value = value
       }
-      if (item.parameter_bindings || definition.parameter_resource) {
+      if (resourceNode) {
         if (
           (definition.parameter_resource?.resource_id ?? item.value) !==
           'demo-controls'
@@ -383,9 +353,8 @@ function prepare(network, registry, resource, checks) {
       // profiles can bind it before scheduling, while resolving configuration.
       if (
         tasks &&
-        edge.target_handle &&
-        isPrimitive(interfaces[edge.target]) &&
-        isValuePath(parameterPath(edge.target_handle, 'input'))
+        edge.target_handle === 'value' &&
+        interfaces[edge.target].node_type === 'elementary_constructor'
       ) {
         const def = interfaces[edge.target]
         edge.target_input = def.inputs.findIndex(
@@ -476,23 +445,12 @@ function prepare(network, registry, resource, checks) {
       for (const edge of bindings.filter(
         ({ target }) => String(target) === key
       )) {
-        const inputPath = parameterPath(edge.target_handle, 'input')
-        const address =
-          inputPath[0] === '$workflow' && definitions[item.type].workflow_inputs
-            ? inputPath[1]
-            : undefined
-        const input =
-          address !== undefined
-            ? workflowInput(
-                item,
-                address,
-                inputPath.slice(2),
-                definitions[item.type].value?.registry
-              )
-            : isValuePath(inputPath) && isPrimitive(definitions[item.type])
-              ? { path: inputPath, type: item.type, primitive: true }
-              : exposure(item, edge.target_handle, 'input')
-        const inputKey = key + ':' + JSON.stringify(inputPath)
+        const binding = item[stageInputBindings]?.[edge.target_handle]
+        const address = binding?.address
+        const input = binding
+          ? workflowInput(item, binding, definitions[item.type].value.registry)
+          : configurationInput(item, edge.target_handle, definitions[item.type])
+        const inputKey = JSON.stringify([key, address, input.path])
         if (usedInputs.has(inputKey))
           fail('invalid_edge', 'Duplicate parameter input')
         usedInputs.add(inputKey)
@@ -500,7 +458,7 @@ function prepare(network, registry, resource, checks) {
         const source = graphNodes[edge.source]
         const definition = definitions[source.type]
         const output = edge.source_handle
-          ? exposure(source, edge.source_handle, 'output')
+          ? exposure(source, edge.source_handle, 'outputs')
           : definition.arguments[definition.outputs[edge.source_output]]
         if (
           address === undefined &&

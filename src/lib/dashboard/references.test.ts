@@ -1,5 +1,4 @@
 import { expect, it } from 'vitest'
-import { parameterHandle } from '../graph/handleIds'
 import type { WorkflowDocument } from '../types/executionService'
 import type { DashboardDocument } from './model'
 import {
@@ -29,7 +28,13 @@ it('distinguishes an occupied parameter, an incompatible widget and an unreporte
           },
           configuration_exposures: {
             exposures: [
-              { path: flag, type: 'bool', input: true, output: false },
+              {
+                path: flag,
+                input_port_id: 'flag',
+                type: 'bool',
+                input: true,
+                output: false,
+              },
             ],
           },
         },
@@ -38,7 +43,7 @@ it('distinguishes an occupied parameter, an incompatible widget and an unreporte
         0: {
           source: 0,
           target: 1,
-          target_handle: parameterHandle('input', flag),
+          target_handle: 'flag',
         },
       },
     },
