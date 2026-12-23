@@ -21,7 +21,7 @@
     "dev": "npm run build:electron && npm run build:dev && DEALIIX_SETTINGS_PRESET=${DEALIIX_SETTINGS_PRESET:-docker/presets/dev-stack.json} electron --no-sandbox .",
     "build:dev": "vite build --config vite.config.dev.js",
     "build": "npm run build:electron && vite build",
-    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json",
+    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json && npm run build:mcp",
     "preview": "vite preview",
     "start": "DEALIIX_SETTINGS_PRESET=${DEALIIX_SETTINGS_PRESET:-docker/presets/dev-stack.json} electron --no-sandbox .",
     "start:debug": "DEALIIX_SETTINGS_PRESET=${DEALIIX_SETTINGS_PRESET:-docker/presets/dev-stack.json} electron . --inspect=9229",
@@ -43,7 +43,8 @@
     "check:electron": "tsc -p tsconfig.electron.json --noEmit && tsc -p tsconfig.electron.preload.json --noEmit",
     "format": "prettier . --write",
     "prepare": "husky",
-    "dashboard:demo": "sh scripts/demo-workflow-dashboard.sh"
+    "dashboard:demo": "sh scripts/demo-workflow-dashboard.sh",
+    "build:mcp": "esbuild tools/workflow-mcp/src/managed.ts tools/workflow-mcp/src/server.ts tools/workflow-mcp/src/orchestrator-admin.ts --bundle --platform=node --format=esm --packages=external --outdir=dist-electron/tools/workflow-mcp --out-extension:.js=.mjs"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.8.1",
