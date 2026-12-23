@@ -24,6 +24,7 @@
   import { serveDesktopSession } from './lib/stores/workflowDesktopSession'
   import { workflowService } from './lib/stores/workflowService.svelte'
   import { workflowAssistant } from './lib/stores/workflowAssistant.svelte'
+  import NativePiPanel from './lib/components/NativePiPanel.svelte'
 
   const canvasSearchScope = $derived(
     JSON.stringify([graphStackState.generation, graphStackState.path])
@@ -112,6 +113,7 @@
     </EditorLayout>
   </SvelteFlowProvider>
   <NodeParametersView />
+  <NativePiPanel />
   {#if !dashboardOpen}
     <ConfirmationModal />
   {/if}

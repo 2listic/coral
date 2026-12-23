@@ -3,7 +3,7 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses')
 
 module.exports = {
   packagerConfig: {
-    asar: true,
+    asar: { unpack: '**/node-pty/**/{spawn-helper,*.dll,*.exe}' },
     ...(process.platform === 'darwin' && {
       icon: './electron/assets/coral.icns',
     }),

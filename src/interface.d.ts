@@ -28,11 +28,15 @@ import type {
   LinkedDocument,
   WorkflowNode,
 } from '../protocol/linkedWorkflows'
-import type { WorkflowAssistantAPI } from './lib/types/workflowAssistant'
+import type {
+  NativePiAPI,
+  WorkflowAssistantAPI,
+} from './lib/types/workflowAssistant'
 
 // Electron API types exposed over the context bridge
 export interface ElectronAPI {
   assistant?: WorkflowAssistantAPI
+  nativePi?: NativePiAPI
   importSettingsFile(): Promise<
     (SettingsDraft & { scope: 'frontend' | 'backend' }) | null
   >

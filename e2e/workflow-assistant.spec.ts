@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import { dirname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { dashboardKey, templateDashboard } from '../src/lib/dashboard/layout'
 
 const backendConfiguration = {
@@ -804,6 +805,135 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
           .getByText('RunPythonScript', { exact: true })
       ).toBeVisible()
       expect(await readFile(profileFile, 'utf8')).toBe(profileContents)
+    } finally {
+      await app.close()
+    }
+  } finally {
+    provider.close()
+  }
+})
+
+test('opens native Pi from the dashboard chat and keeps the terminal when hidden', async ({}, info) => {
+  test.skip(
+    process.platform === 'win32',
+    'The fixture uses a POSIX Pi launcher.'
+  )
+  const file = info.outputPath('native-pi-workflow.json')
+  const profile = info.outputPath('selected-pi-profile')
+  const launcher = info.outputPath('installed-pi.mjs')
+  const cli = resolve(
+    'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js'
+  )
+  const provider = await fixtureProvider()
+  await mkdir(dirname(file), { recursive: true })
+  try {
+    await writePiProfile(profile, provider.endpoint)
+    const extensions = resolve(profile, 'extensions')
+    await mkdir(extensions)
+    await writeFile(
+      resolve(extensions, 'coral-test.ts'),
+      `
+      export default (pi) => pi.registerCommand('coral-test', {
+        description: 'Open the native Pi test panel',
+        handler: async (_args, ctx) => {
+          await ctx.ui.custom((_tui, _theme, _keys, close) => ({
+            render: () => ['Native Pi extension panel'],
+            invalidate() {},
+            handleInput() { close() },
+          }))
+        },
+      })
+    `
+    )
+    await writeFile(
+      launcher,
+      `#!/usr/bin/env node
+process.argv.splice(2, 0, '--offline', '--no-session')
+await import(${JSON.stringify(pathToFileURL(cli).href)})
+`,
+      { mode: 0o700 }
+    )
+    const workflow = JSON.parse(
+      await readFile(resolve('examples/workflows/dashboard-mock.json'), 'utf8')
+    )
+    const dashboard = templateDashboard('execution_left')
+    dashboard.panels[0].items.push({ id: 'pi-chat', kind: 'ai_assistant' })
+    workflow.extensions = {
+      ...workflow.extensions,
+      [dashboardKey]: {
+        version: 1,
+        default_view: 'overview',
+        views: { overview: dashboard },
+      },
+    }
+    await writeFile(file, JSON.stringify(workflow))
+    const app = await electron.launch({
+      args: [process.cwd(), '--no-sandbox'],
+      env: {
+        ...process.env,
+        E2E_TEST: '1',
+        DEALIIX_E2E_BACKGROUND: '1',
+        ELECTRON_USERDATA: info.outputPath('userdata'),
+        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+          process.execPath,
+          resolve('test_files/protocol-mock/backend.cjs'),
+        ]),
+        CORAL_PI_EXECUTABLE: launcher,
+        PI_CODING_AGENT_DIR: info.outputPath('default-pi-profile'),
+      },
+    })
+    try {
+      const page = await app.firstWindow()
+      await page.getByTestId('import-graph-input').setInputFiles(file)
+      await expect(
+        page.getByRole('button', { name: 'Configure Prepared stage' })
+      ).toBeVisible()
+      await page.getByTitle('Settings', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: 'Frontend Settings' })
+        .click()
+      const settings = page.locator('#frontend-settings-modal')
+      await settings
+        .getByRole('textbox', { name: 'Pi profile directory' })
+        .fill(profile)
+      await settings.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(
+        settings.getByRole('region', { name: 'Pi profile' })
+      ).toContainText('dealiix-fixture/workflow-test')
+      await settings
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click()
+      await page
+        .getByRole('navigation', { name: 'Editor views' })
+        .getByRole('button', { name: 'Dashboard', exact: true })
+        .click()
+      const chat = page
+        .getByRole('dialog', { name: 'native-pi-workflow.json' })
+        .getByTestId('workflow-assistant')
+      const open = chat.getByRole('button', { name: 'Open Pi' })
+      await expect(chat.getByRole('textbox', { name: 'Message' })).toBeVisible()
+      await open.click()
+      const panel = page.getByRole('dialog', { name: 'Pi', exact: true })
+      const screen = panel.locator('.xterm-rows')
+      await expect(
+        panel.getByText(dirname(file), { exact: true })
+      ).toBeVisible()
+      await expect(screen).toContainText('workflow-test')
+      const input = panel.getByRole('textbox', { name: 'Pi terminal input' })
+      await input.pressSequentially('/coral-test')
+      await input.press('Enter')
+      await expect(screen).toContainText('Native Pi extension panel')
+      await panel.getByRole('button', { name: 'Hide Pi' }).click()
+      await expect(panel).toBeHidden()
+      await expect(chat.getByRole('textbox', { name: 'Message' })).toBeVisible()
+      await open.click()
+      await expect(screen).toContainText('Native Pi extension panel')
+      await panel.getByRole('button', { name: 'End session' }).click()
+      await expect(
+        panel.getByRole('button', { name: 'Start Pi' })
+      ).toBeVisible()
+      expect(provider.requests).toHaveLength(0)
     } finally {
       await app.close()
     }
