@@ -24,6 +24,15 @@ stdio MCP from the [MCP guide](https://github.com/2listic/coral/tree/main/tools/
 The guide covers starting a separate administration service and registering
 an executable for a configurable backend.
 
+## Discover available actions
+
+Call `describe_coral_actions` to see which v1 operations the active backend
+advertises and which read actions the desktop publishes. MCP clients can also
+read `coral://actions/v1`. When connected to the desktop, call
+`read_desktop_action` with `dashboard_state` to read the current dashboard.
+The [action reference](../action-reference/) lists the contract operations,
+capabilities observed in the reference fixtures, and tools in each server mode.
+
 ## Use the AI Assistant in the editor
 
 Check the **Pi profile** shown by the desktop and use **Reload Pi profile**

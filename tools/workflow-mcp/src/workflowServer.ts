@@ -1,3 +1,5 @@
+import { desktopReadActions } from '../../../src/lib/stores/desktopActionCatalog.ts'
+import { registerActionCatalog } from './actionCatalog.ts'
 import {
   instanceConfigurationEdits,
   parameterExposureEdit,
@@ -61,7 +63,7 @@ export function createWorkflowServer(
     {
       instructions: [
         'Use the simplest solution that satisfies the request. Look for an equivalent node on the canvas or in the registry before adding one. Reuse existing scripts and executables and use their ports and arguments directly. Create a script, executable definition, or node only when an existing equivalent cannot do the job.',
-        'Use describe_service for backend capabilities. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.',
+        'Use describe_coral_actions for the action catalog and describe_service for backend revisions. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.',
       ].join(' '),
     }
   )
@@ -561,10 +563,9 @@ export function createWorkflowServer(
         )
     )
     server.registerTool(
-      'get_active_workflow',
+      desktopReadActions.snapshot.tool,
       {
-        description:
-          'Read the canonical document and revision of the desktop canvas.',
+        description: desktopReadActions.snapshot.description,
         inputSchema: z.object({}),
         annotations,
       },
@@ -773,10 +774,9 @@ export function createWorkflowServer(
         )
     )
     server.registerTool(
-      'get_active_dashboard',
+      desktopReadActions.dashboard_state.tool,
       {
-        description:
-          'Read the current dashboard page, run, draft and dashboard history revision without changing the open view.',
+        description: desktopReadActions.dashboard_state.description,
         inputSchema: z.object({}),
         annotations,
       },
@@ -909,6 +909,7 @@ export function createWorkflowServer(
   }
 
   registerGraphEditing(server, backend, preflightWorkflow, desktop)
+  registerActionCatalog(server, backend, desktop)
   registerServiceOperations(server, backend)
   registerArtifactPreview(server, backend)
   registerDashboardTools(server, backend, desktop)

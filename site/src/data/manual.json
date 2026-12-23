@@ -45,6 +45,7 @@
       "chapters": [
         "manual/extend/backend-contract",
         "manual/extend/mcp-and-assistant",
+        "manual/extend/action-reference",
         "manual/extend/contributing"
       ]
     },

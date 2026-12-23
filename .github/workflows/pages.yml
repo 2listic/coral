@@ -55,6 +55,9 @@ jobs:
           python -m pip install -r backend/requirements.txt \
             -r backend/examples/thermal-dashboard/requirements.txt
 
+      - name: Check the generated action reference
+        run: npm run docs:actions -- --check
+
       - name: Capture the manual figures from Playwright
         env:
           ELECTRON_DISABLE_SANDBOX: "1"

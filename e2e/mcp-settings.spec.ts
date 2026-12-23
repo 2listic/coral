@@ -604,6 +604,33 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         editing: true,
         can_undo: true,
       })
+      const catalog = await platform.callTool({
+        name: 'describe_coral_actions',
+        arguments: {},
+      })
+      expect(catalog.structuredContent).toMatchObject({
+        backend: {
+          id: 'mock',
+          operations: expect.arrayContaining([
+            { id: 'configure', advertised: true },
+          ]),
+        },
+        desktop: expect.arrayContaining([
+          expect.objectContaining({ id: 'dashboard_state' }),
+        ]),
+      })
+      const advertisedRead = await platform.callTool({
+        name: 'read_desktop_action',
+        arguments: { id: 'dashboard_state' },
+      })
+      expect(advertisedRead.structuredContent).toEqual({
+        result: dashboardState.structuredContent,
+      })
+      const unadvertisedRead = await platform.callTool({
+        name: 'read_desktop_action',
+        arguments: { id: 'save' },
+      })
+      expect(unadvertisedRead.isError).toBe(true)
       const graphWhileEditing = await readGraph()
       expect(graphWhileEditing.structuredContent).toMatchObject({
         path: [],
