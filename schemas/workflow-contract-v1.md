@@ -203,8 +203,9 @@ relative to the workflow file, the expected backend identity and the
 configuration digest published by discovery. An embedded profile uses the
 backend settings schema. Coral resolves the profile before using it, and
 requires a choice when an external profile is missing or its digest changed.
-Inspection leaves validation and submission disabled while the profile is
-unresolved. A workflow with no association uses the desktop backend profile.
+Choosing **Open for inspection** opens the workflow with the profile
+unresolved: validation and submission stay unavailable until it is resolved.
+A workflow with no association uses the desktop backend profile.
 
 Services that advertise `workflow_configuration` accept an exchange envelope
 with the ordinary `request` and a `backend_profile`. The latter applies to that
@@ -239,8 +240,9 @@ requires the `linked_workflow_profiles` feature and carries
 `extensions.linked_workflow_profiles`. Each entry contains the expanded
 transparent group's `node_path`, its backend settings `document` and, for an
 external profile, its expected `digest`. Profile paths must resolve to distinct
-transparent groups. Nodes use the nearest enclosing linked profile, so targets
-and host aliases can be reused by siblings. A portable child uses the
+transparent groups. Each node uses the profile of its nearest enclosing linked
+group, so sibling linked groups can define the same target and host names with
+different values. A portable child uses the
 destination installation's resources. The root profile owns the run store
 and the run-wide scheduling limits.
 
