@@ -7,6 +7,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 ### Workflows and integrations
 
 - [#376](https://github.com/2listic/coral/pull/376) The desktop assistant reads the actions available to Pi for each request. You can also open a native Pi terminal.
+- [#396](https://github.com/2listic/coral/pull/396) A Pi profile without a model shows "No model configured" and the assistant's configuration hint. Assistant errors appear after the messages that led to them, and the Pi profile in Frontend Settings appears as a card.
 - [#375](https://github.com/2listic/coral/pull/375) Coral MCP clients can inspect and edit workflows, discover available tools and their prerequisites through `coral://actions/v1`, and see a confirmation after a canvas edit.
 
 ### Documentation and installation

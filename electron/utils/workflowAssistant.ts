@@ -14,6 +14,7 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import type { McpServer } from '@modelcontextprotocol/server'
 import Type from 'typebox'
 import type { DashboardState } from '../../src/lib/dashboard/desktopSession.js'
+import { piModelLabel } from './piModel.js'
 import type {
   AssistantEvent,
   AssistantProposal,
@@ -396,8 +397,7 @@ export function registerWorkflowAssistant(
 
   async function status() {
     const { agent, profile } = await getSession()
-    const model = agent.model
-    return { profile, model: model && `${model.provider}/${model.id}` }
+    return { profile, model: piModelLabel(agent.model) }
   }
 
   function reset() {
@@ -453,7 +453,7 @@ export function registerWorkflowAssistant(
         }),
       ])
       if (current.cancelled) return {}
-      if (!agent.model)
+      if (!piModelLabel(agent.model))
         throw new Error('Configure a model in Pi and reload the Pi profile.')
       current.agent = agent
       unsubscribe = agent.subscribe((update) => {
