@@ -13,3 +13,4 @@ with source.open(encoding="utf-8") as text, destination.open(
     for number, line in enumerate(text, start=1):
         content = line.removesuffix("\n")
         writer.writerow((number, content, len(content)))
+print("Converting TXT → CSV")

@@ -1,11 +1,19 @@
+import {
+  actionCatalogSchema,
+  actionCatalogUri,
+} from '../protocol/actionCatalog'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { Client } from '@modelcontextprotocol/client'
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { parameterHandle } from '../src/lib/graph/handleIds'
 
 test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}, info) => {
   const profile = info.outputPath('backend.json')
   const graph = info.outputPath('adan56.network.json')
+  const socketDirectory = await mkdtemp('/tmp/coral-resource-')
+  const socket = join(socketDirectory, 'session.sock')
   await mkdir(dirname(profile), { recursive: true })
   await writeFile(
     profile,
@@ -86,6 +94,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     env: {
       ...process.env,
       E2E_TEST: '1',
+      DEALIIX_MCP_SOCKET: socket,
       ELECTRON_USERDATA: info.outputPath('userdata'),
       DEALIIX_CONFIGURATION: profile,
       DEALIIX_BACKEND_COMMAND: JSON.stringify([
@@ -94,6 +103,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       ]),
     },
   })
+  const client = new Client({ name: 'parameter-resource-test', version: '1' })
   try {
     const page = await app.firstWindow()
     await app.evaluate(({ dialog }, filePath) => {
@@ -132,6 +142,75 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       .filter({ hasText: 'Time step' })
       .locator('.svelte-flow__handle')
     await expect(parentInput).toHaveCount(0)
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [
+          resolve('dist-electron/tools/workflow-mcp/server.mjs'),
+          '--desktop-socket',
+          socket,
+        ],
+      })
+    )
+    const { contents } = await client.readResource({ uri: actionCatalogUri })
+    const resource = contents[0]
+    if (!('text' in resource)) throw new Error('Expected catalog JSON')
+    const catalog = actionCatalogSchema.parse(JSON.parse(resource.text))
+    expect(catalog.coverage).toBe('complete')
+    expect(
+      catalog.actions.find(
+        ({ tool }) => tool === 'write_active_parameter_resource'
+      )?.prerequisites
+    ).toEqual([
+      {
+        argument: 'revision',
+        from: { tool: 'read_active_parameter_resource', path: ['revision'] },
+      },
+      {
+        argument: 'expected_revision',
+        from: {
+          tool: 'read_active_parameter_resource',
+          path: ['resource_revision'],
+        },
+      },
+    ])
+    const node_path = ['1', '0']
+    const read = await client.callTool({
+      name: 'read_active_parameter_resource',
+      arguments: { node_path },
+    })
+    expect(read.structuredContent).toMatchObject({
+      source: { target_type: 'mock::Child', resource_id: 'demo-controls' },
+      writable: true,
+      parameters: { 'Time step': { value: '0.001' } },
+    })
+    const settings = read.structuredContent?.parameters as Record<
+      string,
+      { value: string }
+    >
+    settings['Time step'].value = '0.0015'
+    const write = {
+      node_path,
+      revision: read.structuredContent?.revision,
+      expected_revision: read.structuredContent?.resource_revision,
+      parameters: settings,
+    }
+    const savedResource = await client.callTool({
+      name: 'write_active_parameter_resource',
+      arguments: write,
+    })
+    expect(savedResource.isError).toBeFalsy()
+    expect(savedResource.structuredContent?.resource_revision).not.toBe(
+      write.expected_revision
+    )
+    const stale = await client.callTool({
+      name: 'write_active_parameter_resource',
+      arguments: write,
+    })
+    expect(stale.structuredContent?.error).toMatchObject({
+      code: 'parameter_conflict',
+    })
+    await expect(parent).toBeVisible()
     await openChild()
     const configure = page.getByRole('button', {
       name: 'Configure Application request',
@@ -140,7 +219,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await configure.click()
     await expect(page.getByText('demo-controls', { exact: true })).toBeVisible()
     const step = page.getByRole('textbox', { name: 'Time step', exact: true })
-    await expect(step).toHaveValue('0.001')
+    await expect(step).toHaveValue('0.0015')
     const archive = page.getByRole('checkbox', { name: 'Archive', exact: true })
     const method = page.getByRole('combobox', { name: 'Method', exact: true })
     const greeting = page.getByRole('textbox', {
@@ -247,6 +326,8 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     ).toHaveValue('0.003')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   } finally {
+    await client.close()
     await app.close()
+    await rm(socketDirectory, { recursive: true, force: true })
   }
 })
