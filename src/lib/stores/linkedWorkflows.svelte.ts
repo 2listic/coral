@@ -193,6 +193,9 @@ async function synchronize(reload: boolean) {
 }
 
 export const linkedWorkflows = {
+  get directory() {
+    return current() ? origin?.directory : undefined
+  },
   get hasLinks() {
     return current() && baseline.size > 0
   },
