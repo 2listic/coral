@@ -18,12 +18,33 @@ function task(type, display_name, inputs = {}, outputs = {}) {
   return { type, display_name, inputs: ports(inputs), outputs: ports(outputs) }
 }
 
+function scalarLeaf(value) {
+  return {
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '[Anything]',
+    pattern_description: '[Anything]',
+  }
+}
+
+function measurement(type, label, name, valueType) {
+  return {
+    ...task(type, label, { samples }),
+    outputs: { [name]: { name, type: valueType, runtime_value: true } },
+  }
+}
+
 function scalar(type, label, kind) {
   return {
     ...task(type, label, {}, { self: type }),
     node_type: 'elementary_constructor',
     scalar: kind,
     value: '0',
+    configuration: {
+      value: scalarLeaf('0'),
+      output_value: scalarLeaf('{value}'),
+    },
     inputs: {
       value: { name: 'value', type, configuration_path: ['value'] },
     },
@@ -56,18 +77,8 @@ export const mockDefinitions = {
     { samples, threshold: double },
     { samples }
   ),
-  'demo::Mean': task(
-    'demo::Mean',
-    'Sample mean',
-    { samples },
-    { mean: double }
-  ),
-  'demo::Count': task(
-    'demo::Count',
-    'Sample count',
-    { samples },
-    { count: integer }
-  ),
+  'demo::Mean': measurement('demo::Mean', 'Sample mean', 'mean', double),
+  'demo::Count': measurement('demo::Count', 'Sample count', 'count', integer),
   double: scalar(double, 'Double', 'number'),
   int: scalar(integer, 'Integer', 'integer'),
 }

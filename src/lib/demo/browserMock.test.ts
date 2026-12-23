@@ -9,6 +9,7 @@ import {
 import { dashboardInputControls } from '../dashboard/layout'
 import { dashboardPortCatalog } from '../dashboard/catalog'
 import { dashboardKey, parseDashboards } from '../dashboard/model'
+import { resolveConnectionAndCompatibleNodes } from '../graph/canvasNodeUtils'
 import { validateGraphData } from '../graph/graphParser'
 import type { SavedWorkflow } from '../types/executionService'
 import type { StandardNodeDefinition } from '../types/nodeTypes'
@@ -49,6 +50,73 @@ async function fixture(name: BrowserMockExample) {
 afterEach(() => vi.useRealTimers())
 
 describe('browser demo workflows', () => {
+  it.each([
+    ['demo::Count', 'count', 'int', 5],
+    ['demo::Mean', 'mean', 'double', 0.5],
+  ] as const)(
+    'connects %s to a new scalar on drop and reports its runtime value',
+    async (type, port, scalar, expected) => {
+      vi.useFakeTimers()
+      const { registry, document, validate, submit, exchange } =
+        await fixture('sampling')
+      const definitions = canvasRegistry(registry)
+      const task = definitions[type] as StandardNodeDefinition
+      const resolved = resolveConnectionAndCompatibleNodes(
+        { nodeId: '1', handleId: port, handleType: 'source' },
+        { id: '1', position: { x: 0, y: 0 }, data: task },
+        [definitions.int, definitions.double] as StandardNodeDefinition[]
+      )
+      expect(resolved?.compatibleOptions).toMatchObject([
+        { nodeDefinition: { type: scalar }, handleId: 'value' },
+      ])
+      const target = resolved!.compatibleOptions[0]
+      document.workflow = {
+        nodes: {
+          '0': { kind: 'registered', type: 'demo::Sample' },
+          '1': { kind: 'registered', type },
+          '2': {
+            kind: 'registered',
+            type: target.nodeDefinition.type,
+            value: '9',
+          },
+        },
+        edges: {
+          '0': {
+            source: { node: '0', port: 'samples' },
+            target: { node: '1', port: 'samples' },
+          },
+          '1': {
+            source: { node: '1', port },
+            target: { node: '2', port: target.handleId },
+          },
+        },
+      }
+      delete document.extensions
+      expect(await validate(document)).toMatchObject({
+        result: { valid: true },
+      })
+      const run = await submit(document)
+      if (!('result' in run) || run.operation !== 'submit')
+        throw new Error(JSON.stringify(run))
+      vi.advanceTimersByTime(6000)
+      expect(
+        await exchange({
+          version: 1,
+          operation: 'status',
+          run_id: run.result.run_id,
+        })
+      ).toMatchObject({
+        result: {
+          state: 'succeeded',
+          nodes: {
+            '1': { port_values: { [port]: expected } },
+            '2': { input_value: expected, output_value: expected },
+          },
+        },
+      })
+    }
+  )
+
   it('runs the starter and completes the analysis subnetwork in dependency order', async () => {
     vi.useFakeTimers()
     const starter = await fixture('starter')
