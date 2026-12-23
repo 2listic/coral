@@ -11,6 +11,7 @@ type EditorRegistry = Record<string, unknown> & { __backend: { id: string } }
 
 export const editorScopes: unique symbol
 export const editorSource: unique symbol
+export function groupPortId(endpoint: { node: string; port: string }): string
 export function editorDefinitions(
   document: SavedWorkflow,
   registry: EditorRegistry

@@ -478,8 +478,12 @@ function consumeGroupPort(uses, key, direction, position, limit) {
   uses.set(address, count)
 }
 
+export function groupPortId(endpoint) {
+  return JSON.stringify([endpoint.node, endpoint.port])
+}
+
 function groupPortIds(bindings) {
-  return bindings.map((ep) => JSON.stringify([ep.node, ep.port]))
+  return bindings.map(groupPortId)
 }
 
 // Compact the editor's positional interface without changing the saved
