@@ -570,8 +570,9 @@ Child registries remain scoped to the concrete variant.
 
 Use stable port IDs in [canonical workflows](../schemas/workflow-contract-v1.md).
 The Python adapter resolves native CORAL positions at submission time.
-The [mesh and scene example](examples/mesh_scene/README.md) exercises the
-canonical path. The [circulation CLI example](examples/circulation/README.md)
+The [mesh and field example](examples/mesh_scene/README.md) uses coral-cpp to
+create a disk, Python to populate a point field and Coral Visualizer to open the VTU file.
+The [circulation CLI example](examples/circulation/README.md)
 generates a native adapter network.
 
 ### Workflow locations
