@@ -81,6 +81,15 @@ app.whenReady().then(async () => {
     app.getAppPath(),
     configureMcp
   )
+  const { registerWorkflowAssistant } = await import(
+    './utils/workflowAssistant.js'
+  )
+  registerWorkflowAssistant(
+    () => mainWindow,
+    dispatch,
+    () =>
+      frontendSettings.snapshot().configuration['Pi profile directory']?.value
+  )
   createWindow()
 
   const socket = process.env.DEALIIX_MCP_SOCKET
