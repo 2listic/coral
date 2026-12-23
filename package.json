@@ -47,7 +47,9 @@
     "build:mcp": "esbuild tools/workflow-mcp/src/managed.ts tools/workflow-mcp/src/server.ts tools/workflow-mcp/src/orchestrator-admin.ts --bundle --platform=node --format=esm --packages=external --outdir=dist-electron/tools/workflow-mcp --out-extension:.js=.mjs",
     "tutorials:record": "node site/scripts/record-tutorials.mjs",
     "docs:snapshots": "node site/scripts/capture-manual.mjs",
-    "docs:pdf": "node site/scripts/print-manual.mjs"
+    "docs:pdf": "node site/scripts/print-manual.mjs",
+    "docs:settings": "esbuild site/scripts/settings-reference.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/coral/settings-reference.mjs && node node_modules/.cache/coral/settings-reference.mjs",
+    "docs:actions": "esbuild tools/workflow-mcp/action-catalog-manual.ts --bundle --platform=node --format=esm --packages=external --outfile=node_modules/.cache/coral/action-catalog-manual.mjs && node --preserve-symlinks-main node_modules/.cache/coral/action-catalog-manual.mjs"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.8.1",

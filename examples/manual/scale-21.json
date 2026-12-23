@@ -1,0 +1,20 @@
+{
+  "workflow": {
+    "nodes": {
+      "0": {
+        "qualified_id": "0",
+        "type": "int",
+        "value": "21",
+        "position": { "x": 80, "y": 120 }
+      },
+      "1": {
+        "qualified_id": "1",
+        "type": "manual_twice",
+        "position": { "x": 360, "y": 120 }
+      }
+    },
+    "edges": {
+      "0": { "source": 0, "source_output": 0, "target": 1, "target_input": 0 }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,6 +7,12 @@ import { visit } from 'unist-util-visit'
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const content = path.join(repository, 'site/src/content/docs')
 const github = 'https://github.com/2listic/coral'
+const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
+  cwd: repository,
+  encoding: 'utf8',
+}).trim()
+const movingSource = /^https:\/\/github\.com\/2listic\/coral\/(blob|tree|raw)\/main\//
+
 const guides = new Map([
   ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
   ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],
@@ -23,6 +30,7 @@ const guides = new Map([
   ['docs/backend-integration.md', 'platform/reference/backend-integration'],
   ['backend/README.md', 'platform/reference/python-orchestrator'],
   ['schemas/workflow-contract-v1.md', 'platform/reference/workflow-contract'],
+  ['tools/workflow-mcp/README.md', 'platform/reference/workflow-mcp'],
   ['schemas/README.md', 'platform/reference/schemas'],
   ['docs/developer/unified-node.md', 'platform/reference/unified-node'],
   ['test_files/protocol-mock/README.md', 'platform/reference/protocol-mock'],
@@ -68,10 +76,11 @@ export function syncGuides() {
 export function linkFromGuide({ base }) {
   return async (tree, file) => {
     const source = file.path && sources.get(path.resolve(file.path))
-    if (!source) return
 
     const repositoryLinks = new Map()
     visit(tree, ['link', 'definition', 'image'], (node) => {
+      node.url = node.url.replace(movingSource, `${github}/$1/${revision}/`)
+      if (!source) return
       if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
       const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), destination))
@@ -91,7 +100,7 @@ export function linkFromGuide({ base }) {
       })
       for (const { node, suffix } of links) {
         const view = entry.isDirectory() ? 'tree' : node.type === 'image' ? 'raw' : 'blob'
-        node.url = `${github}/${view}/main/${target}${suffix}`
+        node.url = `${github}/${view}/${revision}/${target}${suffix}`
       }
     }))
   }

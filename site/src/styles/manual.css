@@ -1,0 +1,38 @@
+.manual-table :is(th, td):first-child {
+  min-inline-size: 13ch;
+}
+
+@media screen and (max-width: 480px) {
+  .manual-table :is(th, td):first-child {
+    min-inline-size: min(13ch, 28vw);
+  }
+}
+
+.tool-matrix :is(th, td):nth-last-child(-n + 2) {
+  min-inline-size: 7ch;
+  white-space: nowrap;
+}
+
+.manual-figure {
+  margin: 1rem auto;
+  break-inside: avoid;
+}
+.manual-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid #b6c4ca;
+}
+.manual-figure figcaption {
+  font-size: 0.88em;
+  margin-top: 0.35rem;
+}
+@media print {
+  .manual-figure img {
+    width: auto;
+    max-width: 100%;
+    max-height: 59mm;
+    object-fit: contain;
+  }
+}

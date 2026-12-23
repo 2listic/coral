@@ -115,7 +115,15 @@ jobs:
         run: python -m pip install -r schemas/requirements.txt
 
       - name: Regenerate the reference pages
-        run: schemas/generate-reference.sh
+        run: |
+          schemas/generate-reference.sh 2> "$RUNNER_TEMP/schema-reference.log" || {
+            cat "$RUNNER_TEMP/schema-reference.log"
+            exit 1
+          }
+          if [[ -s "$RUNNER_TEMP/schema-reference.log" ]]; then
+            cat "$RUNNER_TEMP/schema-reference.log"
+            exit 1
+          fi
 
       - name: Check the committed pages match the schemas
         # intent-to-add makes pages of new schemas show up in the diff too.

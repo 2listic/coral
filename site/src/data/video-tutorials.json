@@ -98,5 +98,65 @@
     "spec": "add-a-new-node",
     "test": "Add a new node",
     "firstSteps": false
+  },
+  {
+    "id": "save-backend-workflow",
+    "area": "Backend setup",
+    "section": "Backend profiles",
+    "title": "Save settings with a workflow",
+    "description": "Check a draft and attach the backend settings to the workflow file.",
+    "spec": "backend-settings-destination",
+    "test": "Save to workflow with an external profile available",
+    "firstSteps": false
+  },
+  {
+    "id": "save-backend-file",
+    "area": "Backend setup",
+    "section": "Backend profiles",
+    "title": "Save the selected backend settings file",
+    "description": "Check a draft and update the installation profile selected in Frontend Settings.",
+    "spec": "backend-settings-destination",
+    "test": "Save to the selected backend settings file",
+    "firstSteps": false
+  },
+  {
+    "id": "connect-desktop-mcp",
+    "area": "Automation",
+    "section": "MCP",
+    "title": "Connect a local MCP client",
+    "description": "Enable the loopback endpoints and copy the client configuration.",
+    "spec": "mcp-settings",
+    "test": "frontend settings start, expose, restore and stop desktop MCP servers",
+    "firstSteps": false
+  },
+  {
+    "id": "configure-pi-and-review",
+    "area": "Automation",
+    "section": "AI Assistant",
+    "title": "Check the Pi profile and apply a proposal",
+    "description": "Verify the selected model, then review and apply a graph change. Uses a test provider.",
+    "spec": "workflow-assistant",
+    "test": "Pi proposes a canvas edit and the dashboard only shows an explicitly placed assistant",
+    "firstSteps": false
+  },
+  {
+    "id": "compare-thermal-scans",
+    "area": "Runs and results",
+    "section": "Dashboards",
+    "title": "Compare two thermal scans",
+    "description": "Submit the prepared dashboard with two different scans and compare the CSV and image.",
+    "spec": "dashboard-file-input",
+    "test": "thermal inspection compares files and detection settings",
+    "firstSteps": false
+  },
+  {
+    "id": "build-typed-workflow",
+    "area": "Workflow editor",
+    "section": "Canvas",
+    "title": "Build and reopen a typed workflow",
+    "description": "Place values, correct an incompatible connection and reopen the saved graph.",
+    "spec": "manual-authoring",
+    "test": "builds a typed workflow from an empty canvas and reopens it",
+    "firstSteps": true
   }
 ]
