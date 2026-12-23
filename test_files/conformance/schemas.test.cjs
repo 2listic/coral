@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { readdirSync } = require('node:fs')
 const { join } = require('node:path')
 const { test } = require('node:test')
-const { ajv } = require('./schemas.cjs')
+const { ajv, configurationDiagnostic } = require('./schemas.cjs')
 
 const schemas = join(__dirname, '../../schemas')
 const examples = join(schemas, 'examples')
@@ -346,6 +346,22 @@ const cases = {
     write_parameters: [{ revision: digest }, { revision: null }],
   },
 }
+
+test('discovery validates repeated configuration schema IDs independently', () => {
+  const entry = {
+    configuration: profile.configuration,
+    configuration_schema: {
+      $id: 'https://example.org/settings.schema.json',
+      type: 'object',
+      required: ['Size'],
+    },
+  }
+  assert.equal(configurationDiagnostic(entry), undefined)
+  assert.equal(configurationDiagnostic(structuredClone(entry)), undefined)
+  const updated = structuredClone(entry)
+  updated.configuration_schema.required = ['Width']
+  assert.match(configurationDiagnostic(updated), /Width/)
+})
 
 test('dashboard accepts named video previews and rejects unknown media kinds', () => {
   const schema = require('../../schemas/dashboard-v1.schema.json')

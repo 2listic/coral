@@ -3,7 +3,11 @@ const { join } = require('node:path')
 const Ajv2020 = require('ajv/dist/2020')
 
 const directory = join(__dirname, '../../schemas')
-const ajv = new Ajv2020({ strictTypes: false }).addKeyword({
+// Register only the published contract globally. Discovery can repeat a schema ID.
+const ajv = new Ajv2020({
+  strictTypes: false,
+  addUsedSchema: false,
+}).addKeyword({
   keyword: 'x-coral-keys-of',
   type: 'string',
   schemaType: 'array',
