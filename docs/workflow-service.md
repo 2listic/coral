@@ -12,7 +12,8 @@ npm run build
 npm start
 ```
 
-The **Settings** menu offers **Frontend Settings** and **Backend Settings**.
+Choose the active backend in **Settings → Frontend Settings**. Desktop options
+include the local command, the simulated browser mock and the [local HTTP or remote HTTPS Python bridge](browser-demo.md#connect-to-a-remote-python-backend).
 **Frontend Settings** uses the existing parameter editor for the backend command,
 profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
 this private document as `frontend.config.json` in its Electron user-data
@@ -20,8 +21,8 @@ directory, using the [frontend settings schema](../schemas/desktop/frontend-sett
 Variables in the launch example initialize profiles that do not yet have saved
 settings. On save the desktop validates and loads the selected root backend.
 
-The desktop first discovers the backend with `backend exchange`.
-**Backend Settings** is enabled when the backend advertises `configure`.
+For a local command, the desktop first discovers the backend with `backend exchange`.
+**Backend Settings** appears only when the backend advertises `configure`.
 **Check**, when available, validates the draft without writing. **Save to
 backend settings** writes the profile selected in Frontend Settings.
 **Save to workflow** embeds the settings in the workflow. Complete the

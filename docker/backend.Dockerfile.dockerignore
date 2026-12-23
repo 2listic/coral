@@ -1,0 +1,11 @@
+**
+!backend/
+!backend/*.py
+backend/test_*.py
+!backend/orchestrator
+!backend/configuration.schema.json
+!backend/requirements.txt
+!backend/examples/
+!backend/examples/browser-demo.profile.json
+!schemas/
+!schemas/*.schema.json
