@@ -31,8 +31,8 @@ try {
       ELECTRON_USERDATA: join(workspace, 'profile'),
       XDG_CONFIG_HOME: join(workspace, 'config'),
       XDG_STATE_HOME: join(workspace, 'state'),
-      DEALIIX_MCP_SOCKET: socket,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_MCP_SOCKET: socket,
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         join(root, 'test_files/protocol-mock/backend.cjs'),
       ]),

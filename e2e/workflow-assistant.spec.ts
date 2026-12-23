@@ -259,11 +259,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: info.outputPath('userdata'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
           resolve('test_files/protocol-mock/backend.cjs'),
         ]),
-        DEALIIX_CONFIGURATION: backendProfile,
+        CORAL_CONFIGURATION: backendProfile,
         OPENAI_API_KEY: '',
         PI_CODING_AGENT_DIR: info.outputPath('default-pi-profile'),
       },
@@ -597,8 +597,8 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
     ...process.env,
     E2E_TEST: '1',
     ELECTRON_USERDATA: info.outputPath('userdata'),
-    DEALIIX_BACKEND_COMMAND: JSON.stringify([backend]),
-    DEALIIX_CONFIGURATION: '',
+    CORAL_BACKEND_COMMAND: JSON.stringify([backend]),
+    CORAL_CONFIGURATION: '',
     XDG_CONFIG_HOME: xdg,
     XDG_STATE_HOME: info.outputPath('state'),
     PI_CODING_AGENT_DIR: piProfile,
@@ -894,7 +894,7 @@ await import(${JSON.stringify(pathToFileURL(cli).href)})
         E2E_TEST: '1',
         DEALIIX_E2E_BACKGROUND: '1',
         ELECTRON_USERDATA: info.outputPath('userdata'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
           resolve('test_files/protocol-mock/backend.cjs'),
         ]),

@@ -840,7 +840,7 @@ async function exchange(profilePath, { now = Date.now, demo = false } = {}) {
     }
     if (
       request.operation === 'describe' &&
-      process.env.DEALIIX_REGISTRY_PROGRESS === '1'
+      process.env.CORAL_REGISTRY_PROGRESS === '1'
     ) {
       const { __backend, ...nodes } = response.result
       const chunks = [

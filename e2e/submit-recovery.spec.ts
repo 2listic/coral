@@ -51,8 +51,8 @@ test('recovers a submit whose reply was lost before the desktop restarted', asyn
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: info.outputPath('userdata'),
-        DEALIIX_CONFIGURATION: profile,
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, wrapper]),
+        CORAL_CONFIGURATION: profile,
+        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, wrapper]),
       },
     })
   for (const firstAttempt of [true, false]) {

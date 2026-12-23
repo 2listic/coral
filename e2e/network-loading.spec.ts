@@ -78,8 +78,8 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
       ...process.env,
       ELECTRON_USERDATA: info.outputPath('userdata'),
       E2E_TEST: '1',
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
     },
   })
   try {

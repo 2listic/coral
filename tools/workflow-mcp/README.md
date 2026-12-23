@@ -163,7 +163,7 @@ node tools/workflow-mcp/desktop-demo.mjs
 
 ### Publish an MCP descriptor for a backend
 
-Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete filename including any extension. A descriptor can name a companion stdio server. The process starts in the descriptor's directory and receives the selected `DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION`.
+Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete filename including any extension. A descriptor can name a companion stdio server. The process starts in the descriptor's directory and receives the selected `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
 
 ```json
 {

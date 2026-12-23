@@ -14,10 +14,10 @@ test('Frontend Settings switches between the desktop command, mock and Python co
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: userData,
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           process.cwd() + '/backend/orchestrator',
         ]),
-        DEALIIX_CONFIGURATION: info.outputPath('backend.config.json'),
+        CORAL_CONFIGURATION: info.outputPath('backend.config.json'),
       },
     })
     try {

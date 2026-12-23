@@ -76,8 +76,8 @@ export function companionClient(
     args,
     cwd: spec.cwd,
     env: {
-      DEALIIX_BACKEND_COMMAND: JSON.stringify(launch.command),
-      DEALIIX_CONFIGURATION: launch.configuration ?? '',
+      CORAL_BACKEND_COMMAND: JSON.stringify(launch.command),
+      CORAL_CONFIGURATION: launch.configuration ?? '',
     },
   })
   return { client, connect: () => client.connect(transport, { timeout: 5000 }) }

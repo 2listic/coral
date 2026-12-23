@@ -301,10 +301,9 @@ for (const linked of [false, true]) {
         ...process.env,
         E2E_TEST: '1',
         CORAL_MCP_SOCKET: socket,
-        DEALIIX_MCP_SOCKET: socket,
         DEALIIX_E2E_BACKGROUND: '1',
-        DEALIIX_CONFIGURATION: config,
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([interpreter, backend]),
+        CORAL_CONFIGURATION: config,
+        CORAL_BACKEND_COMMAND: JSON.stringify([interpreter, backend]),
         ELECTRON_USERDATA: info.outputPath('userdata'),
       },
     })
@@ -649,8 +648,8 @@ test('thermal inspection compares files and detection settings', async ({}, info
       ...process.env,
       E2E_TEST: '1',
       DEALIIX_E2E_BACKGROUND: '1',
-      DEALIIX_CONFIGURATION: join(base, 'backend.config.json'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: join(base, 'backend.config.json'),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         interpreter,
         resolve('backend/orchestrator'),
       ]),

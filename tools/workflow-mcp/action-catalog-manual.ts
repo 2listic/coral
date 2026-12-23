@@ -22,6 +22,7 @@ const cwd = process.cwd()
 const scratch = await mkdtemp(join(tmpdir(), 'coral-catalog-manual-'))
 process.env.XDG_CONFIG_HOME = join(scratch, 'config')
 process.env.XDG_STATE_HOME = join(scratch, 'state')
+delete process.env.CORAL_SETTINGS_PRESET
 delete process.env.DEALIIX_SETTINGS_PRESET
 
 async function useServer<T>(
