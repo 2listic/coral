@@ -7,6 +7,7 @@ import shlex
 import threading
 from pathlib import PurePosixPath
 
+from directory_permissions import binds_machine_resources
 from executable_ports import relative_path
 from protocol import Error, read
 
@@ -16,16 +17,17 @@ _MAX_BYTES = 8 * 1024 * 1024
 
 
 def start_recording(run):
-    try:
-        (run / "commands.jsonl").touch(mode=0o600, exist_ok=False)
-    except OSError:
-        pass  # A missing or incomplete journal disables export, never execution.
+    if not binds_machine_resources():
+        try:
+            (run / "commands.jsonl").touch(mode=0o600, exist_ok=False)
+        except OSError:
+            pass  # A missing or incomplete journal disables export, never execution.
 
 
 def record_stage(run, stage, machine, directory, kind, files=None, **details):
     """Append one dispatch decision per stage, after resolution and cache lookup."""
     journal = run / "commands.jsonl"
-    if not journal.is_file():
+    if not journal.is_file() or binds_machine_resources():
         return
     try:
         inputs = {}
@@ -147,6 +149,8 @@ def _script(run, plan, entries):
 
 
 def export_run_bash(run):
+    if binds_machine_resources():
+        raise Error("unsupported_operation", "Bash export is disabled for managed profiles")
     if read(run / "state.json")["state"] != "succeeded":
         raise Error("export_unavailable", "Bash export requires a successful run")
     try:

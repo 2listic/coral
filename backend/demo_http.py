@@ -4,6 +4,7 @@ import argparse
 from copy import deepcopy
 import hmac
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -11,10 +12,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from directory_permissions import POLICY_ENV, PROFILE_ENV, permitted_locations, policy_rules, resolve_profile
 from linked_profiles import profile_entries
+from workflow_archive import WORKFLOW_BYTES
 from protocol import (
-    CONFIGURE_VALIDATION, Error, IDENTITY, LINKED_PROFILE_FEATURE, check, configuration_digest,
-    configuration_error, profile_configuration, read, validate_configuration,
+    CONFIGURE_VALIDATION, Error, IDENTITY, WORKFLOW_OPERATIONS, LINKED_PROFILE_FEATURE, check, configuration_digest,
+    configuration_error, read, validate_configuration,
 )
 
 
@@ -22,7 +25,10 @@ HOST = "127.0.0.1"
 PORT = 8765
 RESULT_OPERATIONS = {"outputs", "artifact"}
 OPERATIONS = {"describe", "validate", "submit", "status"} | RESULT_OPERATIONS
-MAX_BODY = 2 * 1024 * 1024
+RUN_OPERATIONS = {"logs", "cancel", "pause", "resume", "replay"}
+# A profiled request may send the profile twice (inside the workflow and
+# in the envelope), plus metadata. The archive still limits each document.
+MAX_BODY = 2 * WORKFLOW_BYTES + 1024 * 1024
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
 COUNT_FLAGS = ("-l", "-w", "-c")
 COUNT_PATH = ("Executables", "CountLines", "argv", "0")
@@ -38,9 +44,10 @@ def port_number(text):
     return port
 
 
-def check_profile(document, machine=None):
-    profile = profile_configuration(document, machine)
-    check_http_candidate(profile)
+def check_profile(document, machine=None, *, restricted=False):
+    profile = resolve_profile(document, machine, restricted=restricted)
+    if not restricted:
+        check_http_candidate(profile)
     return profile
 
 
@@ -80,12 +87,14 @@ def check_demo_change(machine, candidate):
         raise Error("invalid_configuration", "Only the demo executable’s count setting can be changed")
 
 
-def check_linked_profiles(network, machine, *, edit_demo):
+def check_linked_profiles(network, machine, *, edit_demo, restricted=False):
     """Apply the bridge's profile policy before the orchestrator discovers any child."""
     for entry in profile_entries(network):
         if machine is None:
             raise Error("invalid_configuration", "This bridge does not accept linked backend profiles")
-        candidate = check_profile(entry["document"], machine)
+        if not isinstance(entry, dict) or "document" not in entry:
+            raise Error("invalid_configuration", "A linked profile needs a settings document")
+        candidate = check_profile(entry["document"], machine, restricted=restricted)
         if edit_demo:
             check_demo_change(machine, candidate)
 
@@ -119,6 +128,10 @@ def main():
                         help="Host loopback port (bind port for a native bridge)")
     parser.add_argument("--configuration", required=True, type=Path)
     editing = parser.add_mutually_exclusive_group()
+    editing.add_argument("--workflow-profiles", action="store_true",
+                         help="Trust paired clients to run workflow programs with the execution account's permissions")
+    editing.add_argument("--permissions", type=Path,
+                         help="Machine-owned filesystem grants for Linux workers. Allow workflow profiles without machine edits.")
     editing.add_argument("--edit-demo-executable", action="store_true", help="Allow changing the counting mode of the bundled executable")
     editing.add_argument("--edit-local-profile", action="store_true", help="Allow profile editing for a trusted loopback page")
     args = parser.parse_args()
@@ -142,13 +155,31 @@ def main():
         parser.error("--edit-local-profile requires a native bridge and a loopback origin")
     configuration = args.configuration.resolve()
     try:
-        profile = check_profile(read(configuration))
+        environment = os.environ.copy()
+        environment.pop(POLICY_ENV, None)
+        environment.pop(PROFILE_ENV, None)
+        restricted = args.permissions is not None or args.workflow_profiles
+        rules = None
+        if args.workflow_profiles:
+            environment[PROFILE_ENV] = "1"
+        if args.permissions is not None:
+            rules = policy_rules(read(args.permissions))
+            environment[POLICY_ENV] = json.dumps(rules, separators=(",", ":"))
+        profile = check_profile(read(configuration), restricted=restricted)
         if args.edit_demo_executable:
             demo_count_leaf(profile.tree)
     except (Error, OSError, ValueError) as error:
         parser.error(str(error))
     can_configure = args.edit_demo_executable or args.edit_local_profile
     operations = OPERATIONS | {"configure"} if can_configure else OPERATIONS
+    locations = []
+    if restricted:
+        operations = operations | RUN_OPERATIONS
+        locations = permitted_locations(profile, rules)
+        if locations:
+            operations = operations | {"list_workflows", "read_workflow"}
+            if any(location["writable"] for location in locations):
+                operations.add("write_workflow")
     command = [
         sys.executable, str(Path(__file__).with_name("orchestrator").resolve()),
         "--configuration", str(configuration), "exchange",
@@ -206,7 +237,7 @@ def main():
             if (
                 self.headers.get_content_type() != "application/json"
                 or self.headers.get("Transfer-Encoding") is not None
-                or len(sizes) != 1 or not sizes[0].isdigit() or len(sizes[0]) > 7
+                or len(sizes) != 1 or not sizes[0].isdigit() or len(sizes[0]) > len(str(MAX_BODY))
             ):
                 self.reply(400)
                 return
@@ -227,15 +258,27 @@ def main():
                 self.reply(403)
                 return
             try:
-                if (wrapped or operation == "configure") and not can_configure:
+                if (wrapped and not (can_configure or restricted)) or (operation == "configure" and not can_configure):
                     self.reply(403)
                     return
+                if restricted and operation in WORKFLOW_OPERATIONS:
+                    # Archive IDs are always resolved in the machine profile.
+                    check("execution-service#/$defs/profiledRequest" if wrapped else
+                          "execution-service#/$defs/request", request, "invalid_request")
+                    location = next((item for item in locations if item["id"] == message["location_id"]), None)
+                    if not location or (operation == "write_workflow" and not location["writable"]):
+                        self.reply(403)
+                        return
+                    if message["configuration_digest"] == "":
+                        message["configuration_digest"] = configuration_digest(profile)
+                    body = json.dumps(message).encode()
+                    wrapped = False
                 if wrapped or operation in {"configure", "validate", "submit"}:
-                    machine = check_profile(read(configuration))
+                    machine = check_profile(read(configuration), restricted=restricted)
                 if wrapped or operation == "configure":
                     if wrapped:
                         check("execution-service#/$defs/profiledRequest", request, "invalid_request")
-                        candidate = check_profile(request["backend_profile"], machine)
+                        candidate = check_profile(request["backend_profile"], machine, restricted=restricted)
                         if operation in RESULT_OPERATIONS and candidate.runs_directory != machine.runs_directory:
                             raise Error("invalid_configuration", "Results must belong to the configured runs directory")
                     else:
@@ -253,13 +296,13 @@ def main():
                 if operation in {"validate", "submit"}:
                     if not wrapped:
                         check("execution-service#/$defs/request", message, "invalid_request")
-                    check_linked_profiles(message["network"], machine if can_configure else None,
-                                          edit_demo=args.edit_demo_executable)
+                    check_linked_profiles(message["network"], machine if can_configure or restricted else None,
+                                          edit_demo=args.edit_demo_executable, restricted=restricted)
                     if not can_configure and message["configuration_digest"] == "":
-                        message["configuration_digest"] = configuration_digest(machine)
-                        body = json.dumps(message).encode()
+                        message["configuration_digest"] = configuration_digest(candidate if wrapped else machine)
+                        body = json.dumps(request).encode()
                 completed = subprocess.run(
-                    command, input=body, stdout=subprocess.PIPE, check=True, timeout=75,
+                    command, input=body, env=environment, stdout=subprocess.PIPE, check=True, timeout=75,
                 )
                 response = json.loads(completed.stdout)
                 if operation in {"describe", "configure"} and "result" in response:
@@ -274,6 +317,15 @@ def main():
                         header.pop(field, None)
                     if args.edit_demo_executable:
                         header["configuration_schema"] = demo_configuration_schema(header["configuration"])
+                    elif restricted:
+                        if locations:
+                            header["workflow_locations"] = locations
+                            header["operations"] = sorted(set(header["operations"]) |
+                                                          (operations & set(WORKFLOW_OPERATIONS)))
+                        # Accept embedded profiles without publishing or editing the machine profile.
+                        header["configuration_digest"] = ""
+                        header.pop("configuration", None)
+                        header.pop("configuration_schema", None)
                     elif not can_configure:
                         if LINKED_PROFILE_FEATURE in header.get("features", []):
                             header["features"].remove(LINKED_PROFILE_FEATURE)
@@ -299,6 +351,8 @@ def main():
     with ThreadingHTTPServer((listen, listen_port), Bridge) as server:
         print(f"Coral demo bridge: http://{published_host}/exchange")
         print(f"Allowed origin: {allowed_origin}")
+        if args.workflow_profiles:
+            print("Trusted workflow mode. Paired clients can run programs as the execution account.")
         if demo:
             fragment = urlencode({"coral-demo-token": token, "coral-demo-port": args.published_port})
             print(f"Open demo: {demo._replace(fragment=fragment).geturl()}")

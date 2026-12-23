@@ -1,6 +1,7 @@
 """Resolve the installation profile of each linked workflow in a run."""
 
-from protocol import LINKED_PROFILE_FEATURE, Error, check, configuration_digest, profile_configuration
+from directory_permissions import resolve_profile
+from protocol import LINKED_PROFILE_FEATURE, Error, check, configuration_digest
 
 
 def profile_entries(workflow):
@@ -38,7 +39,7 @@ def linked_profiles(workflow, machine):
                 raise Error("invalid_configuration", "The linked profile must name an expanded transparent group")
             if qid in profiles:
                 raise Error("invalid_configuration", "The linked group declares more than one profile")
-            profile = profile_configuration(entry.get("document"), machine)
+            profile = resolve_profile(entry.get("document"), machine)
             if "digest" in entry and entry["digest"] != configuration_digest(profile):
                 raise Error("workflow_profile_mismatch", "The linked workflow's external profile changed")
             profiles[qid] = profile
