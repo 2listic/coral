@@ -192,6 +192,7 @@
   const username = $derived(auth.username)
   const loginTitle = $derived(token ? `Log out (${username})` : 'Login')
 
+  let inspectFile = false
   let importGraphInput: HTMLInputElement | undefined = $state()
 
   const handleLoginLogout = async () => {
@@ -484,7 +485,12 @@
     )
     console.log('imported graph nodes', getNodes())
     console.log('imported graph edges', getEdges())
-    if (announce) toastState.add({ message: 'New graph was loaded' })
+    if (workflowService.inspectingWorkflow)
+      toastState.add({
+        message:
+          'Inspecting offline. Use Run → Activate workflow to enable the backend.',
+      })
+    else if (announce) toastState.add({ message: 'New graph was loaded' })
     if (getNodes().length) {
       const generation = graphStackState.generation
       await tick()
@@ -493,6 +499,39 @@
     }
     return invalidEdges
   }
+
+  const activateWorkflow = () =>
+    runAction(async () => {
+      const generation = graphStackState.generation
+      const document = workflowService.saveBrowserDocument(
+        snapshotWorkflow(),
+        true
+      )
+      const revision = graphHistoryState.revision
+      if (
+        !(await confirmAction({
+          title: 'Activate workflow?',
+          message:
+            'Only activate workflows you trust. Discovery sends program settings to the connected backend and can run registration commands with the execution account’s permissions.',
+          details: document.backend_configuration
+            ? {
+                label: 'Review backend profile',
+                text: JSON.stringify(document.backend_configuration, null, 2),
+              }
+            : undefined,
+          confirmText: 'Activate',
+        })) ||
+        generation !== graphStackState.generation ||
+        revision !== graphHistoryState.revision ||
+        !workflowService.inspectingWorkflow
+      )
+        return
+      const network = await workflowService.openBrowserDocument(document)
+      await importGraphData(
+        network as Parameters<typeof importGraphData>[0],
+        activeOrigin
+      )
+    })
 
   const newWorkflow = () =>
     runAction(async () => {
@@ -548,7 +587,12 @@
               document,
               opened && { kind: 'local', source: opened.source }
             )
-          : await workflowService.openBrowserDocument(document, attempt)
+          : await workflowService.openBrowserDocument(
+              document,
+              attempt,
+              undefined,
+              inspectFile ? 'inspect' : 'import'
+            )
         await importGraphData(
           workflow as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
@@ -565,6 +609,7 @@
   }
 
   const openGraph = async () => {
+    inspectFile = false
     if (!desktop || !workflowService.enabled) return importGraphInput?.click()
     try {
       await canvasActivityState.track('Loading network', async () => {
@@ -1066,11 +1111,14 @@
       return false
     }
     const generation = graphStackState.generation
-    const origin = downloadCopy ? undefined : activeOrigin
+    const origin =
+      downloadCopy || workflowService.inspectingWorkflow
+        ? undefined
+        : activeOrigin
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
-        if (!desktop) {
+        if (!desktop && origin?.kind !== 'archive') {
           const network = snapshotWorkflow(dashboards)
           const filename = `${currentProjectState.name || 'graph'}.json`
           if (browserSettings)
@@ -1091,7 +1139,7 @@
           )
           return true
         }
-        if (!downloadCopy) await linkedWorkflows.sync()
+        if (desktop && !downloadCopy) await linkedWorkflows.sync()
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
             origin.source
@@ -1475,6 +1523,15 @@
         <ExecuteIcon width="24px" height="24px" />
       {/snippet}
       {#snippet items()}
+        {#if workflowService.inspectingWorkflow}
+          <SidebarGroupButtonItem
+            label="Activate workflow"
+            onclick={activateWorkflow}
+            disabled={runActionPending ||
+              graphStackState.canGoBack ||
+              savingGraph}
+          />
+        {/if}
         <SidebarGroupButtonItem
           label="Run new job"
           onclick={handleExecution}
@@ -1609,6 +1666,15 @@
           disabled={runActionPending || savingGraph}
         />
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
+        {#if !desktop}
+          <SidebarGroupButtonItem
+            label="Inspect offline"
+            onclick={() => {
+              inspectFile = true
+              importGraphInput?.click()
+            }}
+          />
+        {/if}
         {#if desktop}
           <SidebarGroupButtonItem
             label="New linked workflow"
@@ -1638,7 +1704,7 @@
           {/if}
         {/if}
         <SidebarGroupButtonItem
-          label="Import Remote Graph"
+          label={desktop ? 'Import Remote Graph' : 'Open backend workflow'}
           onclick={() => showWorkflowArchive('open')}
           disabled={!canOpenArchive}
         />
@@ -1670,7 +1736,7 @@
         {/if}
         {#if canSaveArchive}
           <SidebarGroupButtonItem
-            label="Save Remote Graph"
+            label={desktop ? 'Save Remote Graph' : 'Save to backend'}
             onclick={() => showWorkflowArchive('save')}
             disabled={savingGraph}
           />
@@ -1699,6 +1765,9 @@
     bind:this={importGraphInput}
     data-testid="import-graph-input"
     type="file"
+    onclick={() => {
+      if (importGraphInput) importGraphInput.value = ''
+    }}
     onchange={loadGraphFromFile}
     accept=".json"
     style="display: none"
@@ -1713,9 +1782,11 @@
         label="Frontend Settings"
         onclick={() => frontendSettings?.open()}
       />
-      {#if workflowService.operations.includes('configure')}
+      {#if workflowService.workflowProgramsAvailable || workflowService.operations.includes('configure')}
         <SidebarGroupButtonItem
-          label="Backend Settings"
+          label={workflowService.workflowProgramsAvailable
+            ? 'Workflow programs'
+            : 'Backend Settings'}
           onclick={() => backendSettings?.open()}
         />
       {/if}

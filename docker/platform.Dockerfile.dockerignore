@@ -24,6 +24,7 @@ tools/workflow-mcp/*
 examples/executables/*/build
 !backend/
 backend/*
+!backend/configuration.schema.json
 !backend/examples/
 backend/examples/*
 !backend/examples/network.json

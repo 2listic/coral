@@ -8,6 +8,7 @@
 export type ConfirmationRequest = {
   message: string
   title?: string
+  details?: { label: string; text: string }
   /** Label of the confirm button; defaults to "Confirm". */
   confirmText?: string
   /** Label of the cancel button; defaults to "Cancel". */
@@ -47,6 +48,7 @@ export const confirmationState = {
   answer(answer: ConfirmationAnswer): void {
     const resolve = resolveAnswer
     resolveAnswer = null
+    if (request?.details) delete request.details
     resolve?.(answer)
   },
 }

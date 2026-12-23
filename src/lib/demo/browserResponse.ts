@@ -1,6 +1,7 @@
 import Ajv2020 from 'ajv/dist/2020.js'
 import { registryConfigurationValidator } from '../../../protocol/registryConfiguration'
 import { executionResponse } from '../../../protocol/workflowResponse'
+import workflow from '../../../schemas/workflow-v1.schema.json'
 import service from '../../../schemas/execution-service.schema.json'
 import type {
   ExecutionReply,
@@ -25,4 +26,10 @@ const validate = wire.getSchema<ExecutionReply>(
 export function browserResponse(request: ExecutionRequest, document: unknown) {
   if (!validate) throw new Error('Missing execution response schema')
   return executionResponse(request, document, validate, configuration)
+}
+
+export function checkBrowserDocument(document: unknown) {
+  const valid = wire.getSchema(workflow.$id)
+  if (!valid || !valid(document))
+    throw new Error('Invalid workflow. ' + wire.errorsText(valid?.errors))
 }

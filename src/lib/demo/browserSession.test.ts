@@ -80,9 +80,11 @@ it('does not send an embedded profile to a different backend', async () => {
   expect(exchange).toHaveBeenCalledTimes(1)
 })
 
-it('keeps the active runs if a workflow cannot be decoded after profile discovery', async () => {
+it('rejects invalid graphs before discovery and keeps active runs', async () => {
   const demo = browserMock('starter')
+  const profiles: unknown[] = []
   await workflowService.useBrowserBackend(async (request, profile) => {
+    if (profile) profiles.push(profile)
     const reply = await demo.exchange(request)
     if ('result' in reply && reply.operation === 'describe') {
       reply.result.__backend.workflow_configuration = true
@@ -119,6 +121,7 @@ it('keeps the active runs if a workflow cannot be decoded after profile discover
       },
     })
   ).rejects.toThrow()
+  expect(profiles).toEqual([])
   expect(workflowService.getRun(run.result.run_id)).toMatchObject({
     state: 'queued',
   })
@@ -252,4 +255,111 @@ it('keeps the previous runs and profile if exporting the proposed configuration 
     JSON.parse(await writer.write.mock.calls[1][0].text()).backend_configuration
   ).toMatchObject({ configuration: {} })
   expect(workflowService.getRun(run.result.run_id)).toBeUndefined()
+})
+
+it('round trips a user-supplied program through a backend directory without configure', async () => {
+  const demo = browserMock('starter')
+  const reply = await demo.exchange(describe)
+  if (!('result' in reply) || reply.operation !== 'describe')
+    throw new Error('Missing fixture')
+  const header = reply.result.__backend
+  header.id = 'orchestrator'
+  header.workflow_configuration = true
+  header.configuration_digest = ''
+  const profile = {
+    backend: { id: header.id },
+    configuration: {
+      Executables: {
+        NewTool: {
+          binary: {
+            value: '/opt/new/tool',
+            default_value: '/opt/new/tool',
+            pattern: '[Anything]',
+            pattern_description: '[Anything]',
+            documentation: '',
+          },
+        },
+      },
+    },
+  }
+  const revision = 'sha256:' + '3'.repeat(64)
+  const name = 'example.json'
+  await workflowService.useBrowserBackend(async (request) => {
+    if (request.operation === 'read_workflow')
+      return {
+        version: 1,
+        operation: 'read_workflow',
+        result: {
+          name,
+          revision,
+          network: { ...demo.example, backend_configuration: profile },
+        },
+      }
+    if (request.operation === 'write_workflow') {
+      expect(request.network).toMatchObject({ backend_configuration: profile })
+      expect(request.expected_revision).toBe(revision)
+      return {
+        version: 1,
+        operation: 'write_workflow',
+        result: { name, revision },
+      }
+    }
+    return reply
+  })
+  const { network, source } = await workflowService.readWorkflow(
+    'work',
+    '',
+    name
+  )
+  expect(
+    workflowService.saveBrowserDocument(network, true).backend_configuration
+  ).toEqual(profile)
+  expect(
+    workflowService.saveBrowserDocument(network, false).backend_configuration
+  ).toBeUndefined()
+  expect(workflowService.inspectingWorkflow).toBe(true)
+  const activated = await workflowService.openBrowserDocument(
+    workflowService.saveBrowserDocument(network, true)
+  )
+  expect(workflowService.inspectingWorkflow).toBe(false)
+  await workflowService.writeWorkflow(
+    'work',
+    '',
+    name,
+    activated,
+    source.revision
+  )
+})
+
+it('isolates offline inspection and keeps the document after failed activation', async () => {
+  const demo = browserMock('starter')
+  const transport = vi.fn(demo.exchange)
+  await workflowService.useBrowserBackend(transport)
+  const document = {
+    ...demo.example,
+    backend_configuration: {
+      backend: { id: 'orchestrator' },
+      configuration: { Executables: {} },
+    },
+  }
+  const network = await workflowService.openBrowserDocument(
+    document,
+    undefined,
+    undefined,
+    'import'
+  )
+  expect(workflowService.operations).toEqual([])
+  expect(workflowService.getConfiguration()).toBeUndefined()
+  await expect(workflowService.desktopExchange(describe)).rejects.toThrow(
+    /Activate/
+  )
+  await expect(workflowService.refreshRegistry()).rejects.toThrow(/Activate/)
+  await expect(workflowService.openBrowserDocument(document)).rejects.toThrow(
+    /support workflow profiles/
+  )
+  expect(workflowService.inspectingWorkflow).toBe(true)
+  expect(
+    workflowService.saveBrowserDocument(network, true).backend_configuration
+  ).toEqual(document.backend_configuration)
+  expect(transport).toHaveBeenCalledTimes(1)
 })

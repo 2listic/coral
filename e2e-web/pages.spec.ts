@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { base } from '../site/scripts/site-base.mjs'
 import { startPythonBridge } from '../e2e/pythonBridge'
@@ -74,6 +75,104 @@ test('Pages runs on loopback and recovers from a lost status response', async ({
     expect(
       await page.evaluate(() => JSON.stringify(localStorage))
     ).not.toContain(token)
+  } finally {
+    await bridge.close()
+  }
+})
+
+test('authors workflow programs on an empty backend and inspects imports before discovery', async ({
+  page,
+  context,
+}, info) => {
+  const origin = 'https://2listic.github.io'
+  const demo = origin + base + '/demo/'
+  const bridge = await startPythonBridge(info, origin, 'workflow')
+  try {
+    const token = await bridge.ready
+    await context.grantPermissions(['local-network-access'], { origin })
+    const operations: string[] = []
+    const unexpected: string[] = []
+    await page.route('**/*', async (route) => {
+      const req = route.request()
+      const url = req.url()
+      if (url === bridge.endpoint && req.method() === 'POST') {
+        const body = req.postDataJSON()
+        operations.push((body.request ?? body).operation)
+        return route.continue()
+      }
+      const file = url.slice(demo.length) || 'index.html'
+      if (
+        url.startsWith(demo) &&
+        req.method() === 'GET' &&
+        !url.includes(token) &&
+        /^[\w./-]+$/.test(file) &&
+        !file.includes('..')
+      )
+        return route.fulfill({ path: 'site/dist/demo/' + file })
+      unexpected.push(req.method() + ' ' + new URL(url).origin)
+      return route.abort()
+    })
+    page.setDefaultTimeout(7500)
+    await page.goto(
+      demo + '#coral-demo-token=' + token + '&coral-demo-port=' + bridge.port
+    )
+    const button = (name: string) =>
+      page.getByRole('button', { name, exact: true })
+    const menu = async (group: string, item: string) => {
+      await page.getByTitle(group, { exact: true }).click()
+      await button(item).click()
+    }
+    await button('Connect').click()
+    await button('Switch backend').click()
+    await expect(page.locator('#frontend-settings-modal')).toBeHidden()
+    await menu('Settings', 'Workflow programs')
+    const form = page.locator('#settings-modal')
+    await form
+      .getByRole('combobox', {
+        name: 'Add setting to Executables',
+        exact: true,
+      })
+      .selectOption({ label: 'Executable' })
+    await form
+      .getByRole('textbox', { name: 'Section name', exact: true })
+      .fill('Echo')
+    await button('Add').click()
+    await form
+      .locator('summary')
+      .filter({ hasText: 'Echo' })
+      .locator('span')
+      .first()
+      .click()
+    for (const [name, value] of Object.entries({
+      target: 'local',
+      binary: '/bin/echo',
+      node_id: 'Echo',
+    }))
+      await form.getByRole('textbox', { name, exact: true }).fill(value)
+    await button('Apply to workflow').click()
+    await expect(form).toBeHidden()
+    const download = page.waitForEvent('download')
+    await menu('Import / Export', 'Download Graph')
+    const path = await (await download).path()
+    const saved = JSON.parse(await readFile(path, 'utf8'))
+    expect(
+      saved.backend_configuration.configuration.Executables.Echo.binary.value
+    ).toBe('/bin/echo')
+    expect(saved.backend_configuration.configuration.Hosts).toBeUndefined()
+    const before = operations.slice()
+    await page.getByTestId('import-graph-input').setInputFiles(path)
+    await page.getByTitle('Run', { exact: true }).click()
+    await expect(button('Activate workflow')).toBeVisible()
+    await expect(button('Run new job')).toBeDisabled()
+    expect(operations).toEqual(before)
+    await button('Activate workflow').click()
+    await page.getByText('Review backend profile').press('Enter')
+    await expect(page.locator('#confirm-action pre')).toContainText('/bin/echo')
+    expect(operations).toEqual(before)
+    await button('Activate').click()
+    await expect.poll(() => operations).toEqual([...before, 'describe'])
+    expect(operations).not.toContain('configure')
+    expect(unexpected).toEqual([])
   } finally {
     await bridge.close()
   }

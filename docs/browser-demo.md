@@ -10,9 +10,48 @@ uses its own configured address.
 
 Use a self-contained workflow whose node types are available on the selected
 backend. Embed linked workflows on the desktop before importing them.
-The HTTP bridge requires fixed solver commands in its machine profile.
-Moving the web page to localhost does not grant access to adjacent files,
-or enable scripts or argument lists selected by the workflow.
+By default the HTTP bridge requires fixed solver commands in its machine
+profile. For trusted workflows that declare their own executables, use the
+[Docker quickstart for directory permissions](../backend/README.md#run-workflow-programs-under-directory-permissions).
+For a backend running with the execution account's normal permissions,
+replace `--permissions FILE` with `--workflow-profiles`. Only pair a trusted
+page and activate trusted workflows. In this mode a program has the same
+access to files and services as the account running it.
+
+### Inspect and activate a workflow
+
+**Import Graph** opens a saved workflow with an embedded profile offline.
+**Inspect offline** also works for a saved v1 graph without a profile.
+The editor checks the document and uses its saved port signatures.
+Opening a file from a backend collection requires a read request. No
+program discovery follows until you select **Run → Activate workflow**.
+Review the profile before confirming. Even discovery can execute registration
+commands. While inspecting, **Save** downloads a local copy. To update the
+original backend file, activate the workflow first.
+
+### Add a program to the workflow
+
+1. On either workflow bridge, open **Settings → Workflow programs**.
+2. Under **Executables**, select **+ → Executable** and add a section named
+   `Echo`. Set `target` to `local`, `binary` to `/bin/echo` and `node_id` to
+   `Echo` for the Docker example.
+3. Choose **Apply to workflow** to discover the program and update the palette.
+   Save or download the workflow to keep it. The machine configuration stays
+   unchanged.
+
+A workflow refers to node names just as a shell script can refer to commands
+by name. A different backend configuration may resolve a name to a different
+program. Portable profiles use the destination's paths and stay portable.
+The workflow program editor is for self-contained program definitions.
+
+With either workflow bridge, **Import / Export → Open backend workflow** lists workflows
+from readable backend directories. **Save to backend** offers writable
+directories. After opening or saving there, **Save** updates the same file
+and checks its revision. **Download Graph** always makes a browser copy.
+In these modes the files retain the embedded program definitions,
+including program paths and environment values. Keep secrets out of the
+workflow. **Download Graph without backend configuration** omits the profile.
+Backend Settings stays hidden and the page cannot grant itself access.
 
 ## Build the editor for development
 
@@ -265,8 +304,7 @@ its trusted profile before applying any changes.
 Select **Save to workflow** to attach the configuration to the network and
 save the JSON. When a save picker is available, cancellation or a failed
 write leaves the previous profile and runs active. With a browser-managed
-download, Coral can only confirm that the download was requested. Reimport it with the same compatible Python backend to
-restore the settings and registry. **Download Graph** includes a portable profile when supported. It uses
+download, Coral can only confirm that the download was requested. Reimport it and select **Run → Activate workflow** with a compatible Python backend to restore the settings and registry. With an editable bridge, **Download Graph** includes a portable profile when supported. It uses
 the backend machine profile for host resources and executable paths.
 Choose **Download Graph without backend configuration** to omit the profile. The endpoint and token are session data
 and are omitted from both downloads.
