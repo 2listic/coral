@@ -3,7 +3,7 @@ const { spawnSync } = require('node:child_process')
 const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
-const { ajv, validator, schemaNames } = require('./schemas.cjs')
+const { ajv, validator, schemaNames } = require('../conformance/schemas.cjs')
 const { prepare } = require('./workflow.cjs')
 
 const {
@@ -307,6 +307,16 @@ test('validates the shipped registry and workflow examples and desktop settings 
     false
   )
   assert.equal(validator('backend-settings')(frontend), false)
+})
+
+test('the service accepts a profiled request in exactly one envelope', () => {
+  const request = { version: 1, operation: 'describe' }
+  const backend_profile = { backend: { id: 'mock' }, configuration: {} }
+  validates('execution-service', { request, backend_profile })
+  assert.equal(
+    validator('execution-service')({ request, backend_profile: {} }),
+    false
+  )
 })
 
 test('discovers registry capabilities, families, file ports and a scoped CORAL registry', (t) => {
@@ -1188,6 +1198,18 @@ test('previews delegated resource tokens with service-specific syntax', (t) => {
       valid: ['@in[template]'],
     }
   )
+})
+
+test('the shipped dashboard is a valid workflow extension', () => {
+  const examples = join(__dirname, '../../schemas/examples')
+  const dashboard = read(join(examples, 'dashboard-v1.json'))
+  const network = read(join(examples, 'portable-workflow.json'))
+  validates('dashboard-v1', dashboard)
+  network.extensions = {
+    ...network.extensions,
+    'dealiix.dashboard.v1': dashboard,
+  }
+  validates('workflow-v1', network)
 })
 
 after(() => {

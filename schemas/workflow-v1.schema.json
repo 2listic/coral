@@ -17,10 +17,47 @@
       "propertyNames": {
         "$ref": "#/$defs/identifier"
       },
+      "properties": {
+        "linked_workflow_profiles": {
+          "description": "Resolved backend profiles for transparent linked groups.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "node_path": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/identifier" },
+                "minItems": 1
+              },
+              "document": { "$ref": "backend-settings.schema.json" },
+              "digest": { "$ref": "common.schema.json#/$defs/registryDigest" }
+            },
+            "required": ["node_path", "document"],
+            "additionalProperties": false
+          }
+        }
+      },
       "additionalProperties": {}
     },
     "registry": {
       "$ref": "#/$defs/identifier"
+    },
+    "backend_configuration": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "path": { "$ref": "#/$defs/relativeFile" },
+            "backend": {
+              "$ref": "backend-settings.schema.json#/properties/backend"
+            },
+            "digest": { "$ref": "common.schema.json#/$defs/registryDigest" }
+          },
+          "required": ["path", "backend", "digest"],
+          "additionalProperties": false
+        },
+        { "$ref": "backend-settings.schema.json" }
+      ]
     },
     "registries": {
       "type": "object",
@@ -45,6 +82,10 @@
   "required": ["version", "registry", "registries", "workflow"],
   "additionalProperties": false,
   "$defs": {
+    "relativeFile": {
+      "type": "string",
+      "pattern": "^(?![/\\\\]|[A-Za-z]:)[^\\\\]+$"
+    },
     "namedInstancePorts": {
       "type": "array",
       "items": {
@@ -278,6 +319,12 @@
           "required": ["x", "y"],
           "additionalProperties": false
         },
+        "link": {
+          "type": "object",
+          "properties": { "path": { "$ref": "#/$defs/relativeFile" } },
+          "required": ["path"],
+          "additionalProperties": false
+        },
         "workflow": {
           "$ref": "#/$defs/graph"
         },
@@ -325,7 +372,8 @@
           "minLength": 1
         }
       },
-      "required": ["kind", "workflow", "inputs", "outputs"],
+      "required": ["kind", "inputs", "outputs"],
+      "oneOf": [{ "required": ["workflow"] }, { "required": ["link"] }],
       "additionalProperties": false
     },
     "delegatedStage": {

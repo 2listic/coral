@@ -15,6 +15,20 @@ Saved workflows, execution requests, replies and registry progress messages carr
 
 `describe` returns the registry, whose `__backend` header identifies the service, its operations, registry scopes and current digests. A successful `configure` checks the supplied `configuration_digest`, saves the new tree and returns updated discovery data. The backend owns persistence. Without `configure`, the root settings control is unavailable. Node configuration is declared separately and saved with each workflow instance.
 
+A service that advertises both `configure` in `__backend.operations` and
+`configure_validation` in `__backend.features` accepts a check of the same
+draft with `validate_only: true`. Clients must omit this flag on save and
+must never send a check to a backend without this capability. A check uses
+the same revision and validation rules as a save. It must leave the profile,
+filesystem and active registry unchanged. A stale digest is still a request
+error. A valid draft returns `{"valid":true,"problems":[]}` in `result`.
+An invalid draft returns `valid: false` and one or more problems. Each has
+a readable `message` and a `path` of configuration keys such as
+`["Hosts","local","rundir"]`. Omit the terminal leaf property `value`.
+Use an empty path for a problem concerning the whole draft. The client
+keeps the draft open and shows the problems at their paths. A check never
+replaces discovery or exempts a later save from validation.
+
 A registry header or node definition with `configuration` may also publish
 `configuration_schema`, a JSON Schema Draft 2020-12 document. It applies to
 that complete [parameter tree](parameters.schema.json), including nested
@@ -24,8 +38,30 @@ the complete configuration against both schemas before accepting an imported
 or edited configuration. For workflow instances that store overrides, validate
 the effective tree after applying the overrides to the template. With no
 `configuration_schema`, the general parameter-tree schema is the only
-frontend schema constraint. The backend remains responsible for validating
-configuration it receives.
+frontend schema constraint. The backend validates the received parameter tree
+against its published configuration schema before applying semantic checks.
+Report all schema failures together in the existing `invalid_configuration`
+message, with the path of each affected entry and the failing rule's
+description when available. Run semantic checks only on a schema-valid tree.
+These checks cover constraints such as uniqueness across sections and
+references between sibling entries that the published rules cannot express.
+
+For sections with user-defined names, editors apply the section's
+`propertyNames` rule when adding, duplicating or renaming an entry. Its
+`description` explains valid names. If a section allows the reserved metadata
+key `__extra`, its name rule must accept that key too. Editors continue
+to reserve it for metadata.
+
+A string-valued leaf's `value` schema can use the optional editor extension
+`x-coral-keys-of`. Its array of path segments addresses a section from the
+root of the effective ParameterTree. The editor offers that section's
+current property names, excluding `__extra`, as the available values. It
+updates the choices from the active draft and checks the chosen key when
+validating the configuration. A missing or empty section supplies no choices.
+For server-side checks, the backend validates the reference against the
+same document.
+
+Editors show a configuration schema's annotations as help for the entry they describe: the entry's `title` names it, its `description` says what it is for, and its `value` schema's `description` and first string in `examples` give the form of the value and an example. A leaf's own `documentation` takes precedence over the entry's `description`. Annotations of the general parameter-tree schema describe the tree format, not the entry, and are not shown as help.
 
 When a discovery reply is structurally valid but its root configuration
 fails its published schema, the client must reject the reply and report a
@@ -85,6 +121,7 @@ which declares how its inputs are ordered.
 
 Public type IDs match exactly by default. A backend can publish accepted base types on its outputs.
 A scope that advertises `__backend.type_matching: "coral-cpp"` also matches native C++ types that differ only in spelling: whitespace, `const`, the ABI namespaces `__cxx11::` and `__1::`, `std::basic_string<char, …>` read as `std::string`, and `, std::monostate` in a template argument list. `coral-cpp` converts no values: an `int` output does not feed an `unsigned int` or `double` input.
+A scope that advertises `__backend.type_matching: "coral-python"` accepts the same public type ID, a declared base type, or `any` at either endpoint. Numeric values can widen from `bool` to `int` or `float`, and from `int` to `float`. Other IDs retain their Python spelling, including `str`. These rules apply only inside that scope.
 A definition's optional `scalar` selects its literal editor independently of its type ID.
 
 ### Parameter editors
@@ -158,6 +195,56 @@ IDs to native indices. An added optional port or a reordered definition
 leaves graphs using compatible ports executable.
 
 A node may advertise `path_source` to offer a path from an exposed configuration field. Clients use the declared path and preset when placing it.
+
+### Backend configuration association
+
+A workflow can carry `backend_configuration`. A file reference stores a path
+relative to the workflow file, the expected backend identity and the
+configuration digest published by discovery. An embedded profile uses the
+backend settings schema. Coral resolves the profile before using it, and
+requires a choice when an external profile is missing or its digest changed.
+Choosing **Open for inspection** opens the workflow with the profile
+unresolved: validation and submission stay unavailable until it is resolved.
+A workflow with no association uses the desktop backend profile.
+
+Services that advertise `workflow_configuration` accept an exchange envelope
+with the ordinary `request` and a `backend_profile`. The latter applies to that
+exchange. In Coral, **Save to backend settings** writes to the file selected
+in Frontend Settings. **Save to workflow** embeds the configuration in the
+open workflow and saves that workflow. An empty file setting leaves
+**Save to workflow** as the available destination on services that support
+workflow configuration. In a portable Orchestrator
+profile, run directories, host settings, executable and plugin paths,
+environment variables, and parameter template paths come from the destination
+backend profile.
+
+### Linked subnetworks
+
+A transparent group can carry `link.path` in place of its `workflow`. Resolve
+the relative path against the file containing the group. A linked file with a
+single transparent group exports that group's public ports. A plain workflow
+file exposes an empty interface. Parent placement and edges belong to the
+parent document. Port IDs identify the connections on either kind of group.
+
+The editor reads each referenced document before opening the graph and writes
+the referenced file atomically with an expected revision after local edits.
+When the on-disk revision changes the editor refreshes the link or reports a
+conflict if it has overlapping edits. The execution client expands all links
+before validation or submission and records their node paths and revisions in
+`extensions.linked_workflow_revisions` in the resolved snapshot. Export can
+embed linked graphs. A saved parent with links stores their paths and public
+bindings in place of the expanded graphs.
+
+When a linked group supplies a backend profile, a resolved execution snapshot
+requires the `linked_workflow_profiles` feature and carries
+`extensions.linked_workflow_profiles`. Each entry contains the expanded
+transparent group's `node_path`, its backend settings `document` and, for an
+external profile, its expected `digest`. Profile paths must resolve to distinct
+transparent groups. Each node uses the profile of its nearest enclosing linked
+group, so sibling linked groups can define the same target and host names with
+different values. A portable child uses the
+destination installation's resources. The root profile owns the run store
+and the run-wide scheduling limits.
 
 ### Optional ports on a placed node
 

@@ -1,6 +1,6 @@
 # JavaScript protocol mock
 
-Run the contract suite after installing the npm dependencies.
+See [Backend conformance](../conformance/README.md) for shared scenarios. Run the mock-specific tests after installing the npm dependencies.
 
 ```sh
 node --test test_files/protocol-mock/*.test.cjs

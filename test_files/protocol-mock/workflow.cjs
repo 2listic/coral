@@ -1,5 +1,5 @@
 const executable = require('./executable.cjs')
-const { configurationDiagnostic, validator } = require('./schemas.cjs')
+const { configurationDiagnostic, validator } = require('../conformance/schemas.cjs')
 
 const isFile = (type) =>
   ['mock::LocalFile', 'mock::RemoteFile', 'mock::GenericFile'].includes(type)

@@ -11,12 +11,20 @@ const NOT_FIELDS: Record<string, string> = {
   false: 'JSON literal',
   null: 'JSON literal',
   int: 'C++ type name',
+  any: 'Python wildcard',
+  bool: 'Python type name',
+  float: 'Python type name',
+  str: 'Python type name',
   double: 'C++ type name',
   const: 'C++ qualifier in the coral-cpp spelling rules',
   exchange: 'backend command-line subcommand',
   text: 'editor kind; `kind` is a free string',
   artifact_changed: 'diagnostic code; codes are free strings',
+  invalid_configuration: 'diagnostic code; codes are free strings',
+  configure_validation: 'optional service feature ID',
   run_policy: 'optional backend-defined stage configuration parameter',
+  title: 'JSON Schema annotation keyword',
+  examples: 'JSON Schema annotation keyword',
 }
 
 describe('workflow contract', () => {
@@ -50,7 +58,7 @@ function contractNames(): Set<string> {
   )
 }
 
-/** Property, `$defs`, `enum` and `const` names across every schema file. */
+/** Property, `$defs`, `enum` and `const` names in the workflow protocol schemas. */
 function schemaNames(): Set<string> {
   const names = new Set<string>()
   const visit = (node: unknown): void => {
@@ -73,9 +81,15 @@ function schemaNames(): Set<string> {
       Object.values(record).forEach(visit)
     }
   }
-  schemaFiles('schemas').forEach((path) =>
-    visit(JSON.parse(readFileSync(join(ROOT, path), 'utf8')))
-  )
+  schemaFiles('schemas')
+    .filter(
+      (path) =>
+        path !== 'schemas/dashboard-v1.schema.json' &&
+        !path.startsWith('schemas/desktop/')
+    )
+    .forEach((path) =>
+      visit(JSON.parse(readFileSync(join(ROOT, path), 'utf8')))
+    )
   return names
 }
 
