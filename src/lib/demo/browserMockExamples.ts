@@ -1,3 +1,4 @@
+import { boardScan, mockDefinitions } from '../../../protocol/mockDemo.mjs'
 import { dashboardKey } from '../dashboard/layout'
 import type { DashboardDocument } from '../dashboard/model'
 import type { SavedWorkflow } from '../types/executionService'
@@ -10,79 +11,6 @@ export const browserMockExamples = {
 }
 
 export type BrowserMockExample = keyof typeof browserMockExamples
-
-const samples = 'demo::Samples'
-const double = 'double'
-const integer = 'int'
-
-function ports(types: Record<string, string>) {
-  return Object.fromEntries(
-    Object.entries(types).map(([name, type]) => [name, { name, type }])
-  )
-}
-
-function task(
-  type: string,
-  display_name: string,
-  inputs: Record<string, string> = {},
-  outputs: Record<string, string> = {}
-) {
-  return { type, display_name, inputs: ports(inputs), outputs: ports(outputs) }
-}
-
-function scalar(type: string, label: string, kind: 'number' | 'integer') {
-  return {
-    ...task(type, label, {}, { self: type }),
-    node_type: 'elementary_constructor',
-    scalar: kind,
-    value: '0',
-    inputs: {
-      value: { name: 'value', type, configuration_path: ['value'] },
-    },
-  }
-}
-
-export const boardScan = 'demo::ThermalScan'
-
-const mockDefinitions = {
-  [boardScan]: {
-    ...task(boardScan, 'Board A · prepared thermal scan'),
-    outputs: {
-      profile: {
-        name: 'Profile',
-        type: 'orchestrator::file',
-        file_path: 'profile.csv',
-      },
-      map: {
-        name: 'Temperature rise',
-        type: 'orchestrator::file',
-        file_path: 'map.png',
-      },
-    },
-  },
-  'browser-demo::Task': task('browser-demo::Task', 'Simulated task'),
-  'demo::Sample': task('demo::Sample', 'Generate samples', {}, { samples }),
-  'demo::Filter': task(
-    'demo::Filter',
-    'Filter samples',
-    { samples, threshold: double },
-    { samples }
-  ),
-  'demo::Mean': task(
-    'demo::Mean',
-    'Sample mean',
-    { samples },
-    { mean: double }
-  ),
-  'demo::Count': task(
-    'demo::Count',
-    'Sample count',
-    { samples },
-    { count: integer }
-  ),
-  double: scalar(double, 'Double', 'number'),
-  int: scalar(integer, 'Integer', 'integer'),
-}
 
 const endpoint = (node: string, port: string) => ({ node, port })
 const edge = (
@@ -150,9 +78,9 @@ const sampling = {
       },
       workflow: {
         nodes: {
-          '0': node(double, 0, 0, { name: 'Raw mean' }),
-          '1': node(double, 0, 229, { name: 'Filtered mean' }),
-          '2': node(integer, 0, 458, { name: 'Sample count' }),
+          '0': node('double', 0, 0, { name: 'Raw mean' }),
+          '1': node('double', 0, 229, { name: 'Filtered mean' }),
+          '2': node('int', 0, 458, { name: 'Sample count' }),
         },
         edges: {},
       },
