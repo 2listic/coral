@@ -714,6 +714,8 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
         exact: true,
       })
       await expect(concurrentGroup).toBeVisible()
+      // Graph shortcuts stay disabled until the closing modal leaves the DOM.
+      await expect(page.locator('#create-network-node')).toHaveCount(0)
       await page.keyboard.press(
         process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
       )
