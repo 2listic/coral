@@ -62,8 +62,15 @@
     disableSave?: boolean
     hiddenRootEntries?: string[]
   } = $props()
+  const programs = $derived(
+    scope === 'backend' && workflowService.workflowProgramsAvailable
+  )
   const title = $derived(
-    scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
+    programs
+      ? 'Workflow programs'
+      : scope === 'backend'
+        ? 'Backend Settings'
+        : 'Frontend Settings'
   )
   const desktop = Boolean(window.electron)
   let parameters = $state<ParameterTree>()
@@ -288,8 +295,9 @@
       if (mcpChanged) savedMcpSettings = mcpSettings(draft)
       if (!mcpChanged && !profileChanged) getModal(modalId)?.close()
       toastState.add({
-        message:
-          scope === 'backend'
+        message: programs
+          ? 'Programs applied. Save the workflow to keep them.'
+          : scope === 'backend'
             ? !desktop && workflowService.workflowProfileAvailable
               ? 'Workflow download requested with backend settings'
               : destination === 'workflow'
@@ -345,6 +353,13 @@
       <div class="dialog-body">
         <fieldset disabled={busy}>
           {@render children?.()}
+          {#if programs}
+            <p>
+              Use a host name from the backend, such as <code>local</code>.
+              Applying these settings can run registration commands. Only add
+              programs you trust.
+            </p>
+          {/if}
           {#if desktop && scope === 'backend' && workflowService.workflowProfileAvailable}
             <p>
               Save to workflow embeds these settings in the workflow.
@@ -418,11 +433,13 @@
             variant="action"
             onclick={() => saveConfiguration()}
             disabled={busy || disableSave || Boolean(conflict)}
-            >{connecting
-              ? 'Connect'
-              : onSaveWorkflow && workflowService.workflowProfileAvailable
-                ? 'Save to workflow'
-                : 'Save'}</Button
+            >{programs
+              ? 'Apply to workflow'
+              : connecting
+                ? 'Connect'
+                : onSaveWorkflow && workflowService.workflowProfileAvailable
+                  ? 'Save to workflow'
+                  : 'Save'}</Button
           >
         {:else}
           <Button onclick={importConfiguration} disabled={busy}

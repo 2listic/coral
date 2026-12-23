@@ -8,7 +8,7 @@ import type { TestInfo } from '@playwright/test'
 export async function startPythonBridge(
   info: TestInfo,
   origin: string,
-  editable = false
+  editable: boolean | 'workflow' = false
 ) {
   const host = '127.0.0.1'
   const listener = createServer()
@@ -21,6 +21,10 @@ export async function startPythonBridge(
   const profile = JSON.parse(
     await readFile('backend/examples/browser-demo.profile.json', 'utf8')
   )
+  if (editable === 'workflow') {
+    profile.Executables = {}
+    profile.Parameters = {}
+  }
   profile.runs_directory = info.outputPath('records')
   profile.Hosts.local.workdir = info.outputPath('work')
   profile.Hosts.local.rundir = info.outputPath('runs')
@@ -38,7 +42,11 @@ export async function startPythonBridge(
     'python3',
     [
       'backend/demo_http.py',
-      ...(editable ? ['--edit-demo-executable'] : []),
+      ...(editable === 'workflow'
+        ? ['--workflow-profiles']
+        : editable
+          ? ['--edit-demo-executable']
+          : []),
       '--origin',
       origin,
       '--published-port',

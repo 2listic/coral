@@ -1,3 +1,4 @@
+import { workflowProgramsSchema } from '../demo/workflowPrograms'
 import { carryRunOverrides } from '../dashboard/runOverrides'
 import { requireSettingsTarget } from '../../../protocol/workflowResponse'
 import { localPythonUrl } from '../../../protocol/workflowHttp'
@@ -133,7 +134,7 @@ let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
-let browserExchange: BrowserExchange | undefined
+let browserExchange = $state.raw<BrowserExchange>()
 // A different endpoint may publish exactly the same identity and digests.
 let backendSession = 0
 let selectionAttempt = 0
@@ -149,6 +150,11 @@ function requireSession(session: number) {
 }
 
 let browserProfile = $state<BackendSettingsDocument>()
+
+function programDraftRevision() {
+  // Local to the editor. Never sent as a backend configuration digest.
+  return String(backendSession) + '/' + documentAttempt
+}
 
 function workflowProfile(
   { id, version, plugin, plugins }: RegistryDocument['__backend'],
@@ -166,6 +172,8 @@ function workflowProfile(
 }
 
 function parameterBackend(context = graphStackState.getTopContext()) {
+  if (browserExchange && profileBlocked)
+    return { header: undefined, profile: undefined }
   const linked = context?.linkedBackend
   if (linked && 'error' in linked) throw new Error(linked.error)
   return {
@@ -203,11 +211,37 @@ export const workflowService = {
   },
   async openBrowserDocument(
     document: WireWorkflow,
-    attempt = ++documentAttempt
+    attempt = ++documentAttempt,
+    signal?: AbortSignal,
+    mode: 'activate' | 'import' | 'inspect' = 'activate'
   ) {
+    signal?.throwIfAborted()
     requireDocument(attempt)
     const profile =
       'registries' in document ? document.backend_configuration : undefined
+    const revision = graphHistoryState.revision
+    const generation = graphStackState.generation
+    const inspect =
+      mode === 'inspect' || (mode === 'import' && Boolean(profile))
+    // Discovery can launch registration commands. Check the saved signatures
+    // and graph locally before even asking the backend to describe a profile.
+    if (inspect && !('registries' in document))
+      throw new Error('Offline inspection requires a saved v1 workflow.')
+    if ('registries' in document && (inspect || profile)) {
+      const { checkBrowserDocument } = await import('../demo/browserResponse')
+      signal?.throwIfAborted()
+      requireDocument(attempt)
+      checkBrowserDocument(document)
+      const decoded = decodeDocument(document)
+      if (inspect) {
+        openSource = document
+        browserProfile = undefined
+        profileBlocked = true
+        clearRunSession()
+        setServiceRegistry(decoded.definitions ?? bundledEditorRegistry())
+        return decoded.network
+      }
+    }
     if (profile && 'path' in profile)
       throw new Error(
         'Export the workflow with its embedded backend configuration before opening it in the browser.'
@@ -219,18 +253,31 @@ export const workflowService = {
       throw new Error(
         'Embed linked workflows before opening them in the browser.'
       )
-    if (!profile && !browserProfile)
+    if (!profile && !browserProfile && !profileBlocked)
       return workflowService.openDocument(document)
 
     const next = await describeBrowserProfile(profile)
+    if (
+      profileBlocked &&
+      (revision !== graphHistoryState.revision ||
+        generation !== graphStackState.generation)
+    )
+      throw new Error('The active workflow changed.')
+    signal?.throwIfAborted()
     requireDocument(attempt)
     const canvas = canvasRegistry(next)
     // Decode before committing the new profile. Failed imports must keep the
     // old palette, run list and dashboard selection intact.
     const decoded = decodeDocument(document, canvas)
     openSource = 'registries' in document ? document : undefined
-    acceptRegistry(next, canvas)
+    // Bridges without configure must return an empty digest for every profile.
+    acceptRegistry(
+      next,
+      canvas,
+      JSON.stringify(profile) !== JSON.stringify(browserProfile)
+    )
     browserProfile = profile
+    profileBlocked = false
     return decoded.network
   },
   async saveBrowserProfile(
@@ -243,7 +290,7 @@ export const workflowService = {
     const revision = graphHistoryState.revision
     const session = backendSession
     const header = registry?.__backend
-    if (!workflowService.workflowProfileAvailable || !header)
+    if (profileBlocked || !workflowService.workflowProfileAvailable || !header)
       throw new Error('Workflow profiles are unavailable.')
     function checkCurrent() {
       requireSession(session)
@@ -253,10 +300,29 @@ export const workflowService = {
         revision !== graphHistoryState.revision
       )
         throw new Error('The active workflow changed. Reopen backend settings.')
-      if (digest !== registry?.__backend.configuration_digest)
+      if (
+        digest !==
+        (workflowService.workflowProgramsAvailable
+          ? programDraftRevision()
+          : registry?.__backend.configuration_digest)
+      )
         throw new Error('Backend settings changed. Reload them before saving.')
     }
     checkCurrent()
+    if (workflowService.workflowProgramsAvailable) {
+      assertConfiguration(configuration, workflowProgramsSchema)
+      const profile = workflowProfile(header, {
+        ...$state.snapshot(browserProfile?.configuration),
+        ...configuration,
+      })
+      const next = await describeBrowserProfile(profile)
+      checkCurrent()
+      const canvas = canvasRegistry(next)
+      workflowService.saveDocument(network, canvas)
+      acceptRegistry(next, canvas, true)
+      browserProfile = profile
+      return true
+    }
     assertConfiguration(configuration, header.configuration_schema)
     const profile = workflowProfile(header, configuration)
     const writer = await browserFileWriter(filename)
@@ -289,17 +355,32 @@ export const workflowService = {
   },
   saveBrowserDocument(network: WorkflowDocument, includeProfile: boolean) {
     const saved = workflowService.saveDocument(network)
+    if (profileBlocked) {
+      if (includeProfile && openSource?.backend_configuration)
+        saved.backend_configuration = structuredClone(
+          openSource.backend_configuration
+        )
+      else delete saved.backend_configuration
+      return saved
+    }
     const header = registry?.__backend
     if (!includeProfile) delete saved.backend_configuration
-    else if (browserProfile)
-      saved.backend_configuration = portableProfile(browserProfile)
-    else if (header?.workflow_configuration && header.configuration)
+    else if (browserProfile) {
+      // A permissions-only bridge has no installation catalog to reconstruct
+      // the program paths. Keep only the profile the user supplied.
+      saved.backend_configuration = header?.operations?.includes('configure')
+        ? portableProfile(browserProfile)
+        : $state.snapshot(browserProfile)
+    } else if (header?.workflow_configuration && header.configuration)
       saved.backend_configuration = portableProfile(
         workflowProfile(header, $state.snapshot(header.configuration))
       )
     return saved
   },
-  saveDocument(network: WorkflowDocument, selected = registry) {
+  saveDocument(
+    network: WorkflowDocument,
+    selected = browserExchange && profileBlocked ? undefined : registry
+  ) {
     const source = network[editorSource]
     const live =
       selected ?? (source ? bundledEditorRegistry() : editorRegistry())
@@ -465,6 +546,22 @@ export const workflowService = {
   get configurable() {
     return Boolean(
       registry?.__backend.configuration && this.operations.includes('configure')
+    )
+  },
+
+  get inspectingWorkflow() {
+    return Boolean(browserExchange && profileBlocked)
+  },
+
+  get workflowProgramsAvailable() {
+    const header = registry?.__backend
+    return Boolean(
+      browserExchange &&
+        !profileBlocked &&
+        !browserProfile?.portable &&
+        header?.id === 'orchestrator' &&
+        header.workflow_configuration &&
+        !header.operations?.includes('configure')
     )
   },
 
@@ -645,6 +742,7 @@ export const workflowService = {
     request: ExecutionRequest,
     checkCurrent?: () => void
   ): Promise<ExecutionReply> {
+    requireActiveWorkflow()
     checkCurrent?.()
     if (request.operation === 'configure' && request.validate_only) {
       // A check cannot activate a workflow profile or replace the live registry.
@@ -749,6 +847,7 @@ export const workflowService = {
     )
   },
   get operations() {
+    if (this.inspectingWorkflow) return []
     return registry?.__backend.operations ?? []
   },
   get parameterOperations() {
@@ -761,6 +860,7 @@ export const workflowService = {
   },
 
   get archive() {
+    if (this.inspectingWorkflow) return undefined
     const header = registry?.__backend
     return header?.workflow_locations?.length
       ? {
@@ -788,8 +888,12 @@ export const workflowService = {
   async readWorkflow(
     location_id: string,
     configuration_digest: string,
-    workflow_name: string
+    workflow_name: string,
+    signal?: AbortSignal
   ) {
+    const attempt = browserExchange
+      ? workflowService.beginBrowserImport()
+      : undefined
     const reply = await exchange({
       operation: 'read_workflow',
       location_id,
@@ -798,23 +902,25 @@ export const workflowService = {
     })
     if (reply.operation !== 'read_workflow')
       throw new Error('Expected the stored workflow')
-    return {
-      source: {
-        location_id,
-        configuration_digest,
-        name: reply.result.name,
-        revision: reply.result.revision,
-      },
-      network: await workflowService.openSavedDocument(reply.result.network, {
-        kind: 'archive',
-        source: {
-          location_id,
-          configuration_digest,
-          name: reply.result.name,
-          revision: reply.result.revision,
-        },
-      }),
+    signal?.throwIfAborted()
+    const source = {
+      location_id,
+      configuration_digest,
+      name: reply.result.name,
+      revision: reply.result.revision,
     }
+    const network = browserExchange
+      ? await workflowService.openBrowserDocument(
+          reply.result.network,
+          attempt,
+          signal,
+          'import'
+        )
+      : await workflowService.openSavedDocument(reply.result.network, {
+          kind: 'archive',
+          source,
+        })
+    return { source, network }
   },
 
   async writeWorkflow(
@@ -833,8 +939,9 @@ export const workflowService = {
       location_id,
       configuration_digest,
       workflow_name,
-      network:
-        association || linkedWorkflows.hasLinks
+      network: browserExchange
+        ? workflowService.saveBrowserDocument(network, true)
+        : association || linkedWorkflows.hasLinks
           ? workflowService.savePortableDocument(network, Boolean(association))
           : workflowService.saveDocument(network),
       expected_revision,
@@ -1036,6 +1143,17 @@ export const workflowService = {
   },
 
   getConfiguration() {
+    if (this.inspectingWorkflow) return
+    if (this.workflowProgramsAvailable) {
+      const { Executables = {}, Parameters = {} } =
+        $state.snapshot(browserProfile?.configuration) ?? {}
+      return {
+        parameters: { Executables, Parameters } as ParameterTree,
+        schema: workflowProgramsSchema,
+        digest: programDraftRevision(),
+        canCheck: false,
+      }
+    }
     const backend = registry?.__backend
     if (
       !backend?.configuration_digest ||
@@ -1491,20 +1609,31 @@ async function describeBrowserProfile(profile?: BackendSettingsDocument) {
   return reply.result
 }
 
+function requireActiveWorkflow() {
+  if (workflowService.inspectingWorkflow)
+    throw new Error('Activate the workflow before using the backend.')
+}
+
+function clearRunSession() {
+  backendSession++
+  runs = {}
+  unavailableStatus = {}
+  canvasRunState.clear()
+}
+
 function acceptRegistry(
   document: RegistryDocument,
-  canvas = canvasRegistry(document)
+  canvas = canvasRegistry(document),
+  profileChanged = false
 ) {
   if (
     registry &&
-    (registry.__backend.id !== document.__backend.id ||
+    (profileChanged ||
+      registry.__backend.id !== document.__backend.id ||
       registry.__backend.configuration_digest !==
         document.__backend.configuration_digest)
   ) {
-    backendSession++
-    runs = {}
-    unavailableStatus = {}
-    canvasRunState.clear()
+    clearRunSession()
   }
   registry = canvas
   const skipped = setServiceRegistry(
@@ -1716,6 +1845,7 @@ async function exchange(
   quiet = false
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
+    requireActiveWorkflow()
     const session = backendSession
     const transport = browserExchange
     const message = { ...request, version: executionVersion }

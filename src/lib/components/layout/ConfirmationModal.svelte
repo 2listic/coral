@@ -27,6 +27,12 @@
   onMount(() => {
     const handleKeydown = (event: KeyboardEvent) => {
       const modal = getModal(modalId)
+      if (
+        request?.details &&
+        event.target instanceof Element &&
+        event.target.closest('summary, button')
+      )
+        return
       if (event.key === 'Enter' && modal?.isVisible()) {
         event.preventDefault()
         respond('confirm')
@@ -49,6 +55,12 @@
       <h2>{request.title}</h2>
     {/if}
     <p>{request?.message}</p>
+    {#if request?.details}
+      <details>
+        <summary>{request.details.label}</summary>
+        <pre>{request.details.text}</pre>
+      </details>
+    {/if}
     <div class="confirmation-actions">
       <Button size="small" onclick={() => respond('cancel')}>
         {request?.cancelText ?? 'Cancel'}
@@ -94,6 +106,17 @@
 
   .confirmation-modal p {
     margin: 0.5rem 0;
+  }
+
+  details {
+    text-align: left;
+  }
+
+  pre {
+    max-height: 35vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .confirmation-actions {

@@ -95,7 +95,8 @@
             const result = await workflowService.readWorkflow(
               location,
               digest,
-              name
+              name,
+              controller.signal
             )
             if (request === sequence)
               await onOpen(result.network, result.source)
@@ -141,7 +142,22 @@
   }}
 >
   <form class="archive" onsubmit={submit}>
-    <h2>{mode === 'open' ? 'Import Remote Graph' : 'Save Remote Graph'}</h2>
+    <h2>
+      {window.electron
+        ? mode === 'open'
+          ? 'Import Remote Graph'
+          : 'Save Remote Graph'
+        : mode === 'open'
+          ? 'Open backend workflow'
+          : 'Save to backend'}
+    </h2>
+    {#if !window.electron}
+      <p>
+        These directories are on the connected backend. {mode === 'save'
+          ? 'The file includes any embedded workflow profile.'
+          : ''}
+      </p>
+    {/if}
     <label>
       Collection
       <select
