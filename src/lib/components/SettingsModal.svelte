@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
   import { confirmAction } from '../stores/confirmation.svelte'
   import { canvasActivityState } from '../stores/canvasActivity.svelte'
@@ -7,29 +8,93 @@
   import { getNodesSnapshot } from '../stores/nodes.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
-  import { assertConfiguration } from '../parameters/configurationSchema'
+  import {
+    assertConfiguration,
+    configurationProblems,
+    configurationRequiredBlanks,
+  } from '../parameters/configurationSchema'
   import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
   import type {
     ConfigurationSchema,
     ParameterTree,
   } from '../types/parameterTypes'
+  import type { ConfigurationValidation } from '../types/executionService'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
+  import ShortcutSettings from './ShortcutSettings.svelte'
+  import {
+    readShortcuts,
+    shortcutConflict,
+    shortcutSection,
+  } from '../shortcuts'
   import ParametersView from './ParametersView.svelte'
+  import ConfigurationError from './ConfigurationError.svelte'
   import Button from './layout/Button.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
 
-  let { modalId, scope }: { modalId: string; scope: 'backend' | 'frontend' } =
-    $props()
+  let {
+    modalId,
+    scope,
+    onSaveWorkflow,
+  }: {
+    modalId: string
+    scope: 'backend' | 'frontend'
+    onSaveWorkflow?: () => Promise<boolean>
+  } = $props()
   const title = $derived(
     scope === 'backend' ? 'Backend Settings' : 'Frontend Settings'
   )
   let parameters = $state<ParameterTree>()
+  let shortcuts = $state(readShortcuts())
+  const conflict = $derived(
+    scope === 'frontend' ? shortcutConflict(shortcuts) : undefined
+  )
+  // The shortcut section has a dedicated editor, outside the generic tree.
+  const frontendFields = {
+    ...frontendSettingsSchema,
+    properties: Object.fromEntries(
+      Object.entries(frontendSettingsSchema.properties).filter(
+        ([key]) => key !== 'Shortcuts'
+      )
+    ),
+  }
+  function loadFields(tree: ParameterTree) {
+    if (scope === 'frontend') {
+      shortcuts = readShortcuts(tree)
+      parameters = { ...tree }
+      delete parameters.Shortcuts
+    } else parameters = tree
+  }
   let configurationSchema = $state.raw<ConfigurationSchema>()
   let sectionRenames = $state<ConfigurationSectionRename[]>([])
   let backendRevision = ''
   let importedTarget: SettingsTarget | undefined
   let busy = $state(false)
-  let error = $state('')
+  let error = $state.raw<Error>()
+  let backendProfileFile = $state<string>()
+  let parametersView = $state<ReturnType<typeof ParametersView>>()
+  /** Set by a Save that found problems: from then on they follow the edits. */
+  let checkingDraft = $state(false)
+  let canCheck = $state(false)
+  let check = $state.raw<ConfigurationValidation>()
+  // The snapshot reads every field, so a value edited in place re-checks the draft.
+  const problems = $derived(
+    check?.problems ??
+      (checkingDraft && parameters
+        ? configurationProblems(
+            $state.snapshot(parameters),
+            configurationSchema
+          )
+        : [])
+  )
+  // Marked before any Save, so the user sees what is still to fill in.
+  const requiredBlanks = $derived(
+    parameters && configurationSchema
+      ? configurationRequiredBlanks(
+          configurationSchema,
+          $state.snapshot(parameters)
+        )
+      : []
+  )
 
   export async function open(draft?: SettingsDraft) {
     if (busy || (scope === 'backend' && !workflowService.getConfiguration()))
@@ -40,7 +105,7 @@
       try {
         applyDraft(draft)
       } catch (cause) {
-        error = cause instanceof Error ? cause.message : String(cause)
+        error = cause instanceof Error ? cause : new Error(String(cause))
       }
     }
   }
@@ -51,33 +116,73 @@
       scope === 'frontend' ? frontendSettingsSchema : undefined
     sectionRenames = []
     importedTarget = undefined
-    error = ''
+    error = undefined
+    checkingDraft = false
+    canCheck = false
+    check = undefined
     busy = true
     try {
       if (scope === 'frontend') {
-        parameters = await frontendSettingsState.getConfiguration()
+        loadFields(await frontendSettingsState.getConfiguration())
       } else {
         const configuration = workflowService.getConfiguration()
         if (!configuration) return
         sectionRenames = workflowService.getConfigurationSectionRenames()
         parameters = configuration.parameters
         configurationSchema = configuration.schema
+        canCheck = configuration.canCheck
         backendRevision = configuration.digest
+        backendProfileFile = await window.electron.workflow.backendProfileFile()
       }
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
   }
 
-  async function saveConfiguration() {
-    if (!parameters || busy) return
+  async function checkConfiguration() {
+    if (!parameters || busy || !canCheck) return
+    error = undefined
+    check = undefined
+    checkingDraft = true
     busy = true
-    error = ''
+    try {
+      if (!problems.length)
+        check = await workflowService.checkConfiguration(
+          $state.snapshot(parameters),
+          backendRevision,
+          importedTarget
+        )
+    } catch (cause) {
+      error = cause instanceof Error ? cause : new Error(String(cause))
+    } finally {
+      busy = false
+    }
+    await tick()
+    if (problems.length) parametersView?.showFirstProblem()
+  }
+
+  async function saveConfiguration(destination?: 'file' | 'workflow') {
+    if (!parameters || busy || conflict) return
+    error = undefined
+    // The backend checks the same schema: a draft that fails it stays here,
+    // with every problem beside its field.
+    if (
+      configurationProblems($state.snapshot(parameters), configurationSchema)
+        .length
+    ) {
+      checkingDraft = true
+      await tick()
+      parametersView?.showFirstProblem()
+      return
+    }
+    busy = true
     try {
       const draft = $state.snapshot(parameters)
+      let workflowSaved = false
       if (scope === 'frontend') {
+        draft.Shortcuts = shortcutSection(shortcuts)
         if (
           frontendSettingsState.changesBackend(draft) &&
           (getNodesSnapshot().length || graphStackState.canGoBack)
@@ -99,19 +204,30 @@
         )
       } else {
         await canvasActivityState.track('Saving backend settings', () =>
-          workflowService.configure(draft, backendRevision, importedTarget)
+          workflowService.configure(
+            draft,
+            backendRevision,
+            importedTarget,
+            destination
+          )
         )
+        if (destination === 'workflow')
+          workflowSaved = (await onSaveWorkflow?.()) ?? false
       }
       getModal(modalId)?.close()
       toastState.add({
         message:
           scope === 'backend'
-            ? 'Backend configuration saved'
+            ? destination === 'workflow'
+              ? workflowSaved
+                ? 'Backend settings saved with the workflow'
+                : 'Backend configuration attached. Save the workflow to keep it.'
+              : 'Backend configuration saved'
             : 'Frontend settings saved',
         type: 'success',
       })
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -119,13 +235,14 @@
 
   function applyDraft(draft: SettingsDraft) {
     assertConfiguration(draft.parameters, configurationSchema)
-    parameters = draft.parameters
+    check = undefined
+    loadFields(draft.parameters)
     importedTarget = draft.target
   }
 
   async function importConfiguration() {
     if (!parameters || busy) return
-    error = ''
+    error = undefined
     busy = true
     try {
       await canvasActivityState.track('Importing settings', async () => {
@@ -139,7 +256,7 @@
         }
       })
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {
       busy = false
     }
@@ -153,24 +270,51 @@
       <!-- A div scrolls: Chromium does not clip a scrolling fieldset inside a flex column. -->
       <div class="dialog-body">
         <fieldset disabled={busy}>
+          {#if scope === 'frontend'}
+            <ShortcutSettings bind:bindings={shortcuts} {conflict} />
+          {/if}
           <ParametersView
+            bind:this={parametersView}
             {parameters}
+            {problems}
+            {requiredBlanks}
+            completeRequiredEntries
             {sectionRenames}
-            {configurationSchema}
+            configurationSchema={scope === 'frontend'
+              ? frontendFields
+              : configurationSchema}
             typedAdditions={scope === 'backend'}
             declaredSettingsOnly={scope === 'frontend'}
-            onChange={(draft) => (parameters = draft)}
-            onEdit={() => {}}
+            onChange={(draft) => {
+              check = undefined
+              parameters = draft
+            }}
+            onEdit={() => (check = undefined)}
           />
         </fieldset>
       </div>
     {/if}
     {#if error}
-      <p role="alert">{error}</p>
+      <ConfigurationError {error} />
     {:else if busy && !parameters}
       <p role="status">Loading settings…</p>
     {/if}
     <div class="actions">
+      {#if check?.valid}
+        <p role="status">Configuration valid. No changes saved.</p>
+      {/if}
+      {#if problems.length}
+        <!-- Save stays enabled: the backend checks rules the schema cannot express. -->
+        <p class="problem-summary" aria-live="polite">
+          {problems.length === 1 ? '1 problem' : `${problems.length} problems`}
+          <button
+            type="button"
+            class="link-button"
+            onclick={() => parametersView?.showFirstProblem()}
+            >Show the first</button
+          >
+        </p>
+      {/if}
       <Button onclick={() => getModal(modalId)?.close()} disabled={busy}
         >Cancel</Button
       >
@@ -178,9 +322,31 @@
         <Button onclick={importConfiguration} disabled={busy}
           >Import from file</Button
         >
-        <Button variant="action" onclick={saveConfiguration} disabled={busy}
-          >Save</Button
-        >
+        {#if scope === 'frontend'}
+          <Button
+            variant="action"
+            onclick={() => saveConfiguration()}
+            disabled={busy || Boolean(conflict)}>Save</Button
+          >
+        {:else}
+          {#if canCheck}
+            <Button onclick={checkConfiguration} disabled={busy}>Check</Button>
+          {/if}
+          {#if backendProfileFile}
+            <Button
+              variant="action"
+              onclick={() => saveConfiguration('file')}
+              disabled={busy}>Save to backend settings</Button
+            >
+          {/if}
+          {#if workflowService.workflowProfileAvailable}
+            <Button
+              variant={backendProfileFile ? 'default' : 'action'}
+              onclick={() => saveConfiguration('workflow')}
+              disabled={busy}>Save to workflow</Button
+            >
+          {/if}
+        {/if}
       {/if}
     </div>
   </div>
@@ -215,7 +381,21 @@
   .actions {
     display: flex;
     justify-content: flex-end;
+    align-items: center;
     gap: 0.75rem;
     padding-top: 1rem;
+  }
+  .problem-summary {
+    margin: 0 auto 0 0;
+    color: var(--problem-color);
+  }
+  .link-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--link-color);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
 </style>

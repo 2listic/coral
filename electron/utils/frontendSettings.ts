@@ -9,6 +9,7 @@ import type {
   FrontendSettingsSave,
 } from '../../src/lib/types/frontendSettings.js'
 import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
+import { readShortcuts, shortcutConflict } from '../../src/lib/shortcuts.js'
 import store from './storage.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import {
@@ -80,6 +81,14 @@ export function registerFrontendSettings(appPath: string): void {
       '',
       'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
     ),
+    'Success notification duration (ms)': leaf(
+      '',
+      'Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
+    ),
+    'Error notification duration (ms)': leaf(
+      '',
+      'Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
+    ),
     'Activity animation': {
       ...leaf(
         'pulse',
@@ -115,11 +124,34 @@ export function registerFrontendSettings(appPath: string): void {
   const valid = ajv.compile<FrontendPreferences>(
     schema('desktop/frontend-settings.schema.json')
   )
+  const migrateNotificationDurations = (document: unknown) => {
+    if (!document || typeof document !== 'object' || Array.isArray(document))
+      return document
+
+    const updated = { ...(document as Record<string, unknown>) }
+    for (const kind of ['Success', 'Error'] as const) {
+      const oldName = `${kind} notification duration (s)` as const
+      const name = `${kind} notification duration (ms)` as const
+      if (!Object.hasOwn(updated, oldName)) continue
+      const previous = updated[oldName]
+      delete updated[oldName]
+      if (Object.hasOwn(updated, name)) continue
+
+      const seconds = (previous as Partial<ParameterLeaf> | null)?.value
+      const value = typeof seconds === 'string' && seconds !== ''
+        ? String(Number(seconds) * 1000)
+        : seconds
+      updated[name] = { ...defaults[name], value }
+    }
+    return updated
+  }
   const validate = (document: unknown) => {
     if (!valid(document))
       throw new Error(
         `Invalid frontend settings: ${ajv.errorsText(valid.errors)}`
       )
+    const conflict = shortcutConflict(readShortcuts(document))
+    if (conflict) throw new Error(conflict)
     for (const name of ['VTK visualizer URL', 'Project server URL'] as const) {
       const { value } = document[name]
       if (!value) continue
@@ -146,7 +178,9 @@ export function registerFrontendSettings(appPath: string): void {
   let active: BackendLaunch | undefined
   let warning: string | undefined
   try {
-    const supplied: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    const supplied = migrateNotificationDurations(
+      JSON.parse(readFileSync(path, 'utf8'))
+    )
     active = validate(supplied)
     preferences = { ...defaults, ...(supplied as FrontendPreferences) }
   } catch (error) {
@@ -172,7 +206,8 @@ export function registerFrontendSettings(appPath: string): void {
     configuration: preferences,
     warning,
   })
-  const save = async (document: unknown): Promise<FrontendSettingsSave> => {
+  const save = async (input: unknown): Promise<FrontendSettingsSave> => {
+    const document = migrateNotificationDurations(input)
     const launch = validate(document)
     const updated = { ...defaults, ...(document as FrontendPreferences) }
     const backendChanged = JSON.stringify(launch) !== JSON.stringify(active)
@@ -203,12 +238,12 @@ export function registerFrontendSettings(appPath: string): void {
       app.getPath('userData')
     )
     if (!selected) return null
-    const { document } = selected
+    const document = migrateNotificationDurations(selected.document)
     if (valid(document)) {
       validate(document)
       return { scope: 'frontend', parameters: { ...defaults, ...document } }
     }
-    return { scope: 'backend', ...service.importSettings(document) }
+    return { scope: 'backend', ...service.importSettings(selected.document) }
   })
   ipcMain.handle('frontend-settings:import', async (event) => {
     const selected = await pickSettingsFile(
@@ -217,8 +252,9 @@ export function registerFrontendSettings(appPath: string): void {
       app.getPath('userData')
     )
     if (!selected) return null
-    validate(selected.document)
-    return { ...defaults, ...(selected.document as FrontendPreferences) }
+    const document = migrateNotificationDurations(selected.document)
+    validate(document)
+    return { ...defaults, ...(document as FrontendPreferences) }
   })
   ipcMain.handle('frontend-settings:save', (_event, document: unknown) =>
     save(document)

@@ -1,4 +1,9 @@
-import { analyzeNetworkBoundary } from './networkNode'
+import {
+  embeddedRegistry,
+  definitionInRegistry,
+  filterValidNodes,
+} from '../registry/registryValidator'
+import { groupInterface } from './networkNode'
 /**
  * Conversion layer between the CORAL network protocol and the @xyflow canvas format.
  * All graph loading, saving, export, and validation passes through here.
@@ -11,16 +16,22 @@ import { analyzeNetworkBoundary } from './networkNode'
  *   Validation:       validateGraphData()
  */
 
-import { setEdges, setNodes, updateLastNodeId } from '../stores/nodes.svelte'
+import {
+  getEdgesSnapshot,
+  getNodesSnapshot,
+  setEdges,
+  setNodes,
+  updateLastNodeId,
+} from '../stores/nodes.svelte'
 import { graphStackState } from '../stores/graphStack.svelte'
 import {
   addNetworkNode,
-  getNetworkNodeDefinition,
   getNodeData,
   getRegistryBackend,
 } from '../stores/registryStore.svelte'
 import {
   acceptsSelection,
+  acceptsConnectionSource,
   selectionDomain,
   resolveInputArgument,
   resolveOutputTypeCandidates,
@@ -48,7 +59,7 @@ import { type Node, type Edge, Position } from '@xyflow/svelte'
 import { buildExportMeta } from './exportMeta'
 import { defaultNodePosition, topLeftNodePosition } from './nodePlacement'
 import {
-  handleIdToIndex,
+  portIndex,
   parameterHandlePath,
   protocolEdgeHandles,
 } from './handleIds'
@@ -59,6 +70,7 @@ import {
   normalizeParameterFile,
 } from '../parameters/parameterPorts'
 import { restoreSelectionParameter } from '../parameters/parameterFileFormat'
+import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
@@ -85,7 +97,7 @@ export const loadGraphFromProtocol = async (
   nodes: LeanNodes,
   edges: NetworkEdges
 ): Promise<string[]> => {
-  return loadNormalizedGraph(deriveMissingInterfaces(nodes), edges)
+  return loadNormalizedGraph(normalizeGroups(nodes), edges)
 }
 
 async function loadNormalizedGraph(
@@ -96,7 +108,7 @@ async function loadNormalizedGraph(
 
   // Resolve the new canvas before replacing the current workflow.
   const xyflowNodes = nodesFromProtocolToFlow(nodes)
-  const xyFlowEdges = edgesFromProtocolToFlow(edges)
+  const xyFlowEdges = edgesFromProtocolToFlow(edges, xyflowNodes)
 
   // Reset then load (ensures UI updates correctly)
   setNodes([])
@@ -129,14 +141,17 @@ export const importGraphFromProtocol = async (
   if (!graph?.workflow?.nodes || !graph.workflow.edges)
     validateGraphData(graph as Network)
   const cleanedGraph = removeQualifiedIds(graph)
-  cleanedGraph.workflow.nodes = deriveMissingInterfaces(
-    cleanedGraph.workflow.nodes
-  )
+  cleanedGraph.workflow.nodes = normalizeGroups(cleanedGraph.workflow.nodes)
   const [validEdges, invalidEdges] = validateGraphData(cleanedGraph)
   const registeredNetworkNodes = await loadNormalizedGraph(
     cleanedGraph.workflow.nodes,
     validEdges
   )
+  rememberWorkflowMetadata(graph)
+  return { invalidEdges, registeredNetworkNodes }
+}
+
+export function rememberWorkflowMetadata(graph: Network | QualifiedNetwork) {
   importedMetadata = {
     ...(graph[editorSource] && { [editorSource]: graph[editorSource] }),
     ...(graph.extensions && { extensions: graph.extensions }),
@@ -145,37 +160,84 @@ export const importGraphFromProtocol = async (
     }),
   }
   importedGeneration = graphStackState.generation
-  return { invalidEdges, registeredNetworkNodes }
 }
 
-/** Derive implicit boundaries bottom-up on reusable networks only. Explicit groups own their ports. */
-function deriveMissingInterfaces(nodes: LeanNodes): LeanNodes {
+export function snapshotCanvasWorkflow() {
+  return {
+    ...parseGraphWithQualifiedIds(getNodesSnapshot(), getEdgesSnapshot()),
+    version: 1 as const,
+  }
+}
+
+/** Canonical groups can be opened from their saved signatures without a live registry. */
+export function hasNativeGroup(
+  node: LeanNodes[string]
+): node is SubGraphNodeDefinition {
+  return (
+    isSubGraphNodeDefinition(node) &&
+    ((node.type === TypeField.CORAL_NETWORK && !node.group_bindings) ||
+      Object.values(node.value.workflow.nodes).some(hasNativeGroup))
+  )
+}
+
+/** Convert native CORAL networks at the import boundary. Named v1 groups
+ * already own their selected ports, including deliberately empty interfaces. */
+export function normalizeGroups(
+  nodes: LeanNodes,
+  definitionOf = getNodeData
+): LeanNodes {
   const resolved = { ...nodes }
   for (const [id, node] of Object.entries(nodes)) {
-    if (
-      !isSubGraphNodeDefinition(node) ||
-      node.type !== TypeField.CORAL_NETWORK ||
-      node.group_bindings
-    )
-      continue
+    if (!hasNativeGroup(node)) continue
     const workflow = node.value.workflow
-    const children = deriveMissingInterfaces(workflow.nodes)
+    const group = node.type === TypeField.CORAL_NETWORK
+    const childRegistry = !group && embeddedRegistry(definitionOf(node.type))
+    const definitions = childRegistry && filterValidNodes(childRegistry)[0]
+    const lookup = definitions
+      ? (type: string) => definitionInRegistry(definitions, type)
+      : definitionOf
+    const children = normalizeGroups(workflow.nodes, lookup)
     const value = { ...node.value, workflow: { ...workflow, nodes: children } }
-    if (node.arguments.length || node.inputs.length || node.outputs.length) {
+    if (!group || node.group_bindings) {
       resolved[id] = { ...node, value }
       continue
     }
-    const boundary = analyzeNetworkBoundary(
-      nodesFromProtocolToFlow(children, getNodeData),
-      edgesFromProtocolToFlow(workflow.edges)
+    const childNodes = nodesFromProtocolToFlow(children, lookup)
+    const boundary = groupInterface(
+      childNodes,
+      edgesFromProtocolToFlow(workflow.edges, childNodes)
     )
-    resolved[id] = {
-      ...node,
-      value,
-      arguments: boundary.argumentsArray,
-      inputs: boundary.inputsArray,
-      outputs: boundary.outputsArray,
+    // Keep positional parent handles on their original arguments if discovery
+    // has since added ports, e.g. a primitive's optional value input.
+    for (const direction of ['inputs', 'outputs'] as const) {
+      const remaining = boundary[direction].map((_, i) => i)
+      const order = (node[direction] ?? []).map((argument) => {
+        const previous = node.arguments?.[argument]
+        const match = remaining.findIndex((i) => {
+          const candidate = boundary.arguments[boundary[direction][i]]
+          return (
+            candidate.name === previous?.name &&
+            candidate.type === previous.type
+          )
+        })
+        if (match < 0 && node[direction].length !== boundary[direction].length)
+          throw new Error(
+            `Cannot resolve ${node.name} port ${previous?.name ?? argument} in the active registry.`
+          )
+        return remaining.splice(Math.max(0, match), 1)[0]
+      })
+      order.push(...remaining)
+      boundary[direction] = order.map((i) => boundary[direction][i])
+      boundary.group_bindings[direction] = order.map(
+        (i) => boundary.group_bindings[direction][i]
+      )
+      boundary.group_ports[direction] = order.map(
+        (i, index) =>
+          node.group_ports?.[direction][index] ??
+          boundary.group_ports[direction][i]
+      )
     }
+    resolved[id] = { ...node, value, ...boundary }
   }
   return resolved
 }
@@ -195,8 +257,6 @@ const addNetworkNodesFromGraph = async (
       isSubGraphNodeDefinition(node) &&
       node.type === TypeField.CORAL_NETWORK
     ) {
-      if (!node.group_bindings)
-        await addNetworkNodesFromGraph(node.value.workflow.nodes)
       await addNetworkNode(node.name, node)
       networkNodes.push(node.name)
     }
@@ -206,7 +266,8 @@ const addNetworkNodesFromGraph = async (
 
 /** Returns the registry definition used to resolve graph edge types. */
 const validationNodeData = (
-  node: LeanNodes[string]
+  node: LeanNodes[string],
+  definitionFor: typeof getNodeData
 ): StandardNodeDefinition | SubGraphNodeDefinition => {
   if (isSubGraphNodeDefinition(node)) {
     if (
@@ -215,7 +276,7 @@ const validationNodeData = (
     ) {
       return node
     }
-    const definition = getNodeData(node.type)
+    const definition = definitionFor(node.type)
     const instance = withInstanceFilePorts(definition, node)
     return {
       ...instance,
@@ -226,7 +287,7 @@ const validationNodeData = (
   }
 
   return {
-    ...withInstanceFilePorts(getNodeData(node.type), node),
+    ...withInstanceFilePorts(definitionFor(node.type), node),
     ...('run_when' in node && node.run_when && { run_when: node.run_when }),
     ...(node.base !== undefined && { base: node.base }),
     ...(node.bases !== undefined && { bases: [...node.bases] }),
@@ -242,6 +303,46 @@ const validationNodeData = (
   }
 }
 
+/** A group can expose a pass-through fed by a concrete type inside the group. */
+export function groupOutputTypeCandidates(
+  data: NodeDefinitions,
+  outputHandle: number,
+  definitionFor?: typeof getNodeData
+): string[] {
+  if (!isSubGraphNodeDefinition(data)) return []
+  const endpoint = data.group_bindings?.outputs[outputHandle]
+  if (!endpoint) return []
+  const { nodes, edges } = data.value.workflow
+  const entries = Object.entries(nodes)
+  const binding = entries.find(
+    ([id, node]) => (node.stable_id ?? id) === endpoint.node
+  )
+  if (!binding) return []
+
+  const lookup = definitionFor ?? getNodeData
+  const definitions = Object.fromEntries(
+    entries.map(([id, node]) => [id, validationNodeData(node, lookup)])
+  )
+  const [id] = binding
+  const child = definitions[id]
+  const index = child.outputs.findIndex((argument, position) => {
+    const portId = isSubGraphNodeDefinition(child)
+      ? child.group_ports?.outputs[position]
+      : undefined
+    const port = child.arguments[argument]
+    return (
+      (portId ??
+        (argument === SELF
+          ? 'self'
+          : (port?.port_id ?? port?.name ?? `arg-${argument}`))) ===
+      endpoint.port
+    )
+  })
+  return index < 0
+    ? []
+    : protocolOutputTypeCandidates(edges, definitions, id, index, lookup)
+}
+
 /**
  * Resolves all types that can leave a protocol output, following the concrete
  * source of a pass-through argument when that source is already connected.
@@ -249,8 +350,9 @@ const validationNodeData = (
 const protocolOutputTypeCandidates = (
   edges: NetworkEdges,
   nodeDataById: Record<string, StandardNodeDefinition | SubGraphNodeDefinition>,
-  nodeId: number,
+  nodeId: string | number,
   outputHandle: number,
+  definitionFor: typeof getNodeData,
   resolving = new Set<string>()
 ): string[] => {
   const data = nodeDataById[String(nodeId)]
@@ -270,7 +372,9 @@ const protocolOutputTypeCandidates = (
     if (argument?.connection_type === ConnectionType.PASSTHROUGH) {
       const inputHandle = data.inputs?.indexOf(outputIndex) ?? -1
       const upstream = Object.values(edges).find(
-        (edge) => edge.target === nodeId && edge.target_input === inputHandle
+        (edge) =>
+          String(edge.target) === String(nodeId) &&
+          edge.target_input === inputHandle
       )
       if (upstream?.source_output != null) {
         upstreamTypes = protocolOutputTypeCandidates(
@@ -278,13 +382,19 @@ const protocolOutputTypeCandidates = (
           nodeDataById,
           upstream.source,
           upstream.source_output,
+          definitionFor,
           new Set(resolving).add(key)
         )
       }
     }
   }
 
-  return resolveOutputTypeCandidates(data, outputHandle, upstreamTypes)
+  return [
+    ...new Set([
+      ...resolveOutputTypeCandidates(data, outputHandle, upstreamTypes),
+      ...groupOutputTypeCandidates(data, outputHandle, definitionFor),
+    ]),
+  ]
 }
 
 /**
@@ -330,12 +440,7 @@ const mergeNodeData = (
   protocolNode: LeanNodes[string],
   definitionOf?: typeof getNodeData
 ) => {
-  if (
-    isSubGraphNodeDefinition(protocolNode) &&
-    (protocolNode.type !== TypeField.CORAL_NETWORK ||
-      definitionOf ||
-      protocolNode.group_bindings)
-  ) {
+  if (isSubGraphNodeDefinition(protocolNode)) {
     if (
       protocolNode.type !== TypeField.CORAL_NETWORK &&
       protocolNode.type !== TypeField.CORAL_BACKEND_NETWORK
@@ -353,17 +458,6 @@ const mergeNodeData = (
       }
     }
     return protocolNode
-  }
-  if (protocolNode.type === TypeField.CORAL_NETWORK) {
-    // Network nodes: fetch by name, remove value, copy position
-    const storeNodeData = getNetworkNodeDefinition(
-      (protocolNode as SubGraphNodeDefinition).name
-    )
-    const { value, ...storeNodeDataWithoutValue } = storeNodeData
-    return {
-      ...storeNodeDataWithoutValue,
-      position: protocolNode.position,
-    }
   } else {
     // Regular nodes: fetch by type, copy position/name/value (instance-specific)
     const storeNodeData = (definitionOf ?? getNodeData)(protocolNode.type)
@@ -425,11 +519,20 @@ const mergeNodeData = (
  * @param {Object.<string, NetworkEdge>} edges - Dictionary of edges keyed by edge ID
  * @returns {Edge[]} Array of edges formatted for the flow editor
  */
-export const edgesFromProtocolToFlow = (edges: {
-  [id: string]: NetworkEdge
-}): Edge[] => {
+export const edgesFromProtocolToFlow = (
+  edges: {
+    [id: string]: NetworkEdge
+  },
+  nodes: Node[]
+): Edge[] => {
+  const definitions = Object.fromEntries(
+    nodes.map(({ id, data }) => [id, data as NodeDefinitions])
+  )
   return Object.values(edges).map((edge) => {
-    const { sourceHandle, targetHandle } = protocolEdgeHandles(edge)
+    const { sourceHandle, targetHandle } = protocolEdgeHandles(
+      edge,
+      definitions
+    )
     return {
       id: `xy-edge__${edge.source}${sourceHandle}-${edge.target}${targetHandle}`,
       source: edge.source.toString(),
@@ -443,12 +546,14 @@ export const edgesFromProtocolToFlow = (edges: {
 /**
  * Validates workflow data from a graph object and returns valid and invalid edges,
  * where invalid edges are those that connect incompatible output to input types
- * @param {Network} graphData - The graph data object to validate
+ * @param graphData - The graph data object to validate
+ * @param definitionFor - Resolves node definitions in the graph being validated
  * @throws {Error} If graph data is invalid or missing required fields
  * @returns {Array} Tuple containing [validEdges, invalidEdges]
  */
 export const validateGraphData = (
-  graphData: Network
+  graphData: Pick<Network, 'workflow'>,
+  definitionFor = getNodeData
 ): [
   { [id: string]: NetworkEdge },
   Array<{ edgeId: string; edge: NetworkEdge; error: string }>,
@@ -481,7 +586,7 @@ export const validateGraphData = (
     StandardNodeDefinition | SubGraphNodeDefinition
   > = {}
   for (const [nodeId, node] of Object.entries(nodes)) {
-    nodeDataById[nodeId] = validationNodeData(node)
+    nodeDataById[nodeId] = validationNodeData(node, definitionFor)
   }
 
   Object.entries(edges).forEach(([edgeId, edge]) => {
@@ -520,7 +625,8 @@ export const validateGraphData = (
             edges,
             nodeDataById,
             edge.source,
-            edge.source_output
+            edge.source_output,
+            definitionFor
           )
     const sourceOutputType = sourceOutputTypes[0] ?? null
     if (sourceOutputType == null) {
@@ -544,10 +650,42 @@ export const validateGraphData = (
     }
 
     // Only ordinary ports and native parameter files allow widening.
-    const exact = isConfigurationInput(targetNodeData, edge.target_handle)
-    const handles = protocolEdgeHandles(edge)
-    const offered = selectionDomain(sourceNodeData, handles.sourceHandle)
-    const accepted = selectionDomain(targetNodeData, handles.targetHandle)
+    const handles = protocolEdgeHandles(edge, nodeDataById)
+    const exact = isConfigurationInput(targetNodeData, handles.targetHandle)
+    if (
+      exact &&
+      isSubGraphNodeDefinition(targetNodeData) &&
+      targetNodeData.group_bindings &&
+      !acceptsConnectionSource(
+        { data: sourceNodeData, handle: handles.sourceHandle },
+        { data: targetNodeData, handle: handles.targetHandle },
+        () =>
+          isSubGraphNodeDefinition(sourceNodeData) &&
+          isSubnetworkParameterOutput(
+            sourceNodeData,
+            handles.sourceHandle,
+            definitionFor
+          ),
+        definitionFor
+      )
+    ) {
+      invalidEdges.push({
+        edgeId,
+        edge,
+        error: `Edge ${edgeId}: incompatible source for group configuration input`,
+      })
+      return
+    }
+    const offered = selectionDomain(
+      sourceNodeData,
+      handles.sourceHandle,
+      'outputs'
+    )
+    const accepted = selectionDomain(
+      targetNodeData,
+      handles.targetHandle,
+      'inputs'
+    )
     if (
       accepted
         ? !acceptsSelection(offered, accepted)
@@ -624,10 +762,6 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
     const data = obj.data as NodeDefinitions
 
     if (isSubGraphNodeDefinition(data)) {
-      // Backend instances own their workflow. Legacy groups use the saved node library.
-      const networkNodeData = data.value
-        ? data
-        : getNetworkNodeDefinition(data.name)
       acc[obj.id] = {
         type: data.type,
         node_type: data.node_type,
@@ -640,7 +774,7 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
         arguments: data.arguments,
         inputs: data.inputs,
         outputs: data.outputs,
-        value: networkNodeData.value,
+        value: data.value,
         ...(data.configuration && { configuration: data.configuration }),
         ...(data.run_when && { run_when: data.run_when }),
         position: topLeftNodePosition(obj),
@@ -688,16 +822,32 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
     return acc
   }, {})
 
+  const definitions = new Map(
+    concreteNodes.map(({ id, data }) => [id, data as NodeDefinitions])
+  )
   const edgesGraph = edges.reduce<NetworkEdges>((acc, obj, index) => {
     const sourceHandle = obj.sourceHandle as string
     const targetHandle = obj.targetHandle as string
-    const sourceOutput = handleIdToIndex(sourceHandle)
-    const targetInput = handleIdToIndex(targetHandle)
+    const sourceOutput = portIndex(
+      definitions.get(obj.source)!,
+      'outputs',
+      sourceHandle
+    )
+    const targetInput = portIndex(
+      definitions.get(obj.target)!,
+      'inputs',
+      targetHandle
+    )
+    if (
+      (sourceOutput < 0 && !parameterHandlePath(sourceHandle)) ||
+      (targetInput < 0 && !parameterHandlePath(targetHandle))
+    )
+      throw new Error(`Unknown endpoint in ${obj.id}.`)
     acc[index] = {
       source: parseInt(obj.source),
       target: parseInt(obj.target),
-      ...(Number.isNaN(sourceOutput) ? {} : { source_output: sourceOutput }),
-      ...(Number.isNaN(targetInput) ? {} : { target_input: targetInput }),
+      ...(sourceOutput < 0 ? {} : { source_output: sourceOutput }),
+      ...(targetInput < 0 ? {} : { target_input: targetInput }),
       ...(parameterHandlePath(sourceHandle)
         ? { source_handle: sourceHandle }
         : {}),

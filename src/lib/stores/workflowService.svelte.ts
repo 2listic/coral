@@ -1,9 +1,18 @@
 import { pendingSubmit } from './pendingSubmit'
+import { linkedWorkflows } from './linkedWorkflows.svelte'
+import { snapshotRootWorkflow } from './graphNavigation.svelte'
+import {
+  asLinkedDocument,
+  compactWorkflow,
+  hasWorkflowLinks,
+} from '../../../protocol/linkedWorkflows'
+import { chooseAction, confirmAction } from './confirmation.svelte'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   editorDefinitions,
+  editorScopes,
   editorSource,
   openWorkflow,
   saveWorkflow,
@@ -15,21 +24,35 @@ import {
 } from './registryStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
-import { graphStackState } from './graphStack.svelte'
+import { graphHistoryState, graphStackState } from './graphStack.svelte'
 import { setEdges, setNodes, updateLastNodeId } from './nodes.svelte'
 import { parameterNodeEditorState } from './parameterNodeEditor.svelte'
 import { canvasActivityState } from './canvasActivity.svelte'
 import { canvasRunState } from './canvasRun.svelte'
+import {
+  edgesFromProtocolToFlow,
+  nodesFromProtocolToFlow,
+  rememberWorkflowMetadata,
+  validateGraphData,
+} from '../graph/graphParser'
 import type { ParameterTree } from '../types/parameterTypes'
 import {
   isSubGraphNodeDefinition,
   type StandardNodeDefinition,
+  type Network,
   type LeanNodes,
 } from '../types/nodeTypes'
-import type { SettingsTarget } from '../types/settingsFile'
+import type {
+  BackendSettingsDocument,
+  SettingsTarget,
+} from '../types/settingsFile'
 import {
   executionVersion,
   WorkflowRequestError,
+  type BackendAssociation,
+  type LocalWorkflowTarget,
+  type SavedWorkflowOrigin,
+  type WorkflowProfile,
   type FileConnections,
   type ResolvedFiles,
   type ParameterSource,
@@ -69,10 +92,44 @@ const pendingFileRequests = new Map<string, Promise<ResolvedFiles>>()
 
 let enabled = $state(false)
 let openSource: Extract<WireWorkflow, { registries: unknown }> | undefined
+let association = $state.raw<BackendAssociation>()
+let attachedProfile: WorkflowProfile | undefined
+let profileBlocked = $state(false)
 let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
+
+function parameterBackend() {
+  const linked = graphStackState.getTopContext()?.linkedBackend
+  if (linked && 'error' in linked) throw new Error(linked.error)
+  return {
+    header: (linked?.registry ?? registry)?.__backend,
+    profile: linked && $state.snapshot(linked.document),
+  }
+}
+
+function portableProfile(
+  document: BackendSettingsDocument
+): BackendSettingsDocument {
+  if (document.backend.id !== 'orchestrator') return document
+  const configuration = JSON.parse(
+    JSON.stringify(document.configuration)
+  ) as ParameterTree
+  delete configuration.runs_directory
+  delete configuration.Hosts
+  for (const [section, fields] of [
+    ['Executables', ['binary', 'plugin', 'environment']],
+    ['Parameters', ['template']],
+  ] as const) {
+    for (const entry of Object.values(configuration[section] ?? {})) {
+      if (entry && typeof entry === 'object')
+        for (const field of fields)
+          delete (entry as Record<string, unknown>)[field]
+    }
+  }
+  return { ...document, portable: true, configuration }
+}
 
 export const workflowService = {
   saveDocument(network: WorkflowDocument) {
@@ -83,9 +140,211 @@ export const workflowService = {
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Saved signatures can include nested metadata from the reactive registry.
     return JSON.parse(
-      JSON.stringify(saveWorkflow(network, definitions))
+      JSON.stringify({
+        ...saveWorkflow(network, definitions),
+        ...(association && { backend_configuration: association }),
+      })
     ) as SavedWorkflow
   },
+  async openSavedDocument(
+    document: WireWorkflow,
+    origin?: SavedWorkflowOrigin
+  ) {
+    await linkedWorkflows.sync()
+    const saved =
+      'registries' in document ? document.backend_configuration : undefined
+    const base = origin?.kind === 'local' ? origin.source : undefined
+    let selected: WorkflowProfile | undefined
+    let blocked = false
+    let useDesktop = false
+    if (saved) {
+      let locate = false
+      for (;;) {
+        let diagnostic = ''
+        try {
+          const candidate = await window.electron.workflow.inspectProfile(
+            saved,
+            base && { directory: base.directory, fileName: base.fileName },
+            locate
+          )
+          if (
+            candidate &&
+            (!('digest' in saved) ||
+              candidate.registry.__backend.configuration_digest ===
+                saved.digest ||
+              (await confirmAction({
+                title: 'Backend profile changed',
+                message:
+                  'The current profile differs from the configuration saved with this workflow.',
+                confirmText: 'Use updated profile',
+                cancelText: 'Other options',
+              })))
+          ) {
+            selected = candidate
+            break
+          }
+          diagnostic = 'The saved backend profile was not selected.'
+        } catch (error) {
+          diagnostic = error instanceof Error ? error.message : String(error)
+        }
+        const choice = await chooseAction({
+          title: 'Resolve workflow backend profile',
+          message: diagnostic,
+          confirmText: 'Locate profile',
+          alternativeText: 'Open for inspection',
+          cancelText: 'Other options',
+        })
+        if (choice === 'confirm') {
+          locate = true
+          continue
+        }
+        if (choice === 'alternative') {
+          blocked = true
+          break
+        }
+        useDesktop = await confirmAction({
+          title: 'Use the desktop backend?',
+          message:
+            'Coral will check the workflow against the desktop backend before execution.',
+          confirmText: 'Use desktop backend',
+          cancelText: 'Cancel opening',
+        })
+        if (!useDesktop) throw new Error('Opening workflow cancelled.')
+        break
+      }
+    }
+    const previous = attachedProfile
+    const previousBlocked = profileBlocked
+    let updated = false
+    try {
+      if (saved || previous || previousBlocked) {
+        const next = await window.electron.workflow.activateProfile(
+          selected?.document,
+          blocked
+        )
+        updated = true
+        if (next) acceptRegistry(next)
+      }
+      if (
+        'registries' in document &&
+        hasWorkflowLinks(asLinkedDocument(document).workflow)
+      ) {
+        document = await window.electron.workflow.resolveLinks(
+          document,
+          base && { directory: base.directory, fileName: base.fileName }
+        )
+        workflowService.validateLinkedDocument(document)
+      }
+      const network = await migrateGraph(document)
+      if (useDesktop && saved) {
+        const { id, plugin, version, plugins } = saved.backend
+        const effective = registry?.__backend
+        if (
+          !effective ||
+          id !== effective.id ||
+          plugin !== effective.plugin ||
+          (version !== undefined && version !== effective.version) ||
+          plugins?.some(
+            (required) =>
+              !effective.plugins?.some(
+                (candidate) =>
+                  candidate.id === required.id &&
+                  (required.version === undefined ||
+                    candidate.version === required.version)
+              )
+          )
+        )
+          throw new Error(
+            'The desktop backend does not match the workflow profile identity.'
+          )
+      }
+      association = useDesktop
+        ? undefined
+        : selected && saved && 'path' in saved
+          ? {
+              ...saved,
+              digest: selected.registry.__backend.configuration_digest,
+            }
+          : saved
+      attachedProfile = selected
+      profileBlocked = blocked
+      return network
+    } catch (error) {
+      if (updated) {
+        const next = await window.electron.workflow.activateProfile(
+          previous?.document,
+          previousBlocked
+        )
+        if (next) acceptRegistry(next)
+      }
+      throw error
+    }
+  },
+
+  get unresolvedWorkflowProfile() {
+    return profileBlocked
+  },
+
+  get workflowProfileAvailable() {
+    return Boolean(registry?.__backend.workflow_configuration)
+  },
+
+  async saveLocalDocument(
+    network: WorkflowDocument,
+    target: LocalWorkflowTarget,
+    retainLinks = true
+  ) {
+    const document = workflowService.saveDocument(network)
+    if (attachedProfile?.file) {
+      document.backend_configuration = {
+        path: await window.electron.workflow.relativeFile(
+          target,
+          attachedProfile.file
+        ),
+        backend: attachedProfile.document.backend,
+        digest: attachedProfile.registry.__backend.configuration_digest,
+      }
+    }
+    return retainLinks ? linkedWorkflows.forSave(document, target) : document
+  },
+
+  savePortableDocument(
+    network: WorkflowDocument,
+    includeProfile = true,
+    saved?: SavedWorkflow
+  ) {
+    const document = asLinkedDocument(
+      saved ?? workflowService.saveDocument(network)
+    )
+    document.workflow = compactWorkflow(document.workflow, () => undefined)
+    if (!includeProfile) return document
+    if (attachedProfile)
+      document.backend_configuration = portableProfile(attachedProfile.document)
+    else if (
+      !profileBlocked &&
+      registry?.__backend.workflow_configuration &&
+      registry.__backend.configuration
+    ) {
+      const { id, plugin, version, plugins } = $state.snapshot(
+        registry.__backend
+      )
+      const configuration = $state.snapshot(registry.__backend.configuration)
+      document.backend_configuration = portableProfile({
+        backend: {
+          id,
+          ...(plugin && { plugin }),
+          ...(version && { version }),
+          ...(plugins && { plugins }),
+        },
+        configuration,
+      })
+    } else if (profileBlocked)
+      throw new Error(
+        'Resolve the workflow profile before exporting a self-contained workflow.'
+      )
+    return document
+  },
+
   openDocument(document: WireWorkflow) {
     if (!('registries' in document)) {
       assertWorkflowConfigurations(
@@ -105,6 +364,41 @@ export const workflowService = {
     setServiceRegistry(definitions)
     openSource = document
     return { ...network, [editorSource]: document }
+  },
+  validateLinkedDocument(document: SavedWorkflow) {
+    const definitions = editorDefinitions(
+      document,
+      registry ?? bundledEditorRegistry()
+    )
+    const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    // Parent wiring is checked against the new groups before replacing the canvas.
+    validateLinkedNetwork(network, definitions)
+    return network
+  },
+
+  applyDesktopDocument(document: SavedWorkflow, checkpoint = true) {
+    const definitions = editorDefinitions(
+      document,
+      registry ?? bundledEditorRegistry()
+    )
+    const { network } = openWorkflow(document, definitions, true)
+    assertWorkflowConfigurations(network.workflow.nodes, definitions)
+    const nodes = nodesFromProtocolToFlow(
+      network.workflow.nodes,
+      (type) => definitions[type] as StandardNodeDefinition
+    )
+    const edges = edgesFromProtocolToFlow(network.workflow.edges, nodes)
+    if (checkpoint) graphHistoryState.checkpoint()
+    setServiceRegistry(definitions)
+    openSource = document
+    setNodes(nodes)
+    setEdges(edges)
+    updateLastNodeId()
+    rememberWorkflowMetadata({
+      ...network,
+      [editorSource]: document,
+    } as Network)
   },
   get paletteLoading() {
     return paletteLoading
@@ -128,6 +422,14 @@ export const workflowService = {
   },
   get operations() {
     return registry?.__backend.operations ?? []
+  },
+  get parameterOperations() {
+    const linked = graphStackState.getTopContext()?.linkedBackend
+    return linked
+      ? 'registry' in linked
+        ? (linked.registry.__backend.operations ?? [])
+        : []
+      : this.operations
   },
 
   get archive() {
@@ -171,7 +473,15 @@ export const workflowService = {
         name: reply.result.name,
         revision: reply.result.revision,
       },
-      network: await migrateGraph(reply.result.network),
+      network: await workflowService.openSavedDocument(reply.result.network, {
+        kind: 'archive',
+        source: {
+          location_id,
+          configuration_digest,
+          name: reply.result.name,
+          revision: reply.result.revision,
+        },
+      }),
     }
   },
 
@@ -182,12 +492,19 @@ export const workflowService = {
     network: WorkflowDocument,
     expected_revision: string | null
   ): Promise<WorkflowSource> {
+    if (linkedWorkflows.hasLinks) {
+      await linkedWorkflows.sync()
+      network = { ...snapshotRootWorkflow(), extensions: network.extensions }
+    }
     const reply = await exchange({
       operation: 'write_workflow',
       location_id,
       configuration_digest,
       workflow_name,
-      network: workflowService.saveDocument(network),
+      network:
+        association || linkedWorkflows.hasLinks
+          ? workflowService.savePortableDocument(network, Boolean(association))
+          : workflowService.saveDocument(network),
       expected_revision,
     })
     if (reply.operation !== 'write_workflow')
@@ -196,17 +513,18 @@ export const workflowService = {
   },
 
   async resolveFiles(target_type: string, connections: FileConnections) {
-    if (!registry?.__backend.operations?.includes('resolve_files')) return
+    const { header, profile } = parameterBackend()
+    if (!header?.operations?.includes('resolve_files')) return
     const request = {
       operation: 'resolve_files' as const,
       target_type,
       connections,
-      configuration_digest: registry.__backend.configuration_digest,
+      configuration_digest: header.configuration_digest,
     }
-    const key = JSON.stringify([registry.__backend.id, request])
+    const key = JSON.stringify([header.id, request])
     const pending = pendingFileRequests.get(key)
     if (pending) return pending
-    const response = exchange(request)
+    const response = exchange(request, undefined, profile)
       .then((reply) => {
         if (reply.operation !== 'resolve_files')
           throw new Error('Expected connected file information')
@@ -218,33 +536,45 @@ export const workflowService = {
   },
 
   async readParameters(target_type: string, resource_id: string) {
-    if (!registry)
+    const { header, profile } = parameterBackend()
+    if (!header)
       throw new Error('Sync a backend that supports parameters before editing')
     const source = {
       target_type,
       resource_id,
-      configuration_digest: registry.__backend.configuration_digest,
+      configuration_digest: header.configuration_digest,
     }
-    const reply = await exchange({
-      operation: 'read_parameters',
-      ...source,
-    })
+    const reply = await exchange(
+      { operation: 'read_parameters', ...source },
+      undefined,
+      profile
+    )
     if (reply.operation !== 'read_parameters')
       throw new Error('Expected a parameter tree')
-    return { source, ...reply.result }
+    return {
+      source,
+      profile,
+      writable: header.operations?.includes('write_parameters') ?? false,
+      ...reply.result,
+    }
   },
 
   async writeParameters(
     source: ParameterSource,
     reference: ParameterRevision,
-    parameters: ParameterTree
+    parameters: ParameterTree,
+    profile?: BackendSettingsDocument
   ) {
-    const reply = await exchange({
-      operation: 'write_parameters',
-      ...source,
-      parameters,
-      expected_revision: reference.revision,
-    })
+    const reply = await exchange(
+      {
+        operation: 'write_parameters',
+        ...source,
+        parameters,
+        expected_revision: reference.revision,
+      },
+      undefined,
+      profile
+    )
     if (reply.operation !== 'write_parameters')
       throw new Error('Expected the saved parameter revision')
     return reply.result
@@ -289,6 +619,9 @@ export const workflowService = {
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
     if (backendChanged) {
       openSource = undefined
+      association = undefined
+      attachedProfile = undefined
+      profileBlocked = false
       paletteLoading = false
       runs = {}
       unavailableStatus = {}
@@ -327,6 +660,7 @@ export const workflowService = {
       parameters: $state.snapshot(backend.configuration),
       schema: $state.snapshot(backend.configuration_schema),
       digest: backend.configuration_digest,
+      canCheck: backend.features?.includes('configure_validation') === true,
     }
   },
 
@@ -335,23 +669,108 @@ export const workflowService = {
     return rules ? $state.snapshot(rules) : []
   },
 
-  async configure(
+  async checkConfiguration(
     configuration: ParameterTree,
     configuration_digest: string,
     target?: SettingsTarget
   ) {
-    assertConfiguration(configuration, registry?.__backend.configuration_schema)
+    const current = this.getConfiguration()
+    if (!current?.canCheck || configuration_digest !== current.digest)
+      throw new Error('Backend settings changed. Reload them before checking.')
     const reply = await exchange(
       {
         operation: 'configure',
         configuration,
         configuration_digest,
+        validate_only: true,
       },
       target
     )
-    if (reply.operation !== 'configure')
-      throw new Error('Expected the updated backend registry')
-    acceptRegistry(reply.result)
+    if (reply.operation !== 'configure' || '__backend' in reply.result)
+      throw new Error('Expected the backend configuration check result')
+    return reply.result
+  },
+
+  async configure(
+    configuration: ParameterTree,
+    configuration_digest: string,
+    target?: SettingsTarget,
+    destination?: 'file' | 'workflow'
+  ) {
+    assertConfiguration(configuration, registry?.__backend.configuration_schema)
+    const header = registry?.__backend
+    if (configuration_digest !== header?.configuration_digest)
+      throw new WorkflowRequestError({
+        code: 'stale_configuration',
+        message: 'Backend settings changed. Reload them before saving.',
+      })
+    const file = await window.electron.workflow.backendProfileFile()
+    if (!file || destination === 'workflow') {
+      if (!header?.workflow_configuration)
+        throw new Error('Workflow profiles are unavailable.')
+      const { id, plugin, version, plugins } = header
+      const document: BackendSettingsDocument = {
+        backend: target ?? {
+          id,
+          ...(plugin && { plugin }),
+          ...(version && { version }),
+          ...(plugins && { plugins }),
+        },
+        configuration,
+      }
+      const next = await window.electron.workflow.activateProfile(document)
+      if (!next) throw new Error('Could not activate the workflow profile.')
+      association = document
+      attachedProfile = { document, registry: next }
+      profileBlocked = false
+      acceptRegistry(next)
+      return next
+    }
+    if (association) {
+      const next = await window.electron.workflow.activateProfile()
+      if (next) configuration_digest = next.__backend.configuration_digest
+    }
+    try {
+      const reply = await exchange(
+        { operation: 'configure', configuration, configuration_digest },
+        target
+      )
+      if (reply.operation !== 'configure' || !('__backend' in reply.result))
+        throw new Error('Expected the updated backend registry')
+      association = undefined
+      attachedProfile = undefined
+      profileBlocked = false
+      if (reply.result.__backend.workflow_configuration) {
+        const {
+          id,
+          plugin,
+          version,
+          plugins,
+          configuration: saved,
+        } = reply.result.__backend
+        const document: BackendSettingsDocument = {
+          backend: {
+            id,
+            ...(plugin && { plugin }),
+            ...(version && { version }),
+            ...(plugins && { plugins }),
+          },
+          configuration: saved ?? configuration,
+        }
+        attachedProfile = { document, registry: reply.result, file }
+      }
+      acceptRegistry(reply.result)
+      return reply.result
+    } catch (error) {
+      if (association) {
+        const next = await window.electron.workflow.activateProfile(
+          attachedProfile?.document,
+          profileBlocked
+        )
+        if (next) acceptRegistry(next)
+      }
+      throw error
+    }
   },
 
   async openGraph(): Promise<{
@@ -361,7 +780,10 @@ export const workflowService = {
     const opened = await window.electron.workflow.openWorkflow()
     if (opened === null) return null
     return {
-      network: await migrateGraph(JSON.parse(opened.content)),
+      network: await workflowService.openSavedDocument(
+        JSON.parse(opened.content),
+        { kind: 'local', source: opened.source }
+      ),
       source: opened.source,
     }
   },
@@ -390,7 +812,9 @@ export const workflowService = {
     const reply = await exchange({
       operation: 'status',
       run_id,
-      network: workflowService.saveDocument(network),
+      network: await linkedWorkflows.forExecution(
+        workflowService.saveDocument(network)
+      ),
     })
     if (reply.operation !== 'status') throw new Error('Expected the run status')
     return record(reply.result)
@@ -544,17 +968,55 @@ async function migrateGraph(document: WireWorkflow): Promise<WorkflowDocument> {
   return workflowService.openDocument(reply.result.network)
 }
 
+function validateLinkedNetwork(
+  network: WorkflowDocument,
+  definitions: Record<string, unknown> & {
+    [editorScopes]?: Map<string, Record<string, unknown>>
+  }
+) {
+  function check(
+    graph: Pick<Network, 'workflow'>,
+    scope: Record<string, unknown>
+  ) {
+    const [, invalid] = validateGraphData(graph, (type) => {
+      if (!Object.hasOwn(scope, type))
+        throw new Error(
+          `Node type '${type}' was not found in the workflow registry.`
+        )
+      return scope[type] as StandardNodeDefinition
+    })
+    if (invalid.length) throw new Error(invalid[0].error)
+    for (const node of Object.values(graph.workflow.nodes)) {
+      if (!isSubGraphNodeDefinition(node)) continue
+      const childScope = node.value.editor_scope
+      check(
+        node.value,
+        (childScope && definitions[editorScopes]?.get(childScope)) || scope
+      )
+    }
+  }
+  check(network, definitions)
+}
+
 async function graphRequest(
   operation: 'validate' | 'submit',
   network: WorkflowDocument,
   consent?: string
 ) {
+  if (profileBlocked)
+    throw new Error('Select a compatible backend profile to run this workflow.')
   if (!registry)
     throw new Error(
       'Select a backend that supports workflow validation or execution'
     )
   const { configuration_digest, registry_digest } = registry.__backend
-  const saved = workflowService.saveDocument(network)
+  if (linkedWorkflows.hasLinks) {
+    await linkedWorkflows.sync()
+    network = { ...snapshotRootWorkflow(), extensions: network.extensions }
+  }
+  const saved = await linkedWorkflows.forExecution(
+    workflowService.saveDocument(network)
+  )
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
   const attempt = await pendingSubmit(registry.__backend.id, args, consent)
@@ -579,12 +1041,14 @@ async function graphRequest(
 
 async function exchange(
   request: Request,
-  target?: SettingsTarget
+  target?: SettingsTarget,
+  profile?: BackendSettingsDocument
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
     const reply = await window.electron.workflow.exchange(
       { ...request, version: executionVersion },
-      target
+      target,
+      profile
     )
     if ('error' in reply) throw new WorkflowRequestError(reply.error)
     return reply

@@ -10,7 +10,7 @@ import type {
 import { ConnectionType, NodeType, Type } from '../types/nodeTypes'
 import validQualifiedGraph from '../../../test_files/network-mwe-simplified-qualified.json'
 import validQualifiedGraphNetworkNode from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
-import defaultRegistry from '../data/defaultNodes.json'
+import defaultRegistry from '../../../test_files/native-default-nodes.json'
 import validGraphMathFunctions from '../../../test_files/network-math-functions.json'
 import mathFunctionsRegistry from '../data/mathFunctionsNodes.json'
 import validGraphCollectionsMath from '../../../test_files/network-collections-math.json'
@@ -32,9 +32,6 @@ vi.mock('../stores/registryStore.svelte', () => ({
     }
     return structuredClone(node)
   }),
-  getNetworkNodeDefinition: vi.fn(
-    (name: string) => mockStore.networkNodeDataByName[name]
-  ),
   addNetworkNode: vi.fn(async (name: string, node: SubGraphNodeDefinition) => {
     mockStore.networkNodeDataByName[name] = structuredClone(node)
   }),
@@ -111,6 +108,19 @@ describe('validateGraphData', () => {
       )
       expect(Object.keys(validEdges)).toHaveLength(9)
       expect(invalidEdges).toHaveLength(0)
+    })
+
+    it('uses the supplied registry for the graph being validated', () => {
+      const pluginRegistry = mockStore.nodeDataByType
+      mockStore.nodeDataByType = {}
+
+      expect(() => validateGraphData(graph)).toThrow('not found')
+      const [validEdges, invalidEdges] = validateGraphData(
+        graph,
+        (type) => pluginRegistry[type]
+      )
+      expect(validEdges).toEqual(graph.workflow.edges)
+      expect(invalidEdges).toEqual([])
     })
 
     it('round-trips the Coral bases metadata', () => {
@@ -409,6 +419,16 @@ describe('validateGraphData', () => {
         arguments: expected.arguments,
         inputs: expected.inputs,
         outputs: expected.outputs,
+        group_bindings: {
+          inputs: expect.arrayContaining([
+            { node: '5', port: 'n_refinements' },
+          ]),
+          outputs: [{ node: '11', port: 'output_file' }],
+        },
+        group_ports: {
+          inputs: expect.arrayContaining(['["5","n_refinements"]']),
+          outputs: ['["11","output_file"]'],
+        },
       })
     })
 
@@ -619,7 +639,7 @@ describe('parameter-node graph persistence', () => {
       {
         id: 'input',
         source: '2',
-        sourceHandle: 'output-0',
+        sourceHandle: 'self',
         target: '1',
         targetHandle: inputHandle,
       },
@@ -628,7 +648,7 @@ describe('parameter-node graph persistence', () => {
         source: '1',
         sourceHandle: outputHandle,
         target: '3',
-        targetHandle: 'input-0',
+        targetHandle: 'value',
       },
     ] as any
 
@@ -643,7 +663,7 @@ describe('parameter-node graph persistence', () => {
     expect(graph.workflow.edges['0'].target_handle).toBe(inputHandle)
     expect(graph.workflow.edges['1'].source_handle).toBe(outputHandle)
 
-    const restoredEdges = edgesFromProtocolToFlow(graph.workflow.edges)
+    const restoredEdges = edgesFromProtocolToFlow(graph.workflow.edges, nodes)
     expect(restoredEdges[0].targetHandle).toBe(inputHandle)
     expect(restoredEdges[1].sourceHandle).toBe(outputHandle)
 

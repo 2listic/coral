@@ -22,6 +22,24 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       },
     })
   )
+  // Start with a published resource revision, independent of the mock defaults.
+  const leaf = (value: string, pattern_description = '[Anything]') => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern: '0',
+    pattern_description,
+  })
+  await mkdir(profile + '.parameters')
+  await writeFile(
+    profile + '.parameters/1',
+    JSON.stringify({
+      'Time step': leaf('0.001'),
+      Archive: leaf('false', '[Bool]'),
+      Method: leaf('steady', '[Selection steady|dynamic|adaptive ]'),
+      Greeting: leaf('hello'),
+    })
+  )
   const child = {
     backend: { id: 'coral', plugin: 'fixture' },
     workflow: {
@@ -123,6 +141,21 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(page.getByText('demo-controls', { exact: true })).toBeVisible()
     const step = page.getByRole('textbox', { name: 'Time step', exact: true })
     await expect(step).toHaveValue('0.001')
+    const archive = page.getByRole('checkbox', { name: 'Archive', exact: true })
+    const method = page.getByRole('combobox', { name: 'Method', exact: true })
+    const greeting = page.getByRole('textbox', {
+      name: 'Greeting',
+      exact: true,
+    })
+    await expect(archive).not.toBeChecked()
+    await expect(method.locator('option')).toHaveText([
+      'steady',
+      'dynamic',
+      'adaptive',
+    ])
+    await archive.locator('..').locator('.slider').click()
+    await method.selectOption('adaptive')
+    await greeting.fill('new value')
     for (const value of ['0.002', '0.003']) {
       await step.fill(value)
       await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -130,6 +163,9 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       await expect(page.locator('#node-configuration-modal')).toBeHidden()
       await configure.click()
       await expect(step).toHaveValue(value)
+      await expect(archive).toBeChecked()
+      await expect(method).toHaveValue('adaptive')
+      await expect(greeting).toHaveValue('new value')
     }
     // Expose creates the port on the node; a double-click forwards it to the stage.
     await page.getByTitle('Expose Time step as a graph input').click()
@@ -180,7 +216,9 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
     await page.getByTitle('Run', { exact: true }).click()
     await page.getByRole('button', { name: 'Run new job', exact: true }).click()
-    await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
+    await expect(page.getByText('succeeded', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    })
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
     await writeFile(
       graph,

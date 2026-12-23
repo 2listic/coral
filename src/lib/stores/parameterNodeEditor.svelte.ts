@@ -2,8 +2,7 @@ import {
   explicitFilePorts,
   instanceFileName,
 } from '../../../protocol/dynamicPorts.mjs'
-import { portId } from '../graph/networkNode'
-import { fileConnections } from '../graph/fileConnections'
+import { configurationPreviewConnections } from '../graph/fileConnections'
 import {
   isParameterTree,
   restoreExposableParameterControls,
@@ -29,6 +28,7 @@ import {
 import { getNodes } from './nodes.svelte'
 import { workflowService } from './workflowService.svelte'
 import type { ParameterSource } from '../types/executionService'
+import type { BackendSettingsDocument } from '../types/settingsFile'
 
 import { getNodeData, isNodeInRegistry } from './registryStore.svelte'
 
@@ -59,6 +59,7 @@ type ResourceDocument = ParameterDocument & {
   kind: 'resource'
   writable: boolean
   source: ParameterSource
+  profile?: BackendSettingsDocument
   revision: string
 }
 
@@ -102,17 +103,9 @@ function configurationDefaults(view: ConfigurationDocument) {
 }
 
 function resolveConfigurationPreview(nodeId: string, node: NodeDefinitions) {
-  const ids = (side: 'inputs' | 'outputs') =>
-    node[side].flatMap((_, i) => {
-      const id = portId(node, side, side.slice(0, -1) + '-' + i)
-      return id === undefined ? [] : [id]
-    })
   return workflowService.resolveFiles(
     node.type,
-    fileConnections(nodeId, node, {
-      inputs: ids('inputs'),
-      outputs: ids('outputs'),
-    })
+    configurationPreviewConnections(nodeId, node)
   )
 }
 
@@ -153,7 +146,6 @@ export const parameterNodeEditorState = {
         ...exposure,
         path: [...exposure.path],
       })),
-      writable: workflowService.operations.includes('write_parameters'),
       ...result,
     }
   },
@@ -241,7 +233,7 @@ export const parameterNodeEditorState = {
       registered &&
       'configuration_preview' in registered &&
       registered.configuration_preview &&
-      workflowService.operations.includes('resolve_files')
+      workflowService.parameterOperations.includes('resolve_files')
     ) {
       const view = document
       view.preview = {
@@ -415,7 +407,8 @@ export const parameterNodeEditorState = {
         const updated = await workflowService.writeParameters(
           document.source,
           { revision: document.revision },
-          $state.snapshot(document.parameters)
+          $state.snapshot(document.parameters),
+          $state.snapshot(document.profile)
         )
         document.revision = updated.revision
       } else if (document.selection) {

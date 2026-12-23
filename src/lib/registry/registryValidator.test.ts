@@ -1,6 +1,6 @@
 import { protocolErrors } from '../testing/protocolSchemas'
 import { describe, it, expect } from 'vitest'
-import defaultRegistry from '../data/defaultNodes.json'
+import defaultRegistry from '../../../test_files/native-default-nodes.json'
 import { filterValidNodes, registryBackend } from './registryValidator'
 
 describe('filterValidNodes', () => {

@@ -26,6 +26,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Canvas-graph
 
+- [#395](https://github.com/2listic/coral/pull/395) Undo, redo and Delete on the canvas work right after a dialog closes, instead of being ignored while it fades out.
 - [#358](https://github.com/2listic/coral/pull/358) Exploding a subnetwork inside a group keeps the ports it exposed to the group's parent, so the group keeps those ports and their connections.
 - [#319](https://github.com/2listic/coral/pull/319) A primitive's value is an input port with an inline field, editable until it is connected; while connected it shows its source, then the value received after a run.
 - [#319](https://github.com/2listic/coral/pull/319) Inside a CORAL stage, a double-click on an unconnected configuration port makes it an input of the stage, saved under its parameter or node name.
@@ -82,6 +83,14 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 - [#205](https://github.com/2listic/coral/pull/205) New pipeline editor: a higher-level visual DAG whose nodes are whole CORAL graphs or standalone executables, connected by ordering dependencies. A central "Pipeline editor" view (toggled from the top-right) lets you add stages (a CORAL graph from a file or the current canvas, or an executable), configure each stage's own resources (MPI nodes/tasks, time limit), and run the whole pipeline. On execution each stage is submitted as its own Slurm job chained after its predecessors, so stages run in the correct order, independent branches run in parallel, and the run continues even if the app is closed. Connections that would create a cycle are rejected. This first version runs in remote (Slurm) mode only and passes ordering between stages (no file hand-off yet).
 
 ### Settings
+
+- [#384](https://github.com/2listic/coral/pull/384) The settings editor explains each field from the backend's configuration schema: a help button opens what the field is for, the form of its value and an example, empty fields show the example, and the add menu describes each entry and lists each type once.
+
+- [#385](https://github.com/2listic/coral/pull/385) Backend and Frontend Settings check the draft when Save is pressed: while it breaks the backend's configuration schema nothing is sent, and each problem shows under its field, worded by the rule that failed, with a count and a link to the first; the problems then follow the edits.
+
+- [#388](https://github.com/2listic/coral/pull/388) Backend and Frontend Settings mark "required" each empty field that the backend's configuration schema still requires, and add the fields a new section or a choice requires, such as the `path` of a new output port of type `file`; fields that a new choice forbids stay until deleted, so changing a choice loses no value. The add menu can now add an output port, offered as one "Port" entry.
+
+- Configuration validation now identifies the affected fields, explains their accepted values, and links to documentation when provided by the schema.
 
 - [#261](https://github.com/2listic/coral/pull/261) A fresh install now starts with an empty remote target and no visualizer or remote server URL, instead of the values of the development Docker stack. Settings can be preset from a file named by `DEALIIX_SETTINGS_PRESET`: a setting follows the preset until you change it, and your changes survive later launches, also when the preset changes. Development runs (`npm run dev`, `npm start`) load the development stack's preset; the remote executable and ImmersX guides have their own. Settings already saved are kept.
 

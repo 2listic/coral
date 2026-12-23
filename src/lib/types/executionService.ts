@@ -1,5 +1,6 @@
 import type { editorSource } from '../../../protocol/workflow.mjs'
 import type { BackendIdentity, InstanceFilePorts, Network } from './nodeTypes'
+import type { BackendSettingsDocument, SettingsTarget } from './settingsFile'
 import type { ParameterTree } from './parameterTypes'
 import type { ConfigurationSectionRename } from '../parameters/parameterSectionRename'
 
@@ -7,11 +8,22 @@ export const executionVersion = 1 as const
 
 export type WorkflowDocument = Pick<
   Network,
-  'backend' | 'workflow' | typeof editorSource
+  'backend' | 'workflow' | 'extensions' | typeof editorSource
 > &
   Partial<Pick<Network, 'author' | 'date_time_utc'>> & { version?: 1 }
 
+export type BackendAssociation =
+  | { path: string; backend: SettingsTarget; digest: string }
+  | BackendSettingsDocument
+
+export type WorkflowProfile = {
+  document: BackendSettingsDocument
+  registry: RegistryDocument
+  file?: string
+}
+
 export type SavedWorkflow = {
+  backend_configuration?: BackendAssociation
   version: 1
   registry: string
   registries: Record<string, unknown>
@@ -27,6 +39,9 @@ export type WorkflowSource = WorkflowEntry & {
 }
 export type LocalWorkflowTarget = { directory: string; fileName: string }
 export type LocalWorkflowSource = LocalWorkflowTarget & { revision: string }
+export type SavedWorkflowOrigin =
+  | { kind: 'local'; source: LocalWorkflowSource }
+  | { kind: 'archive'; source: WorkflowSource }
 type ArchiveRequest = Pick<
   WorkflowSource,
   'location_id' | 'configuration_digest'
@@ -41,6 +56,7 @@ export type RegistryDocument = Record<string, unknown> & {
     configuration_section_renames?: ConfigurationSectionRename[]
     configuration_digest: string
     configuration_file?: true
+    workflow_configuration?: true
     registry_digest: string
     workflow_locations?: WorkflowLocation[]
   }
@@ -169,6 +185,7 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
     ))
   | {
       operation: 'configure'
+      validate_only?: true
       configuration: ParameterTree
       configuration_digest: string
     }
@@ -196,9 +213,14 @@ export type RunArtifact = {
   view_path?: string
 }
 
+export type ConfigurationValidation = {
+  valid: boolean
+  problems: { path: string[]; message: string }[]
+}
+
 export type ExecutionResults = {
   describe: RegistryDocument
-  configure: RegistryDocument
+  configure: RegistryDocument | ConfigurationValidation
   validate: ValidationResult
   submit: RunStatus
   status: RunStatus

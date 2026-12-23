@@ -1,4 +1,8 @@
 import type {
+  BackendAssociation,
+  RegistryDocument,
+  SavedWorkflow,
+  WorkflowProfile,
   ExecutionReply,
   ExecutionRequest,
   LocalWorkflowSource,
@@ -11,7 +15,16 @@ import type {
   FrontendPreferences,
   FrontendTheme,
 } from './lib/types/frontendSettings'
-import type { SettingsDraft, SettingsTarget } from './lib/types/settingsFile'
+import type {
+  BackendSettingsDocument,
+  SettingsDraft,
+  SettingsTarget,
+} from './lib/types/settingsFile'
+import type {
+  LinkedWorkflowFile,
+  LinkedDocument,
+  WorkflowNode,
+} from '../protocol/linkedWorkflows'
 
 // Electron API types exposed over the context bridge
 export interface ElectronAPI {
@@ -39,13 +52,41 @@ export interface ElectronAPI {
     saveLocal(
       target: LocalWorkflowTarget,
       content: string,
-      expectedRevision?: string
+      expectedRevision?: string | null
     ): Promise<LocalWorkflowSource>
     saveDefault(name: string): Promise<string>
     importConfiguration(): Promise<SettingsDraft | null>
+    backendProfileFile(): Promise<string | undefined>
+    resolveLinks(
+      document: SavedWorkflow,
+      origin?: LocalWorkflowTarget
+    ): Promise<LinkedDocument>
+    insertLink(
+      document: SavedWorkflow,
+      origin: LocalWorkflowTarget,
+      source: LocalWorkflowSource,
+      embed: boolean
+    ): Promise<LinkedDocument>
+    saveLink(
+      link: LinkedWorkflowFile,
+      group: WorkflowNode,
+      registries: SavedWorkflow['registries'],
+      scope: string
+    ): Promise<LocalWorkflowSource>
+    relativeFile(target: LocalWorkflowTarget, file: string): Promise<string>
+    inspectProfile(
+      association: BackendAssociation,
+      origin?: LocalWorkflowTarget,
+      locate?: boolean
+    ): Promise<WorkflowProfile | null>
+    activateProfile(
+      document?: BackendSettingsDocument,
+      blocked?: boolean
+    ): Promise<RegistryDocument | null>
     exchange(
       request: ExecutionRequest,
-      target?: SettingsTarget
+      target?: SettingsTarget,
+      profile?: BackendSettingsDocument
     ): Promise<ExecutionReply>
     subscribeRegistryProgress(
       listener: (batch: RegistryProgress) => void

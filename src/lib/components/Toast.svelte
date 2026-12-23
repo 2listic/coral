@@ -5,10 +5,13 @@
   import InfoIcon from './icons/InfoIcon.svelte'
   import SuccessIcon from './icons/SuccessIcon.svelte'
 
-  let { type = 'error', dismissible = true, dismiss, message } = $props()
+  let { type = 'error', dismissible = true, dismiss, message, timeout } = $props()
+  const fadeDuration = $derived(
+    timeout > 0 ? Math.min(400, Math.floor(timeout / 4)) : 400
+  )
 </script>
 
-<article class={type} role="alert" transition:fade>
+<article class={type} role="alert" transition:fade={{ duration: fadeDuration }}>
   <div style="width: 2rem">
     {#if type === 'success'}
       <SuccessIcon width="2rem" />

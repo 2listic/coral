@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { nodeColor } from '../colors'
   import type { Node as FlowNode } from '@xyflow/svelte'
   import type {
     SubGraphNodeDefinition,
@@ -59,7 +60,8 @@
   import { hasNodeConfiguration } from '../../stores/registryStore.svelte'
   import DualisticActivity from '../layout/DualisticActivity.svelte'
   import { Position, useSvelteFlow, type NodeProps } from '@xyflow/svelte'
-  import Modal, { getModal } from '../layout/Modal.svelte'
+  import { getModal } from '../layout/Modal.svelte'
+  import NodeDefinitionDialog from './NodeDefinitionDialog.svelte'
   import { parameterNodeEditorState } from '../../stores/parameterNodeEditor.svelte'
   import {
     findParameterExposure,
@@ -76,7 +78,6 @@
     primitiveConfiguration,
   } from '../../parameters/primitiveConfiguration'
   import {
-    nodeColors,
     ConnectionType,
     NodeType,
     SELF,
@@ -108,6 +109,8 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
+  import { portName } from '../../graph/handleIds'
+  import { groupLiteral } from '../../graph/groupLiteral'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
   import OpenIcon from '../icons/OpenIcon.svelte'
@@ -171,7 +174,7 @@
       data.node_type === NodeType.PRIMITIVE
   )
   let literalType = $derived(
-    scalar
+    scalar && data.type !== Type.UNSIGNED_INT
       ? {
           boolean: Type.BOOLEAN,
           integer: Type.INT,
@@ -195,7 +198,12 @@
         !isBooleanLiteral &&
         Boolean((data as StandardNodeDefinition).parameter_bindings))
   )
-  let color = $derived(nodeColors[type as keyof typeof nodeColors])
+  let link = $derived(
+    isNetworkNode
+      ? (data as SubGraphNodeDefinition).value?.linked_workflow
+      : undefined
+  )
+  let color = $derived(link ? 'var(--linked-workflow-border)' : nodeColor(type))
   let isOverloadNode = $derived(data.node_type === NodeType.OVERLOAD)
   // The variants this family can still be, given its edges; read from the one
   // canvas-wide resolution that all family nodes share. Empty for other nodes.
@@ -344,8 +352,7 @@
     data.arguments[argumentIndex]?.connection_type ===
       ConnectionType.PASSTHROUGH &&
     data.outputs.some((outputIndex) => outputIndex === argumentIndex)
-  let nodeInfoModalId = $derived(`node-info-${id}`)
-  let nodeInfoJson = $derived(JSON.stringify(data, null, 2))
+  let definitionAnchor = $state<DOMRect>()
   let nodeDisplayName = $derived(returnNodeName(data))
   let groupInputLabels = $derived(groupPortLabels(data, 'inputs'))
   let groupOutputLabels = $derived(groupPortLabels(data, 'outputs'))
@@ -478,7 +485,7 @@
       [Type.STRING, Type.STR, 'string'].includes(literalType) &&
       !connectedPrimitive &&
       !hasLegacyParameterResource &&
-      workflowService.operations.includes('resolve_files')
+      workflowService.parameterOperations.includes('resolve_files')
       ? delegatedFileReferences()
       : undefined
   )
@@ -562,18 +569,17 @@
     )
   }
 
-  const isValidNum = (value: string | null | undefined) => {
+  const isValidNum = (value: string | null | undefined, type = literalType) => {
     // Primitive/elementary nodes may start with a null value; coerce so `.trim()` is always safe.
     const safeValue = value ?? ''
     const numValue = Number(safeValue)
-    switch (literalType) {
+    switch (type) {
       case Type.UNSIGNED_INT:
       case Type.UNSIGNED:
         return (
-          !isNaN(numValue) &&
-          Number.isInteger(numValue) &&
+          /^[+-]?\d+$/.test(safeValue) &&
           numValue >= 0 &&
-          safeValue.trim() !== ''
+          numValue <= 4294967295
         )
       case Type.INT:
         return (
@@ -586,6 +592,43 @@
         return Number.isFinite(numValue) && safeValue.trim() !== ''
     }
   }
+
+  const literalEditor = $derived({
+    name: nodeDisplayName,
+    value: literalInputValue(),
+    boolean: isBooleanLiteral,
+    connected: connectedValue,
+    invalid: !isValid || unresolved.length > 0,
+    update: updateLiteralInput,
+  })
+
+  const groupEditors = $derived(
+    isNetworkNode
+      ? data.inputs.map((_, index) => {
+          const field = groupLiteral(data, index)
+          if (!field) return
+          const source = primitiveValueSource(
+            id,
+            portName(data, 'inputs', index)
+          )
+          return {
+            name: groupInputLabels[index]?.label ?? field.name,
+            value: field.value,
+            boolean: field.type === Type.BOOLEAN,
+            connected: source && {
+              text: `from ${source.source}`,
+              tooltip: `Value from ${source.source}`,
+            },
+            invalid:
+              !source &&
+              isNumericType(field.type) &&
+              !isValidNum(field.value, field.type),
+            update: (value: string) =>
+              updateNodeData(id, { value: field.withValue(value) }),
+          }
+        })
+      : []
+  )
 
   /**
    * Validate elementary constructor values on mount and when value changes
@@ -626,16 +669,7 @@
       )
       setNodes(exploded.nodes)
       setEdges(exploded.edges)
-      // Old keys stay, so an undo of the explode finds its ports locked again.
-      const locked = graphStackState.getTopContext()?.lockedGroupPorts
-      if (locked) {
-        const moved = Object.entries(exploded.movedGroupPorts).flatMap(
-          ([from, to]) => (locked[from] ? [[to, locked[from]] as const] : [])
-        )
-        graphStackState.updateTopContext({
-          lockedGroupPorts: { ...locked, ...Object.fromEntries(moved) },
-        })
-      }
+      graphStackState.remapGroupLocks(exploded.movedGroupPorts)
       clearConnectionCache()
       toastState.add({
         message: `Exploded subnetwork "${data.name ?? data.type}"`,
@@ -678,7 +712,7 @@
   role="group"
   aria-label={nodeDisplayName}
   aria-describedby={runStatusLabel ? `node-run-status-${id}` : undefined}
-  title={runStatusLabel}
+  title={link ? `Linked workflow: ${link.path}` : runStatusLabel}
   style="--border-color: {color}"
 >
   {#if runStatusLabel}
@@ -764,7 +798,7 @@
         >
           <OpenIcon width="20px" height="20px" />
         </button>
-        {#if data.type === TypeField.CORAL_NETWORK}
+        {#if data.type === TypeField.CORAL_NETWORK && !link}
           <button
             class="node-button"
             title="Explode subnetwork"
@@ -798,7 +832,7 @@
         aria-label={`Show node definition for ${nodeDisplayName}`}
         onclick={(event) => {
           event.stopPropagation()
-          getModal(nodeInfoModalId)?.open()
+          definitionAnchor = event.currentTarget.getBoundingClientRect()
         }}
         onmousedown={(event) => event.stopPropagation()}
       >
@@ -836,32 +870,42 @@
       {/each}
 
       {#each data.inputs as i, index (index)}
-        {@const isValueInput = valueHandle === `input-${index}`}
+        {@const isValueInput = valueHandle === portName(data, 'inputs', index)}
+        {@const groupEditor = groupEditors[index]}
         <div
           class="port-label input-port"
           style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
         >
           <GroupPortHandle
             nodeId={id}
-            id={`input-${index}`}
+            id={portName(data, 'inputs', index)}
             type="target"
             position={Position.Left}
             portType={inputPortTypes(i, index).join(' | ')}
             className={isPassthroughArgument(i)
               ? 'passthrough-handle'
               : undefined}
-            tooltip={isValueInput ? connectedValue?.tooltip : undefined}
+            tooltip={isValueInput
+              ? connectedValue?.tooltip
+              : groupEditor?.connected?.tooltip}
           />
           {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
             <div class="input-label" title={groupInputLabels[index]?.title}>
-              {groupInputLabels[index]?.label ?? data.arguments[i].name}
+              {groupEditor?.name ??
+                groupInputLabels[index]?.label ??
+                data.arguments[i].name}
             </div>
             {#if isValueInput}
-              {@render literalField()}
+              {@render literalField(literalEditor)}
             {:else}
               {#each inputPortTypes(i, index) as portType (portType)}
-                <div class="input-type">{displayTypeName(portType)}</div>
+                <div class="input-type">
+                  {displayTypeName(portType)}{groupEditor ? ' · optional' : ''}
+                </div>
               {/each}
+              {#if groupEditor}
+                {@render literalField(groupEditor)}
+              {/if}
             {/if}
           {/if}
         </div>
@@ -883,7 +927,7 @@
         >
           <GroupPortHandle
             nodeId={id}
-            id={`output-${index}`}
+            id={portName(data, 'outputs', index)}
             type="source"
             position={Position.Right}
             portType={output?.types.join(' | ') ?? ''}
@@ -953,25 +997,25 @@
   <ConfigurationPorts {id} {data} />
 
   <!-- Literal input field: in the `value` port row, or below the ports for a node without one -->
-  {#snippet literalField()}
-    <div class="value-row" class:nodrag={isBooleanLiteral}>
-      {#if connectedValue}
+  {#snippet literalField(field: typeof literalEditor)}
+    <div class="value-row" class:nodrag={field.boolean}>
+      {#if field.connected}
         <input
           type="text"
-          aria-label={`Input value for ${nodeDisplayName}`}
-          title={connectedValue.tooltip}
-          value={connectedValue.text}
+          aria-label={`Input value for ${field.name}`}
+          title={field.connected.tooltip}
+          value={field.connected.text}
           disabled
         />
-      {:else if isBooleanLiteral}
+      {:else if field.boolean}
         <ToggleSwitch
           size="small"
-          checked={literalInputValue() === 'true'}
-          ariaLabel={`Toggle ${nodeDisplayName}`}
-          title={`Toggle ${nodeDisplayName}`}
+          checked={field.value === 'true'}
+          ariaLabel={`Toggle ${field.name}`}
+          title={`Toggle ${field.name}`}
           onchange={(event) => {
             graphHistoryState.checkpoint()
-            updateLiteralInput(
+            field.update(
               (event.currentTarget as HTMLInputElement).checked
                 ? 'true'
                 : 'false'
@@ -983,19 +1027,19 @@
         <!-- onfocus/onblur bracket the edit gesture so undo restores the pre-edit value -->
         <input
           type="text"
-          aria-label={`Input value for ${nodeDisplayName}`}
-          class:is-invalid={!isValid || unresolved.length > 0}
-          aria-invalid={!isValid || unresolved.length > 0}
+          aria-label={`Input value for ${field.name}`}
+          class:is-invalid={field.invalid}
+          aria-invalid={field.invalid}
           aria-describedby={unresolved.length
             ? 'file-warning-' + id
             : undefined}
           class:vtk-file-input={Boolean(vtkFile)}
-          value={literalInputValue()}
+          value={field.value}
           readonly={hasLegacyParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {
-            updateLiteralInput(evt.currentTarget.value)
+            field.update(evt.currentTarget.value)
           }}
         />
       {/if}
@@ -1004,7 +1048,7 @@
 
   {#if isLiteral}
     {#if !valueHandle}
-      {@render literalField()}
+      {@render literalField(literalEditor)}
     {/if}
     {#if fileReferences?.choices.length}
       <select
@@ -1038,12 +1082,14 @@
   currentName={nodeDisplayName}
 />
 
-<Modal id={nodeInfoModalId} size="lg">
-  <div class="node-info-modal">
-    <h2>{nodeDisplayName}</h2>
-    <pre>{nodeInfoJson}</pre>
-  </div>
-</Modal>
+{#if definitionAnchor}
+  <NodeDefinitionDialog
+    name={nodeDisplayName}
+    json={JSON.stringify(data, null, 2)}
+    anchor={definitionAnchor}
+    onclose={() => (definitionAnchor = undefined)}
+  />
+{/if}
 
 <style>
   .custom-node {
@@ -1061,22 +1107,23 @@
   }
 
   .custom-node[data-run-state] {
-    --node-run-bg: #fff;
-    --ternary-color: #262626;
-    --secondary-color: #ebebeb;
+    --node-run-bg: var(--run-waiting-bg);
+    --ternary-color: var(--run-text);
+    --secondary-color: var(--run-secondary);
     color: var(--ternary-color);
+    transition-property: box-shadow, border-color, filter;
   }
 
   .custom-node[data-run-state='running'] {
-    --node-run-bg: #ffe2bd;
+    --node-run-bg: var(--run-running-bg);
   }
 
   .custom-node[data-run-state='succeeded'] {
-    --node-run-bg: #d8f3dc;
+    --node-run-bg: var(--run-succeeded-bg);
   }
 
   .custom-node[data-run-state='failed'] {
-    --node-run-bg: #f6b0b0;
+    --node-run-bg: var(--run-failed-bg);
   }
 
   .run-status-description {
@@ -1141,7 +1188,7 @@
 
   .overload-status[data-status='resolved'],
   .overload-status[data-status='finalized'] {
-    --status-color: #8fd694;
+    --status-color: var(--status-ok-color);
   }
 
   .overload-status[data-status='finalized'] {
@@ -1149,7 +1196,7 @@
   }
 
   .overload-status[data-status='invalid'] {
-    --status-color: #ff8a80;
+    --status-color: var(--status-error-color);
   }
 
   .overload-action {
@@ -1194,36 +1241,6 @@
 
   .node-button:hover {
     border: 1px solid var(--border-color-hover);
-  }
-
-  .node-info-modal {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .node-info-modal h2 {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .node-info-modal pre {
-    max-height: 70vh;
-    margin: 0;
-    overflow: auto;
-    padding: 1rem;
-    border: 1px solid var(--ternary-color);
-    border-radius: 6px;
-    background: var(--background-color-primary);
-    color: var(--ternary-color);
-    font-family:
-      ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
-      'Courier New', monospace;
-    font-size: 0.8rem;
-    line-height: 1.45;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   input[type='text'] {
@@ -1271,16 +1288,15 @@
   }
 
   input.vtk-file-input {
-    background-color: var(--button-vtk-bg, #287f8f);
-    border-color: var(--button-vtk-bg, #287f8f);
-    color: white;
+    background-color: var(--button-vtk-bg);
+    border-color: var(--button-vtk-bg);
+    color: var(--button-vtk-text);
     font-family: monospace;
   }
 
   input.vtk-file-input:focus {
-    border-color: var(--button-vtk-hover, #35a5b8);
-    outline: 2px solid
-      color-mix(in srgb, var(--button-vtk-bg, #287f8f) 35%, transparent);
+    border-color: var(--button-vtk-hover);
+    outline: 2px solid color-mix(in srgb, var(--button-vtk-bg) 35%, transparent);
   }
 
   /* Inputs, passthrough guides, outputs; the middle column is empty, so

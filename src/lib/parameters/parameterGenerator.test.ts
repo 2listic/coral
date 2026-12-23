@@ -48,7 +48,15 @@ it('resolves a parameter destination across the boundaries of two sibling groups
   graphStackState.reset()
   try {
     setNodes([producer, destination])
-    setEdges([{ id: 'edge', source: '2', target: '3' }])
+    setEdges([
+      {
+        id: 'edge',
+        source: '2',
+        sourceHandle: 'settings',
+        target: '3',
+        targetHandle: 'receive',
+      },
+    ])
     graphStackState.syncCurrent()
     graphStackState.pushContext({
       label: 'Producer',

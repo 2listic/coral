@@ -24,6 +24,18 @@ Add its nodes and connections there. Double-click the child handles you want
 to expose and choose **Back** to wire the group on the parent canvas. Groups
 can contain other groups and can be saved while empty.
 
+When you import a native CORAL network, the editor exposes its free ports
+once, using the active registry. Double-click a marked port to hide it.
+A connection or exposure in the parent locks the mark until you remove
+that connection or exposure. Saving and reopening preserves your choices.
+Each group placed from the palette owns a separate copy of its workflow.
+
+Expose a literal’s **value** input to edit it directly on the group. The field
+is optional. Connecting a source displays its name and disables the field.
+Disconnecting it restores the stored value. The same rule applies through
+nested groups. For a linked workflow, editing this field updates the literal
+in the linked file through the usual linked workflow save operation.
+
 ## Header
 
 ### Name
@@ -135,7 +147,7 @@ The port grid has three columns, and each handle lives inside its row:
 ```
 
 - Each `<Handle>` sits in its `.port-label`, placed by `grid-row`. Rows stretch to the grid row, so a passthrough pair stays level. The guide column is 0 wide on a node without passthrough rows.
-- Handle ids are `input-<i>` and `output-<i>`, the index into the node's `inputs` / `outputs`.
+- Canvas handles use the published port ID. For example, `refine_global` forwards `triangulation` on both sides, while its second input is `n_refinements`. Exposure marks and locks include the direction so the two sides can be edited independently.
 - Types are listed one per line and never break:
   - a family's input and output types come from `overloadInputTypes` / `overloadOutputTypes`: every variant's, or the finalized variant's only;
   - a SELF output's from [resolveOutputTypeCandidates](../../src/lib/graph/canvasNodeUtils.ts): its `output_type` when the entry has one, else its base types and its own type;

@@ -228,21 +228,6 @@ export const normalizeParameterFileName = (
   return replaceExtension(basename || undefined, format)
 }
 
-/**
- * Returns the ordered list of candidate filenames to try when probing an executable
- * for its parameters template. JSON is always tried first because it carries richer
- * metadata (validation patterns, default values) than PRM.
- *
- * @param fileName - Configured parameters filename. Defaults to `"parameters.json"`.
- * @returns `[jsonCandidate, prmCandidate]` derived from `fileName`'s basename.
- */
-export const getParameterProbeFileNames = (
-  fileName: string | undefined
-): string[] => {
-  const primary = fileName?.trim() || 'parameters.json'
-  return [replaceExtension(primary, 'json'), replaceExtension(primary, 'prm')]
-}
-
 export const getParameterFileFilters = () => [
   { name: 'Parameter files', extensions: ['json', 'prm'] },
   { name: 'JSON', extensions: ['json'] },

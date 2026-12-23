@@ -44,8 +44,8 @@ const fieldToGradient: Edge = {
   id: 'e',
   source: 'field',
   target: 'gradient',
-  sourceHandle: 'output-0',
-  targetHandle: 'input-0',
+  sourceHandle: 'self',
+  targetHandle: 'input 0',
 }
 
 const family = createOverloadNodeDefinition([

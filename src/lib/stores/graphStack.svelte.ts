@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte'
+import type { WorkflowProfile } from '../types/executionService'
 import type {
   BackendIdentity,
   GroupPortDirection,
@@ -38,6 +39,7 @@ export type GraphContext = {
     { direction: GroupPortDirection; port: string; reserved: number }
   >
   registry?: { nodes: RegisteredNodes; backend?: BackendIdentity }
+  linkedBackend?: WorkflowProfile | { error: string }
   /** Last navigation-sync snapshot of the canvas at this level.
    *  Updated by syncCurrent() before any navigation action; restored when navigating back.
    *  Not the live canvas state — use getNodesSnapshot()/getEdgesSnapshot() for that. */
@@ -150,18 +152,36 @@ export const graphStackState = {
   },
 
   /** Older bound literals belong to their closest delegated execution scope. */
-  getExecutionNodeType(): string | undefined {
-    const index = graphStack.findLastIndex(
+  getExecutionNodeType(contexts = graphStack): string | undefined {
+    const index = contexts.findLastIndex(
       (context) => context.usesRegistryPorts === true
     )
     if (index < 1) return
-    const owner = graphStack[index - 1].current.nodes.find(
-      (n) => n.id === graphStack[index].parentNodeId
+    const owner = contexts[index - 1].current.nodes.find(
+      (n) => n.id === contexts[index].parentNodeId
     )
     return typeof owner?.data.type === 'string' ? owner.data.type : undefined
   },
 
   // ---- Read accessors ----
+
+  snapshotContexts(): GraphContext[] {
+    const contexts = graphStack.map((context) => ({
+      ...context,
+      current: {
+        nodes: $state.snapshot(context.current.nodes as unknown) as Node[],
+        edges: $state.snapshot(context.current.edges as unknown) as Edge[],
+      },
+    }))
+    if (contexts.length)
+      contexts[contexts.length - 1].current = snapshotCanvas()
+    return contexts
+  },
+
+  returnToRoot(): void {
+    _stagedEntry = null
+    graphStack = graphStack.slice(0, 1)
+  },
 
   /** Returns the top (current) context, or undefined if the stack is empty. */
   getTopContext(): GraphContext | undefined {
@@ -216,6 +236,19 @@ export const graphStackState = {
     const top = graphStack.at(-1)
     if (!top) return
     graphStack[graphStack.length - 1] = { ...top, ...updates }
+  },
+
+  /** Keep old keys too, so undo restores the original locks. */
+  remapGroupLocks(movedGroupPorts: Record<string, string>): void {
+    const locked = this.getTopContext()?.lockedGroupPorts
+    if (!locked) return
+    const moved = Object.entries(movedGroupPorts).flatMap(([from, to]) =>
+      locked[from] ? [[to, locked[from]] as const] : []
+    )
+    if (moved.length)
+      this.updateTopContext({
+        lockedGroupPorts: { ...locked, ...Object.fromEntries(moved) },
+      })
   },
 
   /**

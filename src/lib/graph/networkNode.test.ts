@@ -24,7 +24,7 @@ import {
   type SubGraphNodeDefinition,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import defaultRegistry from '../data/defaultNodes.json'
+import { bundledCanvasNodes } from '../registry/bundledRegistry'
 import flatGraph from '../../../test_files/network-mwe-simplified-qualified.json'
 import networkNodeGraph from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
 
@@ -38,6 +38,8 @@ import {
   setGroupExposure,
 } from './groupExposure'
 import { createOverloadNodeDefinition } from '../registry/overloadResolution'
+import { groupPortLabels } from './groupPortLabels'
+import { parameterHandle } from './handleIds'
 
 const makeCanvasNode = (
   id: string,
@@ -66,14 +68,14 @@ const makeEdge = (
     targetHandle,
   }) as Edge
 
+const defaultRegistry = bundledCanvasNodes()
+
 // Build a canvas node from a lean protocol node using defaultRegistry for the full definition.
 const protoNodeToCanvas = (
   id: string,
   protoNode: { type: string; position?: { x: number; y: number } }
 ): Node => {
-  const data = defaultRegistry[
-    protoNode.type as keyof typeof defaultRegistry
-  ] as unknown as StandardNodeDefinition
+  const data = defaultRegistry[protoNode.type]
   return makeCanvasNode(
     id,
     data,
@@ -82,19 +84,7 @@ const protoNodeToCanvas = (
   )
 }
 
-// Build a canvas edge from a protocol edge record.
-const protoEdgeToCanvas = (edge: {
-  source: number
-  source_output: number
-  target: number
-  target_input: number
-}): Edge =>
-  makeEdge(
-    String(edge.source),
-    `output-${edge.source_output}`,
-    String(edge.target),
-    `input-${edge.target_input}`
-  )
+import { edgesFromProtocolToFlow } from './graphParser'
 
 // Node IDs that are collapsed into the "Step1" network node in the network-node fixture.
 // These correspond to the subset of flatGraph nodes that are not present at the top level
@@ -103,27 +93,32 @@ const STEP1_SUBGRAPH_IDS = new Set(['3', '5', '8', '10', '11'])
 
 describe('networkNode utilities', () => {
   it('keeps an explicitly exposed shareable output when a CORAL group is wired internally', () => {
-    const data = defaultRegistry[
-      'Triangulation<2>::refine_global'
-    ] as unknown as StandardNodeDefinition
+    const data = defaultRegistry['Triangulation<2>::refine_global']
     const source = setGroupExposure(
-      setGroupExposure(makeCanvasNode('5', data), 'input-0', 'in'),
-      'output-0',
-      'out'
+      setGroupExposure(
+        makeCanvasNode('5', data),
+        'triangulation',
+        'in',
+        'inputs'
+      ),
+      'triangulation',
+      'out',
+      'outputs'
     )
     const target = setGroupExposure(
       makeCanvasNode('6', data),
-      'input-0',
-      'next'
+      'triangulation',
+      'next',
+      'inputs'
     )
-    const edge = makeEdge('5', 'output-0', '6', 'input-0')
+    const edge = makeEdge('5', 'triangulation', '6', 'triangulation')
     const nodes = clearConnectedExposures([source, target], edge)
     const exposed = explicitGroupExposure(nodes, [])
 
     // Disconnecting later does not resurrect the previous exposure.
     expect([...exposed]).toEqual([
-      ['5::input-0', 'in'],
-      ['5::output-0', 'out'],
+      ['5::["inputs","triangulation"]', 'in'],
+      ['5::["outputs","triangulation"]', 'out'],
     ])
     const group = createNetworkNodeDefinition('Mesh', nodes, [], exposed)
     expect(group.group_ports).toEqual({ inputs: ['in'], outputs: ['out'] })
@@ -131,6 +126,48 @@ describe('networkNode utilities', () => {
       inputs: [{ node: '5', port: 'triangulation' }],
       outputs: [{ node: '5', port: 'triangulation' }],
     })
+  })
+
+  it('shows parameter group handles as field paths while retaining their IDs', () => {
+    const input = parameterHandle('input', ['parameters', 'end_s'])
+    const output = parameterHandle('output', ['results', 'pressure'])
+    const group = createNetworkNodeDefinition('Simulation Parameters', [], [])
+    group.group_ports = { inputs: [`3:${input}`], outputs: [`3:${output}`] }
+    group.group_bindings = {
+      inputs: [{ node: '3', port: input }],
+      outputs: [{ node: '3', port: output }],
+    }
+    group.inputs = [0]
+    group.outputs = [1]
+    group.arguments = [
+      {
+        connection_type: ConnectionType.INPUT,
+        name: `3:${input}`,
+        type: Type.DOUBLE,
+      },
+      {
+        connection_type: ConnectionType.OUTPUT,
+        name: `3:${output}`,
+        type: Type.DOUBLE,
+      },
+    ]
+
+    expect(groupPortLabels(group, 'inputs')[0]?.label).toBe(
+      'parameters / end_s'
+    )
+    expect(groupPortLabels(group, 'outputs')[0]?.label).toBe(
+      'results / pressure'
+    )
+    expect(group.group_ports).toEqual({
+      inputs: [`3:${input}`],
+      outputs: [`3:${output}`],
+    })
+
+    group.group_ports.outputs = ['Outlet pressure']
+    group.arguments[1].name = 'Outlet pressure'
+    expect(
+      groupPortLabels(group, 'outputs')[0]?.label ?? group.arguments[1].name
+    ).toBe('Outlet pressure')
   })
 
   it('finds no boundary ports in an empty graph', () => {
@@ -189,8 +226,9 @@ describe('networkNode utilities', () => {
     }
     const writer = setGroupExposure(
       makeCanvasNode('1', definition),
-      'output-0',
-      'result'
+      'Result',
+      'result',
+      'outputs'
     )
     const group = createNetworkNodeDefinition(
       'Writer group',
@@ -206,9 +244,7 @@ describe('networkNode utilities', () => {
     // fixture. Wrapping it alone (no edges) leaves both its pass_through handles free,
     // so the triangulation argument becomes PASSTHROUGH at the network boundary, while
     // n_refinements (input-only) becomes INPUT.
-    const refineData = defaultRegistry[
-      'Triangulation<2>::refine_global'
-    ] as unknown as StandardNodeDefinition
+    const refineData = defaultRegistry['Triangulation<2>::refine_global']
     const refineNode = makeCanvasNode('5', refineData, NodeType.VOID_METHOD)
 
     const networkNode = createNetworkNodeDefinition(
@@ -234,16 +270,16 @@ describe('networkNode utilities', () => {
     expect(networkNode.inputs).toEqual([0, 1])
     expect(networkNode.outputs).toEqual([0])
     expect(internalHandleToNetworkInput).toEqual({
-      '5::input-0': 0,
-      '5::input-1': 1,
+      '5::["inputs","triangulation"]': 0,
+      '5::["inputs","n_refinements"]': 1,
     })
-    expect(internalHandleToNetworkOutput).toEqual({ '5::output-0': 0 })
+    expect(internalHandleToNetworkOutput).toEqual({
+      '5::["outputs","triangulation"]': 0,
+    })
   })
 
   it('exposes dangling SELF outputs as network outputs', () => {
-    const triData = defaultRegistry[
-      'dealii::Triangulation<2, 2>'
-    ] as unknown as StandardNodeDefinition
+    const triData = defaultRegistry['dealii::Triangulation<2, 2>']
     const triNode = makeCanvasNode('4', triData, NodeType.EMPTY_CONSTRUCTOR, {
       x: 20,
       y: 40,
@@ -376,7 +412,7 @@ describe('networkNode utilities', () => {
       const networkNode = createNetworkNodeDefinition(
         'View2',
         [makeCanvasNode('1', space2), makeCanvasNode('2', family)],
-        [makeEdge('1', 'output-0', '2', 'input-0')]
+        [makeEdge('1', 'self', '2', 'space2')]
       )
 
       expect(networkNode.arguments).toEqual([
@@ -457,13 +493,16 @@ describe('networkNode utilities', () => {
       .filter(([id]) => STEP1_SUBGRAPH_IDS.has(id))
       .map(([id, node]) => protoNodeToCanvas(id, node))
 
-    const subgraphEdges = Object.values(flatGraph.workflow.edges)
-      .filter(
-        (e) =>
-          STEP1_SUBGRAPH_IDS.has(String(e.source)) &&
-          STEP1_SUBGRAPH_IDS.has(String(e.target))
-      )
-      .map(protoEdgeToCanvas)
+    const subgraphEdges = edgesFromProtocolToFlow(
+      Object.fromEntries(
+        Object.entries(flatGraph.workflow.edges).filter(
+          ([, e]) =>
+            STEP1_SUBGRAPH_IDS.has(String(e.source)) &&
+            STEP1_SUBGRAPH_IDS.has(String(e.target))
+        )
+      ),
+      subgraphNodes
+    )
 
     const networkNode = createNetworkNodeDefinition(
       'Step1',
@@ -482,14 +521,14 @@ describe('networkNode utilities', () => {
 
     // Handle maps: each internal node handle mapped to its network-level handle index
     expect(internalHandleToNetworkInput).toEqual({
-      '3::input-0': 0, // triangulation  → GridGenerator input-0
-      '3::input-1': 1, // name           → GridGenerator input-1
-      '3::input-2': 2, // args           → GridGenerator input-2
-      '5::input-1': 3, // n_refinements  → refine_global input-1
-      '10::input-0': 4, // file_name     → std::ofstream input-0
+      '3::["inputs","triangulation"]': 0, // triangulation  → GridGenerator input-0
+      '3::["inputs","grid_generator_function_name"]': 1, // name           → GridGenerator input-1
+      '3::["inputs","grid_generator_function_arguments"]': 2, // args           → GridGenerator input-2
+      '5::["inputs","n_refinements"]': 3, // n_refinements  → refine_global input-1
+      '10::["inputs","file_name"]': 4, // file_name     → std::ofstream input-0
     })
     expect(internalHandleToNetworkOutput).toEqual({
-      '11::output-0': 0, // output_file  → write_vtk output-0
+      '11::["outputs","output_file"]': 0, // output_file  → write_vtk output-0
     })
   })
 })
@@ -497,17 +536,22 @@ describe('networkNode utilities', () => {
 it('keeps only the remaining output capacity on a collapsed pass-through', () => {
   const data = structuredClone(
     defaultRegistry['Triangulation<2>::refine_global']
-  ) as unknown as StandardNodeDefinition
+  )
   const output = data.outputs[0]
   data.arguments[output].max_connections = 2
-  const source = setGroupExposure(makeCanvasNode('5', data), 'output-0', 'mesh')
-  const inside = makeEdge('5', 'output-0', '6', 'input-0')
+  const source = setGroupExposure(
+    makeCanvasNode('5', data),
+    'triangulation',
+    'mesh',
+    'outputs'
+  )
+  const inside = makeEdge('5', 'triangulation', '6', 'triangulation')
   const targets = ['6', '7'].map((id) => makeCanvasNode(id, data))
   const nodes = [source, ...targets]
   const exposure = explicitGroupExposure(nodes, [inside])
   const group = createNetworkNodeDefinition('Mesh', nodes, [inside], exposure)
   expect(group.arguments[group.outputs[0]].max_connections).toBe(1)
-  const third = makeEdge('5', 'output-0', '7', 'input-0')
+  const third = makeEdge('5', 'triangulation', '7', 'triangulation')
   expect(
     explicitGroupExposure(
       clearConnectedExposures(nodes, third, [inside, third]),

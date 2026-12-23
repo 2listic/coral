@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nodeColor } from '../colors'
   import {
     getAvailableNodes,
     getStoredNetworkNodes,
@@ -7,7 +8,6 @@
   import { dndNodeDataState } from '../../stores/dndStore.svelte'
   import {
     HIDDEN_SIDEBAR_NODE_TYPES,
-    nodeColors,
     type NodeType,
     type NodeDefinitions,
     type SubGraphNodeDefinition,
@@ -67,7 +67,7 @@
   }
 
   const returnNodeColor = (nodeTypeName: NodeType) => {
-    return nodeColors[nodeTypeName as keyof typeof nodeColors] ?? 'gray'
+    return nodeColor(nodeTypeName)
   }
 
   const handleDelete = async (networkNodeName: string) => {
@@ -323,7 +323,7 @@
   }
 
   .close line {
-    stroke: #fff;
+    stroke: var(--run-waiting-bg);
     stroke-width: 2;
   }
 </style>

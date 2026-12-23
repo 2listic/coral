@@ -14,7 +14,7 @@ import {
   type StandardNodeDefinition,
   type SubGraphNodeDefinition,
 } from '../types/nodeTypes'
-import { edgeHandle, handleIdToIndex } from '../graph/handleIds'
+import { edgeHandle, portName, portIndex } from '../graph/handleIds'
 import {
   parameterExposureForHandle,
   parameterPortCoralType,
@@ -107,14 +107,15 @@ export const overloadInputTypes = (
   node: NodeDefinitions,
   handleIndex: number
 ): string[] => {
+  if (handleIndex < 0 || handleIndex >= node.inputs.length) return []
   if (isOverloadNodeDefinition(node)) {
     return unique(
       overloadCandidatesForNode(node).flatMap((candidate) =>
-        definitionInputTypes(candidate, `input-${handleIndex}`)
+        definitionInputTypes(candidate, portName(node, 'inputs', handleIndex))
       )
     )
   }
-  return definitionInputTypes(node, `input-${handleIndex}`)
+  return definitionInputTypes(node, portName(node, 'inputs', handleIndex))
 }
 
 /** Returns the concrete output types represented by a canvas node handle. */
@@ -123,12 +124,13 @@ export const overloadOutputTypes = (
   handleIndex: number,
   upstreamTypes: string[] = []
 ): string[] => {
+  if (handleIndex < 0 || handleIndex >= node.outputs.length) return []
   if (isOverloadNodeDefinition(node)) {
     return unique(
       overloadCandidatesForNode(node).flatMap((candidate) =>
         definitionOutputTypesForHandle(
           candidate,
-          `output-${handleIndex}`,
+          portName(node, 'outputs', handleIndex),
           upstreamTypes
         )
       )
@@ -136,7 +138,7 @@ export const overloadOutputTypes = (
   }
   return definitionOutputTypesForHandle(
     node,
-    `output-${handleIndex}`,
+    portName(node, 'outputs', handleIndex),
     upstreamTypes
   )
 }
@@ -185,17 +187,50 @@ export const overloadInterfaceForCandidates = (
     }
   }
 
-  const maxArguments = Math.max(
-    0,
-    ...candidates.map((candidate) => candidate.arguments.length)
-  )
-  const argumentsArray = Array.from({ length: maxArguments }, (_, index) =>
-    syntheticArgument(candidates, index)
-  )
+  const args: Argument[] = []
+  const indexes = (direction: 'inputs' | 'outputs') => {
+    const groups = new Map<string, Argument[]>()
+    for (const candidate of candidates) {
+      candidate[direction].forEach((index, position) => {
+        const id = portName(candidate, direction, position)
+        const argument = candidate.arguments[index] ?? {
+          name: id,
+          type: (candidate.output_type ?? candidate.type) as Type,
+          connection_type: ConnectionType.OUTPUT,
+        }
+        const group = groups.get(id) ?? []
+        group.push(argument)
+        groups.set(id, group)
+      })
+    }
+    return [...groups].map(([id, ports]) => {
+      const first = ports[0]
+      if (
+        direction === 'outputs' &&
+        ports.every((p) => p.connection_type === ConnectionType.PASSTHROUGH)
+      ) {
+        const input = args.findIndex(
+          (a) =>
+            a.port_id === id && a.connection_type === ConnectionType.PASSTHROUGH
+        )
+        if (input >= 0) return input
+      }
+      args.push({
+        ...first,
+        port_id: id,
+        name: unique(ports.map((p) => p.name)).join(' / '),
+        type: unique(ports.map((p) => p.type)).join(' | ') as Type,
+        ...(ports.some((p) => p.runtime_value) && {
+          runtime_value: ports.every((p) => p.runtime_value) ? true : undefined,
+        }),
+      })
+      return args.length - 1
+    })
+  }
   return {
-    arguments: argumentsArray,
-    inputs: interfaceArgumentIndexes(candidates, 'inputs'),
-    outputs: interfaceArgumentIndexes(candidates, 'outputs'),
+    arguments: args,
+    inputs: indexes('inputs'),
+    outputs: indexes('outputs'),
   }
 }
 
@@ -616,8 +651,8 @@ const definitionInputTypes = (
     if (parameter) return [parameterPortCoralType(parameter.type)]
   }
 
-  const inputIndex = handleIdToIndex(handleId)
-  if (Number.isNaN(inputIndex)) return []
+  const inputIndex = portIndex(definition, 'inputs', handleId)
+  if (inputIndex < 0) return []
   const argument = definitionInputArgument(definition, inputIndex)
   return argument ? [argument.type] : []
 }
@@ -632,49 +667,9 @@ const definitionOutputTypesForHandle = (
     if (parameter) return [parameterPortCoralType(parameter.type)]
   }
 
-  const outputIndex = handleIdToIndex(handleId)
-  if (Number.isNaN(outputIndex)) return []
+  const outputIndex = portIndex(definition, 'outputs', handleId)
+  if (outputIndex < 0) return []
   return definitionOutputTypes(definition, outputIndex, upstreamTypes)
-}
-
-const syntheticArgument = (
-  candidates: StandardNodeDefinition[],
-  index: number
-): Argument => {
-  const argumentsAtIndex = candidates
-    .map((candidate) => candidate.arguments[index])
-    .filter((argument): argument is Argument => Boolean(argument))
-  const first = argumentsAtIndex[0]
-  const types = unique(argumentsAtIndex.map((argument) => argument.type))
-  const names = unique(argumentsAtIndex.map((argument) => argument.name))
-  return {
-    connection_type: first?.connection_type ?? ConnectionType.OUTPUT,
-    name: names.join(' / ') || `port ${index}`,
-    type: (types.join(' | ') || 'unavailable') as Type,
-    ...(first &&
-      argumentsAtIndex.every((argument) => argument.runtime_value) && {
-        runtime_value: true,
-      }),
-  }
-}
-
-const maxHandleCount = (
-  candidates: StandardNodeDefinition[],
-  direction: 'inputs' | 'outputs'
-): number =>
-  Math.max(0, ...candidates.map((candidate) => candidate[direction].length))
-
-const interfaceArgumentIndexes = (
-  candidates: StandardNodeDefinition[],
-  direction: 'inputs' | 'outputs'
-): number[] => {
-  const count = maxHandleCount(candidates, direction)
-  return Array.from({ length: count }, (_, handleIndex) => {
-    const argumentIndex = candidates
-      .map((candidate) => candidate[direction][handleIndex])
-      .find((index) => index != null)
-    return argumentIndex ?? 0
-  })
 }
 
 const nodeCandidates = (
@@ -704,8 +699,8 @@ const outputTypesForNodeCandidate = (
     return definitionOutputTypesForHandle(candidate, handleId)
   }
 
-  const outputIndex = handleIdToIndex(handleId)
-  if (Number.isNaN(outputIndex))
+  const outputIndex = portIndex(candidate, 'outputs', handleId)
+  if (outputIndex < 0)
     return definitionOutputTypesForHandle(candidate, handleId)
   const argumentIndex = candidate.outputs?.[outputIndex]
   let upstreamTypes: string[] = []
@@ -716,7 +711,8 @@ const outputTypesForNodeCandidate = (
       const incoming = edges.find(
         (edge) =>
           edge.target === nodeId &&
-          edgeHandle(edge, 'target') === `input-${inputIndex}`
+          edgeHandle(edge, 'target') ===
+            portName(candidate, 'inputs', inputIndex)
       )
       if (incoming) {
         const upstreamNode = nodesById.get(incoming.source)

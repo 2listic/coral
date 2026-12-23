@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import { widgetHandle, canvasHandle, mapHandles } from '../graph/handleIds'
   import { untrack } from 'svelte'
   import {
     SvelteFlow,
@@ -12,6 +13,7 @@
     type Edge,
     Panel,
     useSvelteFlow,
+    useStore,
     type OnConnectEnd,
   } from '@xyflow/svelte'
 
@@ -31,6 +33,9 @@
     getAvailableNodes,
     getStoredNetworkNodes,
   } from '../stores/registryStore.svelte'
+  import { modifierKey } from '../shortcuts'
+  import { frontendSettingsState } from '../stores/frontendSettings.svelte'
+  import { parameterNodeEditorState } from '../stores/parameterNodeEditor.svelte'
   import { colorModeState } from '../stores/colorModeStore.svelte'
   import {
     clearConnectedExposures,
@@ -78,12 +83,14 @@
   import { graphViewportState } from '../stores/graphViewport'
 
   const {
+    fitView,
     screenToFlowPosition,
     getNode,
     getIntersectingNodes,
     getViewport,
     setViewport,
   } = useSvelteFlow()
+  const flow = $derived(useStore())
   const viewportScope = $derived(JSON.stringify(graphStackState.path))
   let activeScope = untrack(() => viewportScope)
   let activeGeneration = untrack(() => graphStackState.generation)
@@ -92,6 +99,12 @@
   const saveViewport = () => {
     if (activeGeneration !== graphStackState.generation) return
     graphViewportState.save(activeScope, getViewport())
+  }
+
+  const fitFromMinimap = (event: MouseEvent | KeyboardEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    void fitView({ maxZoom: 1 })
   }
 
   $effect.pre(() => {
@@ -159,6 +172,14 @@
 
   // Intercept @xyflow's native keyboard delete completes, snapshot to history.
   const onbeforedelete = async () => {
+    if (
+      parameterNodeEditorState.isOpen ||
+      // A closing modal is inert during its exit transition and no longer blocks deletion.
+      document.querySelector(
+        'dialog[open], .modal-backdrop.visible:not([inert])'
+      )
+    )
+      return false
     graphHistoryState.checkpoint()
     return true
   }
@@ -235,9 +256,21 @@
     const result = await collapseSelectionToSubnetwork(name, mode)
     if (!result) return
     graphHistoryState.checkpoint()
+    // The marquee belongs to the old selection. Leaving it in nodes mode
+    // intercepts clicks on the replacement node even after the dialog closes.
+    flow.selectionRect = null
+    flow.selectionRectMode = null
     setNodes(result.newNodes)
     setEdges(result.newEdges)
+    graphStackState.remapGroupLocks(result.movedGroupPorts)
+    clearConnectionCache()
   }
+
+  const widgetEdges = $derived(
+    getEdges().map((edge) => mapHandles(edge, widgetHandle))
+  )
+  const setWidgetEdges = (edges: Edge[]) =>
+    setEdges(edges.map((edge) => mapHandles(edge, canvasHandle)))
 
   // Records which handle the user started dragging from so it is available
   // when the drag ends on empty canvas space.
@@ -259,7 +292,7 @@
     }
     connectStartParams = {
       nodeId: params.nodeId,
-      handleId: params.handleId,
+      handleId: canvasHandle(params.handleId),
       handleType: params.handleType,
     }
   }
@@ -303,17 +336,21 @@
     }
     const handle = connectStartParams.handleId
     if (handle) {
+      const direction =
+        connectStartParams.handleType === 'source' ? 'outputs' : 'inputs'
       const locked = groupPortLock(
         graphStackState.getTopContext()?.lockedGroupPorts,
         node,
-        handle
+        handle,
+        direction
       )
       const used =
-        groupPortUses(getEdgesSnapshot(), node.id, handle) +
+        groupPortUses(getEdgesSnapshot(), node.id, handle, direction) +
         (locked?.reserved ?? 0)
       if (
-        (locked || connectStartParams.handleType === 'source') &&
-        !isShareableGroupOutput(node.data as NodeDefinitions, handle, used)
+        direction === 'inputs'
+          ? Boolean(locked)
+          : !isShareableGroupOutput(node.data as NodeDefinitions, handle, used)
       ) {
         connectStartParams = null
         return
@@ -470,12 +507,20 @@
 
 <div class="flow-canvas" data-testid="flow-canvas" bind:this={canvasElement}>
   <SvelteFlow
+    deleteKey={frontendSettingsState.shortcuts.Delete}
+    multiSelectionKey={modifierKey(
+      frontendSettingsState.shortcuts['Multi-select']
+    )}
+    selectionKey={modifierKey(frontendSettingsState.shortcuts['Selection box'])}
     bind:nodes={getNodes, setNodes}
-    bind:edges={getEdges, setEdges}
+    bind:edges={() => widgetEdges, setWidgetEdges}
     {nodeTypes}
+    minZoom={0.05}
     fitView={!initialViewport}
+    fitViewOptions={{ maxZoom: 1 }}
     initialViewport={initialViewport ?? undefined}
-    {isValidConnection}
+    isValidConnection={(connection) =>
+      isValidConnection(mapHandles(connection, canvasHandle))}
     oninit={saveViewport}
     onmove={saveViewport}
     onconnectstart={handleConnectStart}
@@ -485,7 +530,13 @@
     }}
     onconnect={(connection) => {
       if (marksBoundaryPorts())
-        setNodes(clearConnectedExposures(getNodes(), connection, getEdges()))
+        setNodes(
+          clearConnectedExposures(
+            getNodes(),
+            mapHandles(connection, canvasHandle),
+            getEdges()
+          )
+        )
       clearConnectionCache()
       connectStartParams = null
     }}
@@ -578,7 +629,16 @@
         </div>
       </Panel>
     {/if}
-    <MiniMap />
+    <MiniMap
+      role="button"
+      tabindex={0}
+      aria-label="Mini Map · Fit workflow to canvas"
+      title="Double-click to fit the workflow to the canvas"
+      ondblclickcapture={fitFromMinimap}
+      onkeydown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') fitFromMinimap(event)
+      }}
+    />
     <Background />
   </SvelteFlow>
 </div>

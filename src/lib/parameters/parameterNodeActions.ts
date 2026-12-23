@@ -3,11 +3,12 @@ import { parameterNodeEditorState } from '../stores/parameterNodeEditor.svelte'
 import { workflowService } from '../stores/workflowService.svelte'
 import { graphStackState } from '../stores/graphStack.svelte'
 import { toastState } from '../stores/toastsStore.svelte'
+import { legacyParameterResource } from './parameterPorts'
 
 export const legacyParameterResourceUnavailable = (): string | undefined => {
   if (!workflowService.enabled)
     return 'Configure a backend to open this parameter resource'
-  if (!workflowService.operations.includes('read_parameters'))
+  if (!workflowService.parameterOperations.includes('read_parameters'))
     return 'The active backend does not support parameter editing'
 }
 
@@ -19,15 +20,16 @@ export const openLegacyParameterResource = async (
   try {
     const reason = legacyParameterResourceUnavailable()
     if (reason) throw new Error(reason)
-    const targetType =
-      data.parameter_resource?.target_type ??
+    const resource = legacyParameterResource(
+      data,
       graphStackState.getExecutionNodeType()
-    if (!targetType)
+    )
+    if (!resource)
       throw new Error('No owning stage for this parameter resource')
     await parameterNodeEditorState.openResource(
       {
-        targetType,
-        resourceId: data.parameter_resource?.resource_id ?? data.value,
+        targetType: resource.target_type,
+        resourceId: resource.resource_id,
       },
       { nodeId, exposures: data.parameter_bindings?.exposures }
     )

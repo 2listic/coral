@@ -111,6 +111,7 @@ export const definitionInRegistry = (
     : Object.keys(registry).find(
         (key) =>
           registry[key].type_matching !== 'exact' &&
+          registry[key].type_matching !== 'coral-python' &&
           canonicalTypeKey(key) === canonical
       )
   if (key === undefined)

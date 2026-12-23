@@ -1,7 +1,7 @@
 import path from 'path'
 import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { connectHandles, simulateDragToCanvas } from './helpers'
+import { simulateDragToCanvas } from './helpers'
 
 const EMPTY_GRAPH = path.resolve('e2e/fixtures/empty-graph.json')
 const TRIANGULATION = 'Triangulation'
@@ -22,9 +22,10 @@ test('choosing a variant on one family narrows the family connected to it', asyn
   await page.getByTestId('sidebar').hover()
   const tile = (label: string) =>
     page.getByTestId('sidebar-node').filter({ hasText: exactly(label) })
-  // One above the other: the generator is wider than half the canvas.
+  // Stack the wide nodes vertically and center the generator so its input
+  // handle clears the workflow toolbar.
   await simulateDragToCanvas(page, tile(TRIANGULATION), { x: 0.1, y: 0.1 })
-  await simulateDragToCanvas(page, tile(GENERATOR), { x: 0.3, y: 0.55 })
+  await simulateDragToCanvas(page, tile(GENERATOR), { x: 0.5, y: 0.55 })
   // Leave the sidebar, so it collapses before the handles are measured.
   const pane = await page.locator('.svelte-flow__pane').boundingBox()
   if (!pane) throw new Error('The canvas pane has no bounding box')
@@ -42,11 +43,9 @@ test('choosing a variant on one family narrows the family connected to it', asyn
   const chooseVariant = (familyNode: Locator) =>
     familyNode.getByRole('combobox', { name: 'Choose variant' })
 
-  await connectHandles(
-    page,
-    triangulation.locator('.svelte-flow__handle-right'),
-    generator.locator('.svelte-flow__handle-left').first()
-  )
+  await triangulation
+    .locator('.svelte-flow__handle-right')
+    .dragTo(generator.locator('.svelte-flow__handle-left').first())
   await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
   await expect(status(triangulation)).toHaveText('6 variants')
   await expect(status(generator)).toHaveText('6 variants')

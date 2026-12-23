@@ -167,7 +167,10 @@ function parameterValues(tree, original = {}) {
 
 function primitiveTemplate(type, configuration, scalar) {
   return (
-    (scalar || ['int', 'double', 'bool', 'std::string'].includes(type)) &&
+    (scalar ||
+      ['int', 'unsigned int', 'double', 'bool', 'std::string'].includes(
+        type
+      )) &&
     typeof configuration?.value?.value === 'string' &&
     typeof configuration?.output_value?.value === 'string'
   )
@@ -441,7 +444,12 @@ function groupBoundary(
           'runtime_input',
           'max_connections',
         ]),
-        ...(editor && pick(r.argument, ['min_connections', 'file_path'])),
+        ...(editor &&
+          pick(r.argument, [
+            'min_connections',
+            'file_path',
+            'configuration_path',
+          ])),
         connection_type:
           r.inputs && r.outputs
             ? 'pass_through'
@@ -787,7 +795,11 @@ export function saveWorkflow(network, registry) {
           Object.keys(node.stage_inputs ?? {}).length
         )
           saved.inputs = { ...node.stage_inputs }
-        const metadata = pick(node.value, ['plugin', 'backend'])
+        const metadata = pick(node.value, [
+          'plugin',
+          'backend',
+          'linked_workflow',
+        ])
         if (metadata.backend)
           metadata.backend = pick(metadata.backend, ['id', 'plugin'])
         if (Object.keys(metadata).length) saved.metadata = metadata

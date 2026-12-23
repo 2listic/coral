@@ -29,10 +29,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
    * across all tests in the worker.
    *
    * Uses an isolated userData directory so the real electron-store is never
-   * read or written:
-   * - registered_nodes falls back to defaultNodes.json (built-in fallback)
-   * - settings come from the dev-stack preset, which sets backendKind: 'coral'
-   *   and urlRemoteServer: 'http://localhost:8080'
+   * read or written. The dev-stack preset supplies the remote server URL
+   * for the frontend preferences in this isolated directory.
    */
   electronApp: [
     async ({}, use) => {

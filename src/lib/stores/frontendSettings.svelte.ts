@@ -3,6 +3,7 @@ import type {
   FrontendSettingsSnapshot,
   FrontendTheme,
 } from '../types/frontendSettings'
+import { readShortcuts } from '../shortcuts'
 import type { ParameterTree } from '../types/parameterTypes'
 import { workflowService } from './workflowService.svelte'
 import { auth } from './auth.svelte'
@@ -10,6 +11,7 @@ import { currentProjectState } from './currentProjectStore.svelte'
 import { toastState } from './toastsStore.svelte'
 
 let configuration = $state<FrontendSettingsSnapshot['configuration']>()
+const shortcuts = $derived(readShortcuts(configuration))
 let browserTheme = $state<FrontendTheme>('auto')
 
 async function load() {
@@ -17,6 +19,7 @@ async function load() {
   if (!bridge) return
   const saved = await bridge.get()
   configuration = saved.configuration
+  toastState.useFrontendDurations(configuration)
   if (saved.warning) toastState.add({ message: saved.warning, type: 'error' })
 }
 
@@ -31,10 +34,14 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
     await auth.clearToken()
   }
   configuration = saved.configuration
+  toastState.useFrontendDurations(configuration)
   workflowService.adoptBackend(saved.registry, saved.backendChanged)
 }
 
 export const frontendSettingsState = {
+  get shortcuts() {
+    return shortcuts
+  },
   get activityAnimation() {
     return configuration?.['Activity animation']?.value ?? 'pulse'
   },

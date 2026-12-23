@@ -3,6 +3,8 @@
   import coralLogo from '../electron/assets/coral-orange.png'
   import { SvelteFlowProvider } from '@xyflow/svelte'
   import FlowCanvas from './lib/components/FlowCanvas.svelte'
+  import { historyShortcut } from './lib/shortcuts'
+  import { frontendSettingsState } from './lib/stores/frontendSettings.svelte'
   import CanvasSearch from './lib/components/CanvasSearch.svelte'
   import Sidebar from './lib/components/layout/Sidebar.svelte'
   import SidebarButtons from './lib/components/layout/SidebarButtons.svelte'
@@ -46,25 +48,19 @@
     }
   })
 
-  // Undo: Ctrl/Cmd+Z — Redo: Ctrl/Cmd+Shift+Z or Ctrl+Y
-  // Skip when focus is inside a text field so normal editing shortcuts are unaffected.
-  const handleKeyDown = (e: KeyboardEvent) => {
-    const mod = e.metaKey || e.ctrlKey
-    // The node configuration modal covers the canvas; its history must not change underneath.
-    if (!mod || parameterNodeEditorState.isOpen) return
+  const handleKeyDown = (event: KeyboardEvent) => {
+    const action = historyShortcut(event, frontendSettingsState.shortcuts)
     if (
-      e.target instanceof HTMLInputElement ||
-      e.target instanceof HTMLTextAreaElement
+      !action ||
+      parameterNodeEditorState.isOpen ||
+      // A closing modal is inert during its exit transition and no longer blocks shortcuts.
+      document.querySelector(
+        'dialog[open], .modal-backdrop.visible:not([inert])'
+      )
     )
       return
-    const key = e.key.toLowerCase()
-    if (key === 'z' && !e.shiftKey) {
-      e.preventDefault()
-      graphHistoryState.undo()
-    } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-      e.preventDefault()
-      graphHistoryState.redo()
-    }
+    event.preventDefault()
+    graphHistoryState[action]()
   }
 
   let isExpanded = $derived(sideBarState.isExpanded)

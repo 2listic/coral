@@ -19,7 +19,7 @@ import {
   unfinalizeOverloadNode,
 } from './overloadResolution'
 import { parseGraphToProtocol } from '../graph/graphParser'
-import defaultRegistry from '../data/defaultNodes.json'
+import { bundledCanvasNodes } from './bundledRegistry'
 
 const definition = (
   type: string,
@@ -54,8 +54,8 @@ const edge = (
   id: string,
   source: string,
   target: string,
-  targetHandle = 'input-0',
-  sourceHandle = 'output-0'
+  targetHandle = 'input 0',
+  sourceHandle = 'self'
 ): Edge => ({ id, source, target, sourceHandle, targetHandle })
 
 describe('buildNodePalette', () => {
@@ -207,9 +207,7 @@ describe('buildNodePalette', () => {
   })
 
   it('makes one family tile per deal.II method of the bundled registry', () => {
-    const items = buildNodePalette(
-      Object.values(defaultRegistry) as StandardNodeDefinition[]
-    )
+    const items = buildNodePalette(Object.values(bundledCanvasNodes()))
     const gridGenerator = items.find(
       (item) => item.kind === 'class' && item.label === 'Grid generator'
     )
@@ -452,8 +450,8 @@ describe('overload families', () => {
       edge('field-test', 'field', 'test'),
       edge('test-gradient', 'test', 'gradient-test'),
       edge('field-gradient', 'field', 'gradient-field'),
-      edge('gradient-field-weak', 'gradient-field', 'weak', 'input-0'),
-      edge('gradient-test-weak', 'gradient-test', 'weak', 'input-1'),
+      edge('gradient-field-weak', 'gradient-field', 'weak', 'input 0'),
+      edge('gradient-test-weak', 'gradient-test', 'weak', 'input 1'),
     ])
 
     expect(
@@ -586,6 +584,30 @@ describe('overload families', () => {
     expect(() => finalizeOverloadNode(family, 'gradient<other>')).toThrow(
       'has no variant gradient<other>'
     )
+  })
+
+  it('matches reordered variants by port ID even when labels agree', () => {
+    const variant = (type: string, ids: string[]) => {
+      const result = {
+        ...definition(type, ['double', 'int'], 'double', 'scale'),
+        type_matching: 'exact' as const,
+      }
+      result.arguments.forEach((arg, i) =>
+        Object.assign(arg, { name: 'Value', port_id: ids[i] })
+      )
+      return result
+    }
+    const a = variant('a', ['gain', 'steps'])
+    const b = variant('b', ['steps', 'gain'])
+    const family = createOverloadNodeDefinition([a, b])
+    expect(overloadInputTypes(family, 0)).toEqual(['double', 'int'])
+    const graph = [
+      node('0', definition('count', [], 'int', 'count')),
+      node('1', family),
+    ]
+    const edges = [edge('e', '0', '1', 'gain')]
+    const result = resolveOverloadGraph(graph, edges)
+    expect(result.candidatesByNodeId['1'].map((n) => n.type)).toEqual(['b'])
   })
 
   it('lowers a resolved family to its concrete Coral type', () => {

@@ -1,5 +1,6 @@
+import { hasNativeGroup, normalizeGroups } from '../graph/graphParser'
 import { editorScopes } from '../../../protocol/workflow.mjs'
-import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
+import { bundledBackend, bundledCanvasNodes } from '../registry/bundledRegistry'
 import {
   type BackendIdentity,
   type RegisteredNodes,
@@ -8,7 +9,6 @@ import {
   type RegisteredSubGraphNodes,
   NodeType,
 } from '../types/nodeTypes'
-import defaultNodesJson from '../data/defaultNodes.json'
 import defaultNetworkNodesJson from '../data/defaultNetworkNodes.json'
 import { canonicalTypeKey } from '../registry/canonicalTypeKey'
 import {
@@ -18,8 +18,6 @@ import {
 import { graphStackState } from './graphStack.svelte'
 
 // ================= Registered nodes (sidebar) ========================
-
-const defaultNodes = defaultNodesJson as RegisteredNodes
 
 /**
  * Sort a registry so that ELEMENTARY_CONSTRUCTOR nodes appear first,
@@ -74,12 +72,14 @@ let documentScopes: Map<string, Record<string, unknown>> | undefined
 export const documentScope = (id?: string) =>
   id ? documentScopes?.get(id) : undefined
 
+export const rootCanvasRegistry = () => rootRegistry ?? bundledRegistry
+
 const activeRegistry = () =>
-  graphStackState.getTopContext()?.registry ?? rootRegistry ?? bundledRegistry
+  graphStackState.getTopContext()?.registry ?? rootCanvasRegistry()
 
 /** Registry snapshot for document I/O when the execution service is offline. */
 export function bundledEditorRegistry() {
-  return { ...bundledRegistry.nodes, __backend: { id: 'coral' } }
+  return { ...bundledRegistry.nodes, __backend: { ...bundledBackend } }
 }
 
 export function editorRegistry() {
@@ -219,25 +219,20 @@ export const removeNetworkNode = async (name: string) => {
 export const getStoredNetworkNodes = (): SubGraphNodeDefinition[] => {
   const backendId = getRegistryBackend()?.id
   if (!backendId) return []
-  return Object.values(networkNodes).filter(
-    (node) => node.value?.backend?.id === backendId
-  )
-}
-
-/**
- * Get subgraph node definition from the networkNodes store by name (snapshot for validation)
- * @param {string} name - The network node name identifier (unique key for the network node)
- * @returns {SubGraphNodeDefinition} A snapshot (non-reactive copy) of the node definition for the given network node
- * @throws {Error} If the network node name is not found in the networkNodes store
- */
-export const getNetworkNodeDefinition = (
-  name: string
-): SubGraphNodeDefinition => {
-  if (!isNodeInNetworkNodes(name)) {
-    console.error(`Sub-graph node '${name}' not found in networkNodes store`)
-    throw new Error(`Sub-graph node '${name}' not found in networkNodes store`)
-  }
-  return $state.snapshot(networkNodes[name])
+  return Object.values(networkNodes).flatMap((node) => {
+    if (node.value?.backend?.id !== backendId) return []
+    if (!hasNativeGroup(node)) return [node]
+    try {
+      return [
+        normalizeGroups({ entry: $state.snapshot(node) })
+          .entry as SubGraphNodeDefinition,
+      ]
+    } catch (error) {
+      // A different plugin can share the backend ID without supplying these types.
+      console.warn(`Unavailable network template "${node.name}"`, error)
+      return []
+    }
+  })
 }
 
 /**
@@ -251,23 +246,12 @@ export const isNodeInNetworkNodes = (name: string): boolean => {
 
 // ── Private helpers ──
 
-// The bundled nodes take the shape of a published registry, so primitives get
-// their `value` port; without type_matching they keep the lenient native matching.
-function bundledCanvasNodes(): RegisteredNodes {
-  // eslint-disable-next-line no-unused-vars
-  const { __backend, ...nodes } = canvasRegistry(
-    publicRegistry({ ...defaultNodes, __backend: { id: 'coral' } })
-  )
-  for (const node of Object.values(nodes) as StandardNodeDefinition[])
-    delete node.type_matching
-  return nodes as RegisteredNodes
-}
-
 // Canonical type key → the first active-registry key with that form, as Coral picks it.
 const canonicalRegistryKeys = $derived.by(() => {
   const keys: Record<string, string> = Object.create(null)
   for (const key of Object.keys(activeRegistry().nodes)) {
-    if (activeRegistry().nodes[key].type_matching === 'exact') continue
+    const matching = activeRegistry().nodes[key].type_matching
+    if (matching === 'exact' || matching === 'coral-python') continue
     const canonical = canonicalTypeKey(key)
     if (!Object.hasOwn(keys, canonical)) keys[canonical] = key
   }

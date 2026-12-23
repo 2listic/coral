@@ -11,6 +11,17 @@
   --handle-color: #383838;
   --link-color: #1f6feb;
   --slider-bg: #ccc;
+  /* Text and outline of a field that fails its rules. */
+  --problem-color: #c62828;
+  --json-key: #1654a3;
+  --json-string: #117334;
+  --json-number: #964000;
+  --json-boolean: #7a35ad;
+  --json-null: #b02055;
+  --linked-workflow-border: #b45309;
+  --exposed-port-color: #188445;
+  --status-ok-color: #176833;
+  --status-error-color: #ac2620;
 
   /* Button variants */
   --button-action-bg: #646cff;
@@ -34,6 +45,16 @@
   --handle-color: #646cff;
   --link-color: #58a6ff;
   --slider-bg: #555;
+  --problem-color: #ff7b72;
+  --json-key: #87c6ff;
+  --json-string: #95df9e;
+  --json-number: #ffb574;
+  --json-boolean: #d3a7ff;
+  --json-null: #ff9fbb;
+  --linked-workflow-border: #fbbf24;
+  --exposed-port-color: #55c786;
+  --status-ok-color: #8fd694;
+  --status-error-color: #ff8a80;
 
   color: var(--ternary-color);
 }
@@ -42,6 +63,19 @@
 :root {
   --code-surface: #1f1f1f;
   --code-text: #efefef;
+}
+
+/* Execution fills keep a light surface and dark text in either theme. */
+:root {
+  --run-waiting-bg: #fff;
+  --run-running-bg: #ffe2bd;
+  --run-succeeded-bg: #d8f3dc;
+  --run-failed-bg: #f6b0b0;
+  --run-text: #262626;
+  --run-secondary: #ebebeb;
+  --button-vtk-bg: #287f8f;
+  --button-vtk-hover: #35a5b8;
+  --button-vtk-text: white;
 }
 
 /* Handle styling */

@@ -16,24 +16,21 @@ import {
   isSubGraphNodeDefinition,
 } from '../types/nodeTypes'
 import { createCustomEdge } from './canvasNodeUtils'
-import { edgeHandle, handleIdToIndex, protocolEdgeHandles } from './handleIds'
+import { edgeHandle, protocolEdgeHandles } from './handleIds'
 import { normalizeParameterFile } from '../parameters/parameterPorts'
 import {
   getEdgesSnapshot,
   getNextNodeId,
   getNodesSnapshot,
 } from '../stores/nodes.svelte'
-import {
-  addNetworkNode,
-  getNetworkNodeDefinition,
-  getNodeData,
-} from '../stores/registryStore.svelte'
+import { addNetworkNode, getNodeData } from '../stores/registryStore.svelte'
 import {
   analyzeNetworkBoundary,
   createNetworkNodeDefinition,
   internalGroupHandles,
 } from './networkNode'
 import {
+  explicitGroupExposure,
   getGroupExposure,
   groupPortKey,
   setGroupExposure,
@@ -45,11 +42,11 @@ type ExplodedSubgraphSelection = {
   explodedNodes: Node[]
   explodedInternalEdges: Edge[]
   networkInputToInternalHandle: Record<
-    number,
+    string,
     { nodeId: string; handleId: string }
   >
   networkOutputToInternalHandle: Record<
-    number,
+    string,
     { nodeId: string; handleId: string }
   >
 }
@@ -59,19 +56,6 @@ type FlattenedSelectedSubgraphs = {
   edges: Edge[]
   aliasedInputTargetByOriginal: Record<string, string>
   aliasedOutputSourceByOriginal: Record<string, string>
-}
-
-const resolveNetworkNodeValue = (node: Node): SubGraphNodeDefinition => {
-  const data = node.data as Record<string, unknown>
-  if (!isSubGraphNodeDefinition(data as SubGraphNodeDefinition)) {
-    throw new Error(`Node '${node.id}' is not a subnetwork`)
-  }
-
-  if ('value' in data) {
-    return data as SubGraphNodeDefinition
-  }
-
-  return getNetworkNodeDefinition((data as SubGraphNodeDefinition).name)
 }
 
 const toCanvasNodeFromProtocol = (
@@ -138,7 +122,12 @@ const explodeSubgraphNodeSelection = (
   networkCanvasNode: Node,
   getNextId: () => number
 ): ExplodedSubgraphSelection => {
-  const networkNodeData = resolveNetworkNodeValue(networkCanvasNode)
+  if (
+    !isNetworkCanvasNode(networkCanvasNode) ||
+    !networkCanvasNode.data.group_bindings
+  )
+    throw new Error('Only groups can be exploded.')
+  const networkNodeData = networkCanvasNode.data
   const protocolNodes = Object.entries(networkNodeData.value.workflow.nodes)
   const protocolEdges = Object.values(networkNodeData.value.workflow.edges)
 
@@ -167,46 +156,42 @@ const explodeSubgraphNodeSelection = (
   const explodedNodes = protocolNodes.map(([oldId, node], index) =>
     toCanvasNodeFromProtocol(node, oldToNewNodeId[oldId], positionOffset, index)
   )
+  const definitions = Object.fromEntries(
+    protocolNodes.map(([id], i) => [
+      id,
+      explodedNodes[i].data as StandardNodeDefinition,
+    ])
+  )
   const explodedInternalEdges: Edge[] = protocolEdges.map((edge) => ({
     ...createCustomEdge({
-      ...protocolEdgeHandles(edge),
+      ...protocolEdgeHandles(edge, definitions),
       source: oldToNewNodeId[String(edge.source)],
       target: oldToNewNodeId[String(edge.target)],
     }),
     selected: false,
   }))
 
-  let { networkInputToInternalHandle, networkOutputToInternalHandle } =
-    analyzeNetworkBoundary(explodedNodes, explodedInternalEdges)
-  if (networkNodeData.group_bindings) {
-    const originalNodes = explodedNodes.map((node, index) => {
-      const [id, original] = protocolNodes[index]
-      return {
-        ...node,
-        id,
-        data: { ...node.data, stable_id: original.stable_id },
-      }
-    })
-    const [inputs, outputs] = internalGroupHandles(
-      originalNodes,
-      networkNodeData
+  const originalNodes = explodedNodes.map((node, index) => {
+    const [id, original] = protocolNodes[index]
+    return {
+      ...node,
+      id,
+      data: { ...node.data, stable_id: original.stable_id },
+    }
+  })
+  const [inputs, outputs] = internalGroupHandles(originalNodes, networkNodeData)
+  const remap = (handles: typeof inputs) =>
+    Object.fromEntries(
+      Object.entries(handles).map(([index, binding]) => [
+        index,
+        { ...binding, nodeId: oldToNewNodeId[binding.nodeId] },
+      ])
     )
-    const remap = (handles: typeof inputs) =>
-      Object.fromEntries(
-        Object.entries(handles).map(([index, binding]) => [
-          index,
-          { ...binding, nodeId: oldToNewNodeId[binding.nodeId] },
-        ])
-      )
-    networkInputToInternalHandle = remap(inputs)
-    networkOutputToInternalHandle = remap(outputs)
-  }
-
   return {
     explodedNodes,
     explodedInternalEdges,
-    networkInputToInternalHandle,
-    networkOutputToInternalHandle,
+    networkInputToInternalHandle: remap(inputs),
+    networkOutputToInternalHandle: remap(outputs),
   }
 }
 
@@ -263,23 +248,26 @@ export const flattenSelectedSubgraphs = (
     // Expand the subgraph into its constituent canvas nodes and internal edges.
     const explosion = explodeSubgraphNodeSelection(subgraphNode, getNextId)
 
-    // Record input alias: "networkNodeId::input-N" → "internalNodeId::input-M"
-    Object.entries(explosion.networkInputToInternalHandle).forEach(
-      ([handleIndex, binding]) => {
-        aliasedInputTargetByOriginal[
-          `${subgraphNodeId}::input-${handleIndex}`
-        ] = `${binding.nodeId}::${binding.handleId}`
+    for (const [direction, bindings, aliases] of [
+      [
+        'inputs',
+        explosion.networkInputToInternalHandle,
+        aliasedInputTargetByOriginal,
+      ],
+      [
+        'outputs',
+        explosion.networkOutputToInternalHandle,
+        aliasedOutputSourceByOriginal,
+      ],
+    ] as const) {
+      for (const [handle, binding] of Object.entries(bindings)) {
+        aliases[groupPortKey(subgraphNode, handle, direction)] = groupPortKey(
+          { id: binding.nodeId },
+          binding.handleId,
+          direction
+        )
       }
-    )
-
-    // Record output alias: "networkNodeId::output-N" → "internalNodeId::output-M"
-    Object.entries(explosion.networkOutputToInternalHandle).forEach(
-      ([handleIndex, binding]) => {
-        aliasedOutputSourceByOriginal[
-          `${subgraphNodeId}::output-${handleIndex}`
-        ] = `${binding.nodeId}::${binding.handleId}`
-      }
-    )
+    }
 
     // Rewire any selection edge that touches the now-exploded network node.
     // Edges whose handle maps to nothing (dangling) are dropped.
@@ -292,9 +280,7 @@ export const flattenSelectedSubgraphs = (
 
         if (edge.source === subgraphNodeId) {
           const binding =
-            explosion.networkOutputToInternalHandle[
-              handleIdToIndex(edge.sourceHandle as string)
-            ]
+            explosion.networkOutputToInternalHandle[edgeHandle(edge, 'source')]
           if (!binding) {
             return null
           }
@@ -304,9 +290,7 @@ export const flattenSelectedSubgraphs = (
 
         if (edge.target === subgraphNodeId) {
           const binding =
-            explosion.networkInputToInternalHandle[
-              handleIdToIndex(edge.targetHandle as string)
-            ]
+            explosion.networkInputToInternalHandle[edgeHandle(edge, 'target')]
           if (!binding) {
             return null
           }
@@ -392,20 +376,24 @@ export const explodeNetworkNodeInGraph = (
   // Move each port's exposure mark to its internal handle, using the same map as the edges.
   const movedGroupPorts: Record<string, string> = {}
   let exposedNodes = explodedNodes
-  for (const [prefix, bindings] of [
-    ['input', networkInputToInternalHandle],
-    ['output', networkOutputToInternalHandle],
+  for (const [direction, bindings] of [
+    ['inputs', networkInputToInternalHandle],
+    ['outputs', networkOutputToInternalHandle],
   ] as const) {
-    for (const [index, binding] of Object.entries(bindings)) {
-      const outerHandle = `${prefix}-${index}`
-      const exposure = getGroupExposure(networkCanvasNode, outerHandle)
+    for (const [outerHandle, binding] of Object.entries(bindings)) {
+      const exposure = getGroupExposure(
+        networkCanvasNode,
+        outerHandle,
+        direction
+      )
       exposedNodes = exposedNodes.map((node) => {
         if (node.id !== binding.nodeId) return node
-        movedGroupPorts[groupPortKey(networkCanvasNode, outerHandle)] =
-          groupPortKey(node, binding.handleId)
+        movedGroupPorts[
+          groupPortKey(networkCanvasNode, outerHandle, direction)
+        ] = groupPortKey(node, binding.handleId, direction)
         return exposure === undefined
           ? node
-          : setGroupExposure(node, binding.handleId, exposure)
+          : setGroupExposure(node, binding.handleId, exposure, direction)
       })
     }
   }
@@ -420,7 +408,7 @@ export const explodeNetworkNodeInGraph = (
   // Redirect each incoming edge from the network input handle to the internal target handle.
   const rewiredIncomingEdges = incomingEdges
     .map((edge) => {
-      const handleIndex = handleIdToIndex(edgeHandle(edge, 'target'))
+      const handleIndex = edgeHandle(edge, 'target')
       const binding = networkInputToInternalHandle[handleIndex]
       if (!binding) {
         return null
@@ -439,7 +427,7 @@ export const explodeNetworkNodeInGraph = (
   // Redirect each outgoing edge from the network output handle to the internal source handle.
   const rewiredOutgoingEdges = outgoingEdges
     .map((edge) => {
-      const handleIndex = handleIdToIndex(edgeHandle(edge, 'source'))
+      const handleIndex = edgeHandle(edge, 'source')
       const binding = networkOutputToInternalHandle[handleIndex]
       if (!binding) {
         return null
@@ -495,7 +483,14 @@ export const explodeNetworkNodeInGraph = (
 export const collapseSelectionToSubnetwork = async (
   name: string,
   mode: 'create' | 'merge'
-): Promise<{ newNodes: Node[]; newEdges: Edge[] } | undefined> => {
+): Promise<
+  | {
+      newNodes: Node[]
+      newEdges: Edge[]
+      movedGroupPorts: Record<string, string>
+    }
+  | undefined
+> => {
   // Snapshot the live canvas so the rest of this function works on plain objects.
   const allNodes = getNodesSnapshot()
   if (allNodes.length === 0) return
@@ -550,14 +545,40 @@ export const collapseSelectionToSubnetwork = async (
       selectedNodeIds.has(edge.source) && !selectedNodeIds.has(edge.target)
   )
   const inputKey = (edge: Edge) => {
-    const key = `${edge.target}::${edgeHandle(edge, 'target')}`
+    const key = groupPortKey(
+      { id: edge.target },
+      edgeHandle(edge, 'target'),
+      'inputs'
+    )
     return aliasedInputTargetByOriginal[key] ?? key
   }
   const outputKey = (edge: Edge) => {
-    const key = `${edge.source}::${edgeHandle(edge, 'source')}`
+    const key = groupPortKey(
+      { id: edge.source },
+      edgeHandle(edge, 'source'),
+      'outputs'
+    )
     return aliasedOutputSourceByOriginal[key] ?? key
   }
+  // A port used by the parent can have no edge at this level. In Merge
+  // mode follow its original handle through the same aliases as the edges.
+  const parentPorts = selectedCanvasNodes.flatMap((node) =>
+    Array.from(explicitGroupExposure([node], allEdges), ([original, port]) => {
+      const [direction] = JSON.parse(original.slice(node.id.length + 2))
+      const input = direction === 'inputs'
+      const aliases = input
+        ? aliasedInputTargetByOriginal
+        : aliasedOutputSourceByOriginal
+      return {
+        from: original,
+        key: aliases[original] ?? original,
+        port,
+        input,
+      }
+    })
+  )
   const exposed = new Map([
+    ...parentPorts.map(({ key }) => [key, ''] as const),
     ...incomingEdges.map((edge) => [inputKey(edge), ''] as const),
     ...outgoingEdges.map((edge) => [outputKey(edge), ''] as const),
   ])
@@ -576,6 +597,15 @@ export const collapseSelectionToSubnetwork = async (
     )
   )
     throw new Error('This group would hide an existing external connection.')
+
+  const moved = parentPorts.map(({ from, key, port, input }) => {
+    const index = input
+      ? internalHandleToNetworkInput[key]
+      : internalHandleToNetworkOutput[key]
+    if (index === undefined)
+      throw new Error('This group would hide an exposed parent port.')
+    return { from, port, index, input }
+  })
 
   // Build the SubGraphNodeDefinition and its handle maps, then register it.
   let networkNodeDefinition: SubGraphNodeDefinition
@@ -602,12 +632,20 @@ export const collapseSelectionToSubnetwork = async (
     y: selectionCenter.y / selectedCanvasNodes.length,
   }
 
-  const flowNetworkNode = {
+  let flowNetworkNode: Node = {
     id: newNodeId,
     type: NodeType.NETWORK,
     position: centerPosition,
     selected: true,
     data: { ...networkNodeDefinition },
+  }
+
+  const movedGroupPorts: Record<string, string> = {}
+  for (const { from, index, port, input } of moved) {
+    const direction = input ? 'inputs' : 'outputs'
+    const handle = networkNodeDefinition.group_ports![direction][index]
+    flowNetworkNode = setGroupExposure(flowNetworkNode, handle, port, direction)
+    movedGroupPorts[from] = groupPortKey(flowNetworkNode, handle, direction)
   }
 
   // Deselect all nodes that are not part of the collapsed selection.
@@ -628,11 +666,12 @@ export const collapseSelectionToSubnetwork = async (
     .map((edge) => {
       const inputHandleIndex = internalHandleToNetworkInput[inputKey(edge)]
       if (inputHandleIndex === undefined) return null
+      const handle = networkNodeDefinition.group_ports!.inputs[inputHandleIndex]
       return {
         ...edge,
-        id: `xy-edge__${edge.source}${edge.sourceHandle}-${newNodeId}input-${inputHandleIndex}`,
+        id: `xy-edge__${edge.source}${edge.sourceHandle}-${newNodeId}${handle}`,
         target: newNodeId,
-        targetHandle: `input-${inputHandleIndex}`,
+        targetHandle: handle,
         selected: false,
       }
     })
@@ -644,17 +683,20 @@ export const collapseSelectionToSubnetwork = async (
     .map((edge) => {
       const outputHandleIndex = internalHandleToNetworkOutput[outputKey(edge)]
       if (outputHandleIndex === undefined) return null
+      const handle =
+        networkNodeDefinition.group_ports!.outputs[outputHandleIndex]
       return {
         ...edge,
-        id: `xy-edge__${newNodeId}output-${outputHandleIndex}-${edge.target}${edge.targetHandle}`,
+        id: `xy-edge__${newNodeId}${handle}-${edge.target}${edge.targetHandle}`,
         source: newNodeId,
-        sourceHandle: `output-${outputHandleIndex}`,
+        sourceHandle: handle,
         selected: false,
       }
     })
     .filter((edge) => edge !== null)
 
   return {
+    movedGroupPorts,
     newNodes: [...unselectedNodes, flowNetworkNode],
     newEdges: [
       ...untouchedEdges.map((edge) => ({ ...edge, selected: false })),

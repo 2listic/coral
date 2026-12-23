@@ -1,73 +1,30 @@
 import { ipcMain, BrowserWindow, screen } from 'electron/main'
 import { dialog } from 'electron'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
-import type { AppSettings } from '../src/lib/types/settingsTypes.js'
-
-import {
-  uploadFileViaSftp,
-  connectToSSHWithKey,
-  connectToSSHWithPassword,
-  type SshConnection,
-} from './utils/sshConnections.js'
 import {
   getParameterFileFilters,
   serializeParametersFile,
 } from '../src/lib/parameters/parameterFileFormat.js'
-import {
-  ensureUniqueLocalDir,
-  findExistingLocalFiles,
-  getLocalNodeStatusFiles,
-  getLocalRunLog,
-  getLocalRunState,
-  listLocalRuns,
-  startLocalCoralRun,
-  startLocalExecutableRun,
-} from './utils/localCoralRuns.js'
-import store from './utils/storage.js'
 import {
   readLocalParameterFile,
   writeLocalParameterFile,
 } from './utils/localParameterFiles.js'
 
 /**
- * Registers all IPC handlers for the main process.
+ * Register native file dialogs, local parameter files and external windows.
  * @returns {void}
  */
 export function registerIpcHandlers(): void {
-  ipcMain.handle(
-    'execute-ssh-command-with-password',
-    async (_event, { host, username, password, command }) => {
-      return await connectToSSHWithPassword(host, username, password, command)
-    }
-  )
-
-  ipcMain.handle(
-    'execute-ssh-with-key',
-    async (_event, { command, rejectOnNonZeroCode = false }) => {
-      const settings = store.get('settings')
-      const connectionSettings = getRemoteConnectionSettings(settings)
-      return await connectToSSHWithKey(command, connectionSettings, {
-        rejectOnNonZeroCode,
-      })
-    }
-  )
-
-  ipcMain.handle('upload-file-ssh', async (_event, { content, remotePath }) => {
-    const settings = store.get('settings')
-    const connectionSettings = getRemoteConnectionSettings(settings)
-    return await uploadFileViaSftp(content, remotePath, connectionSettings)
-  })
-
   /**
    * Shows a native save dialog for a JSON file without writing it.
    * @param defaultPath - Pre-filled file name shown in the dialog.
    * @returns { directory, fileName } of the chosen path, or null when canceled.
    */
-  ipcMain.handle('pick-save-path', async (_event, { defaultPath }) => {
+  ipcMain.handle('pick-save-path', async (_event, { defaultPath, title }) => {
     const result = await dialog.showSaveDialog({
       defaultPath,
+      title,
       filters: [{ name: 'JSON', extensions: ['json'] }],
     })
     if (result.canceled || !result.filePath) return null
@@ -134,43 +91,6 @@ export function registerIpcHandlers(): void {
     }
   )
 
-  ipcMain.handle('ensure-unique-local-dir', async (_event, { dir }) => {
-    return await ensureUniqueLocalDir(dir)
-  })
-
-  ipcMain.handle('find-existing-local-files', async (_event, { paths }) => {
-    return await findExistingLocalFiles(paths)
-  })
-
-  ipcMain.handle('get-local-cpu-count', () => os.cpus().length)
-
-  ipcMain.handle('start-local-coral-run', async (_event, payload) => {
-    return await startLocalCoralRun(payload)
-  })
-
-  ipcMain.handle('start-local-executable-run', async (_event, payload) => {
-    return await startLocalExecutableRun(payload)
-  })
-
-  ipcMain.handle('list-local-runs', async (_event, { numDays }) => {
-    return listLocalRuns(numDays)
-  })
-
-  ipcMain.handle('get-local-run-log', async (_event, { jobId }) => {
-    return await getLocalRunLog(jobId)
-  })
-
-  ipcMain.handle(
-    'get-local-node-status-files',
-    async (_event, { jobIdInternal }) => {
-      return await getLocalNodeStatusFiles(jobIdInternal)
-    }
-  )
-
-  ipcMain.handle('get-local-run-state', async (_event, { jobId }) => {
-    return getLocalRunState(jobId)
-  })
-
   ipcMain.handle('open-external-url', async (_event, url: string) => {
     const { width, height } = screen.getPrimaryDisplay().workAreaSize
     const externalWindow = new BrowserWindow({
@@ -194,19 +114,4 @@ export function registerIpcHandlers(): void {
       }
     }
   })
-}
-
-// ── Private helpers ──
-
-const getRemoteConnectionSettings = (
-  settings: AppSettings | undefined
-): SshConnection => {
-  const remote = settings?.execution?.remote
-  const { host, port, username, sshKeyPath } = remote ?? {}
-  if (!host || !port || !username || !sshKeyPath) {
-    throw new Error(
-      'SSH connection settings are incomplete. Check your settings.'
-    )
-  }
-  return { host, port, username, pathToSsh: sshKeyPath }
 }
