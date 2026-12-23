@@ -23,8 +23,8 @@ Choose a CSV from the generated `inputs/` directory. From a built checkout you
 can start a separate desktop profile using the environment variables below.
 
 ```sh
-export DEALIIX_CONFIGURATION="$profile"
-export DEALIIX_BACKEND_COMMAND="$(python -c 'import json, os, sys; print(json.dumps([sys.executable, os.path.abspath("backend/orchestrator")]))')"
+export CORAL_CONFIGURATION="$profile"
+export CORAL_BACKEND_COMMAND="$(python -c 'import json, os, sys; print(json.dumps([sys.executable, os.path.abspath("backend/orchestrator")]))')"
 export ELECTRON_USERDATA="$lab/desktop"
 npm start
 ```

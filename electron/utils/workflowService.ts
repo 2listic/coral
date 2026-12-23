@@ -428,7 +428,7 @@ export function registerWorkflowService(
           timeout: backendTimeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           env: onProgress
-            ? { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' }
+            ? { ...process.env, CORAL_REGISTRY_PROGRESS: '1' }
             : process.env,
         },
         (error, stdout) => {

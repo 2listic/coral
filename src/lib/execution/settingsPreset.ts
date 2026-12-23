@@ -12,7 +12,7 @@ import {
 export type SettingsPresetValues = Record<string, unknown>
 
 /**
- * A preset as read from the file named by `DEALIIX_SETTINGS_PRESET`.
+ * A preset as read from the file named by `CORAL_SETTINGS_PRESET`.
  */
 export type SettingsPreset = {
   settings: SettingsPresetValues

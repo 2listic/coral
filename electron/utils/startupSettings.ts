@@ -21,7 +21,9 @@ import { isValidAppSettings } from '../../src/lib/types/settingsTypes.js'
  * @returns Nothing; the result is written to the electron store.
  */
 export function applyStartupSettings(): void {
-  const preset = readPreset(launchSetting('SETTINGS_PRESET'))
+  const preset = readPreset(
+    launchSetting('SETTINGS_PRESET') ?? process.env.CORAL_DEFAULT_SETTINGS_PRESET
+  )
   const stored = store.get('settings')
   if (stored !== undefined && !isValidAppSettings(stored)) {
     console.warn('Stored settings have an unknown shape; preset not applied')

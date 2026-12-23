@@ -222,16 +222,16 @@ See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).
 
 A preset supplies desktop preferences such as connection and visualizer URLs
 using a `{ "settings": {...} }` JSON file. The app reads
-`DEALIIX_SETTINGS_PRESET` at startup. The workflow backend is configured
-through `DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION`.
+`CORAL_SETTINGS_PRESET` at startup. The workflow backend is configured
+through `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
 
 - A setting you have not changed takes the preset's value, or the default when the preset does not name it.
 - An existing preference you previously changed keeps your value when the preset changes.
 
-`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `DEALIIX_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
+`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `CORAL_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
 
 ```bash
-ELECTRON_USERDATA=$(mktemp -d) DEALIIX_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm start
+ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm start
 ```
 
 | Preset                                                                        | Setup                                                                                                                               |

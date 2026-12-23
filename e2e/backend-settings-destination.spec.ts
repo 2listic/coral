@@ -212,9 +212,7 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       XDG_CONFIG_HOME: xdg,
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   try {

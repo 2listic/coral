@@ -1319,7 +1319,7 @@ test('describe can stream verified node batches and advertises editable section 
     process.execPath,
     [join(__dirname, 'backend.cjs'), '--configuration', profile, 'exchange'],
     {
-      env: { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' },
+      env: { ...process.env, CORAL_REGISTRY_PROGRESS: '1' },
       input: JSON.stringify({ version: 1, operation: 'describe' }),
       encoding: 'utf8',
       timeout: 5000,
