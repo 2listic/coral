@@ -6,6 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Documentation and installation
 
+- [#392](https://github.com/2listic/coral/pull/392) Each built-in Coral MCP endpoint now lists available actions, supported operations and the inputs needed to use them. The catalog follows changes to the editor and selected backend.
 - [#391](https://github.com/2listic/coral/pull/391) MCP clients and Pi can read `coral://actions/v1` for prerequisites of selected desktop actions. The manual now includes a generated reference for MCP tools and service operations.
 
 - [#312](https://github.com/2listic/coral/pull/312) The C++ backend defaults now use the `coral-cpp` checkout and executable, including the tutorial container launchers.

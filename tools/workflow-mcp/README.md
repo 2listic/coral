@@ -6,6 +6,8 @@ The workflow MCP exposes Coral’s editor and execution operations through the s
 
 The Platform MCP uses the same canonical workflow document and [codec](../../protocol/workflow.mjs) as the graphical editor. It discovers node descriptions, ports and parameters through `describe` and uses only the [execution-service v1 contract](../../schemas/workflow-contract-v1.md) to work with the selected service.
 
+Read `coral://actions/v1` for current availability and prerequisite sources on the connected Coral endpoint. Refresh it after switching backends or editor views. Use `tools/list` for argument schemas and call the named tool. If the entry lists `operations`, select one of those values.
+
 | Task                                                 | Tools                                                                                                |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Discover capabilities, nodes and parameter resources | `describe_service`, `search_nodes`, `describe_node`, `read_node_parameters`                          |

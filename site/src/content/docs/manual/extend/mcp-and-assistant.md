@@ -32,14 +32,24 @@ still be available. With `"coverage": "complete"`, the catalog lists every
 tool available in that context. The desktop checks the current editor state
 and revision again when you invoke a save.
 
-Call `describe_service` for the active backend's capabilities. Read
-`coral://actions/v1` for desktop actions and their prerequisites. Fetch the
-tool's schema with `tools/list` and call the named tool. For example, the
-catalog identifies `get_active_workflow` → `revision` as the source of the
-revision required by `save_active_workflow`.
+Read `coral://actions/v1` on the Coral endpoint you are using. The standalone,
+desktop, assistant and administration endpoints each publish their own catalog.
+Refresh it when the backend or editor state changes. Third-party companion
+servers manage their own discovery.
 
-Pi reads the resource for each request and receives entries for its enabled
-tools. The [action reference](../action-reference/) lists the contract
+Call `describe_service` for backend capabilities and use `tools/list` for
+argument schemas. When an entry lists `operations`, choose one of those
+values. For instance, `control_workflow_run` offers `pause` only if the
+backend advertises it.
+
+Follow each prerequisite's `from.tool` and `from.path` to obtain the named
+argument. For `save_active_workflow`, read `revision` from `get_active_workflow`.
+For `step_active_history`, use the prerequisite whose `when.scope` matches
+the graph or dashboard history you want to change. Call the named tool
+with the resulting arguments.
+
+Pi reads the resource for each request and receives only entries for its
+enabled tools. The [action reference](../action-reference/) lists the contract
 operations, discovered tool descriptions, and server modes.
 
 ## Use the AI Assistant in the editor
