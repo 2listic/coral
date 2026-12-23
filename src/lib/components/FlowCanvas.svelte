@@ -174,7 +174,10 @@
   const onbeforedelete = async () => {
     if (
       parameterNodeEditorState.isOpen ||
-      document.querySelector('dialog[open], .modal-backdrop.visible')
+      // A closing modal is inert during its exit transition and no longer blocks deletion.
+      document.querySelector(
+        'dialog[open], .modal-backdrop.visible:not([inert])'
+      )
     )
       return false
     graphHistoryState.checkpoint()

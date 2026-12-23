@@ -53,7 +53,10 @@
     if (
       !action ||
       parameterNodeEditorState.isOpen ||
-      document.querySelector('dialog[open], .modal-backdrop.visible')
+      // A closing modal is inert during its exit transition and no longer blocks shortcuts.
+      document.querySelector(
+        'dialog[open], .modal-backdrop.visible:not([inert])'
+      )
     )
       return
     event.preventDefault()
