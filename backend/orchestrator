@@ -1231,7 +1231,7 @@ def exchange(path):
         progress = (
             report_registry_progress
             if request["operation"] == "describe"
-            and os.environ.get("DEALIIX_REGISTRY_PROGRESS") == "1"
+            and os.environ.get("CORAL_REGISTRY_PROGRESS", os.environ.get("DEALIIX_REGISTRY_PROGRESS")) == "1"
             else None
         )
         response["result"] = dispatch(request, path, progress, profile)

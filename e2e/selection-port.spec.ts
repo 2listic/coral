@@ -60,8 +60,8 @@ test('dragging a selection input creates a connected literal with the requested 
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('user'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: '',
     },
   })
   try {

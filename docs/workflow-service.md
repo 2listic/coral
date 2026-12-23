@@ -2,12 +2,12 @@
 
 Build the desktop and [prepare your backend profile](../backend/README.md).
 Launch the desktop with an absolute backend command. Set
-`DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
+`CORAL_CONFIGURATION` when selecting a file for a backend that advertises
 configuration-file support.
 
 ```sh
-export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
-export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
+export CORAL_CONFIGURATION=/absolute/path/to/backend.config.json
+export CORAL_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
 npm run build
 npm start
 ```

@@ -46,8 +46,8 @@ test('frontend settings validate, persist and switch the root backend', async ({
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: userData,
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-        DEALIIX_CONFIGURATION: initial,
+        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+        CORAL_CONFIGURATION: initial,
       },
     })
   const app = await launch()

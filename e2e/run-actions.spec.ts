@@ -92,10 +92,10 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile + '.unused',
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile + '.unused',
       TEST_RUN_STATE: profile,
-      DEALIIX_SETTINGS_PRESET: preset,
+      CORAL_SETTINGS_PRESET: preset,
     },
   })
   try {

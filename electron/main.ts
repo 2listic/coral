@@ -56,7 +56,8 @@ function createWindow() {
 
   if (!app.isPackaged) app.dock?.setIcon(icon)
 
-  const developmentUrl = process.env.DEALIIX_DEV_SERVER_URL
+  const developmentUrl =
+    process.env.CORAL_DEV_SERVER_URL ?? process.env.DEALIIX_DEV_SERVER_URL
   if (
     !app.isPackaged &&
     developmentUrl &&
@@ -100,7 +101,7 @@ app.whenReady().then(async () => {
   registerNativePi(() => mainWindow, piProfile)
   createWindow()
 
-  const socket = process.env.DEALIIX_MCP_SOCKET
+  const socket = process.env.CORAL_MCP_SOCKET ?? process.env.DEALIIX_MCP_SOCKET
   if (socket) {
     try {
       const session = serveWorkflowDesktop(socket, app.getAppPath(), dispatch)
