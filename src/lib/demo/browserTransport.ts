@@ -41,8 +41,15 @@ export function isLocalBrowser({ protocol, hostname }: Location) {
   )
 }
 
-export function isPagesDemo({ origin, pathname }: Location) {
-  return origin === 'https://2listic.github.io' && pathname === '/coral/demo/'
+export function isPagesDemo({
+  origin,
+  pathname,
+}: Pick<Location, 'origin' | 'pathname'>) {
+  if (origin !== 'https://2listic.github.io') return false
+  const preview = import.meta.env.VITE_CORAL_PREVIEW_PR
+  return preview
+    ? /^[1-9][0-9]*$/.test(preview) && pathname === `/coral/pr${preview}/demo/`
+    : pathname === '/coral/demo/'
 }
 
 export {

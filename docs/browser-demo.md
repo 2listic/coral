@@ -58,16 +58,26 @@ and solving require the native plugin. The fixture is distributed under the
 
 ## Run the Python backend in Docker
 
-Once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
+For a pull request preview, build the image from the reviewed checkout. Replace
+`377` with the pull request number. Use the exact URL including the trailing slash.
+Only connect to a preview whose code you trust.
+
+```sh
+docker build -f docker/backend.Dockerfile -t coral-backend:preview .
+docker run --rm -p 127.0.0.1:8765:8765 coral-backend:preview \
+  --demo-url https://2listic.github.io/coral/pr377/demo/
+```
+
+For the production site, once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
 
 ```sh
 docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend
 ```
 
-Open the **Open demo** link printed by the container. It opens the
-[Pages demo](https://2listic.github.io/coral/demo/) and asks you to connect to
-the Python backend on your computer. Select **Connect** and allow loopback
-access if the browser asks. Then use
+Open the **Open demo** link printed by the container. It opens the selected
+preview or the [production demo](https://2listic.github.io/coral/demo/).
+Select **Connect**, confirm **Switch backend** and allow loopback access if
+the browser asks. Select **Dashboard → Start run** or use
 **Run → Validate graph** and **Run → Run new job**. The bundled profile
 generates a parameter file and runs `wc -l` inside the container.
 

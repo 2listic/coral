@@ -94,6 +94,8 @@ jobs:
             public/manual-media/*.png
 
       - name: Build browser demo
+        env:
+          VITE_CORAL_PREVIEW_PR: ${{ env.CORAL_PREVIEW_PR }}
         run: node node_modules/vite/bin/vite.js build --outDir site/dist/demo
 
       - name: Upload the manual preview
