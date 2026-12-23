@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const { isDeepStrictEqual } = require('node:util')
 const { exerciseCapabilities, complete } = require('./capabilities.cjs')
 const { checkExchange, revision, validates } = require('./client.cjs')
+const { pauseAndResume, cancelActive } = require('./controls.cjs')
 const { configurationDiagnostic } = require('./schemas.cjs')
 
 function elementaryGraph(registry) {
@@ -287,6 +288,18 @@ function registerConformance(test, name, connect, extraScenarios) {
       assert.equal(sink?.output_value, 4)
       assert.deepEqual(await result('status', query), current)
     }
+  )
+  scenario(
+    'CTRL-01 pause an active run and resume the waiting stage',
+    ['submit', 'status', 'pause', 'resume'],
+    pauseAndResume,
+    'controls'
+  )
+  scenario(
+    'CTRL-02 cancel an active run and observe the terminal outcome',
+    ['submit', 'status', 'cancel'],
+    cancelActive,
+    'controls'
   )
   scenario('RUN-05 unknown run', ['status'], async ({ reject }) => {
     await reject('status', { run_id: 'run-' + '0'.repeat(32) }, 'unknown_run')

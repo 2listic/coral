@@ -35,17 +35,30 @@ function fileGraph(id) {
   }
 }
 
-async function complete(run, result, adapter) {
-  for (let i = 0; i < 40 && ['queued', 'running'].includes(run.state); i++) {
+function checkTransition(run, next) {
+  assert.equal(next.run_id, run.run_id)
+  assert.ok(next.revision >= run.revision)
+  if (next.revision === run.revision) assert.deepEqual(next, run)
+  if (run.scheduling && next.scheduling)
+    assert.ok(next.scheduling.revision >= run.scheduling.revision)
+  return next
+}
+
+async function observe(run, result, adapter, reached) {
+  for (let i = 0; i < 40 && !reached(run); i++) {
+    assert.ok(['queued', 'running'].includes(run.state), JSON.stringify(run))
     await (adapter.advance?.() ?? delay(50))
-    const next = await result('status', { run_id: run.run_id })
-    assert.equal(next.run_id, run.run_id)
-    assert.ok(next.revision >= run.revision)
-    if (next.revision === run.revision) assert.deepEqual(next, run)
-    run = next
+    run = checkTransition(run, await result('status', { run_id: run.run_id }))
   }
-  assert.equal(run.state, 'succeeded', JSON.stringify(run))
+  assert.ok(
+    reached(run),
+    'Timed out waiting for run state: ' + JSON.stringify(run)
+  )
   return run
+}
+
+function complete(run, result, adapter) {
+  return observe(run, result, adapter, (r) => r.state === 'succeeded')
 }
 
 async function readArtifact(result, reject, run_id) {
@@ -230,4 +243,10 @@ async function exerciseCapabilities({
   assert.deepEqual([...completed].sort(), known.sort())
 }
 
-module.exports = { exerciseCapabilities, leaf, complete }
+module.exports = {
+  exerciseCapabilities,
+  leaf,
+  complete,
+  checkTransition,
+  observe,
+}

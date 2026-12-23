@@ -15,7 +15,17 @@ registerConformance(test, 'Node mock', (t, profileName) => {
     editDraft(configuration) {
       configuration.Greeting.value = 'updated'
     },
-    required: ['describe', 'configure', 'validate', 'submit', 'status'],
+    controlStage: 'mock::Stage',
+    required: [
+      'describe',
+      'configure',
+      'validate',
+      'submit',
+      'status',
+      'pause',
+      'resume',
+      'cancel',
+    ],
     exchange: client.exchange,
   }
 })
