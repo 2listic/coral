@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
-const { prepare } = require('./workflow.cjs')
+const { prepare } = require('./nodeWorkflow.cjs')
 const {
   canvasRegistry,
   publicRegistry,

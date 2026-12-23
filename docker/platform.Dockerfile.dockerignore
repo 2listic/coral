@@ -22,5 +22,10 @@ tools/workflow-mcp/*
 !examples
 # Local build output of the example executables, git-ignored.
 examples/executables/*/build
+!backend/
+backend/*
+!backend/examples/
+backend/examples/*
+!backend/examples/network.json
 !docker/presets
 !docker/platform-entrypoint.sh

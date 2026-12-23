@@ -163,8 +163,7 @@ function failure(plan, id) {
     const contents = plan.contents[file]
     if (
       typeof contents !== 'string' ||
-      (expected !== null &&
-        !Buffer.from(contents, 'utf8').equals(Buffer.from(expected, 'utf8')))
+      (expected !== null && contents !== expected)
     )
       return {
         code: 'input_mismatch',
@@ -191,4 +190,4 @@ function failure(plan, id) {
       qualified_id: missing ?? files[0] ?? id,
     }
 }
-module.exports = { template, settings, connect, failure }
+export { template, settings, connect, failure }

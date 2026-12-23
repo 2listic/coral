@@ -4,7 +4,7 @@ const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
 const { ajv, validator, schemaNames } = require('../conformance/schemas.cjs')
-const { prepare } = require('./workflow.cjs')
+const { prepare } = require('./nodeWorkflow.cjs')
 
 const {
   fixture,

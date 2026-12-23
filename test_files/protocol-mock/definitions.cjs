@@ -120,7 +120,7 @@ function executable(type, greeting, measurement = false) {
           inputs: pathFamily('Source', 'Files'),
           outputs: pathFamily('Result', 'Artifacts'),
         },
-    configuration: require('./executable.cjs').template(
+    configuration: require('../../protocol/mockExecutable.mjs').template(
       greeting,
       // Preserve the field exposed by saved mock::Stage workflows.
       measurement ? 'message' : 'log_message'
