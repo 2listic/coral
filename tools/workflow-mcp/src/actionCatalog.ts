@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import {
+  actionCatalogGuidance,
   actionCatalogSchema,
   actionCatalogUri,
 } from '../../../protocol/actionCatalog.ts'
@@ -19,8 +20,7 @@ export function registerActionCatalog(server: McpServer, desktop?: Desktop) {
     'coral-action-catalog',
     actionCatalogUri,
     {
-      description:
-        'This partial catalog describes selected desktop actions. Omitted tools may still be available. Use tools/list for tools and argument schemas.',
+      description: `${actionCatalogGuidance} Use tools/list for tools and argument schemas.`,
       mimeType: 'application/json',
     },
     async () => {

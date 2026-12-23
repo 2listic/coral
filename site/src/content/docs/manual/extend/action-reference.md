@@ -30,7 +30,7 @@ This reference uses the v1 execution service schema, the action catalog and MCP 
 
 ## Desktop action prerequisites
 
-The resource `coral://actions/v1` declares `coverage: partial`. It describes selected desktop tools. Omitted tools may still be available. Use `tools/list` for tools and argument schemas.
+The resource `coral://actions/v1` declares `coverage: partial`. Listed tools are usable in the editor state at read time once their prerequisites are met. A partial catalog can omit usable tools. The editor checks again at invocation. Use `tools/list` for tools and argument schemas.
 
 | Tool                           | Required input source                              |
 | ------------------------------ | -------------------------------------------------- |

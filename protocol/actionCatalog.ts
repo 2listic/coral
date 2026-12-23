@@ -1,10 +1,13 @@
 import * as z from 'zod/v4'
 
 /**
- * The catalog describes a subset of desktop tools. An absent entry says
- * nothing about availability. Use tools/list for tools and argument schemas.
+ * Listed tools are usable in the editor state at read time once their
+ * prerequisites are met. Partial catalogs can omit usable tools.
  */
 export const actionCatalogUri = 'coral://actions/v1'
+
+export const actionCatalogGuidance =
+  'Listed tools are usable in the editor state at read time once their prerequisites are met. A partial catalog can omit usable tools. The editor checks again at invocation.'
 
 const toolName = z
   .string()
@@ -14,7 +17,7 @@ const resultField = z.string().min(1).max(128)
 
 export const actionCatalogSchema = z.object({
   version: z.literal(1),
-  coverage: z.literal('partial'),
+  coverage: z.enum(['partial', 'complete']),
   context: z.object({
     surface: z.enum(['standalone', 'graph', 'dashboard', 'dashboard_editor']),
     view_path: z.array(z.string()).optional(),

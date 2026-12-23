@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import type { McpServer } from '@modelcontextprotocol/server'
 import {
+  actionCatalogGuidance,
   actionCatalogSchema,
   actionCatalogUri,
 } from '../../protocol/actionCatalog.ts'
@@ -157,7 +158,7 @@ try {
     '',
     '## Desktop action prerequisites',
     '',
-    `The resource ${code(actionCatalogUri)} declares ${code('coverage: ' + desktopView.catalog.coverage)}. It describes selected desktop tools. Omitted tools may still be available. Use \`tools/list\` for tools and argument schemas.`,
+    `The resource ${code(actionCatalogUri)} declares ${code('coverage: ' + desktopView.catalog.coverage)}. ${actionCatalogGuidance} Use \`tools/list\` for tools and argument schemas.`,
     '',
     row(['Tool', 'Required input source']),
     row(['---', '---']),

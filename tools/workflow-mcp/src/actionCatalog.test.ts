@@ -52,6 +52,8 @@ describe('desktop action discovery', () => {
       expect(toolsByName.has('read_desktop_action')).toBe(false)
       const graph = await readCatalog(client)
       expect(graph.coverage).toBe('partial')
+      catalog = { ...catalog, coverage: 'complete' }
+      expect((await readCatalog(client)).coverage).toBe('complete')
       expect(toolsByName.has('apply_active_workflow')).toBe(true)
       expect(graph.actions.map(({ tool }) => tool)).not.toContain(
         'apply_active_workflow'
@@ -101,6 +103,7 @@ describe('desktop action discovery', () => {
       catalog = describeDesktopActions(false, { shown: true }, false)
       expect((await readCatalog(client)).actions).toEqual([])
       expect(desktop.mock.calls).toEqual([
+        [{ action: 'action_catalog' }],
         [{ action: 'action_catalog' }],
         [{ action: 'action_catalog' }],
         [{ action: 'action_catalog' }],
