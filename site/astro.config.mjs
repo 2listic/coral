@@ -88,6 +88,7 @@ export default defineConfig({
           label: 'Developers & contributors',
           items: [
             { label: 'Overview', slug: 'developers' },
+            { label: 'Action catalog fixtures', slug: 'developers/action-catalog-fixtures' },
             { label: 'Development guide', slug: 'platform/development' },
             { label: 'Create a video tutorial', slug: 'developers/video-tutorials' },
             { label: 'Maintain the user manual', slug: 'developers/manual' },

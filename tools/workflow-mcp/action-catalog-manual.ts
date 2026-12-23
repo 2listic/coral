@@ -1,16 +1,19 @@
 import { format } from 'prettier'
-import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import type { McpServer } from '@modelcontextprotocol/server'
-import { describeDesktopActions } from '../../src/lib/stores/desktopActionCatalog.ts'
+import {
+  actionCatalogSchema,
+  actionCatalogUri,
+} from '../../protocol/actionCatalog.ts'
+import { describeDesktopActions } from '../../src/lib/graph/desktopActionCatalog.ts'
 import {
   createAdministrationServer,
   registerConfigurationTools,
 } from './src/administrationServer.ts'
-import { Backend } from './src/backend.ts'
+import { Backend, executionSchemaUrl } from './src/backend.ts'
 import type { JsonObject } from './src/backend.ts'
 import { createWorkflowServer } from './src/workflowServer.ts'
 
@@ -20,17 +23,15 @@ process.env.XDG_CONFIG_HOME = join(scratch, 'config')
 process.env.XDG_STATE_HOME = join(scratch, 'state')
 delete process.env.CORAL_SETTINGS_PRESET
 
-const clientInfo = { name: 'coral-catalog-manual', version: '1.0.0' }
 async function useServer<T>(
   server: McpServer,
   use: (client: Client) => Promise<T>
 ) {
-  const client = new Client(clientInfo)
-  const [clientTransport, serverTransport] =
-    InMemoryTransport.createLinkedPair()
+  const client = new Client({ name: 'coral-catalog-manual', version: '1.0.0' })
+  const [local, remote] = InMemoryTransport.createLinkedPair()
   try {
-    await server.connect(serverTransport)
-    await client.connect(clientTransport)
+    await server.connect(remote)
+    await client.connect(local)
     return await use(client)
   } finally {
     await client.close()
@@ -49,27 +50,36 @@ async function listTools(client: Client) {
   return tools
 }
 
-type Catalog = {
-  version: 1
-  backend: {
-    id: string
-    features: string[]
-    operations: { id: string; advertised: boolean }[]
-  }
-  desktop: ReturnType<typeof describeDesktopActions>
+async function readCatalog(client: Client) {
+  const reply = await client.readResource({ uri: actionCatalogUri })
+  const value = reply.contents.find(({ uri }) => uri === actionCatalogUri)
+  if (!value || !('text' in value))
+    throw new Error('Missing Coral action catalog')
+  return actionCatalogSchema.parse(JSON.parse(value.text))
 }
 
-async function readCatalog(client: Client) {
-  const tool = await client.callTool({
-    name: 'describe_coral_actions',
+async function describeService(client: Client) {
+  const reply = await client.callTool({
+    name: 'describe_service',
     arguments: {},
   })
-  assert.ok(!tool.isError)
-  const reply = await client.readResource({ uri: 'coral://actions/v1' })
-  const raw = reply.contents[0]
-  assert.equal(typeof raw.text, 'string')
-  assert.deepEqual(JSON.parse(raw.text as string), tool.structuredContent)
-  return tool.structuredContent as unknown as Catalog
+  if (reply.isError) throw new Error(JSON.stringify(reply.structuredContent))
+  return reply.structuredContent as {
+    id: string
+    operations: string[]
+    features?: string[]
+  }
+}
+
+async function writePage(relative: string, lines: string[]) {
+  const path = join(cwd, 'site/src/content/docs', relative)
+  const expected = await format(lines.join('\n'), { parser: 'markdown' })
+  if (process.argv.includes('--check')) {
+    if ((await readFile(path, 'utf8')) !== expected)
+      throw new Error(
+        `${relative} is outdated. Regenerate it with npm run docs:actions.`
+      )
+  } else await writeFile(path, expected)
 }
 
 const registryMock = new Backend(process.execPath, [
@@ -82,52 +92,39 @@ const demoMock = new Backend(process.execPath, [
 const python = new Backend(join(cwd, 'backend/orchestrator'), [])
 const mark = (value: boolean) => (value ? 'Yes' : '—')
 const code = (value: string) => '`' + value + '`'
+const cell = (value: string) =>
+  value.replaceAll('|', '&#124;').replaceAll('\n', ' ')
+const row = (cells: string[]) => '| ' + cells.map(cell).join(' | ') + ' |'
 
 try {
+  const operations: string[] = JSON.parse(
+    await readFile(executionSchemaUrl, 'utf8')
+  ).$defs.operation.enum
   const registry = await useServer(
     createWorkflowServer(registryMock),
+    async (client) => ({
+      capabilities: await describeService(client),
+      tools: await listTools(client),
+    })
+  )
+  const demo = await useServer(createWorkflowServer(demoMock), describeService)
+  const orchestrator = await useServer(
+    createWorkflowServer(python),
+    describeService
+  )
+
+  // Render the desktop surface with a dashboard open and a save destination available.
+  const desktop = async ({ action }: JsonObject) => {
+    if (action !== 'action_catalog')
+      throw new Error('Unexpected request in the documentation fixture')
+    return describeDesktopActions(true, { shown: true }, true)
+  }
+  const desktopView = await useServer(
+    createWorkflowServer(registryMock, desktop),
     async (client) => ({
       catalog: await readCatalog(client),
       tools: await listTools(client),
     })
-  )
-  const demo = await useServer(createWorkflowServer(demoMock), readCatalog)
-  const orchestrator = await useServer(
-    createWorkflowServer(python),
-    readCatalog
-  )
-
-  // A desktop fixture exercises the MCP transport without starting Electron or
-  // publishing a real user's workflow, run IDs, configuration, or selection.
-  const readResult = { view: 'sample-analysis', revision: 'fixture' }
-  const descriptions = describeDesktopActions()
-  let reads = 0
-  const desktop = async (command: JsonObject) => {
-    if (command.action === 'action_catalog')
-      return { version: 1, actions: descriptions }
-    assert.equal(command.action, 'read_action')
-    assert.equal(command.id, 'dashboard_state')
-    reads++
-    return readResult
-  }
-  const desktopView = await useServer(
-    createWorkflowServer(registryMock, desktop),
-    async (client) => {
-      const catalog = await readCatalog(client)
-      assert.deepEqual(catalog.desktop, descriptions)
-      const result = await client.callTool({
-        name: 'read_desktop_action',
-        arguments: { id: 'dashboard_state' },
-      })
-      assert.deepEqual(result.structuredContent, { result: readResult })
-      const rejected = await client.callTool({
-        name: 'read_desktop_action',
-        arguments: { id: 'save' },
-      })
-      assert.equal(rejected.isError, true)
-      assert.equal(reads, 1)
-      return { catalog, tools: await listTools(client) }
-    }
   )
   const assistantServer = createWorkflowServer(registryMock, desktop)
   registerConfigurationTools(
@@ -141,96 +138,91 @@ try {
     listTools
   )
   const variants = [registry.tools, desktopView.tools, assistant, admin]
-  const tools = new Map(variants.flat().map((entry) => [entry.name, entry]))
-  const ids = [...tools.keys()].sort()
-  for (const action of descriptions)
-    assert.ok(desktopView.tools.some(({ name }) => name === action.tool))
+  const tools = [...new Set(variants.flat().map(({ name }) => name))].sort()
 
-  const markdown = [
+  await writePage('manual/extend/action-reference.md', [
     '---',
     'title: Coral actions and MCP tools',
     '---',
     '',
-    'This reference is generated from MCP discovery and the v1 execution service schema.',
-    'Availability is recorded for the reference fixtures. The current backend and desktop session determine which actions work in a live connection.',
+    'This reference uses the v1 execution service schema, the action catalog and MCP tool discovery. The tables describe the capabilities of the documented configuration. Use `describe_service` for the capabilities of your selected backend.',
     '',
-    '## Backend operations',
+    '## Execution service',
     '',
-    '| Contract operation | Protocol mock | Browser demo mock | Python orchestrator |',
-    '| --- | --- | --- | --- |',
-    ...orchestrator.backend.operations.map(
-      ({ id }) =>
-        '| ' +
-        [
-          code(id),
-          ...[registry.catalog, demo, orchestrator].map(({ backend }) =>
-            mark(
-              backend.operations.some(
-                (operation) => operation.id === id && operation.advertised
-              )
-            )
-          ),
-        ].join(' | ') +
-        ' |'
+    row(['Contract operation', 'Python orchestrator (default profile)']),
+    row(['---', '---']),
+    ...operations.map((id) =>
+      row([code(id), mark(orchestrator.operations.includes(id))])
     ),
     '',
-    '## Backend features',
+    '## Desktop action prerequisites',
     '',
-    ...[registry.catalog, demo, orchestrator].map(
-      ({ backend }) =>
-        '- ' +
-        code(backend.id) +
-        ' — ' +
-        (backend.features.length
-          ? backend.features.slice().sort().map(code).join(', ')
-          : 'None advertised')
-    ),
+    'Read the resource `coral://actions/v1` for metadata about the active desktop. Use the existing tool for invocation and `tools/list` for its argument schema.',
     '',
-    '## Frontend read actions',
-    '',
-    'The desktop publishes these descriptors alongside its handlers.',
-    'Clients can discover them with `describe_coral_actions` or read `coral://actions/v1`.',
-    '',
-    '| Action ID | Existing MCP tool | Purpose |',
-    '| --- | --- | --- |',
-    ...desktopView.catalog.desktop.map(
-      ({ id, tool, description }) =>
-        '| ' + [code(id), code(tool), description].join(' | ') + ' |'
+    row(['Tool', 'Required input source']),
+    row(['---', '---']),
+    ...desktopView.catalog.actions.map(({ tool, prerequisites }) =>
+      row([
+        code(tool),
+        prerequisites
+          .map(
+            ({ argument, from }) =>
+              code(argument) +
+              ' from ' +
+              code(from.tool) +
+              ' → ' +
+              code(from.path.join('.'))
+          )
+          .join(', ') || '—',
+      ])
     ),
     '',
     '## Registered MCP tools',
     '',
-    'These names come from `tools/list` for the four server modes. Backend capabilities and revision checks still apply to individual calls.',
+    'Descriptions and availability come from `tools/list` in each server mode. The Pi assistant uses a subset of its endpoint’s tools.',
     '',
-    '| Tool | Standalone | Desktop | Assistant | Administration |',
-    '| --- | --- | --- | --- | --- |',
-    ...ids.map(
-      (id) =>
-        '| ' +
-        [
-          code(id),
-          ...variants.map((entries) =>
-            mark(entries.some(({ name }) => name === id))
-          ),
-        ].join(' | ') +
-        ' |'
+    row([
+      'Tool',
+      'Description',
+      'Standalone',
+      'Desktop',
+      'Assistant endpoint',
+      'Administration',
+    ]),
+    row(['---', '---', '---', '---', '---', '---']),
+    ...tools.map((name) => {
+      const registrations = variants.map((entries) =>
+        entries.find((entry) => entry.name === name)
+      )
+      return row([
+        code(name),
+        registrations.find((entry) => entry?.description)?.description ?? '—',
+        ...registrations.map((entry) => mark(entry !== undefined)),
+      ])
+    }),
+    '',
+  ])
+
+  await writePage('developers/action-catalog-fixtures.md', [
+    '---',
+    'title: Action catalog fixtures',
+    '---',
+    '',
+    'These mock capabilities support test and demo workflows. The product reference is in the [MCP manual](../../manual/extend/action-reference/).',
+    '',
+    row(['Contract operation', 'Protocol mock', 'Browser demo mock']),
+    row(['---', '---', '---']),
+    ...operations.map((id) =>
+      row([
+        code(id),
+        mark(registry.capabilities.operations.includes(id)),
+        mark(demo.operations.includes(id)),
+      ])
     ),
     '',
-  ].join('\n')
-  const output = await format(markdown, { parser: 'markdown' })
-  const destination = join(
-    cwd,
-    'site/src/content/docs/manual/extend/action-reference.md'
-  )
-  if (process.argv.includes('--check'))
-    assert.equal(
-      await readFile(destination, 'utf8'),
-      output,
-      'Regenerate the action reference with npm run docs:actions'
-    )
-  else await writeFile(destination, output)
+  ])
   console.log(
-    `Verified ${ids.length} MCP tool names and ${orchestrator.backend.operations.length} contract operations.`
+    `Rendered ${tools.length} MCP tools and ${operations.length} contract operations.`
   )
 } finally {
   await rm(scratch, { recursive: true, force: true })

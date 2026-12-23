@@ -1,3 +1,7 @@
+import {
+  actionCatalogSchema,
+  actionCatalogUri,
+} from '../protocol/actionCatalog'
 import { _electron as electron, expect, test } from '@playwright/test'
 import {
   Client,
@@ -585,6 +589,59 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         })
       ).toBeVisible()
 
+      const readActions = async () => {
+        const { contents } = await platform.readResource({
+          uri: actionCatalogUri,
+        })
+        const resource = contents[0]
+        if (!('text' in resource))
+          throw new Error('Expected action catalog JSON')
+        return actionCatalogSchema.parse(JSON.parse(resource.text))
+      }
+      const graphCatalog = await readActions()
+      expect(graphCatalog.context.surface).toBe('graph')
+      const save = graphCatalog.actions.find(
+        ({ tool }) => tool === 'save_active_workflow'
+      )!
+      const [requirement] = save.prerequisites
+      expect(requirement).toEqual({
+        argument: 'revision',
+        from: { tool: 'get_active_workflow', path: ['revision'] },
+      })
+      const beforeEdit = await platform.callTool({
+        name: requirement.from.tool,
+        arguments: {},
+      })
+      const advertisedRevision =
+        beforeEdit.structuredContent?.[requirement.from.path[0]]
+      expect(typeof advertisedRevision).toBe('string')
+      const draft = structuredClone(beforeEdit.structuredContent?.document) as {
+        workflow: { nodes: Record<string, { name: string }> }
+      }
+      draft.workflow.nodes['0'].name = 'Save draft'
+      const edited = await platform.callTool({
+        name: 'apply_active_workflow',
+        arguments: { revision: advertisedRevision, document: draft },
+      })
+      expect(edited.isError).toBeFalsy()
+      const staleSave = await platform.callTool({
+        name: save.tool,
+        arguments: { [requirement.argument]: advertisedRevision },
+      })
+      expect(staleSave.structuredContent?.error).toMatchObject({
+        code: 'workflow_conflict',
+      })
+      expect(await readFile(refinementPath, 'utf8')).toBe(originalFile)
+      const saveDraftUndo = await stepHistory(
+        'graph',
+        'undo',
+        edited.structuredContent?.revision
+      )
+      expect(saveDraftUndo.structuredContent).toMatchObject({ changed: true })
+      await expect(
+        page.getByText('Adaptive mesh refinement', { exact: true })
+      ).toBeVisible()
+
       await page
         .getByRole('button', { name: 'Dashboard editor', exact: true })
         .click()
@@ -604,33 +661,14 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         editing: true,
         can_undo: true,
       })
-      const catalog = await platform.callTool({
-        name: 'describe_coral_actions',
-        arguments: {},
-      })
-      expect(catalog.structuredContent).toMatchObject({
-        backend: {
-          id: 'mock',
-          operations: expect.arrayContaining([
-            { id: 'configure', advertised: true },
-          ]),
-        },
-        desktop: expect.arrayContaining([
-          expect.objectContaining({ id: 'dashboard_state' }),
-        ]),
-      })
-      const advertisedRead = await platform.callTool({
-        name: 'read_desktop_action',
-        arguments: { id: 'dashboard_state' },
-      })
-      expect(advertisedRead.structuredContent).toEqual({
-        result: dashboardState.structuredContent,
-      })
-      const unadvertisedRead = await platform.callTool({
-        name: 'read_desktop_action',
-        arguments: { id: 'save' },
-      })
-      expect(unadvertisedRead.isError).toBe(true)
+      const dashboardCatalog = await readActions()
+      expect(dashboardCatalog.context.surface).toBe('dashboard_editor')
+      expect(dashboardCatalog.actions.map(({ tool }) => tool)).toContain(
+        'get_active_dashboard'
+      )
+      expect(dashboardCatalog.actions.map(({ tool }) => tool)).not.toContain(
+        'save_active_workflow'
+      )
       const graphWhileEditing = await readGraph()
       expect(graphWhileEditing.structuredContent).toMatchObject({
         path: [],

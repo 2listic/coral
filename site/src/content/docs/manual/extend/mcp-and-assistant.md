@@ -26,12 +26,15 @@ an executable for a configurable backend.
 
 ## Discover available actions
 
-Call `describe_coral_actions` to see which v1 operations the active backend
-advertises and which read actions the desktop publishes. MCP clients can also
-read `coral://actions/v1`. When connected to the desktop, call
-`read_desktop_action` with `dashboard_state` to read the current dashboard.
-The [action reference](../action-reference/) lists the contract operations,
-capabilities observed in the reference fixtures, and tools in each server mode.
+Call `describe_service` for the active backend's capabilities. Read
+`coral://actions/v1` for desktop actions and their prerequisites. Fetch the
+tool's schema with `tools/list` and call the named tool. For example, the
+catalog identifies `get_active_workflow` → `revision` as the source of the
+revision required by `save_active_workflow`.
+
+Pi reads the resource for each request and receives entries for its enabled
+tools. The [action reference](../action-reference/) lists the contract
+operations, discovered tool descriptions, and server modes.
 
 ## Use the AI Assistant in the editor
 

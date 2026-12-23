@@ -2,113 +2,105 @@
 title: Coral actions and MCP tools
 ---
 
-This reference is generated from MCP discovery and the v1 execution service schema.
-Availability is recorded for the reference fixtures. The current backend and desktop session determine which actions work in a live connection.
+This reference uses the v1 execution service schema, the action catalog and MCP tool discovery. The tables describe the capabilities of the documented configuration. Use `describe_service` for the capabilities of your selected backend.
 
-## Backend operations
+## Execution service
 
-| Contract operation | Protocol mock | Browser demo mock | Python orchestrator |
-| ------------------ | ------------- | ----------------- | ------------------- |
-| `describe`         | Yes           | Yes               | Yes                 |
-| `configure`        | Yes           | —                 | Yes                 |
-| `validate`         | Yes           | Yes               | Yes                 |
-| `submit`           | Yes           | Yes               | Yes                 |
-| `status`           | Yes           | Yes               | Yes                 |
-| `logs`             | Yes           | —                 | Yes                 |
-| `outputs`          | Yes           | Yes               | Yes                 |
-| `cancel`           | Yes           | —                 | Yes                 |
-| `pause`            | Yes           | —                 | Yes                 |
-| `resume`           | Yes           | —                 | Yes                 |
-| `replay`           | Yes           | —                 | Yes                 |
-| `migrate`          | Yes           | —                 | —                   |
-| `artifact`         | Yes           | Yes               | Yes                 |
-| `list_workflows`   | —             | —                 | —                   |
-| `read_workflow`    | —             | —                 | —                   |
-| `write_workflow`   | —             | —                 | —                   |
-| `resolve_files`    | Yes           | —                 | Yes                 |
-| `read_parameters`  | Yes           | —                 | Yes                 |
-| `write_parameters` | Yes           | —                 | Yes                 |
+| Contract operation | Python orchestrator (default profile) |
+| ------------------ | ------------------------------------- |
+| `describe`         | Yes                                   |
+| `configure`        | Yes                                   |
+| `validate`         | Yes                                   |
+| `submit`           | Yes                                   |
+| `status`           | Yes                                   |
+| `logs`             | Yes                                   |
+| `outputs`          | Yes                                   |
+| `cancel`           | Yes                                   |
+| `pause`            | Yes                                   |
+| `resume`           | Yes                                   |
+| `replay`           | Yes                                   |
+| `migrate`          | —                                     |
+| `artifact`         | Yes                                   |
+| `list_workflows`   | —                                     |
+| `read_workflow`    | —                                     |
+| `write_workflow`   | —                                     |
+| `resolve_files`    | Yes                                   |
+| `read_parameters`  | Yes                                   |
+| `write_parameters` | Yes                                   |
 
-## Backend features
+## Desktop action prerequisites
 
-- `mock` — None advertised
-- `browser-demo` — None advertised
-- `orchestrator` — `configure_validation`, `linked_workflow_profiles`
+Read the resource `coral://actions/v1` for metadata about the active desktop. Use the existing tool for invocation and `tools/list` for its argument schema.
 
-## Frontend read actions
-
-The desktop publishes these descriptors alongside its handlers.
-Clients can discover them with `describe_coral_actions` or read `coral://actions/v1`.
-
-| Action ID         | Existing MCP tool      | Purpose                                                                                                    |
-| ----------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `snapshot`        | `get_active_workflow`  | Read the canonical document, graph path and revision of the desktop canvas.                                |
-| `dashboard_state` | `get_active_dashboard` | Read the current dashboard page, run, draft and dashboard history revision without changing the open view. |
+| Tool                           | Required input source                              |
+| ------------------------------ | -------------------------------------------------- |
+| `get_active_workflow`          | —                                                  |
+| `get_active_dashboard`         | —                                                  |
+| `preview_active_workflow_save` | `revision` from `get_active_workflow` → `revision` |
+| `save_active_workflow`         | `revision` from `get_active_workflow` → `revision` |
 
 ## Registered MCP tools
 
-These names come from `tools/list` for the four server modes. Backend capabilities and revision checks still apply to individual calls.
+Descriptions and availability come from `tools/list` in each server mode. The Pi assistant uses a subset of its endpoint’s tools.
 
-| Tool                                    | Standalone | Desktop | Assistant | Administration |
-| --------------------------------------- | ---------- | ------- | --------- | -------------- |
-| `add_workflow_group`                    | Yes        | Yes     | Yes       | —              |
-| `add_workflow_node`                     | Yes        | Yes     | Yes       | —              |
-| `apply_active_instance_configuration`   | —          | Yes     | Yes       | —              |
-| `apply_active_parameter_exposure`       | —          | Yes     | Yes       | —              |
-| `apply_active_workflow`                 | —          | Yes     | Yes       | —              |
-| `apply_backend_configuration`           | —          | —       | Yes       | Yes            |
-| `check_backend_configuration`           | —          | —       | Yes       | Yes            |
-| `choose_active_dashboard_input`         | —          | Yes     | Yes       | —              |
-| `connect_workflow_ports`                | Yes        | Yes     | Yes       | —              |
-| `control_workflow_run`                  | Yes        | Yes     | Yes       | —              |
-| `describe_backend_configuration`        | —          | —       | Yes       | —              |
-| `describe_coral_actions`                | Yes        | Yes     | Yes       | —              |
-| `describe_node`                         | Yes        | Yes     | Yes       | —              |
-| `describe_service`                      | Yes        | Yes     | Yes       | Yes            |
-| `disconnect_workflow_ports`             | Yes        | Yes     | Yes       | —              |
-| `discover_executables`                  | —          | —       | —         | Yes            |
-| `edit_workflow_dashboard`               | Yes        | Yes     | Yes       | —              |
-| `edit_workflow_graph`                   | Yes        | Yes     | Yes       | —              |
-| `expose_dashboard_input`                | Yes        | Yes     | Yes       | —              |
-| `follow_workflow_run`                   | —          | Yes     | Yes       | —              |
-| `get_active_dashboard`                  | —          | Yes     | Yes       | —              |
-| `get_active_graph_nodes`                | —          | Yes     | Yes       | —              |
-| `get_active_workflow`                   | —          | Yes     | Yes       | —              |
-| `get_known_workflow_runs`               | —          | Yes     | Yes       | —              |
-| `import_subnetwork_dashboard`           | Yes        | Yes     | Yes       | —              |
-| `inspect_active_instance`               | —          | Yes     | Yes       | —              |
-| `inspect_executable`                    | —          | —       | —         | Yes            |
-| `inspect_workflow_dashboard`            | Yes        | Yes     | Yes       | —              |
-| `inspect_workflow_run`                  | Yes        | Yes     | Yes       | —              |
-| `move_workflow_node`                    | Yes        | Yes     | Yes       | —              |
-| `navigate_active_graph`                 | —          | Yes     | Yes       | —              |
-| `open_active_dashboard`                 | —          | Yes     | Yes       | —              |
-| `open_saved_workflow`                   | —          | Yes     | Yes       | —              |
-| `open_workflow_artifact`                | —          | Yes     | Yes       | —              |
-| `prepare_active_dashboard_run`          | —          | Yes     | Yes       | —              |
-| `prepare_active_instance_configuration` | —          | Yes     | Yes       | —              |
-| `prepare_active_parameter_exposure`     | —          | Yes     | Yes       | —              |
-| `prepare_dashboard_run`                 | Yes        | Yes     | Yes       | —              |
-| `preview_active_workflow_graph`         | —          | Yes     | Yes       | —              |
-| `preview_active_workflow_save`          | —          | Yes     | Yes       | —              |
-| `preview_backend_configuration`         | —          | —       | Yes       | Yes            |
-| `preview_workflow_artifact`             | Yes        | Yes     | Yes       | —              |
-| `query_execution_service`               | Yes        | Yes     | Yes       | —              |
-| `read_active_parameter_resource`        | —          | Yes     | Yes       | —              |
-| `read_desktop_action`                   | —          | Yes     | Yes       | —              |
-| `read_node_parameters`                  | Yes        | Yes     | Yes       | —              |
-| `read_saved_workflow`                   | —          | Yes     | Yes       | —              |
-| `register_executable`                   | —          | —       | Yes       | Yes            |
-| `run_workflow_editor_action`            | —          | Yes     | Yes       | —              |
-| `save_active_workflow`                  | —          | Yes     | Yes       | —              |
-| `search_nodes`                          | Yes        | Yes     | Yes       | —              |
-| `search_saved_workflows`                | —          | Yes     | Yes       | —              |
-| `set_group_ports`                       | Yes        | Yes     | Yes       | —              |
-| `set_workflow_dashboard`                | Yes        | Yes     | Yes       | —              |
-| `step_active_history`                   | —          | Yes     | Yes       | —              |
-| `submit_active_dashboard_run`           | —          | Yes     | Yes       | —              |
-| `submit_workflow`                       | Yes        | Yes     | Yes       | —              |
-| `update_executable`                     | —          | —       | Yes       | Yes            |
-| `validate_workflow`                     | Yes        | Yes     | Yes       | —              |
-| `write_active_parameter_resource`       | —          | Yes     | Yes       | —              |
-| `write_execution_service`               | Yes        | Yes     | Yes       | —              |
+| Tool                                    | Description                                                                                                                                                                                                                                                                                                                                             | Standalone | Desktop | Assistant endpoint | Administration |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------- | ------------------ | -------------- |
+| `add_workflow_group`                    | Create a transparent group with an empty child graph at the nearest free canvas position.                                                                                                                                                                                                                                                               | Yes        | Yes     | Yes                | —              |
+| `add_workflow_node`                     | Add a registered node or a delegated stage with an empty child graph at the nearest free canvas position. Omit document to start a workflow.                                                                                                                                                                                                            | Yes        | Yes     | Yes                | —              |
+| `apply_active_instance_configuration`   | Validate and apply field-level instance configuration edits against the current canvas revision, in one undo step. Reset removes the override so the field inherits its value again.                                                                                                                                                                    | —          | Yes     | Yes                | —              |
+| `apply_active_parameter_exposure`       | Apply a parameter input and output exposure in one undo step. Use disconnect only after reviewing the connections returned by the preview.                                                                                                                                                                                                              | —          | Yes     | Yes                | —              |
+| `apply_active_workflow`                 | Apply an edited canonical document to the open desktop workflow if its revision still matches.                                                                                                                                                                                                                                                          | —          | Yes     | Yes                | —              |
+| `apply_backend_configuration`           | Apply the complete v1 settings tree for an advertised configurable backend. Use the digest from the configuration read. Save the active workflow to keep workflow-scoped settings.                                                                                                                                                                      | —          | —       | Yes                | Yes            |
+| `check_backend_configuration`           | Check a proposed configuration locally using the settings editor schema. Set validate_only to true to also request backend diagnostics without saving. Requires configure_validation in describe_service features.                                                                                                                                      | —          | —       | Yes                | Yes            |
+| `choose_active_dashboard_input`         | Ask the user to select a local file for a dashboard input. Coral stages the file and applies its path to the open dashboard. Read the dashboard revision first.                                                                                                                                                                                         | —          | Yes     | Yes                | —              |
+| `connect_workflow_ports`                | Connect one named output to one named input in the selected graph. Check the endpoints against the workflow codec. Use validate_workflow for backend preflight.                                                                                                                                                                                         | Yes        | Yes     | Yes                | —              |
+| `control_workflow_run`                  | Cancel, pause, resume or replay a run when the selected service advertises the operation.                                                                                                                                                                                                                                                               | Yes        | Yes     | Yes                | —              |
+| `describe_backend_configuration`        | Read backend capabilities and revisions. Request configuration_path to read an editable section such as ["Executables"] or ["Hosts"].                                                                                                                                                                                                                   | —          | —       | Yes                | —              |
+| `describe_node`                         | Read a registered definition including named typed ports, parameter template, parameter resource and instance port capabilities.                                                                                                                                                                                                                        | Yes        | Yes     | Yes                | —              |
+| `describe_service`                      | Read the selected service identity, operations, features and workflow digests.                                                                                                                                                                                                                                                                          | Yes        | Yes     | Yes                | Yes            |
+| `disconnect_workflow_ports`             | Remove the edge with the given key from the selected graph.                                                                                                                                                                                                                                                                                             | Yes        | Yes     | Yes                | —              |
+| `discover_executables`                  | Find local executable paths in PATH order without launching them.                                                                                                                                                                                                                                                                                       | —          | —       | —                  | Yes            |
+| `edit_workflow_dashboard`               | Apply a batch of dashboard edits. Use put_panel with an existing panel ID and new grid coordinates to resize or move it while keeping its items. Pages use a 12-column grid. Validate after the entire batch.                                                                                                                                           | Yes        | Yes     | Yes                | —              |
+| `edit_workflow_graph`                   | Preview a batch of canonical graph edits. Returns the candidate and the changed nodes and connections. Update, replace, duplicate, group, ungroup or remove nodes, patch configuration, and connect or disconnect ports. Validate with the backend using preflight.                                                                                     | Yes        | Yes     | Yes                | —              |
+| `expose_dashboard_input`                | Expose an existing node configuration value as a dashboard input. Use its stable node path and add that reference to an inputs widget.                                                                                                                                                                                                                  | Yes        | Yes     | Yes                | —              |
+| `follow_workflow_run`                   | Reconnect to a verified run and follow its status in the desktop. Use the active canvas revision to reconnect its graph indicators, or supply the original execution document to follow the run from the jobs list.                                                                                                                                     | —          | Yes     | Yes                | —              |
+| `get_active_dashboard`                  | Read the current dashboard page, run, draft and dashboard history revision without changing the open view.                                                                                                                                                                                                                                              | —          | Yes     | Yes                | —              |
+| `get_active_graph_nodes`                | Read a page of nodes from the visible graph scope without changing the canvas. Filter by stable IDs and use the returned revision when continuing.                                                                                                                                                                                                      | —          | Yes     | Yes                | —              |
+| `get_active_workflow`                   | Read the canonical document, graph path and revision of the desktop canvas.                                                                                                                                                                                                                                                                             | —          | Yes     | Yes                | —              |
+| `get_known_workflow_runs`               | List runs currently known to the desktop session, newest observed first. This reports the renderer session’s run list.                                                                                                                                                                                                                                  | —          | Yes     | Yes                | —              |
+| `import_subnetwork_dashboard`           | Copy a child dashboard into the root document with the same view and source remapping as the dashboard editor.                                                                                                                                                                                                                                          | Yes        | Yes     | Yes                | —              |
+| `inspect_active_instance`               | Read one desktop node without changing the open canvas. Resolve its effective configuration, connected template files, bound fields and backend profile.                                                                                                                                                                                                | —          | Yes     | Yes                | —              |
+| `inspect_executable`                    | Run a local executable with only the requested help flag. A name resolves to the first PATH match. Read stdout and stderr to construct the documented interface.                                                                                                                                                                                        | —          | —       | —                  | Yes            |
+| `inspect_workflow_dashboard`            | Read the dashboard, editable run inputs and declared file paths. Pass a run ID to discover the actual output artifacts, including VTU viewer URLs.                                                                                                                                                                                                      | Yes        | Yes     | Yes                | —              |
+| `inspect_workflow_run`                  | Read status, logs or outputs for a run ID. Filter a node or group by its stable path. When reading logs, keep paging with next_cursor even if a filtered page is empty.                                                                                                                                                                                 | Yes        | Yes     | Yes                | —              |
+| `move_workflow_node`                    | Set the canvas coordinates of a node in the selected graph.                                                                                                                                                                                                                                                                                             | Yes        | Yes     | Yes                | —              |
+| `navigate_active_graph`                 | Enter a child graph or move up from the current graph, or select a set of nodes to highlight. The graph editor must be visible. Pass its current revision.                                                                                                                                                                                              | —          | Yes     | Yes                | —              |
+| `open_active_dashboard`                 | Open the selected page in the active desktop dashboard. Pass a run ID to show its results.                                                                                                                                                                                                                                                              | —          | Yes     | Yes                | —              |
+| `open_saved_workflow`                   | Open a saved workflow on the Coral canvas from a description or a search_saved_workflows reference. Report incompatible connections omitted by the editor in removed_edges. Return candidates without opening anything if the description is ambiguous. Use only when the user asks to open a workflow.                                                 | —          | Yes     | Yes                | —              |
+| `open_workflow_artifact`                | Open a published run artifact, such as a VTU dataset, in the desktop viewer. Discover run output paths and names with inspect_workflow_run.                                                                                                                                                                                                             | —          | Yes     | Yes                | —              |
+| `prepare_active_dashboard_run`          | Validate a run draft using the current temporary values and staged input files in the desktop dashboard. Read its revision with get_active_dashboard. The result may include a partial execution offer that requires explicit user consent before submission.                                                                                           | —          | Yes     | Yes                | —              |
+| `prepare_active_instance_configuration` | Preview field-level instance configuration edits at the current canvas revision. Resolve the owning backend schema and template and return the proposed document without modifying the canvas.                                                                                                                                                          | —          | Yes     | Yes                | —              |
+| `prepare_active_parameter_exposure`     | Preview a parameter input and output exposure change for a desktop instance. The result lists connections that would be removed. Set input and output to false to remove the exposure.                                                                                                                                                                  | —          | Yes     | Yes                | —              |
+| `prepare_dashboard_run`                 | Apply temporary overrides to free dashboard inputs and prepare a document for validate_workflow or submit_workflow. File values refer to files already staged for the execution service.                                                                                                                                                                | Yes        | Yes     | Yes                | —              |
+| `preview_active_workflow_graph`         | Preview a batch on the active canvas at the supplied revision. Inspect the changes, then use apply_active_workflow with the returned document and revision to apply in one undo step.                                                                                                                                                                   | —          | Yes     | Yes                | —              |
+| `preview_active_workflow_save`          | Read the destination and pending linked files for a desktop workflow save at the current canvas revision. For a portable copy, report that the desktop will ask for a new filename. This preview does not save anything.                                                                                                                                | —          | Yes     | Yes                | —              |
+| `preview_backend_configuration`         | Preview a batch of edits to individual backend configuration entries. Validate the final configuration with the same schema as the desktop settings editor.                                                                                                                                                                                             | —          | —       | Yes                | Yes            |
+| `preview_workflow_artifact`             | Read an excerpt of a published text artifact, preview a small image, or get references for a video or dataset. Continue text with next_offset and the returned artifact_revision. Get the node and filename from the run outputs.                                                                                                                       | Yes        | Yes     | Yes                | —              |
+| `query_execution_service`               | Read backend-owned workflow, file, parameter or result data using the v1 contract. Read describe_service for supported operations and the execution-service-schema resource for the request fields. Artifact reads use offsets and the returned artifact_revision.                                                                                      | Yes        | Yes     | Yes                | —              |
+| `read_active_parameter_resource`        | Read the parameter resource explicitly bound to a desktop node through its owning backend. Returns a resource revision required to save changes.                                                                                                                                                                                                        | —          | Yes     | Yes                | —              |
+| `read_node_parameters`                  | Read the backend-owned parameter resource declared by a registered node.                                                                                                                                                                                                                                                                                | Yes        | Yes     | Yes                | —              |
+| `read_saved_workflow`                   | Read an exact local or archived workflow reference without replacing the open canvas.                                                                                                                                                                                                                                                                   | —          | Yes     | Yes                | —              |
+| `register_executable`                   | Add a new entry to an existing backend configuration section. Pass the configuration digest and any desktop revision from describe_backend_configuration. This updates the active configuration and refreshes the registry. A result with save_required means the active workflow must be saved.                                                        | —          | —       | Yes                | Yes            |
+| `run_workflow_editor_action`            | Run an existing desktop editor action. Link, embed and new-link use the native file chooser. Reload asks for confirmation. Supply the active canvas revision.                                                                                                                                                                                           | —          | Yes     | Yes                | —              |
+| `save_active_workflow`                  | Save the active desktop workflow using the chosen file or archive. Pass its current canvas revision. For a new workflow or an explicit portable copy, the desktop asks for a filename.                                                                                                                                                                  | —          | Yes     | Yes                | —              |
+| `search_nodes`                          | Find visible registered nodes by type ID, display name, class, method, or description within one registry.                                                                                                                                                                                                                                              | Yes        | Yes     | Yes                | —              |
+| `search_saved_workflows`                | Find saved workflows by description or filename in Coral’s workflow directory and configured archive collections. Return references for opening a selected result.                                                                                                                                                                                      | —          | Yes     | Yes                | —              |
+| `set_group_ports`                       | Set the named input and output bindings of a transparent group. Each endpoint identifies a direct child and its port.                                                                                                                                                                                                                                   | Yes        | Yes     | Yes                | —              |
+| `set_workflow_dashboard`                | Set a complete v1 dashboard on a workflow. Read the dashboard-schema resource for the full widget format. Pages are keyed by ID. Panels contain dashboard widgets.                                                                                                                                                                                      | Yes        | Yes     | Yes                | —              |
+| `step_active_history`                   | Undo or redo a graph or dashboard edit in its own history. Read the corresponding active revision first.                                                                                                                                                                                                                                                | —          | Yes     | Yes                | —              |
+| `submit_active_dashboard_run`           | Submit an unchanged dashboard draft from prepare_active_dashboard_run. Reuse the draft ID after a connection loss. Pass a partial offer token only after the user explicitly accepts the omitted nodes.                                                                                                                                                 | —          | Yes     | Yes                | —              |
+| `submit_workflow`                       | Submit a saved workflow. Reuse the same request_key for retries. Supply accept_partial only with the token from validation after the user consents.                                                                                                                                                                                                     | Yes        | Yes     | Yes                | —              |
+| `update_executable`                     | Replace an existing executable configuration entry. Supply its full definition and preserve its registered identity. Pass the configuration digest and any desktop revision from describe_backend_configuration. This updates the active configuration and refreshes the registry. A result with save_required means the active workflow must be saved. | —          | —       | Yes                | Yes            |
+| `validate_workflow`                     | Preflight a saved workflow v1 with the selected service. Returns its validation result or diagnostic including node_path when supplied.                                                                                                                                                                                                                 | Yes        | Yes     | Yes                | —              |
+| `write_active_parameter_resource`       | Save a desktop node’s parameter resource by its last read resource revision. This writes the resource file and does not change canvas history.                                                                                                                                                                                                          | —          | Yes     | Yes                | —              |
+| `write_execution_service`               | Persist a backend-owned parameter resource or save to a configured workflow archive. Supply the expected revision and other fields documented in the v1 execution-service-schema resource.                                                                                                                                                              | Yes        | Yes     | Yes                | —              |

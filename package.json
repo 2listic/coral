@@ -48,7 +48,7 @@
     "tutorials:record": "node site/scripts/record-tutorials.mjs",
     "docs:snapshots": "node site/scripts/capture-manual.mjs",
     "docs:pdf": "node site/scripts/print-manual.mjs",
-    "docs:actions": "esbuild tools/workflow-mcp/action-catalog-manual.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-electron/tools/workflow-mcp/action-catalog-manual.mjs && node dist-electron/tools/workflow-mcp/action-catalog-manual.mjs"
+    "docs:actions": "esbuild tools/workflow-mcp/action-catalog-manual.ts --bundle --platform=node --format=esm --packages=external --outfile=.ai/tools/workflow-mcp/action-catalog-manual.mjs && node .ai/tools/workflow-mcp/action-catalog-manual.mjs"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.8.1",

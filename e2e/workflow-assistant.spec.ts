@@ -348,6 +348,35 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         model: 'workflow-test',
         authorization: 'Bearer pi-profile-fixture',
       })
+      const modelContext = (
+        input: (typeof provider.requests)[number]['input']
+      ) => {
+        const prefix = 'Coral editor context: '
+        const text = input
+          .flatMap(
+            (item) => (item as { content?: { text?: string }[] }).content ?? []
+          )
+          .findLast(({ text }) => text?.startsWith(prefix))?.text
+        if (!text)
+          throw new Error('Expected the editor context in the model request')
+        return JSON.parse(text.slice(prefix.length))
+      }
+      const graphActions = modelContext(
+        provider.requests[0].input
+      ).action_catalog
+      expect(graphActions.context).toEqual({ surface: 'graph' })
+      expect(graphActions.actions).toContainEqual({
+        tool: 'preview_active_workflow_save',
+        prerequisites: [
+          {
+            argument: 'revision',
+            from: { tool: 'get_active_workflow', path: ['revision'] },
+          },
+        ],
+      })
+      expect(
+        graphActions.actions.map(({ tool }: { tool: string }) => tool)
+      ).not.toContain('save_active_workflow')
       const offeredTools = provider.requests[0].tools.map(({ name }) => name)
       expect(offeredTools).toEqual(
         expect.arrayContaining([
@@ -454,15 +483,29 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await expect
         .poll(() => provider.requests.length)
         .toBe(firstDashboardRequest + 4)
-      const request = provider.requests[firstDashboardRequest].input
-      const context = request
-        .flatMap(
-          (item) => (item as { content?: { text?: string }[] }).content ?? []
-        )
-        .find(({ text }) => text?.includes('"view_id":"heart"'))?.text
-      expect(context).toContain('"view_name":"Heart"')
-      expect(context).toContain('"id":"bottom-left"')
-      expect(context).toContain('"id":"heart-pressure"')
+      const context = modelContext(
+        provider.requests[firstDashboardRequest].input
+      )
+      expect(context).toMatchObject({
+        view_name: 'Heart',
+        panels: expect.arrayContaining([
+          expect.objectContaining({
+            id: 'bottom-left',
+            widgets: expect.arrayContaining([
+              expect.objectContaining({ id: 'heart-pressure' }),
+            ]),
+          }),
+        ]),
+        action_catalog: {
+          context: {
+            surface: 'dashboard',
+            view_path: expect.arrayContaining(['heart']),
+          },
+          actions: expect.arrayContaining([
+            { tool: 'get_active_dashboard', prerequisites: [] },
+          ]),
+        },
+      })
       expect(
         JSON.stringify(provider.requests[firstDashboardRequest + 1].input)
       ).toContain('Ventricular pressures')
