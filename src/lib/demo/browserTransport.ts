@@ -11,10 +11,10 @@ import type {
 } from '../types/executionService'
 import type { BackendSettingsDocument } from '../types/settingsFile'
 
-export type BrowserExchange = (
+export type BrowserExchange = ((
   request: ExecutionRequest,
   profile?: BackendSettingsDocument
-) => Promise<ExecutionReply>
+) => Promise<ExecutionReply>) & { ephemeral?: true; endpoint?: string }
 
 // Keep the Parameters → LocalFile → CountLines chain from the backend example.
 export const pythonExample = {
@@ -71,6 +71,15 @@ export function remotePython(endpoint: string, token: string) {
   return pythonBackend(remotePythonUrl(endpoint), token)
 }
 
+export class BrowserHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message = `Python backend returned HTTP ${status}.`
+  ) {
+    super(message)
+  }
+}
+
 function pythonBackend(endpoint: string, token: string, pagesPairing = false) {
   const exchange: BrowserExchange = async (request, profile) => {
     const response = await exchangeOverHttp(
@@ -83,24 +92,22 @@ function pythonBackend(endpoint: string, token: string, pagesPairing = false) {
         pagesPairing &&
         (cause instanceof TypeError || cause?.name === 'TimeoutError')
       )
-        throw new Error(
+        throw new TypeError(
           'Could not reach Local Python. Check the connector’s port and allow loopback access in your browser’s site settings.'
         )
       throw cause
     })
     if (pagesPairing && response.status === 401)
-      throw new Error(
+      throw new BrowserHttpError(
+        401,
         'The local connector rejected the session token. Open the latest link printed by Docker.'
       )
-    if (!response.ok)
-      throw new Error(`Python backend returned HTTP ${response.status}.`)
-    const reply = (await response.json()) as ExecutionReply
-    if (
-      reply.version !== 1 ||
-      (!('error' in reply) && reply.operation !== request.operation)
-    )
-      throw new Error('Expected a Coral v1 reply from the Python backend.')
-    return reply
+    if (!response.ok) throw new BrowserHttpError(response.status)
+    const { browserResponse } = await import('./browserResponse')
+    return browserResponse(request, await response.json())
   }
-  return { exchange, example: pythonExample }
+  return {
+    exchange: Object.assign(exchange, { endpoint }),
+    example: pythonExample,
+  }
 }

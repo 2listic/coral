@@ -1,24 +1,104 @@
+import { SvelteURL } from 'svelte/reactivity'
+import frontendSettingsSchema from '../../../schemas/desktop/frontend-settings.schema.json'
 import type {
+  BackendConnection,
   FrontendSettingsSave,
   FrontendSettingsSnapshot,
   FrontendTheme,
 } from '../types/frontendSettings'
-import { readShortcuts } from '../shortcuts'
+import { readShortcuts, shortcutConflict } from '../shortcuts'
 import type { ParameterTree } from '../types/parameterTypes'
+import { assertConfiguration } from '../parameters/configurationSchema'
+import {
+  frontendPreference,
+  migrateNotificationDurations,
+  sharedFrontendDefaults,
+} from '../parameters/frontendPreferenceDefaults'
 import { workflowService } from './workflowService.svelte'
 import { auth } from './auth.svelte'
 import { currentProjectState } from './currentProjectStore.svelte'
 import { toastState } from './toastsStore.svelte'
 import { workflowAssistant } from './workflowAssistant.svelte'
 
+let connection = $state<FrontendSettingsSnapshot['connection']>()
 let configuration = $state<FrontendSettingsSnapshot['configuration']>()
-const shortcuts = $derived(readShortcuts(configuration))
-let browserTheme = $state<FrontendTheme>('auto')
+const browserDefaults = {
+  ...sharedFrontendDefaults(),
+  'VTK visualizer URL': frontendPreference(
+    '',
+    'HTTP(S) endpoint for the VTK visualizer.'
+  ),
+}
+const browserStorageKey = 'coral.frontend-settings'
+export const browserFrontendSettingsSchema = {
+  ...frontendSettingsSchema,
+  properties: Object.fromEntries(
+    Object.entries(frontendSettingsSchema.properties).filter(
+      ([key]) => key === 'Shortcuts' || Object.hasOwn(browserDefaults, key)
+    )
+  ),
+  required: Object.keys(sharedFrontendDefaults()),
+  additionalProperties: false,
+}
+let browserConfiguration = $state(browserDefaults)
+
+export function validateBrowserSettings(draft: ParameterTree) {
+  assertConfiguration(draft, browserFrontendSettingsSchema)
+  const conflict = shortcutConflict(readShortcuts(draft))
+  if (conflict) throw new Error(conflict)
+  const interval = draft['Preview refresh interval']
+  const value = typeof interval === 'object' && interval?.value
+  if (
+    typeof value !== 'string' ||
+    !/^\d+$/.test(value) ||
+    Number(value) < 100 ||
+    Number(value) > 60_000
+  )
+    throw new Error(
+      'Preview refresh interval must be 100 to 60000 milliseconds.'
+    )
+  const visualizer = draft['VTK visualizer URL']
+  const address = typeof visualizer === 'object' && visualizer?.value
+  if (typeof address === 'string' && address) {
+    const url = URL.canParse(address) ? new SvelteURL(address) : undefined
+    if (
+      !url ||
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password
+    )
+      throw new Error(
+        'VTK visualizer URL must be an HTTP(S) URL without credentials.'
+      )
+  }
+}
+
+function applyBrowserSettings(draft: ParameterTree) {
+  validateBrowserSettings(draft)
+  browserConfiguration = {
+    ...browserDefaults,
+    ...draft,
+  } as typeof browserConfiguration
+  toastState.useFrontendDurations(browserConfiguration)
+}
+const shortcuts = $derived(readShortcuts(configuration ?? browserConfiguration))
 
 async function load() {
   const bridge = globalThis.window?.electron?.frontendSettings
-  if (!bridge) return
+  if (!bridge) {
+    try {
+      const saved = globalThis.window?.localStorage.getItem(browserStorageKey)
+      if (saved)
+        applyBrowserSettings(
+          migrateNotificationDurations(JSON.parse(saved)) as ParameterTree
+        )
+    } catch {
+      // The defaults still work when storage is unavailable or invalid.
+    }
+    return
+  }
   const saved = await bridge.get()
+  connection = saved.connection
   configuration = saved.configuration
   toastState.useFrontendDurations(configuration)
   if (saved.warning) toastState.add({ message: saved.warning, type: 'error' })
@@ -37,9 +117,11 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
     currentProjectState.clear()
     await auth.clearToken()
   }
+  connection = saved.connection
   configuration = saved.configuration
   toastState.useFrontendDurations(configuration)
-  workflowService.adoptBackend(saved.registry, saved.backendChanged)
+  if (saved.backendChanged || saved.registry)
+    workflowService.adoptBackend(saved.registry, saved.backendChanged)
   if (profileChanged) void workflowAssistant.reload()
 }
 
@@ -47,28 +129,40 @@ export const frontendSettingsState = {
   get shortcuts() {
     return shortcuts
   },
+  get httpBackend() {
+    return connection?.kind === 'local' || connection?.kind === 'remote'
+  },
   get activityAnimation() {
-    return configuration?.['Activity animation']?.value ?? 'pulse'
+    return configuration
+      ? (configuration['Activity animation']?.value ?? 'pulse')
+      : browserConfiguration['Activity animation'].value
   },
   get previewRefreshMs() {
-    return Number(configuration?.['Preview refresh interval']?.value ?? '1000')
+    return Number(
+      configuration
+        ? (configuration['Preview refresh interval']?.value ?? '1000')
+        : browserConfiguration['Preview refresh interval'].value
+    )
   },
   get theme() {
-    return configuration?.Theme.value ?? browserTheme
+    return configuration?.Theme.value ?? browserConfiguration.Theme.value
   },
   get visualizerUrl() {
-    return configuration?.['VTK visualizer URL'].value ?? ''
+    return (
+      configuration?.['VTK visualizer URL'].value ??
+      browserConfiguration['VTK visualizer URL'].value
+    )
   },
   get projectServerUrl() {
     return configuration?.['Project server URL'].value ?? ''
   },
   async getConfiguration() {
     const bridge = window.electron?.frontendSettings
-    if (!bridge)
-      throw new Error('Frontend Settings are available in the desktop app.')
+    if (!bridge) return $state.snapshot(browserConfiguration)
     return (await bridge.get()).configuration
   },
   changesBackend(draft: ParameterTree) {
+    if (connection && connection.kind !== 'command') return false
     return (['Backend command', 'Backend configuration file'] as const).some(
       (key) => {
         const previous = configuration?.[key]
@@ -89,14 +183,26 @@ export const frontendSettingsState = {
       (configuration?.['Pi profile directory']?.value ?? '')
     )
   },
-  async save(draft: ParameterTree) {
-    const saved = await window.electron.frontendSettings.save(draft)
-    await applySavedSettings(saved)
+  async save(draft: ParameterTree, connection?: BackendConnection) {
+    const bridge = window.electron?.frontendSettings
+    if (bridge) {
+      await applySavedSettings(await bridge.save(draft, connection))
+      return
+    }
+    applyBrowserSettings(draft)
+    try {
+      window.localStorage.setItem(browserStorageKey, JSON.stringify(draft))
+    } catch {
+      // Preferences remain active for this page when storage is disabled.
+    }
   },
   async setTheme(theme: FrontendTheme) {
     const bridge = window.electron?.frontendSettings
     if (!bridge) {
-      browserTheme = theme
+      await frontendSettingsState.save({
+        ...$state.snapshot(browserConfiguration),
+        Theme: { ...browserDefaults.Theme, value: theme },
+      })
       return
     }
     await applySavedSettings(await bridge.setTheme(theme))

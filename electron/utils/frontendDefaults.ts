@@ -1,17 +1,8 @@
 import type { FrontendPreferences } from '../../src/lib/types/frontendSettings.js'
-import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
-
-const leaf = (
-  value: string,
-  documentation: string,
-  pattern = '[Anything]'
-): ParameterLeaf => ({
-  value,
-  default_value: value,
-  documentation,
-  pattern,
-  pattern_description: pattern,
-})
+import {
+  frontendPreference as leaf,
+  sharedFrontendDefaults,
+} from '../../src/lib/parameters/frontendPreferenceDefaults.js'
 
 export function frontendDefaults({
   backendCommand,
@@ -64,38 +55,11 @@ export function frontendDefaults({
       '',
       'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
     ),
-    'Success notification duration (ms)': leaf(
-      '',
-      'Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
+    ...sharedFrontendDefaults(
+      previousTheme === 'light' || previousTheme === 'dark'
+        ? previousTheme
+        : 'auto'
     ),
-    'Error notification duration (ms)': leaf(
-      '',
-      'Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
-    ),
-    'Preview refresh interval': leaf(
-      '1000',
-      'Milliseconds between checks for a new revision of a visible dashboard preview.',
-      '[Integer range 100...60000]'
-    ),
-    'Activity animation': {
-      ...leaf(
-        'pulse',
-        'Animation for running nodes and palette discovery.',
-        '[Selection pulse|spin ]'
-      ),
-      value: 'pulse',
-    },
-    Theme: {
-      ...leaf(
-        'auto',
-        'Follow the system appearance with auto.',
-        '[Selection auto|light|dark ]'
-      ),
-      value:
-        previousTheme === 'light' || previousTheme === 'dark'
-          ? previousTheme
-          : 'auto',
-    },
     'VTK visualizer URL': leaf(
       visualizerUrl ?? '',
       'HTTP(S) endpoint for the VTK visualizer.'

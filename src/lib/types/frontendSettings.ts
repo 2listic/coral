@@ -3,6 +3,13 @@ import type { ParameterLeaf, ParameterTree } from './parameterTypes'
 
 export type BackendLaunch = { command: string[]; configuration?: string }
 
+// Session-only connection details are deliberately outside the preference tree.
+export type BackendChoice =
+  | { kind: 'command' | 'mock' }
+  | { kind: 'local'; port: number; origin: string }
+  | { kind: 'remote'; endpoint: string; origin: string }
+export type BackendConnection = BackendChoice & { token?: string }
+
 export type DesktopMcpStatus = {
   platform?: string
   error?: string
@@ -38,6 +45,7 @@ export type FrontendPreferences = ParameterTree & {
 
 export type FrontendSettingsSnapshot = {
   configuration: FrontendPreferences
+  connection?: BackendChoice
   warning?: string
 }
 

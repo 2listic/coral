@@ -81,7 +81,10 @@ export function browserMock(selected: BrowserMockExample) {
       return { version, operation, error: mockDiagnostic(reason) }
     }
   }
-  return { exchange, example }
+  return {
+    exchange: Object.assign(exchange, { ephemeral: true as const }),
+    example,
+  }
 }
 
 type ParametersForValidation = {
