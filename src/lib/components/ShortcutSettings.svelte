@@ -65,19 +65,20 @@
 </details>
 
 <style>
+  /* The same card as the settings fields in ParametersView. */
   details {
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    margin-bottom: 0.75rem;
-    background: var(--primary-color);
+    margin: 1rem 0 0;
+    border-radius: 8px;
+    background: var(--surface-color);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
   }
   summary {
     cursor: pointer;
     font-weight: bold;
-    padding: 0.75rem;
+    padding: 0.75rem 1rem;
   }
   .bindings {
-    padding: 0 0.75rem 0.75rem;
+    padding: 0 1rem 0.75rem;
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
@@ -96,9 +97,11 @@
     align-items: center;
     gap: 0.5rem;
   }
+  /* The same look as the settings fields in ParametersView. */
   select {
-    padding: 0.35rem;
-    background: var(--secondary-color);
+    padding: 0.35rem 0.5rem;
+    background: var(--background-color);
+    color: var(--ternary-color);
     border: 1px solid var(--border-color);
     border-radius: 4px;
   }

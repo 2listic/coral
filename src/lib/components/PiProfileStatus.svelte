@@ -17,7 +17,6 @@
     Use <code>/login</code> and <code>/model</code> in Pi to configure this profile.
   </p>
   <Button
-    size="small"
     disabled={assistant.busy || assistant.loadingProfile}
     onclick={() => assistant.reload()}
   >
@@ -26,13 +25,19 @@
 </section>
 
 <style>
+  /* The same card as the settings fields in ParametersView. */
   section {
-    border-block-start: 1px solid var(--border-color);
-    padding-block-start: 0.6rem;
-    margin-block-start: 0.6rem;
+    margin: 1rem 0 0;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--surface-color);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
     overflow-wrap: anywhere;
   }
-  h3,
+  h3 {
+    margin: 0.25rem 0 0.5rem;
+    font-size: 1rem;
+  }
   p {
     margin: 0 0 0.5rem;
   }
