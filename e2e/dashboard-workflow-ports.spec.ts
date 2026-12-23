@@ -141,6 +141,47 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await expect(
       page.getByRole('status').filter({ hasText: 'nodes finished' })
     ).toContainText('succeeded')
+
+    const dialog = page.getByRole('dialog', { name: 'Unsaved Project' })
+    const dashboardEditor = () =>
+      dialog.getByRole('button', { name: 'Dashboard editor', exact: true })
+    await dashboardEditor().click()
+    const rootOutput = palette.getByRole('button', {
+      name: /^int · self$/i,
+    })
+    await rootOutput.click()
+    await page.getByRole('button', { name: 'Add item', exact: true }).click()
+    await expect(
+      dialog.getByRole('button', { name: /^Delete int · self$/i })
+    ).toBeVisible()
+
+    await dialog
+      .getByRole('button', { name: 'Graph editor', exact: true })
+      .click()
+    const rootNode = page.getByRole('group', { name: /^int$/i })
+    await rootNode.getByRole('button', { name: 'Delete', exact: true }).click()
+    await expect(rootNode).toHaveCount(0)
+
+    await dashboardView.click()
+    await expect(dialog.getByLabel(/^int · self$/i)).toHaveCount(0)
+    await expect(
+      dialog.getByLabel('Nested readout · self', { exact: true })
+    ).toBeVisible()
+    await dashboardEditor().click()
+    await expect(rootOutput).toHaveCount(0)
+    await expect(
+      dialog.getByRole('button', { name: /^Delete int · self$/i })
+    ).toHaveCount(0)
+
+    await dialog
+      .getByRole('button', { name: 'Graph editor', exact: true })
+      .click()
+    await expect(dialog).toBeHidden()
+    await page.getByRole('button', { name: 'Layout', exact: true }).click()
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(rootNode).toBeVisible()
+    await dashboardView.click()
+    await expect(dialog.getByLabel(/^int · self$/i)).toBeVisible()
   } finally {
     await app.close()
   }

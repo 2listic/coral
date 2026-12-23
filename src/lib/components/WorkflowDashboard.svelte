@@ -306,6 +306,25 @@
   const outputSections = $derived(
     workflow ? dashboardOutputSections(workflow, findDefinition) : []
   )
+  const valueSourceKey = ({ node_path, port }: DashboardValueSource) =>
+    JSON.stringify([node_path, port])
+  const exposedValues = $derived(
+    new Set(
+      outputSections.flatMap(({ items }) =>
+        items.flatMap((item) =>
+          item.kind === 'value' ? [valueSourceKey(item.source)] : []
+        )
+      )
+    )
+  )
+
+  // Keep the layout binding so graph Undo can restore the readout.
+  const visibleItems = (panel: DashboardPanel) =>
+    panel.items.filter(
+      (item) =>
+        item.kind !== 'value' || exposedValues.has(valueSourceKey(item.source))
+    )
+
   const declared = $derived(
     workflow
       ? dashboardArtifactCatalog(workflow, findDefinition, outputSections)
@@ -2103,7 +2122,7 @@
                 </div>
               {/if}
             </div>
-            {#each panel.items as item (item.id)}
+            {#each visibleItems(panel) as item (item.id)}
               {@const isDropTarget =
                 itemDrop?.panelId === panel.id && itemDrop?.itemId === item.id}
               <div
