@@ -152,3 +152,78 @@ it('restores schema-backed controls and clears a reset override on save', async 
     setNodes([])
   }
 })
+
+it('keeps edited template values across a new connection and releases them on reset', async () => {
+  const field = (value: string): ParameterLeaf => ({
+    value,
+    default_value: value,
+    documentation: '',
+    editor: { kind: 'text' },
+  })
+  const initial = {
+    parameters: {
+      Resolution: { degree: field('1'), inherited: field('2') },
+      material: field('Ogden'),
+    },
+  }
+  const definition = {
+    type: 'demo::Deck',
+    node_type: 'function',
+    configuration_preview: true,
+    inputs: [],
+    outputs: [],
+    arguments: [],
+    configuration: { parameters: {} },
+  }
+  setServiceRegistry({ [definition.type]: definition })
+  setNodes([{ id: 'd', position: { x: 0, y: 0 }, data: definition }])
+  vi.spyOn(workflowService, 'operations', 'get').mockReturnValue([
+    'resolve_files',
+  ])
+  const preview = vi
+    .spyOn(workflowService, 'resolveFiles')
+    .mockResolvedValue({ message: '', inherited_configuration: initial })
+  const open = async (settings: ParameterTree) => {
+    editor.openConfiguration('Deck', settings, { nodeId: 'd' })
+    await vi.waitFor(() =>
+      expect(
+        editor.document?.kind === 'configuration' &&
+          editor.document.preview?.loading
+      ).toBe(false)
+    )
+  }
+  try {
+    await open(definition.configuration)
+    editor.markEdited(['parameters', 'Resolution', 'degree'])
+    editor.markEdited(['parameters', 'material'])
+    await editor.save()
+    const expected = {
+      parameters: {
+        Resolution: { degree: field('1') },
+        material: field('Ogden'),
+      },
+    }
+    expect(getNodes()[0].data.configuration).toEqual(expected)
+    editor.close()
+    preview.mockResolvedValue({
+      message: 'Template resolved at execution',
+      inherited_configuration: { parameters: {} },
+    })
+    await open(expected)
+    await editor.save()
+    expect(getNodes()[0].data.configuration).toEqual(expected)
+    editor.close()
+    preview.mockResolvedValue({ message: '', inherited_configuration: initial })
+    await open(expected)
+    editor.markEdited(['parameters', 'Resolution', 'degree'])
+    editor.resetConfigurationEntry(initial, ['parameters', 'Resolution'])
+    await editor.save()
+    expect(getNodes()[0].data.configuration).toEqual({
+      parameters: { material: field('Ogden') },
+    })
+  } finally {
+    editor.close()
+    setNodes([])
+    vi.restoreAllMocks()
+  }
+})

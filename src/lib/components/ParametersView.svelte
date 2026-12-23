@@ -75,7 +75,7 @@
     /** Replaces the tree after structural edits. */
     onChange: (_parameters: ParameterTree) => void
     /** Reports a leaf value edited in place, which `onChange` does not see. */
-    onEdit: () => void
+    onEdit: (_path: string[]) => void
     /** Names that can be edited in settings collections declared by the backend. */
     sectionRenames?: ConfigurationSectionRename[]
     /** Offer typed additions throughout a settings draft. */
@@ -208,8 +208,6 @@
         key !== '__extra' &&
         (isParameterLeaf(node) || (isParameterTree(node) && hasLeaf(node)))
     )
-
-  const markEdited = () => onEdit()
 
   const exposureAt = (path: string[]) => findParameterExposure(exposures, path)
 
@@ -432,7 +430,7 @@
   }
 
   /** Records a choice; in a settings draft, also adds the entries it now requires. */
-  function markChosen(sectionPath: string[]) {
+  function markChosen(sectionPath: string[], key: string) {
     if (completeRequiredEntries && configurationSchema !== undefined) {
       const next = $state.snapshot(parameters) as ParameterTree
       if (
@@ -448,7 +446,7 @@
         return
       }
     }
-    markEdited()
+    onEdit([...sectionPath, key])
   }
 
   function draftEntry(choice: SettingChoice) {
@@ -837,9 +835,14 @@
     return 'text'
   }
 
-  function updateBoolean(leaf: ParameterLeaf, event: Event, path: string[]) {
+  function updateBoolean(
+    leaf: ParameterLeaf,
+    event: Event,
+    path: string[],
+    key: string
+  ) {
     leaf.value = (event.target as HTMLInputElement).checked ? 'true' : 'false'
-    markChosen(path)
+    markChosen(path, key)
   }
 </script>
 
@@ -1005,7 +1008,7 @@
                   size="small"
                   checked={val.value === 'true'}
                   disabled={inputLocked}
-                  onchange={(event) => updateBoolean(val, event, path)}
+                  onchange={(event) => updateBoolean(val, event, path, key)}
                 />
               {:else if inputType === 'selection'}
                 {@const declaredOptions = schemaOptions[key]}
@@ -1022,7 +1025,7 @@
                   disabled={inputLocked}
                   onchange={(e) => {
                     val.value = (e.target as HTMLSelectElement).value
-                    markChosen(path)
+                    markChosen(path, key)
                   }}
                 >
                   {#if (declaredOptions || val.selection_options) && !options.includes(val.value)}
@@ -1051,9 +1054,9 @@
                   )
                     ? '1'
                     : 'any'}
-                  onchange={(e) => {
+                  oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
-                    markEdited()
+                    onEdit([...path, key])
                   }}
                 />
               {:else if val.editor?.kind === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
@@ -1068,7 +1071,7 @@
                   disabled={inputLocked}
                   oninput={(event) => {
                     val.value = event.currentTarget.value
-                    markEdited()
+                    onEdit([...path, key])
                   }}
                 ></textarea>
               {:else}
@@ -1083,7 +1086,7 @@
                   disabled={inputLocked}
                   oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
-                    markEdited()
+                    onEdit([...path, key])
                   }}
                 />
               {/if}
