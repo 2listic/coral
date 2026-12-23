@@ -106,6 +106,31 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
                 self.assertFalse(result["valid"])
                 self.assertEqual(result["problems"][0]["path"], ["Executables", "Program", *path])
 
+    def test_http_policy_applies_to_every_linked_profile(self):
+        from copy import deepcopy
+        from demo_http import check_linked_profiles
+        from protocol import IDENTITY, LINKED_PROFILE_FEATURE
+
+        example = Path(__file__).with_name("examples") / "browser-demo.profile.json"
+        tree = compile_tree(json.loads(example.read_text()))
+        machine = configuration(tree)
+        first = {"node_path": ["first"], "document": {"backend": IDENTITY, "configuration": tree}}
+        child = deepcopy(first)
+        child["node_path"] = ["second"]
+        network = {"extensions": {LINKED_PROFILE_FEATURE: [first, child]}}
+        with self.assertRaisesRegex(Error, "does not accept linked"):
+            check_linked_profiles(network, None, edit_demo=False)
+        program = child["document"]["configuration"]["Executables"]["CountLines"]
+        program["argv"]["0"]["value"] = "-w"
+        check_linked_profiles(network, machine, edit_demo=True)
+        program["node_id"]["value"] = "Other"
+        with self.assertRaisesRegex(Error, "count setting"):
+            check_linked_profiles(network, machine, edit_demo=True)
+        check_linked_profiles(network, machine, edit_demo=False)
+        program["instance_argv"] = {**program["node_id"], "value": "true"}
+        with self.assertRaisesRegex(Error, "instance argv"):
+            check_linked_profiles(network, machine, edit_demo=False)
+
     def test_value_patterns_agree_with_runtime_parsers(self):
         rules = {
             "outputs.*.path": (PORT["path"]["properties"]["value"]["pattern"], relative_path),

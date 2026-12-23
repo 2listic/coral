@@ -11,9 +11,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
+from linked_profiles import profile_entries
 from protocol import (
-    CONFIGURE_VALIDATION, Error, IDENTITY, check, configuration_digest, configuration_error,
-    profile_configuration, read, validate_configuration,
+    CONFIGURE_VALIDATION, Error, IDENTITY, LINKED_PROFILE_FEATURE, check, configuration_digest,
+    configuration_error, profile_configuration, read, validate_configuration,
 )
 
 
@@ -77,6 +78,16 @@ def check_demo_change(machine, candidate):
     demo_count_leaf(expected)["value"] = demo_count_leaf(candidate.tree)["value"]
     if candidate.tree != expected:
         raise Error("invalid_configuration", "Only the demo executable’s count setting can be changed")
+
+
+def check_linked_profiles(network, machine, *, edit_demo):
+    """Apply the bridge's profile policy before the orchestrator discovers any child."""
+    for entry in profile_entries(network):
+        if machine is None:
+            raise Error("invalid_configuration", "This bridge does not accept linked backend profiles")
+        candidate = check_profile(entry["document"], machine)
+        if edit_demo:
+            check_demo_change(machine, candidate)
 
 
 def demo_configuration_schema(tree, path=()):
@@ -216,11 +227,12 @@ def main():
                 self.reply(403)
                 return
             try:
-                if wrapped or operation == "configure":
-                    if not can_configure:
-                        self.reply(403)
-                        return
+                if (wrapped or operation == "configure") and not can_configure:
+                    self.reply(403)
+                    return
+                if wrapped or operation in {"configure", "validate", "submit"}:
                     machine = check_profile(read(configuration))
+                if wrapped or operation == "configure":
                     if wrapped:
                         check("execution-service#/$defs/profiledRequest", request, "invalid_request")
                         candidate = check_profile(request["backend_profile"], machine)
@@ -238,10 +250,12 @@ def main():
                         candidate = check_profile({"backend": IDENTITY, "configuration": request["configuration"]})
                     if args.edit_demo_executable:
                         check_demo_change(machine, candidate)
-                elif not can_configure and operation in {"validate", "submit"}:
-                    check("execution-service#/$defs/request", message, "invalid_request")
-                    if message["configuration_digest"] == "":
-                        machine = check_profile(read(configuration))
+                if operation in {"validate", "submit"}:
+                    if not wrapped:
+                        check("execution-service#/$defs/request", message, "invalid_request")
+                    check_linked_profiles(message["network"], machine if can_configure else None,
+                                          edit_demo=args.edit_demo_executable)
+                    if not can_configure and message["configuration_digest"] == "":
                         message["configuration_digest"] = configuration_digest(machine)
                         body = json.dumps(message).encode()
                 completed = subprocess.run(
@@ -261,6 +275,8 @@ def main():
                     if args.edit_demo_executable:
                         header["configuration_schema"] = demo_configuration_schema(header["configuration"])
                     elif not can_configure:
+                        if LINKED_PROFILE_FEATURE in header.get("features", []):
+                            header["features"].remove(LINKED_PROFILE_FEATURE)
                         header["configuration_digest"] = ""
                         header.pop("configuration", None)
                         header.pop("configuration_schema", None)
