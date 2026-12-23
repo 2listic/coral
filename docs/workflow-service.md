@@ -22,8 +22,12 @@ settings. On save the desktop validates and loads the selected root backend.
 
 The desktop first discovers the backend with `backend exchange`.
 **Backend Settings** is enabled when the backend advertises `configure`.
-Saving sends the settings and their revision to the backend. With the Python service, **Save** overwrites the selected backend profile. A node’s gear
-edits the settings of that instance, which are saved with the workflow.
+**Check**, when available, validates the draft without writing. **Save to
+backend settings** writes the profile selected in Frontend Settings.
+**Save to workflow** embeds the settings in the workflow. Complete the
+workflow save to retain the association. The node’s gear edits instance
+overrides stored in the graph. See the [profile association
+rules](../schemas/workflow-contract-v1.md#backend-configuration-association).
 
 Drag a selection input onto an empty part of the canvas to create and connect
 a dropdown with the choices accepted by that input. Changing the dropdown edits

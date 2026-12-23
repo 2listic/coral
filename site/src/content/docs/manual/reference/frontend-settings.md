@@ -1,0 +1,44 @@
+---
+title: Frontend settings reference
+---
+
+These defaults apply to a fresh desktop profile. Environment variables supply initial backend values and older installations can inherit the theme and service URLs. The saved file is `frontend.config.json` in Electron’s user-data directory.
+
+Follow [desktop setup](/manual/platform/setup/) for the launch command and [configuration and profiles](/manual/platform/configuration/) for save destinations. See the [schema and example index](/manual/reference/formats/) for document structure.
+
+| Setting                              | Default   | Meaning                                                                                                                                                     |
+| ------------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Backend command`                    | Empty     | JSON array of executable and arguments. The first entry must be an absolute path.                                                                           |
+| `Backend configuration file`         | Empty     | Optional absolute file path. Used if the backend advertises configuration-file support.                                                                     |
+| `Enable MCP servers`                 | `false`   | Allow local MCP clients to edit and run workflows through the desktop.                                                                                      |
+| `Start backend MCP automatically`    | `true`    | Start the selected backend's MCP server when its descriptor or command is available.                                                                        |
+| `MCP port`                           | `38123`   | Local port shared by the Platform and backend MCP endpoints.                                                                                                |
+| `Backend MCP command`                | Empty     | Optional JSON array of executable and arguments. Blank discovers a server from the selected backend.                                                        |
+| `Workflow directory`                 | Empty     | Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.              |
+| `Theme`                              | `auto`    | Follow the system appearance with auto.                                                                                                                     |
+| `Success notification duration (ms)` | Empty     | Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations. |
+| `Error notification duration (ms)`   | Empty     | Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.                                |
+| `Preview refresh interval`           | `1000`    | Milliseconds between checks for a new revision of a visible dashboard preview.                                                                              |
+| `Activity animation`                 | `pulse`   | Animation for running nodes and palette discovery.                                                                                                          |
+| `Shortcuts`                          | See below | Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.  |
+| `VTK visualizer URL`                 | Empty     | HTTP(S) endpoint for the VTK visualizer.                                                                                                                    |
+| `Project server URL`                 | Empty     | HTTP(S) endpoint for login and shared projects.                                                                                                             |
+| `Pi profile directory`               | Empty     | Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.                                               |
+
+## Shortcuts
+
+Mod is Command on macOS and Control on other systems. The desktop checks for conflicts with existing and reserved bindings.
+
+| Action        | Default       |
+| ------------- | ------------- |
+| Undo          | `Mod+Z`       |
+| Redo          | `Mod+Shift+Z` |
+| Delete        | `Backspace`   |
+| Multi-select  | `Mod`         |
+| Selection box | `Shift`       |
+
+## Importable example
+
+The example uses empty connection settings. Set the command and service URLs for your installation before saving. Import opens a draft for review. Each value is a string in a ParameterTree leaf. The app additionally checks command arrays, absolute paths, HTTP(S) URLs, ranges and shortcut conflicts.
+
+[Download frontend settings JSON](/manual/examples/frontend.config.json).

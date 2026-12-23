@@ -10,11 +10,13 @@
       "label": "Coral Platform",
       "chapters": [
         "manual/platform/setup",
+        "manual/platform/configuration",
         "manual/workflow-canvas",
         "manual/platform/reuse",
         "manual/platform/runs",
         "manual/platform/dashboards",
-        "manual/platform/results-and-sharing"
+        "manual/platform/results-and-sharing",
+        "manual/platform/assistant"
       ]
     },
     {
@@ -54,7 +56,10 @@
       "label": "Support and reference",
       "chapters": [
         "manual/reference/troubleshooting",
-        "manual/reference/glossary"
+        "manual/reference/glossary",
+        "manual/reference/formats",
+        "manual/reference/frontend-settings",
+        "manual/reference/orchestrator-settings"
       ]
     }
   ],

@@ -29,10 +29,15 @@ jobs:
             site/package-lock.json
       - run: npm ci
       - run: npm ci --prefix site
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r backend/requirements.txt -r backend/examples/thermal-dashboard/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
       - run: npx playwright install ffmpeg
       - name: Record and encode the tutorials
         env:
+          DEALIIX_TUTORIAL_INTERACTIVE: "1"
           TUTORIAL_ID: ${{ inputs.tutorial }}
         run: |
           args=()

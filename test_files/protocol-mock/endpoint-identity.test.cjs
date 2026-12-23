@@ -106,3 +106,33 @@ test('nested scoped endpoints preserve duplicate labels, logical IDs and interna
     ]
   )
 })
+
+test('the manual discovery-only example returns valid replies', () => {
+  const { spawnSync } = require('node:child_process')
+  const { resolve } = require('node:path')
+  const { validator } = require('../conformance/schemas.cjs')
+  const validate = validator('execution-service', '#/$defs/response')
+  for (const operation of ['describe', 'validate']) {
+    const run = spawnSync(
+      process.execPath,
+      [
+        resolve(__dirname, '../../examples/manual/discovery/backend.cjs'),
+        'exchange',
+      ],
+      {
+        input: JSON.stringify({ version: 1, operation }),
+        encoding: 'utf8',
+      }
+    )
+    assert.equal(run.status, 0, run.stderr)
+    const reply = JSON.parse(run.stdout)
+    assert.ok(validate(reply), JSON.stringify(validate.errors))
+    assert.equal(reply.operation, operation)
+    if (operation === 'describe') {
+      assert.deepEqual(reply.result.__backend.operations, ['describe'])
+      assert.equal(reply.result['sample::Inspect'].type, 'sample::Inspect')
+    } else {
+      assert.equal(reply.error.code, 'unsupported_operation')
+    }
+  }
+})

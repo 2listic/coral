@@ -1,3 +1,4 @@
+import { tutorial } from './tutorials/capture'
 import { manualSnapshot } from './tutorials/manual-snapshot'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -622,7 +623,9 @@ for (const linked of [false, true]) {
 
 test('thermal inspection compares files and detection settings', async ({}, info) => {
   test.skip(
-    !process.env.CORAL_MANUAL_CAPTURE && !process.env.CORAL_THERMAL_TEST,
+    !process.env.CORAL_MANUAL_CAPTURE &&
+      !process.env.CORAL_THERMAL_TEST &&
+      !process.env.DEALIIX_TUTORIAL_DIR,
     'Requires the thermal example dependencies'
   )
   test.setTimeout(110000)
@@ -699,6 +702,10 @@ test('thermal inspection compares files and detection settings', async ({}, info
     await expect(limit).toHaveValue('8')
     await expect(area).toHaveValue('6')
     await expect(contours).toBeChecked()
+    const clip = tutorial('compare-thermal-scans')
+    await clip.step(page, 'Choose a scan, then run the prepared workflow.', {
+      target: start,
+    })
     let last = '',
       profile = '',
       initialImage = ''
@@ -711,6 +718,8 @@ test('thermal inspection compares files and detection settings', async ({}, info
     ] as const) {
       if (!last || sample === 'board-b') {
         await choose(join(inputs, sample + '.csv'))
+        if (last)
+          await clip.step(page, 'Replace the input with board B and run again.')
         if (last)
           await dashboard
             .getByRole('button', { name: 'Replace file', exact: true })
@@ -759,9 +768,17 @@ test('thermal inspection compares files and detection settings', async ({}, info
             .evaluate((img: HTMLImageElement) => img.naturalWidth)
         )
         .toBeGreaterThan(0)
-      if (label === 'board-a')
+      if (label === 'board-a') {
         await manualSnapshot(page, 'thermal-dashboard', dashboard)
+        await clip.step(page, 'Read the CSV profile and heat map for board A.')
+      }
+      if (label === 'board-b')
+        await clip.step(
+          page,
+          'Compare board B using the results of its new run.'
+        )
     }
+    await clip.finish()
     expect(await readFile(file, 'utf8')).toBe(original)
   } finally {
     await app.close()

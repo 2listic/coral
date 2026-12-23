@@ -1,3 +1,4 @@
+import { tutorial } from './tutorials/capture'
 import {
   actionCatalogSchema,
   actionCatalogUri,
@@ -103,6 +104,14 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
   }
   try {
     let settings = await openSettings()
+    const clip = tutorial('connect-desktop-mcp')
+    await clip.step(
+      await app.firstWindow(),
+      'Enable MCP servers in Frontend Settings.',
+      {
+        target: settings.getByRole('checkbox', { name: 'Enable MCP servers' }),
+      }
+    )
     await expect(
       settings.getByRole('checkbox', { name: 'Enable MCP servers' })
     ).not.toBeChecked()
@@ -132,6 +141,16 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       .getByRole('button', { name: 'Copy Codex configuration' })
       .click()
     await expect(settings.getByText('Configuration copied.')).toBeVisible()
+    await clip.step(
+      await app.firstWindow(),
+      'Copy the configuration to your local client. Keep its credentials private.',
+      {
+        target: settings.getByRole('button', {
+          name: 'Copy Codex configuration',
+        }),
+      }
+    )
+    await clip.finish()
     const copied = await app.evaluate(
       () =>
         (globalThis as typeof globalThis & { copiedMcpConfiguration: string })

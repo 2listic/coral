@@ -1,0 +1,149 @@
+{
+  "Backend command": {
+    "value": "",
+    "default_value": "",
+    "documentation": "JSON array of executable and arguments. The first entry must be an absolute path.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Backend configuration file": {
+    "value": "",
+    "default_value": "",
+    "documentation": "Optional absolute file path. Used if the backend advertises configuration-file support.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Enable MCP servers": {
+    "value": "false",
+    "default_value": "false",
+    "documentation": "Allow local MCP clients to edit and run workflows through the desktop.",
+    "pattern": "[Bool]",
+    "pattern_description": "[Bool]"
+  },
+  "Start backend MCP automatically": {
+    "value": "true",
+    "default_value": "true",
+    "documentation": "Start the selected backend's MCP server when its descriptor or command is available.",
+    "pattern": "[Bool]",
+    "pattern_description": "[Bool]"
+  },
+  "MCP port": {
+    "value": "38123",
+    "default_value": "38123",
+    "documentation": "Local port shared by the Platform and backend MCP endpoints.",
+    "pattern": "[Integer range 1...65535 (inclusive)]",
+    "pattern_description": "[Integer range 1...65535 (inclusive)]"
+  },
+  "Backend MCP command": {
+    "value": "",
+    "default_value": "",
+    "documentation": "Optional JSON array of executable and arguments. Blank discovers a server from the selected backend.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Workflow directory": {
+    "value": "",
+    "default_value": "",
+    "documentation": "Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Success notification duration (ms)": {
+    "value": "",
+    "default_value": "",
+    "documentation": "Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Error notification duration (ms)": {
+    "value": "",
+    "default_value": "",
+    "documentation": "Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Preview refresh interval": {
+    "value": "1000",
+    "default_value": "1000",
+    "documentation": "Milliseconds between checks for a new revision of a visible dashboard preview.",
+    "pattern": "[Integer range 100...60000]",
+    "pattern_description": "[Integer range 100...60000]"
+  },
+  "Activity animation": {
+    "value": "pulse",
+    "default_value": "pulse",
+    "documentation": "Animation for running nodes and palette discovery.",
+    "pattern": "[Selection pulse|spin ]",
+    "pattern_description": "[Selection pulse|spin ]"
+  },
+  "Theme": {
+    "value": "auto",
+    "default_value": "auto",
+    "documentation": "Follow the system appearance with auto.",
+    "pattern": "[Selection auto|light|dark ]",
+    "pattern_description": "[Selection auto|light|dark ]"
+  },
+  "VTK visualizer URL": {
+    "value": "",
+    "default_value": "",
+    "documentation": "HTTP(S) endpoint for the VTK visualizer.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Project server URL": {
+    "value": "",
+    "default_value": "",
+    "documentation": "HTTP(S) endpoint for login and shared projects.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Pi profile directory": {
+    "value": "",
+    "default_value": "",
+    "documentation": "Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.",
+    "pattern": "[Anything]",
+    "pattern_description": "[Anything]"
+  },
+  "Shortcuts": {
+    "Undo": {
+      "value": "Mod+Z",
+      "default_value": "Mod+Z",
+      "documentation": "Keyboard shortcut for Undo.",
+      "editor": {
+        "kind": "text"
+      }
+    },
+    "Redo": {
+      "value": "Mod+Shift+Z",
+      "default_value": "Mod+Shift+Z",
+      "documentation": "Keyboard shortcut for Redo.",
+      "editor": {
+        "kind": "text"
+      }
+    },
+    "Delete": {
+      "value": "Backspace",
+      "default_value": "Backspace",
+      "documentation": "Keyboard shortcut for Delete.",
+      "editor": {
+        "kind": "text"
+      }
+    },
+    "Multi-select": {
+      "value": "Mod",
+      "default_value": "Mod",
+      "documentation": "Keyboard shortcut for Multi-select.",
+      "editor": {
+        "kind": "text"
+      }
+    },
+    "Selection box": {
+      "value": "Shift",
+      "default_value": "Shift",
+      "documentation": "Keyboard shortcut for Selection box.",
+      "editor": {
+        "kind": "text"
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 import { visit } from 'unist-util-visit'
 
 const root = new URL('../../', import.meta.url)
@@ -53,14 +54,23 @@ export function manualFigures({ base }) {
     if (file.path?.includes('/content/docs/manual/')) {
       visit(tree, 'table', (table) => {
         table.data ??= {}
+        const isToolMatrix = table.children[0]?.children.some(
+          (cell) => cell.children[0]?.value === 'Modes'
+        )
         table.data.hProperties = {
           ...table.data.hProperties,
-          className: 'manual-table',
+          className: isToolMatrix ? 'manual-table tool-matrix' : 'manual-table',
         }
       })
       visit(tree, ['link', 'definition'], (node) => {
-        if (node.url.startsWith('/') && !node.url.startsWith('//'))
+        if (node.url.startsWith('/') && !node.url.startsWith('//')) {
           node.url = base + node.url
+        } else if (node.url.startsWith('./') || node.url.startsWith('../')) {
+          const slug = file.path
+            .split('/content/docs/')[1]
+            .replace(/(?:\/index)?\.mdx?$/, '')
+          node.url = path.posix.join(base, slug, node.url)
+        }
       })
     }
     visit(tree, 'image', (image, index, parent) => {

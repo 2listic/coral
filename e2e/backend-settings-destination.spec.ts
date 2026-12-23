@@ -1,3 +1,4 @@
+import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -140,6 +141,10 @@ for (const { withFile, destination, label } of cases) {
         .getByLabel('max_parallel_stages', { exact: true })
         .fill('3')
       const check = settings.getByRole('button', { name: 'Check', exact: true })
+      const clip = tutorial(`save-backend-${destination}`)
+      await clip.step(page, 'Check the changes before saving.', {
+        target: check,
+      })
       const before = await readFile(profile, 'utf8')
       await check.click()
       await expect(
@@ -149,8 +154,20 @@ for (const { withFile, destination, label } of cases) {
       expect(await readFile(profile, 'utf8')).toBe(before)
       const button =
         destination === 'file' ? 'Save to backend settings' : 'Save to workflow'
-      await settings.getByRole('button', { name: button, exact: true }).click()
+      const save = settings.getByRole('button', { name: button, exact: true })
+      await clip.step(page, `Choose ${button} as the destination.`, {
+        target: save,
+      })
+      await save.click()
       await expect(settings).toBeHidden()
+
+      await clip.step(
+        page,
+        destination === 'file'
+          ? 'The selected backend settings file is updated.'
+          : 'The profile is attached to the workflow.'
+      )
+      await clip.finish()
 
       const saved = () => readFile(network, 'utf8').then(JSON.parse)
       if (destination === 'file') {
