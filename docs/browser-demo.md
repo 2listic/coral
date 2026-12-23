@@ -58,9 +58,26 @@ and solving require the native plugin. The fixture is distributed under the
 
 ## Run the Python backend in Docker
 
-For a pull request preview, build the image from the reviewed checkout. Replace
-`377` with the pull request number. Use the exact URL including the trailing slash.
-Only connect to a preview whose code you trust.
+For a pull request preview, sign in to GitHub and open the **Backend container**
+workflow run for the reviewed commit. Under **Artifacts**, download
+`coral-backend-pr377-arm64` for Apple Silicon or Linux ARM64, or
+`coral-backend-pr377-amd64` for Intel and AMD machines. Replace `377` with the
+pull request number throughout. The archives expire after 14 days.
+
+Unzip the archive and run these commands from the extracted directory.
+
+```sh
+docker load -i coral-backend.tar
+docker run --rm -p 127.0.0.1:8765:8765 coral-backend:pr377
+```
+
+The image points to the live preview, which changes when new commits are
+published. Only connect to a preview whose code you trust. Stop the container
+with Ctrl+C to end the session. The container runs the Python backend. A VTK
+visualizer needs a separate service.
+
+You can also build from the reviewed checkout and pass the exact preview URL
+including the trailing slash.
 
 ```sh
 docker build -f docker/backend.Dockerfile -t coral-backend:preview .

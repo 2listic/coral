@@ -60,3 +60,33 @@ jobs:
           tags: coral-backend:ci
       - name: Check the bridge entrypoint
         run: docker run --rm coral-backend:ci --help
+      - name: Package the backend paired with this Pages preview
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          image="coral-backend:pr$PR_NUMBER"
+          url="https://2listic.github.io/coral/pr$PR_NUMBER/demo/"
+          # Use the local image store rather than pulling from a registry.
+          docker build --builder default -t "$image" - <<DOCKERFILE
+          FROM coral-backend:ci
+          CMD ["--demo-url", "$url"]
+          DOCKERFILE
+          container=$(docker run --rm -d "$image")
+          trap 'docker stop "$container" >/dev/null' EXIT
+          for i in {1..30}; do
+            if docker logs "$container" 2>&1 | grep -Fq "Open demo: $url#coral-demo-token="; then
+              docker save -o coral-backend.tar "$image"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The backend did not print the expected preview link."
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: coral-backend-pr${{ github.event.pull_request.number }}-${{ matrix.arch }}
+          path: coral-backend.tar
+          if-no-files-found: error
+          retention-days: 14
