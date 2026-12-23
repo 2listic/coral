@@ -1,0 +1,96 @@
+const { mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { tmpdir } = require('node:os')
+const { join } = require('node:path')
+const { leaf } = require('./capabilities.cjs')
+const { subprocess } = require('./subprocess.cjs')
+
+function orchestrator(t, profileName, target) {
+  const home = mkdtempSync(join(tmpdir(), 'coral-conformance-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const file = join(home, 'backend.json')
+  const runs = join(home, 'runs')
+  const configuration = {
+    runs_directory: leaf(runs),
+    Hosts: {},
+    Executables: {},
+    Parameters: {},
+  }
+  if (profileName === 'full') {
+    const stage = join(home, 'stage')
+    writeFileSync(stage, '#!/bin/sh\nprintf "sample data" > sample.txt\n', {
+      mode: 0o700,
+    })
+    writeFileSync(
+      join(home, 'controls.json'),
+      JSON.stringify({ 'Time step': leaf('0.001') })
+    )
+    configuration.Hosts.local = {
+      workdir: leaf(home),
+      rundir: leaf(join(home, 'work')),
+      workflow_locations: {
+        shared: { directory: leaf(home), writable: leaf('true') },
+      },
+    }
+    configuration.Executables.Stage = {
+      target: leaf('local'),
+      node_id: leaf('Stage'),
+      binary: leaf(stage),
+      dependency_ports: leaf('true'),
+      outputs: { sample: { type: leaf('file'), path: leaf('sample.txt') } },
+    }
+    configuration.Executables.Solver = {
+      target: leaf('local'),
+      node_id: leaf('Solver'),
+      binary: leaf('/bin/true'),
+      plugin: leaf(join(home, 'solver.so')),
+    }
+    configuration.Parameters.Parameters = { target: leaf('local') }
+  }
+  if (target) {
+    configuration.Hosts.local ??= {
+      workdir: leaf(home),
+      rundir: leaf(join(home, 'work')),
+    }
+    configuration.Executables.Delegated = {
+      node_id: leaf('Delegated'),
+      target: leaf('local'),
+      ...target,
+    }
+  }
+  writeFileSync(
+    file,
+    JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
+  )
+  return {
+    required: ['describe', 'configure', 'validate', 'submit', 'status'],
+    resource: {
+      target_type: 'orchestrator::Solver',
+      resource_id: 'controls.json',
+    },
+    preview: 'orchestrator::Parameters',
+    requiredFeatures: ['configure_validation'],
+    invalidDraft(configuration) {
+      configuration.runs_directory.value = ''
+      return ['runs_directory']
+    },
+    editDraft(configuration) {
+      configuration.runs_directory.value = join(home, 'another-directory')
+    },
+    exchange: subprocess(
+      process.env.PYTHON || 'python3',
+      [
+        join(__dirname, '../../backend/orchestrator'),
+        '--configuration',
+        file,
+        'exchange',
+      ],
+      {
+        ...process.env,
+        HOME: home,
+        XDG_CONFIG_HOME: home,
+        XDG_STATE_HOME: home,
+      }
+    ),
+  }
+}
+module.exports = { orchestrator }
