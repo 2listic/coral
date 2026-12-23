@@ -27,3 +27,17 @@ test('undo removes a node and redo restores it', async ({ page }) => {
   await page.keyboard.press('Control+Shift+Z')
   await expect(nodes).toHaveCount(countAfterAdd)
 })
+
+test('undo applies while a closed dialog is still fading out', async ({
+  page,
+}) => {
+  await page.getByRole('button', { name: 'Add empty group' }).click()
+  await page.getByLabel('Network node name').fill('Fading')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  const group = page.getByRole('group', { name: 'Fading', exact: true })
+  await expect(group).toBeVisible()
+
+  // No wait for the dialog to leave the DOM: the key lands during its exit transition.
+  await page.keyboard.press('Control+Z')
+  await expect(group).toHaveCount(0)
+})
