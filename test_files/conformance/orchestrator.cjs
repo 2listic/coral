@@ -46,6 +46,37 @@ function orchestrator(t, profileName, target) {
     }
     configuration.Parameters.Parameters = { target: leaf('local') }
   }
+  const release = join(home, 'release')
+  if (profileName === 'controls') {
+    // The test releases the first stage only after receiving a pause reply.
+    // Bound the wait even if the test process disappears.
+    const barrier = join(home, 'barrier')
+    writeFileSync(
+      barrier,
+      [
+        '#!/bin/sh',
+        'n=0',
+        'while [ ! -f "$1" ]; do',
+        '  n=$((n + 1))',
+        '  [ "$n" -lt 1200 ] || exit 1',
+        '  sleep 0.05',
+        'done',
+        '',
+      ].join('\n'),
+      { mode: 0o700 }
+    )
+    configuration.Hosts.local = {
+      workdir: leaf(home),
+      rundir: leaf(join(home, 'work')),
+    }
+    configuration.Executables.Barrier = {
+      target: leaf('local'),
+      node_id: leaf('Barrier'),
+      binary: leaf(barrier),
+      argv: { 0: leaf(release) },
+      dependency_ports: leaf('true'),
+    }
+  }
   if (target) {
     configuration.Hosts.local ??= {
       workdir: leaf(home),
@@ -62,7 +93,18 @@ function orchestrator(t, profileName, target) {
     JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
   )
   return {
-    required: ['describe', 'configure', 'validate', 'submit', 'status'],
+    controlStage: 'orchestrator::Barrier',
+    releaseStage: () => writeFileSync(release, ''),
+    required: [
+      'describe',
+      'configure',
+      'validate',
+      'submit',
+      'status',
+      'pause',
+      'resume',
+      'cancel',
+    ],
     resource: {
       target_type: 'orchestrator::Solver',
       resource_id: 'controls.json',
