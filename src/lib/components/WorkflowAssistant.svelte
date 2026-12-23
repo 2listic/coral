@@ -22,6 +22,7 @@
     if (
       log &&
       (assistant.messages.length ||
+        assistant.error ||
         assistant.streaming ||
         assistant.proposal ||
         assistant.activity)
@@ -71,9 +72,6 @@
     {/if}
   </header>
   {#if expanded}
-    {#if assistant.error}<p class="error" role="alert">
-        {assistant.error}
-      </p>{/if}
     {#if assistant.status?.model}
       <div class="log" role="log" aria-label="Conversation" bind:this={log}>
         {#if !assistant.messages.length}
@@ -92,6 +90,7 @@
           </article>
         {/if}
         {#if assistant.activity}<p class="hint">{assistant.activity}</p>{/if}
+        {#if assistant.error}{@render error(assistant.error)}{/if}
       </div>
       {#if assistant.proposal}
         <div class="proposal">
@@ -135,15 +134,22 @@
           >
         {/if}
       </form>
-    {:else if assistant.status}
-      <p class="hint">
-        Configure a model in Pi, then reload the profile in Frontend Settings.
-      </p>
-    {:else if !assistant.error}
-      <p class="hint" role="status">Loading Pi…</p>
+    {:else}
+      {#if assistant.error}{@render error(assistant.error)}{/if}
+      {#if assistant.status}
+        <p class="hint">
+          Configure a model in Pi, then reload the profile in Frontend Settings.
+        </p>
+      {:else if !assistant.error}
+        <p class="hint" role="status">Loading Pi…</p>
+      {/if}
     {/if}
   {/if}
 </section>
+
+{#snippet error(message: string)}
+  <p class="error" role="alert">{message}</p>
+{/snippet}
 
 {#snippet icon()}
   <svg
