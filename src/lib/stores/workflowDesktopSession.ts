@@ -1,7 +1,4 @@
-import {
-  describeDesktopActions,
-  desktopReadActions,
-} from './desktopActionCatalog'
+import { describeDesktopActions } from '../graph/desktopActionCatalog'
 import { configurationInstancePorts } from '../../../protocol/workflow.mjs'
 import {
   asLinkedDocument,
@@ -26,7 +23,10 @@ import {
   loadParentGraph,
   snapshotRootWorkflow,
 } from './graphNavigation.svelte'
-import { desktopDashboardSession } from '../dashboard/desktopSession'
+import {
+  desktopDashboardSession,
+  currentDesktopDashboardSession,
+} from '../dashboard/desktopSession'
 import { getNodesSnapshot, setNodes } from './nodes.svelte'
 import {
   snapshotCanvasWorkflow,
@@ -88,7 +88,6 @@ export function registerWorkflowEditorActions(run: RunEditorAction) {
 
 type Command =
   | { action: 'action_catalog' }
-  | { action: 'read_action'; id: string }
   | { action: 'snapshot' }
   | {
       action: 'graph_nodes'
@@ -712,11 +711,6 @@ async function applyDesktopEdit(
   return { result: { ...applied, ...details } }
 }
 
-const desktopActionReaders = {
-  snapshot,
-  dashboard_state: () => desktopDashboardSession().state(),
-} satisfies Record<keyof typeof desktopReadActions, () => unknown>
-
 export async function serveDesktopSession(value: unknown) {
   const command = value as Command
   try {
@@ -740,6 +734,22 @@ export async function serveDesktopSession(value: unknown) {
         ),
       }
     }
+    if (command.action === 'action_catalog') {
+      const session = currentDesktopDashboardSession()
+      return {
+        result: describeDesktopActions(
+          workflowService.enabled,
+          session?.state(),
+          Boolean(
+            saveActive &&
+              session &&
+              !session.draftOpen() &&
+              !graphStackState.canGoBack &&
+              !parameterNodeEditorState.isOpen
+          )
+        ),
+      }
+    }
     if (!workflowService.enabled)
       return {
         error: {
@@ -747,19 +757,7 @@ export async function serveDesktopSession(value: unknown) {
           message: 'Select an execution service in the desktop first',
         },
       }
-    if (command.action === 'action_catalog')
-      return { result: { version: 1, actions: describeDesktopActions() } }
-    if (command.action === 'read_action') {
-      const entry = describeDesktopActions().find(({ id }) => id === command.id)
-      if (!entry)
-        throw new WorkflowRequestError({
-          code: 'unsupported_operation',
-          message: 'The desktop does not advertise this read action.',
-        })
-      return { result: desktopActionReaders[entry.id]() }
-    }
-    if (command.action === 'snapshot')
-      return { result: desktopActionReaders.snapshot() }
+    if (command.action === 'snapshot') return { result: snapshot() }
     if (command.action === 'configuration_context') {
       const current = snapshot().revision
       const destination = await workflowService.configurationDestination()
@@ -838,7 +836,7 @@ export async function serveDesktopSession(value: unknown) {
       // The active scope may include reactive registry and profile objects.
       return JSON.parse(JSON.stringify(await desktopInstance(command)))
     if (command.action === 'dashboard_state')
-      return { result: desktopActionReaders.dashboard_state() }
+      return { result: desktopDashboardSession().state() }
     if (command.action === 'prepare_dashboard_run')
       return {
         result: await desktopDashboardSession().prepareRun(command.revision),

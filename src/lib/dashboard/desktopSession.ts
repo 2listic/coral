@@ -69,3 +69,8 @@ export function desktopDashboardSession() {
   if (!active) throw new Error('The desktop dashboard is still loading')
   return active
 }
+
+/** Read the registered dashboard session, if the renderer has mounted it. */
+export function currentDesktopDashboardSession() {
+  return active
+}

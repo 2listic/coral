@@ -1,4 +1,4 @@
-import { desktopReadActions } from '../../../src/lib/stores/desktopActionCatalog.ts'
+import { actionCatalogUri } from '../../../protocol/actionCatalog.ts'
 import { registerActionCatalog } from './actionCatalog.ts'
 import {
   instanceConfigurationEdits,
@@ -63,7 +63,7 @@ export function createWorkflowServer(
     {
       instructions: [
         'Use the simplest solution that satisfies the request. Look for an equivalent node on the canvas or in the registry before adding one. Reuse existing scripts and executables and use their ports and arguments directly. Create a script, executable definition, or node only when an existing equivalent cannot do the job.',
-        'Use describe_coral_actions for the action catalog and describe_service for backend revisions. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.',
+        `Use describe_service for backend capabilities and revisions. Desktop action metadata is available at ${actionCatalogUri}. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.`,
       ].join(' '),
     }
   )
@@ -563,9 +563,10 @@ export function createWorkflowServer(
         )
     )
     server.registerTool(
-      desktopReadActions.snapshot.tool,
+      'get_active_workflow',
       {
-        description: desktopReadActions.snapshot.description,
+        description:
+          'Read the canonical document, graph path and revision of the desktop canvas.',
         inputSchema: z.object({}),
         annotations,
       },
@@ -774,9 +775,10 @@ export function createWorkflowServer(
         )
     )
     server.registerTool(
-      desktopReadActions.dashboard_state.tool,
+      'get_active_dashboard',
       {
-        description: desktopReadActions.dashboard_state.description,
+        description:
+          'Read the current dashboard page, run, draft and dashboard history revision without changing the open view.',
         inputSchema: z.object({}),
         annotations,
       },
@@ -909,7 +911,7 @@ export function createWorkflowServer(
   }
 
   registerGraphEditing(server, backend, preflightWorkflow, desktop)
-  registerActionCatalog(server, backend, desktop)
+  registerActionCatalog(server, desktop)
   registerServiceOperations(server, backend)
   registerArtifactPreview(server, backend)
   registerDashboardTools(server, backend, desktop)
