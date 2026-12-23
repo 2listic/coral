@@ -164,6 +164,8 @@
               <Button
                 size="xsmall"
                 title="View logs from the current job"
+                disabled={!window.electron &&
+                  !workflowService.operations.includes('logs')}
                 onclick={() => handleLogClick(run.run_id)}
                 >{run.run_id}.out</Button
               >

@@ -1,4 +1,6 @@
 import { carryRunOverrides } from '../dashboard/runOverrides'
+import { requireSettingsTarget } from '../../../protocol/workflowResponse'
+import { localPythonUrl } from '../../../protocol/workflowHttp'
 import { pendingSubmit } from './pendingSubmit'
 import { linkedWorkflows } from './linkedWorkflows.svelte'
 import { snapshotRootWorkflow } from './graphNavigation.svelte'
@@ -8,6 +10,10 @@ import {
   hasWorkflowLinks,
 } from '../../../protocol/linkedWorkflows'
 import { chooseAction, confirmAction } from './confirmation.svelte'
+import {
+  browserFileWriter,
+  downloadBrowserFile,
+} from '../utils/downloadBrowserFile'
 import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
@@ -57,6 +63,10 @@ import type {
   SettingsTarget,
 } from '../types/settingsFile'
 import {
+  BrowserHttpError,
+  type BrowserExchange,
+} from '../demo/browserTransport'
+import {
   copyRunArtifactSource,
   executionVersion,
   WorkflowRequestError,
@@ -90,6 +100,7 @@ type WorkflowRunArguments = Pick<
 >
 
 export type PreparedDashboardRun = {
+  session: number
   backend: string
   args: WorkflowRunArguments & { network: SavedWorkflow }
 }
@@ -122,6 +133,37 @@ let paletteLoading = $state(false)
 let registry = $state<RegistryDocument>()
 let runs = $state<Record<string, RunStatus>>({})
 let unavailableStatus = $state<Record<string, true>>({})
+let browserExchange: BrowserExchange | undefined
+// A different endpoint may publish exactly the same identity and digests.
+let backendSession = 0
+let selectionAttempt = 0
+let documentAttempt = 0
+
+function requireDocument(attempt: number) {
+  if (attempt !== documentAttempt)
+    throw new Error('The active workflow changed.')
+}
+
+function requireSession(session: number) {
+  if (session !== backendSession) throw new Error('The active backend changed.')
+}
+
+let browserProfile = $state<BackendSettingsDocument>()
+
+function workflowProfile(
+  { id, version, plugin, plugins }: RegistryDocument['__backend'],
+  configuration: ParameterTree
+): BackendSettingsDocument {
+  return {
+    backend: {
+      id,
+      ...(version && { version }),
+      ...(plugin && { plugin }),
+      ...(plugins && { plugins }),
+    },
+    configuration,
+  }
+}
 
 function parameterBackend(context = graphStackState.getTopContext()) {
   const linked = context?.linkedBackend
@@ -155,17 +197,121 @@ function portableProfile(
 }
 
 export const workflowService = {
-  saveDocument(network: WorkflowDocument) {
+  // Reserve the import before FileReader starts, so a slow file cannot win.
+  beginBrowserImport() {
+    return ++documentAttempt
+  },
+  async openBrowserDocument(
+    document: WireWorkflow,
+    attempt = ++documentAttempt
+  ) {
+    requireDocument(attempt)
+    const profile =
+      'registries' in document ? document.backend_configuration : undefined
+    if (profile && 'path' in profile)
+      throw new Error(
+        'Export the workflow with its embedded backend configuration before opening it in the browser.'
+      )
+    if (
+      'registries' in document &&
+      hasWorkflowLinks(asLinkedDocument(document).workflow)
+    )
+      throw new Error(
+        'Embed linked workflows before opening them in the browser.'
+      )
+    if (!profile && !browserProfile)
+      return workflowService.openDocument(document)
+
+    const next = await describeBrowserProfile(profile)
+    requireDocument(attempt)
+    const canvas = canvasRegistry(next)
+    // Decode before committing the new profile. Failed imports must keep the
+    // old palette, run list and dashboard selection intact.
+    const decoded = decodeDocument(document, canvas)
+    openSource = 'registries' in document ? document : undefined
+    acceptRegistry(next, canvas)
+    browserProfile = profile
+    return decoded.network
+  },
+  async saveBrowserProfile(
+    network: WorkflowDocument,
+    { configuration, digest }: { configuration: ParameterTree; digest: string },
+    filename: string
+  ) {
+    const attempt = documentAttempt
+    const generation = graphStackState.generation
+    const revision = graphHistoryState.revision
+    const session = backendSession
+    const header = registry?.__backend
+    if (!workflowService.workflowProfileAvailable || !header)
+      throw new Error('Workflow profiles are unavailable.')
+    function checkCurrent() {
+      requireSession(session)
+      requireDocument(attempt)
+      if (
+        generation !== graphStackState.generation ||
+        revision !== graphHistoryState.revision
+      )
+        throw new Error('The active workflow changed. Reopen backend settings.')
+      if (digest !== registry?.__backend.configuration_digest)
+        throw new Error('Backend settings changed. Reload them before saving.')
+    }
+    checkCurrent()
+    assertConfiguration(configuration, header.configuration_schema)
+    const profile = workflowProfile(header, configuration)
+    const writer = await browserFileWriter(filename)
+    if (writer === null) return false
+    try {
+      checkCurrent()
+      const next = await describeBrowserProfile(profile)
+      checkCurrent()
+      // Serialize against the proposed registry without invalidating the
+      // current runs if validation, writing or committing the file fails.
+      const canvas = canvasRegistry(next)
+      const saved = workflowService.saveDocument(network, canvas)
+      saved.backend_configuration = portableProfile(profile)
+      const blob = new Blob([JSON.stringify(saved, null, 2)], {
+        type: 'application/json',
+      })
+      if (writer) {
+        await writer.write(blob)
+        checkCurrent()
+        await writer.close()
+        checkCurrent()
+      } else downloadBrowserFile(blob, filename)
+      acceptRegistry(next, canvas)
+      browserProfile = profile
+      return true
+    } catch (error) {
+      await writer?.abort().catch(() => undefined)
+      throw error
+    }
+  },
+  saveBrowserDocument(network: WorkflowDocument, includeProfile: boolean) {
+    const saved = workflowService.saveDocument(network)
+    const header = registry?.__backend
+    if (!includeProfile) delete saved.backend_configuration
+    else if (browserProfile)
+      saved.backend_configuration = portableProfile(browserProfile)
+    else if (header?.workflow_configuration && header.configuration)
+      saved.backend_configuration = portableProfile(
+        workflowProfile(header, $state.snapshot(header.configuration))
+      )
+    return saved
+  },
+  saveDocument(network: WorkflowDocument, selected = registry) {
     const source = network[editorSource]
     const live =
-      registry ?? (source ? bundledEditorRegistry() : editorRegistry())
+      selected ?? (source ? bundledEditorRegistry() : editorRegistry())
     const definitions = source ? editorDefinitions(source, live) : live
     assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Saved signatures can include nested metadata from the reactive registry.
     return JSON.parse(
       JSON.stringify({
         ...saveWorkflow(network, definitions),
-        ...(association && { backend_configuration: association }),
+        ...((browserProfile ?? association) && {
+          backend_configuration: browserProfile ?? association,
+        }),
       })
     ) as SavedWorkflow
   },
@@ -413,24 +559,11 @@ export const workflowService = {
   },
 
   openDocument(document: WireWorkflow) {
-    if (!('registries' in document)) {
-      assertWorkflowConfigurations(
-        document.workflow.nodes,
-        registry ?? editorRegistry()
-      )
-      if (openSource) setServiceRegistry(registry ?? bundledEditorRegistry())
-      openSource = undefined
-      return document
-    }
-    const definitions = editorDefinitions(
-      document,
-      registry ?? bundledEditorRegistry()
-    )
-    const { network } = openWorkflow(document, definitions, true)
-    assertWorkflowConfigurations(network.workflow.nodes, definitions)
-    setServiceRegistry(definitions)
-    openSource = document
-    return { ...network, [editorSource]: document }
+    const { network, definitions } = decodeDocument(document, registry)
+    if (definitions || openSource)
+      setServiceRegistry(definitions ?? registry ?? bundledEditorRegistry())
+    openSource = 'registries' in document ? document : undefined
+    return network
   },
   validateLinkedDocument(document: SavedWorkflow) {
     const definitions = editorDefinitions(
@@ -570,7 +703,12 @@ export const workflowService = {
         return { version: executionVersion, operation: 'configure', result }
       }
     }
-    const reply = await window.electron.workflow.exchange(request)
+    const session = backendSession
+    const reply = browserExchange
+      ? await browserExchange(request, browserProfile)
+      : await window.electron.workflow.exchange(request)
+    requireSession(session)
+    checkCurrent?.()
     if ('result' in reply) {
       if (
         (reply.operation === 'describe' || reply.operation === 'configure') &&
@@ -732,7 +870,7 @@ export const workflowService = {
       connections,
       configuration_digest: header.configuration_digest,
     }
-    const key = JSON.stringify([header.id, request])
+    const key = JSON.stringify([backendSession, header.id, request])
     const pending = pendingFileRequests.get(key)
     if (pending) return pending
     const response = exchange(request, undefined, profile)
@@ -797,10 +935,11 @@ export const workflowService = {
 
   async initialize(): Promise<() => void> {
     const bridge = window.electron?.workflow
-    if (!bridge) return () => {}
+    if (!bridge) return watchBrowserRuns()
     enabled = await bridge.enabled()
     if (enabled) setServiceRegistry({})
     const unsubscribe = bridge.subscribe((reply, runId) => {
+      if (browserExchange) return
       if ('error' in reply) {
         unavailableStatus[runId] = true
         showError(new WorkflowRequestError(reply.error))
@@ -828,15 +967,48 @@ export const workflowService = {
         stopProgress?.()
       }
     }
-    return unsubscribe
+    const stopBrowserRuns = watchBrowserRuns()
+    return () => {
+      stopBrowserRuns()
+      unsubscribe()
+    }
+  },
+
+  async useBrowserBackend(transport: BrowserExchange) {
+    const attempt = ++selectionAttempt
+    const reply = await transport({
+      version: executionVersion,
+      operation: 'describe',
+    })
+    if (attempt !== selectionAttempt)
+      throw new Error('The backend selection changed.')
+    if ('error' in reply) throw new WorkflowRequestError(reply.error)
+    if (reply.operation !== 'describe')
+      throw new Error('Expected the backend registry')
+    const header = reply.result?.__backend
+    if (
+      typeof header?.id !== 'string' ||
+      typeof header.configuration_digest !== 'string' ||
+      typeof header.registry_digest !== 'string' ||
+      !Array.isArray(header.operations)
+    )
+      throw new Error('Expected a Coral v1 registry.')
+    workflowService.adoptBackend(reply.result, true)
+    browserExchange = transport
   },
 
   adoptBackend(document: RegistryDocument | null, backendChanged: boolean) {
+    const canvas = document ? canvasRegistry(document) : undefined
     if (backendChanged) {
+      selectionAttempt++
+      documentAttempt++
+      backendSession++
+      browserExchange = undefined
       openSource = undefined
       association = undefined
       attachedProfile = undefined
       profileBlocked = false
+      browserProfile = undefined
       paletteLoading = false
       runs = {}
       unavailableStatus = {}
@@ -849,7 +1021,7 @@ export const workflowService = {
       graphStackState.reset()
     }
     enabled = document !== null
-    if (document) acceptRegistry(document)
+    if (document) acceptRegistry(document, canvas)
     else if (backendChanged) {
       registry = undefined
       setServiceRegistry({})
@@ -910,7 +1082,7 @@ export const workflowService = {
     configuration: ParameterTree,
     configuration_digest: string,
     target?: SettingsTarget,
-    destination?: 'file' | 'workflow'
+    destination?: 'file' | 'workflow' | 'session'
   ) {
     assertConfiguration(configuration, registry?.__backend.configuration_schema)
     const header = registry?.__backend
@@ -919,6 +1091,20 @@ export const workflowService = {
         code: 'stale_configuration',
         message: 'Backend settings changed. Reload them before saving.',
       })
+    if (browserExchange || destination === 'session') {
+      const reply = await exchange(
+        {
+          operation: 'configure',
+          configuration,
+          configuration_digest,
+        },
+        target
+      )
+      if (reply.operation !== 'configure' || !('__backend' in reply.result))
+        throw new Error('Expected the updated backend registry')
+      acceptRegistry(reply.result)
+      return reply.result
+    }
     const file =
       destination === 'workflow'
         ? undefined
@@ -1023,10 +1209,12 @@ export const workflowService = {
       !workflowService.operations.includes('submit')
     )
       throw new Error('Select a backend that supports workflow execution.')
+    const session = backendSession
     const document = workflowService.saveDocument(network)
     const prepared = await linkedWorkflows.prepareExecution(document)
     const { id, configuration_digest, registry_digest } = backend
     const run = {
+      session,
       backend: id,
       args: { network: prepared, configuration_digest, registry_digest },
     }
@@ -1056,12 +1244,14 @@ export const workflowService = {
     consent?: string,
     retainRunInputs = false
   ): Promise<RunStatus> {
+    const session = backendSession
     const reply = await graphRequest(
       'submit',
       network,
       consent,
       retainRunInputs
     )
+    requireSession(session)
     if (reply.operation !== 'submit')
       throw new Error('Expected the submitted run')
     return record(reply.result)
@@ -1072,9 +1262,11 @@ export const workflowService = {
     network: WorkflowDocument,
     checkCurrent?: () => void
   ): Promise<RunStatus> {
+    const session = backendSession
     const prepared = await linkedWorkflows.prepareExecution(
       workflowService.saveDocument(network)
     )
+    requireSession(session)
     return workflowService.followRun(run_id, prepared, checkCurrent)
   },
 
@@ -1111,18 +1303,63 @@ export const workflowService = {
     }))
   },
 
+  async downloadArtifact(
+    run_id: string,
+    source: RunArtifactSource,
+    artifact_revision?: string
+  ) {
+    const bridge = window.electron?.workflow
+    if (bridge && !browserExchange) {
+      return bridge.downloadArtifact({
+        version: executionVersion,
+        operation: 'artifact',
+        run_id,
+        ...copyRunArtifactSource(source),
+        offset: 0,
+        artifact_revision,
+      })
+    }
+    const session = backendSession
+    const writer = await browserFileWriter(source.name)
+    if (writer === null) return
+    try {
+      requireSession(session)
+      const { chunks } = await workflowService.artifactBytes(
+        run_id,
+        source,
+        artifact_revision,
+        new AbortController().signal,
+        undefined,
+        writer
+      )
+      requireSession(session)
+      if (writer) await writer.close()
+      else
+        downloadBrowserFile(
+          new Blob(chunks, { type: 'application/octet-stream' }),
+          source.name
+        )
+    } catch (error) {
+      await writer?.abort().catch(() => undefined)
+      throw error
+    }
+  },
+
   async artifactBytes(
     run_id: string,
     source: RunArtifactSource,
     initialRevision: string | undefined,
     signal: AbortSignal,
-    prefixBytes?: number
+    prefixBytes?: number,
+    writer?: FileSystemWritableFileStream
   ) {
+    const session = backendSession
     const selector = copyRunArtifactSource(source)
     const chunks: ArrayBuffer[] = []
     let offset: number | null = 0
     let revision = initialRevision
     while (offset !== null) {
+      requireSession(session)
       signal.throwIfAborted()
       const reply = await exchange({
         operation: 'artifact',
@@ -1138,9 +1375,9 @@ export const workflowService = {
       if (revision && chunk.artifact_revision !== revision)
         throw new Error('Artifact revision changed')
       revision = chunk.artifact_revision
-      const bytes = Uint8Array.from(atob(chunk.data), (character) =>
-        character.charCodeAt(0)
-      )
+      const decoded = atob(chunk.data)
+      const bytes = new Uint8Array(decoded.length)
+      for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i)
       if (
         chunk.next_offset !== null &&
         (chunk.next_offset !== offset + bytes.length || !bytes.length)
@@ -1152,9 +1389,14 @@ export const workflowService = {
         const truncated = bytes.length > remaining || chunk.next_offset !== null
         return { revision, chunks, truncated }
       }
-      if (offset + bytes.length > 32 * 1024 * 1024)
-        throw new Error('Preview exceeds 32 MiB')
-      chunks.push(bytes.buffer)
+      if (writer) await writer.write(bytes.buffer)
+      else {
+        if (offset + bytes.length > 32 * 1024 * 1024)
+          throw new Error(
+            'File exceeds the 32 MiB in-memory limit. Use a browser with streaming file downloads or the desktop app.'
+          )
+        chunks.push(bytes.buffer)
+      }
       offset = chunk.next_offset
     }
     if (!revision) throw new Error('Missing artifact revision')
@@ -1167,11 +1409,13 @@ export const workflowService = {
     checkCurrent?: () => void
   ) {
     checkCurrent?.()
+    const session = backendSession
     const reply = await exchange({
       operation: 'status',
       run_id,
       ...(network && { network }),
     })
+    requireSession(session)
     if (reply.operation !== 'status') throw new Error('Expected the run status')
     checkCurrent?.()
     return record(reply.result)
@@ -1211,23 +1455,62 @@ export function obsolete(message: string): void {
 
 // ── Private helpers ──
 
-function acceptRegistry(document: RegistryDocument) {
+function decodeDocument(document: WireWorkflow, live?: RegistryDocument) {
+  if (!('registries' in document)) {
+    assertWorkflowConfigurations(
+      document.workflow.nodes,
+      live ?? editorRegistry()
+    )
+    return { network: document, definitions: undefined }
+  }
+  const definitions = editorDefinitions(
+    document,
+    live ?? bundledEditorRegistry()
+  )
+  const { network } = openWorkflow(document, definitions, true)
+  assertWorkflowConfigurations(network.workflow.nodes, definitions)
+  return { network: { ...network, [editorSource]: document }, definitions }
+}
+
+async function describeBrowserProfile(profile?: BackendSettingsDocument) {
+  const session = backendSession
+  const transport = browserExchange
+  if (!transport || (profile && !workflowService.workflowProfileAvailable))
+    throw new Error('The active backend does not support workflow profiles.')
+  if (profile && registry)
+    requireSettingsTarget(profile.backend, registry.__backend)
+  const reply = await transport(
+    { version: executionVersion, operation: 'describe' },
+    profile
+  )
+  requireSession(session)
+  if ('error' in reply) throw new WorkflowRequestError(reply.error)
+  if (reply.operation !== 'describe')
+    throw new Error('Expected the backend registry')
+  if (profile) requireSettingsTarget(profile.backend, reply.result.__backend)
+  return reply.result
+}
+
+function acceptRegistry(
+  document: RegistryDocument,
+  canvas = canvasRegistry(document)
+) {
   if (
     registry &&
     (registry.__backend.id !== document.__backend.id ||
       registry.__backend.configuration_digest !==
         document.__backend.configuration_digest)
   ) {
+    backendSession++
     runs = {}
     unavailableStatus = {}
     canvasRunState.clear()
   }
-  document = canvasRegistry(document)
-  registry = document
+  registry = canvas
   const skipped = setServiceRegistry(
-    openSource ? editorDefinitions(openSource, document) : document
+    openSource ? editorDefinitions(openSource, canvas) : canvas
   )
-  showUnavailableTargets(document)
+  showUnavailableTargets(canvas)
   if (skipped.length)
     toastState.add({
       message: `Skipped ${skipped.length} invalid registry entries`,
@@ -1343,6 +1626,7 @@ async function graphRequest(
     throw new Error(
       'Select a backend that supports workflow validation or execution'
     )
+  const session = backendSession
   const { configuration_digest, registry_digest } = registry.__backend
   const inputs =
     retainRunInputs && linkedWorkflows.hasLinks
@@ -1358,6 +1642,7 @@ async function graphRequest(
   let saved = await linkedWorkflows.forExecution(
     workflowService.saveDocument(network)
   )
+  requireSession(session)
   if (inputs) saved = carryRunOverrides(inputs.base, inputs.draft, saved)
   const args = { network: saved, configuration_digest, registry_digest }
   if (operation === 'validate') return exchange({ operation, ...args })
@@ -1368,6 +1653,7 @@ function assertDashboardBackend(run: PreparedDashboardRun) {
   const active = registry?.__backend
   if (
     profileBlocked ||
+    backendSession !== run.session ||
     active?.id !== run.backend ||
     active.configuration_digest !== run.args.configuration_digest ||
     active.registry_digest !== run.args.registry_digest
@@ -1378,27 +1664,47 @@ function assertDashboardBackend(run: PreparedDashboardRun) {
     })
 }
 
+async function retryScope(backend: string) {
+  // The protocol id identifies the implementation, not its run storage.
+  // Keep the scope stable across reloads without persisting credentials.
+  let endpoint = browserExchange?.endpoint
+  if (!browserExchange) {
+    const saved = await window.electron?.frontendSettings?.get()
+    const connection = saved?.connection
+    if (connection?.kind === 'local') endpoint = localPythonUrl(connection.port)
+    if (connection?.kind === 'remote') endpoint = connection.endpoint
+  }
+  return endpoint ? JSON.stringify([backend, endpoint]) : backend
+}
+
 async function submitRequest(
   backend: string,
   args: WorkflowRunArguments,
   consent?: string
 ) {
-  const attempt = await pendingSubmit(backend, args, consent)
+  const session = backendSession
+  // The in-memory mock loses every run on reload and needs no persistent
+  // retry key. Real services still require a saved key before submission.
+  const attempt = browserExchange?.ephemeral
+    ? undefined
+    : await pendingSubmit(await retryScope(backend), args, consent)
+  const accepted = attempt?.consent ?? consent
+  requireSession(session)
   try {
     const reply = await exchange({
       operation: 'submit',
       ...args,
-      ...(attempt.consent && { accept_partial: attempt.consent }),
-      request_key: attempt.key,
+      ...(accepted && { accept_partial: accepted }),
+      request_key: attempt?.key ?? crypto.randomUUID(),
     })
-    attempt.acknowledge()
+    attempt?.acknowledge()
     return reply
   } catch (error) {
     if (
       error instanceof WorkflowRequestError &&
       error.diagnostic.code !== 'backend_unavailable'
     )
-      attempt.acknowledge()
+      attempt?.acknowledge()
     throw error
   }
 }
@@ -1410,11 +1716,13 @@ async function exchange(
   quiet = false
 ): Promise<Extract<ExecutionReply, { result: unknown }>> {
   const send = async () => {
-    const reply = await window.electron.workflow.exchange(
-      { ...request, version: executionVersion },
-      target,
-      profile
-    )
+    const session = backendSession
+    const transport = browserExchange
+    const message = { ...request, version: executionVersion }
+    const reply = transport
+      ? await transport(message, browserProfile)
+      : await window.electron.workflow.exchange(message, target, profile)
+    requireSession(session)
     if ('error' in reply) throw new WorkflowRequestError(reply.error)
     return reply
   }
@@ -1422,8 +1730,86 @@ async function exchange(
   return label && !quiet ? canvasActivityState.track(label, send) : send()
 }
 
+function transientStatusError(error: unknown) {
+  if (error instanceof WorkflowRequestError)
+    return error.diagnostic.code === 'backend_unavailable'
+  if (error instanceof BrowserHttpError)
+    return error.status === 408 || error.status === 429 || error.status >= 500
+  return (
+    error instanceof TypeError ||
+    (error instanceof Error && error.name === 'TimeoutError')
+  )
+}
+
+function watchBrowserRuns() {
+  let session = backendSession
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- scheduler bookkeeping is never read by the UI
+  const polling = new Map<
+    string,
+    { busy: boolean; failures: number; retryAt: number }
+  >()
+
+  // Never wait for another run's HTTP timeout. Each job has at most one
+  // automatic status request in flight, with independent retry delays.
+  const timer = setInterval(() => {
+    if (session !== backendSession) {
+      session = backendSession
+      polling.clear()
+    }
+    if (!browserExchange) return
+    for (const id of polling.keys())
+      if (!workflowService.isRunPending(id)) polling.delete(id)
+    for (const { run_id, revision } of Object.values(runs)) {
+      if (!workflowService.isRunPending(run_id)) continue
+      const state = polling.get(run_id) ?? {
+        busy: false,
+        failures: 0,
+        retryAt: 0,
+      }
+      if (state.busy || state.retryAt > Date.now()) continue
+      state.busy = true
+      polling.set(run_id, state)
+      void workflowService.followRun(run_id).then(
+        () => {
+          if (polling.get(run_id) === state) polling.delete(run_id)
+        },
+        (error) => {
+          if (session !== backendSession || polling.get(run_id) !== state)
+            return
+          state.busy = false
+          if (
+            runs[run_id]?.revision !== revision ||
+            !workflowService.isRunPending(run_id)
+          )
+            return
+          if (transientStatusError(error)) {
+            state.failures++
+            state.retryAt =
+              Date.now() + 1000 * Math.min(30, 2 ** state.failures)
+            if (state.failures === 1)
+              showError(
+                new Error(
+                  `Status unavailable for ${run_id}. Retrying automatically.`
+                )
+              )
+          } else {
+            unavailableStatus[run_id] = true
+            showError(error)
+          }
+        }
+      )
+    }
+  }, 1000)
+
+  return () => {
+    clearInterval(timer)
+    polling.clear()
+  }
+}
+
 function record(run: RunStatus): RunStatus {
   const previous = runs[run.run_id]
+  delete unavailableStatus[run.run_id]
   if (
     previous &&
     (run.revision <= previous.revision ||
@@ -1432,7 +1818,6 @@ function record(run: RunStatus): RunStatus {
   ) {
     return previous
   }
-  delete unavailableStatus[run.run_id]
   runs[run.run_id] = run
   return run
 }

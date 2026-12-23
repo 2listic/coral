@@ -501,9 +501,9 @@
         async ({ key, file }) =>
           [
             key,
-            await window.electron.workflow
+            (await window.electron?.workflow
               .inputFileStatus(file)
-              .catch(() => 'unavailable' as const),
+              .catch(() => 'unavailable' as const)) ?? 'unavailable',
           ] as const
       )
     ).then((statuses) => {
@@ -516,7 +516,7 @@
 
   async function chooseInputFile(path: string[]) {
     const file = inputFile(path)
-    if (!file) return null
+    if (!file || !window.electron) return null
     const selected = await window.electron.workflow.chooseInputFile(file)
     if (selected === null) return null
     fileOverrides[JSON.stringify(path)] = selected
@@ -534,6 +534,8 @@
     try {
       const file = inputFile(path)
       if (!file) throw new Error('The node is not a dashboard file input.')
+      if (!window.electron)
+        throw new Error('Local file selection requires the desktop app.')
       if (action === 'choose') return await chooseInputFile(path)
       await window.electron.workflow.openInputFile(file)
       return null
@@ -2497,7 +2499,9 @@
                           : 'Select a file before running'}
                       </Button>
                       {#if status === 'unavailable'}<p>
-                          File selection requires a local backend directory.
+                          {window.electron
+                            ? 'File selection requires a local backend directory.'
+                            : 'Local file selection requires the desktop app.'}
                         </p>{/if}
                     </div>
                   {:else if isDashboardInputControl(item)}

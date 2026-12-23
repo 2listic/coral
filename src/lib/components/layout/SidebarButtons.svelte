@@ -48,6 +48,11 @@
   import SaveProjectForm from '../SaveProjectForm.svelte'
   import { auth } from '../../stores/auth.svelte'
   import Settings from '../SettingsModal.svelte'
+  import FrontendSettings from '../FrontendSettings.svelte'
+  import {
+    browserMockExamples,
+    type BrowserMockExample,
+  } from '../../demo/browserMockExamples'
   import ProjectsList from '../ProjectsList.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
   import { graphHistoryState } from '../../stores/graphStack.svelte'
@@ -108,6 +113,7 @@
   let artifactPreview: ReturnType<typeof ArtifactPreview>
 
   const { fitView, getInternalNode, setViewport } = useSvelteFlow()
+  const desktop = Boolean(window.electron)
   const nodesInitialized = useNodesInitialized()
   const viewportInitialized = useViewportInitialized()
   let fitImportedGeneration = $state<number>()
@@ -129,7 +135,7 @@
 
   const loginModalId = 'login-modal'
   let backendSettings = $state<ReturnType<typeof Settings>>()
-  let frontendSettings = $state<ReturnType<typeof Settings>>()
+  let frontendSettings = $state<ReturnType<typeof FrontendSettings>>()
   const projectsModalId = 'projects-modal'
   const saveProjectModalId = 'save-project-modal'
   const reconnectModalId = 'reconnect-run-modal'
@@ -282,6 +288,24 @@
       return obsolete('This backend does not offer workflow submission.')
     return handleGraphAction('submit')
   }
+
+  const loadDemoExample = (example: BrowserMockExample) =>
+    runAction(async () => {
+      if (
+        (getNodes().length ||
+          graphStackState.canGoBack ||
+          workflowService.runs.length) &&
+        !(await confirmAction({
+          title: 'Load demo example?',
+          message:
+            'Loading an example replaces the graph, clears the run list and selects its demo backend.',
+          confirmText: 'Load example',
+          cancelText: 'Keep current graph',
+        }))
+      )
+        return
+      await frontendSettings?.loadExample(example)
+    })
 
   const reconnectToRun = () =>
     runAction(async () => {
@@ -493,7 +517,8 @@
         date_time_utc: new Date().toISOString(),
         workflow: { nodes: {}, edges: {} },
       }
-      await workflowService.openSavedDocument(blank)
+      if (desktop) await workflowService.openSavedDocument(blank)
+      else await workflowService.openBrowserDocument(blank)
       await importGraphFromProtocol(blank)
       currentProjectState.clear()
       graphOrigin = undefined
@@ -509,16 +534,23 @@
     }
     try {
       await canvasActivityState.track('Loading network', async () => {
-        const path = window.electron.getFilePath(files[0])
+        const attempt = desktop
+          ? undefined
+          : workflowService.beginBrowserImport()
+        const path = window.electron?.getFilePath(files[0])
         const opened = path
           ? await window.electron.workflow.readLocal(path)
           : undefined
         const content = opened?.content ?? (await readFileAsText(files[0]))
+        const document = JSON.parse(content)
+        const workflow = desktop
+          ? await workflowService.openSavedDocument(
+              document,
+              opened && { kind: 'local', source: opened.source }
+            )
+          : await workflowService.openBrowserDocument(document, attempt)
         await importGraphData(
-          (await workflowService.openSavedDocument(
-            JSON.parse(content),
-            opened && { kind: 'local', source: opened.source }
-          )) as Parameters<typeof importGraphData>[0],
+          workflow as Parameters<typeof importGraphData>[0],
           opened && { kind: 'local', source: opened.source }
         )
       })
@@ -533,7 +565,7 @@
   }
 
   const openGraph = async () => {
-    if (!workflowService.enabled) return importGraphInput?.click()
+    if (!desktop || !workflowService.enabled) return importGraphInput?.click()
     try {
       await canvasActivityState.track('Loading network', async () => {
         const opened = await workflowService.openGraph()
@@ -1011,7 +1043,8 @@
 
   const handleGraphSave = async ({
     downloadCopy = false,
-    includeProfile = false,
+    includeProfile = !desktop,
+    browserSettings,
     interfaceGroup,
     dashboards,
     root = false,
@@ -1020,6 +1053,7 @@
   }: {
     downloadCopy?: boolean
     includeProfile?: boolean | 'preserve'
+    browserSettings?: Parameters<typeof workflowService.saveBrowserProfile>[1]
     interfaceGroup?: string | null
     dashboards?: DashboardDocument
     root?: boolean
@@ -1036,6 +1070,27 @@
     savingGraph = true
     try {
       return await canvasActivityState.track('Saving workflow', async () => {
+        if (!desktop) {
+          const network = snapshotWorkflow(dashboards)
+          const filename = `${currentProjectState.name || 'graph'}.json`
+          if (browserSettings)
+            return workflowService.saveBrowserProfile(
+              network,
+              browserSettings,
+              filename
+            )
+          const data = workflowService.saveBrowserDocument(
+            network,
+            Boolean(includeProfile)
+          )
+          downloadBrowserFile(
+            new Blob([JSON.stringify(data, null, 2)], {
+              type: 'application/json',
+            }),
+            filename
+          )
+          return true
+        }
         if (!downloadCopy) await linkedWorkflows.sync()
         if (origin?.kind === 'archive') {
           const { location_id, configuration_digest, name, revision } =
@@ -1399,6 +1454,22 @@
   </SidebarGroupButton>
 
   {#if !isParameterEditorOpen}
+    {#if !desktop}
+      <SidebarGroupButton title="Examples" {disabled}>
+        {#snippet icon()}
+          <CubeIcon width="30px" height="30px" />
+        {/snippet}
+        {#snippet items()}
+          {#each Object.keys(browserMockExamples) as example (example)}
+            <SidebarGroupButtonItem
+              label={browserMockExamples[example as BrowserMockExample]}
+              onclick={() => loadDemoExample(example as BrowserMockExample)}
+              disabled={runActionPending}
+            />
+          {/each}
+        {/snippet}
+      </SidebarGroupButton>
+    {/if}
     <SidebarGroupButton title="Run" {disabled}>
       {#snippet icon()}
         <ExecuteIcon width="24px" height="24px" />
@@ -1407,7 +1478,8 @@
         <SidebarGroupButtonItem
           label="Run new job"
           onclick={handleExecution}
-          disabled={runActionPending}
+          disabled={runActionPending ||
+            (!desktop && !workflowService.operations.includes('submit'))}
         />
         {#if workflowService.operations.includes('validate')}
           <SidebarGroupButtonItem
@@ -1537,31 +1609,33 @@
           disabled={runActionPending || savingGraph}
         />
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
-        <SidebarGroupButtonItem
-          label="New linked workflow"
-          onclick={() => newLinkedWorkflow()}
-          disabled={runActionPending ||
-            savingGraph ||
-            graphStackState.canGoBack}
-        />
-        <SidebarGroupButtonItem
-          label="Link from file"
-          onclick={() => insertWorkflow(false)}
-        />
-        <SidebarGroupButtonItem
-          label="Embed a copy"
-          onclick={() => insertWorkflow(true)}
-        />
-        <SidebarGroupButtonItem
-          label="Export selected subnetwork"
-          onclick={exportGroup}
-          disabled={!selectedGroup || runActionPending || savingGraph}
-        />
-        {#if linkedWorkflows.hasLinks}
+        {#if desktop}
           <SidebarGroupButtonItem
-            label="Reload linked files"
-            onclick={reloadLinkedWorkflows}
+            label="New linked workflow"
+            onclick={() => newLinkedWorkflow()}
+            disabled={runActionPending ||
+              savingGraph ||
+              graphStackState.canGoBack}
           />
+          <SidebarGroupButtonItem
+            label="Link from file"
+            onclick={() => insertWorkflow(false)}
+          />
+          <SidebarGroupButtonItem
+            label="Embed a copy"
+            onclick={() => insertWorkflow(true)}
+          />
+          <SidebarGroupButtonItem
+            label="Export selected subnetwork"
+            onclick={exportGroup}
+            disabled={!selectedGroup || runActionPending || savingGraph}
+          />
+          {#if linkedWorkflows.hasLinks}
+            <SidebarGroupButtonItem
+              label="Reload linked files"
+              onclick={() => reloadLinkedWorkflows()}
+            />
+          {/if}
         {/if}
         <SidebarGroupButtonItem
           label="Import Remote Graph"
@@ -1573,7 +1647,7 @@
           onclick={() => handleGraphSave()}
           disabled={savingGraph}
         />
-        {#if !graphStackState.canGoBack && activeOrigin?.kind !== 'archive'}
+        {#if desktop && !graphStackState.canGoBack && activeOrigin?.kind !== 'archive'}
           {#if selectedGroup}
             <SidebarGroupButtonItem
               label="Save with selected subnetwork as linked interface"
@@ -1608,9 +1682,11 @@
         />
         {#if workflowService.workflowProfileAvailable}
           <SidebarGroupButtonItem
-            label="Export with backend configuration"
+            label={desktop
+              ? 'Export with backend configuration'
+              : 'Download Graph without backend configuration'}
             onclick={() =>
-              handleGraphSave({ downloadCopy: true, includeProfile: true })}
+              handleGraphSave({ downloadCopy: true, includeProfile: desktop })}
             disabled={savingGraph}
           />
         {/if}
@@ -1643,10 +1719,12 @@
           onclick={() => backendSettings?.open()}
         />
       {/if}
-      <SidebarGroupButtonItem
-        label="Import settings from file"
-        onclick={importSettingsFile}
-      />
+      {#if desktop}
+        <SidebarGroupButtonItem
+          label="Import settings from file"
+          onclick={importSettingsFile}
+        />
+      {/if}
     {/snippet}
   </SidebarGroupButton>
 {/snippet}
@@ -1688,13 +1766,12 @@
   bind:this={backendSettings}
   modalId="settings-modal"
   scope="backend"
-  onSaveWorkflow={() => handleGraphSave({ root: true })}
+  onSaveWorkflow={(browserSettings) =>
+    handleGraphSave(
+      desktop ? { root: true } : { downloadCopy: true, browserSettings }
+    )}
 />
-<Settings
-  bind:this={frontendSettings}
-  modalId="frontend-settings-modal"
-  scope="frontend"
-/>
+<FrontendSettings bind:this={frontendSettings} />
 
 <Modal id={loginModalId}>
   <LoginForm modalId={loginModalId} />
@@ -1743,15 +1820,14 @@
             <button
               onclick={() =>
                 runAction(async () => {
-                  await window.electron.workflow.downloadArtifact({
-                    version: 1,
-                    operation: 'artifact',
-                    run_id: outputsRunId,
-                    name: artifact.name,
-                    offset: 0,
-                    artifact_revision: artifact.artifact_revision,
-                    ...(path ? { node_path: path } : { qualified_id: key }),
-                  })
+                  await workflowService.downloadArtifact(
+                    outputsRunId,
+                    {
+                      name: artifact.name,
+                      ...(path ? { node_path: path } : { qualified_id: key }),
+                    },
+                    artifact.artifact_revision
+                  )
                 })}>Download</button
             >
           {/if}
