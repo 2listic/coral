@@ -1,6 +1,8 @@
 """Exercise the CLI using real local executables and isolated run directories."""
 
+import base64
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -324,10 +326,13 @@ printf 'message to stderr' >&2
         self.assertNotEqual(result.returncode, 0, result.stdout)
         return json.loads(result.stderr)["error"]
 
-    def exchange(self, operation, **fields):
+    def exchange(self, operation, *, backend_profile=None, **fields):
+        request = {"version": 1, "operation": operation, **fields}
+        if backend_profile is not None:
+            request = {"request": request, "backend_profile": backend_profile}
         result = subprocess.run(
             [sys.executable, str(CLI), "--configuration", str(self.config), "exchange"],
-            input=json.dumps({"version": 1, "operation": operation, **fields}),
+            input=json.dumps(request),
             cwd=self.root, capture_output=True, text=True, check=False, timeout=15,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -520,6 +525,73 @@ printf 'message to stderr' >&2
         self.assertEqual(len(uploads), 3)
         self.assertEqual(list(archive.iterdir()), [archive / "example.json"])
 
+    def test_profile_overlays_do_not_offer_or_accept_configure_validation(self):
+        profile = read(self.config)
+        header = self.exchange("describe", backend_profile=profile)["result"]["__backend"]
+        self.assertNotIn("configure_validation", header["features"])
+        denied = self.exchange(
+            "configure", backend_profile=profile, validate_only=True,
+            configuration_digest=header["configuration_digest"], configuration=profile["configuration"],
+        )
+        self.assertEqual(denied["error"]["code"], "invalid_request")
+        self.assertFalse(self.config.with_name(self.config.name + ".lock").exists())
+
+    def test_validate_only_checks_the_active_revision_without_writes_or_discovery(self):
+        before = self.config.read_bytes()
+        header = self.exchange("describe")["result"]["__backend"]
+        self.assertIn("configure_validation", header["features"])
+        settings = self.read_profile()
+        success = settings["Executables"]["Success"]
+        success["plugin"] = leaf("/plugin.so", "[Anything]", "")
+        del success["instance_file_ports"]
+        probe = self.root / "probe"
+        (self.root / "Success").write_text(f"#!/bin/sh\ntouch '{probe}'\n")
+        request = {"validate_only": True, "configuration_digest": header["configuration_digest"],
+                   "configuration": settings}
+        self.assertEqual(self.exchange("configure", **request)["result"], {"valid": True, "problems": []})
+        self.assertFalse(probe.exists())
+
+        settings["Hosts"]["local"]["rundir"]["value"] = str(self.runs)
+        success["target"]["value"] = "missing"
+        del success["binary"]
+        self.assertEqual(self.exchange("configure", **request)["result"], {
+            "valid": False, "problems": [
+                {"path": ["Executables", "Success", "binary"], "message": "This field is required."},
+                {"path": ["Executables", "Success", "target"], "message": "Choose a host defined in Hosts."},
+            ],
+        })
+        settings["Executables"]["Success"] = self.read_profile()["Executables"]["Success"]
+        result = self.exchange("configure", **request)["result"]
+        self.assertFalse(result["valid"])
+        self.assertEqual(result["problems"][0]["path"], ["Hosts", "local", "rundir"])
+        request["configuration_digest"] = "sha256:" + "0" * 64
+        self.assertEqual(self.exchange("configure", **request)["error"]["code"], "stale_configuration")
+        self.assertEqual(self.config.read_bytes(), before)
+        self.assertFalse(self.config.with_name(self.config.name + ".lock").exists())
+
+    def test_configure_reports_all_schema_errors_without_saving(self):
+        before = self.config.read_bytes()
+        header = self.exchange("describe")["result"]["__backend"]
+        settings = self.read_profile()
+        settings["Hosts"]["local"]["rundir"]["value"] = str(self.runs)  # Semantic error.
+        program = settings["Executables"]["Success"]
+        program["target"]["value"] = "missing"
+        program["instance_file_ports"]["value"] = "yes"
+        del program["binary"]
+        request = {"configuration_digest": header["configuration_digest"], "configuration": settings}
+        error = self.exchange("configure", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertEqual(error["message"].splitlines(), [
+            "Executables / Success / binary: This field is required.",
+            "Executables / Success / instance_file_ports: true or false.",
+            "Executables / Success / target: Choose a host defined in Hosts.",
+        ])
+        settings["Executables"]["Success"] = self.read_profile()["Executables"]["Success"]
+        error = self.exchange("configure", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertIn("distinct from runs_directory", error["message"])
+        self.assertEqual(self.config.read_bytes(), before)
+
     def test_configure_discovers_without_a_file_and_writes_through_the_backend(self):
         import os
 
@@ -543,6 +615,9 @@ printf 'message to stderr' >&2
             "configuration_digest": initial["configuration_digest"],
             "configuration": self.read_profile(),
         }
+        self.assertEqual(send("configure", validate_only=True, **request)["result"],
+                         {"valid": True, "problems": []})
+        self.assertFalse(path.parent.exists())
         updated = send("configure", **request)["result"]
         self.assertIn("orchestrator::Success", updated)
         expected = self.read_profile()
@@ -803,6 +878,92 @@ printf 'message to stderr' >&2
             self.assertEqual(state["nodes"][key]["error"]["node_path"], [key])
         (self.root / "offline").rename(self.root / "Remote")
         self.assertEqual(self.exchange("submit", **args, accept_partial=token)["error"]["code"], "invalid_consent")
+
+    def test_python_target_type_policy_and_configuration(self):
+        from protocol import compatible_native_port
+
+        python = {"__backend": {"type_matching": "coral-python"}}
+        for source, target in (("bool", "int"), ("bool", "float"), ("int", "float"),
+                               ("any", "list"), ("str", "any")):
+            self.assertTrue(compatible_native_port([source], target, python))
+            self.assertFalse(compatible_native_port([source], target, {}))
+        for source, target in (("int", "bool"), ("float", "int"), ("str", "std::string"),
+                               ("const X", "X")):
+            self.assertFalse(compatible_native_port([source], target, python))
+        self.assertTrue(compatible_native_port(["Rectangle", "Shape"], "Shape", python))
+
+        profile = read(CLI.parent / "examples/coral-python.config.json")["configuration"]
+        target = profile["Executables"]["PythonMath"]
+        target["binary"]["value"] = "coral"
+        target["python_plugins"]["value"] = "math,string"
+        targets = configuration(profile).targets
+        self.assertEqual(targets["orchestrator::PythonMath"].node_type, "network")
+
+        from canonical_workflow import resolve, with_unavailable
+
+        graph = read(CLI.parent / "examples/coral-python.network.json")
+        offline = with_unavailable(graph, {"__backend": {}}, targets)
+        resolve(graph, offline)
+        target["binary"]["value"] = "/opt/bin/coral"
+        native = {**target, "plugin": leaf("/libmath.so", "[Anything]", "")}
+        del native["python_plugins"]
+        native_targets = configuration({**profile, "Executables": {"CppMath": native}}).targets
+        with self.assertRaisesRegex(Error, "int is incompatible with float"):
+            resolve(graph, with_unavailable(graph, {"__backend": {}}, native_targets))
+        target["binary"]["value"] = "coral"
+
+        for field, value in (("mpi_enabled", "true"), ("mpi_processes", "2"), ("plugin", "/plugin.so")):
+            target[field] = leaf(value, "[Anything]", "")
+            with self.assertRaisesRegex(Error, field):
+                configuration(profile)
+            del target[field]
+        target["python_plugins"]["value"] = "/plugin.so"
+        with self.assertRaisesRegex(Error, "python_plugins"):
+            configuration(profile)
+        del target["python_plugins"]
+        with self.assertRaisesRegex(Error, "binary"):
+            configuration(profile)
+
+    @unittest.skipUnless(os.environ.get("CORAL_PYTHON_BINARY"), "Set CORAL_PYTHON_BINARY to the coral-python CLI with math")
+    def test_coral_python_math(self):
+        binary = Path(os.environ["CORAL_PYTHON_BINARY"]).absolute()
+        profile = read(CLI.parent / "examples/coral-python.config.json")["configuration"]
+        profile["runs_directory"]["value"] = str(self.runs)
+        profile["Hosts"]["local"] = self.host(self.jobs)
+        target = profile["Executables"]["PythonMath"]
+        target["binary"]["value"] = str(binary)
+        self.write_profile(profile)
+        registry = self.exchange("describe")["result"]
+        stage_type = "orchestrator::PythonMath"
+        self.assertIn(stage_type, registry, registry["__backend"].get("unavailable_targets"))
+        stage = registry[stage_type]
+        self.assertNotIn("mpi_enabled", stage["configuration"])
+        child = stage["value"]["registry"]
+        self.assertEqual(child["__backend"]["type_matching"], "coral-python")
+        self.assertEqual(child["int"]["outputs"]["self"]["type"], "int")
+        self.assertEqual(child["print_number"]["inputs"]["value"]["type"], "float")
+
+        # Use the same CLI by name on the execution host, including for replay fingerprints.
+        target["binary"]["value"] = binary.name
+        target["environment"] = {"PATH": leaf(f"{binary.parent}:{os.environ['PATH']}", "[Anything]", "")}
+        self.write_profile(profile)
+        graph = read(CLI.parent / "examples/coral-python.network.json")
+        write(self.network, graph)
+        touch = self.root / "touch"
+        result = self.invoke("run", self.network, "--touch-dir", touch)
+        for key in ("0", "0_0", "0_1"):
+            self.assertEqual(result["nodes"][key]["state"], "succeeded")
+            self.assertTrue((touch / f"{key}.succeeded").is_file())
+        stage = result["nodes"]["0"]
+        self.assertEqual(stage["argv"][-7:], [str(binary), "-p", "math", "run", "network.json", "--touch-dir", "status"])
+        directory = Path(stage["directory"])
+        self.assertNotIn("plugin", read(directory / "network.json"))
+        self.assertIn("Print: 42", (directory / "run.log").read_text())
+
+        graph["workflow"]["nodes"]["0"]["configuration"] = {"mpi_enabled": True}
+        write(self.network, graph)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertIn("coral-python does not support MPI", error["message"])
 
     def test_registry_and_materialized_program(self):
         self.invoke("register")
@@ -1207,6 +1368,124 @@ printf 'message to stderr' >&2
         self.assertEqual(error["code"], "invalid_edge")
         self.assertIn("at most 1", error["message"])
 
+    def test_linked_parameters_use_the_child_profile_for_validation_and_execution(self):
+        template = self.root / "linked-template.json"
+        write(template, {"steps": 4})
+        alternate = self.root / "alternate-template.json"
+        write(alternate, {"steps": 9})
+        active = self.exchange("describe")["result"]
+        type_name = "orchestrator::LinkedParameters"
+        self.assertNotIn(type_name, active)
+        self.assertIn("linked_workflow_profiles", active["__backend"]["features"])
+        root_profile = self.read_profile()
+        child_profile = deepcopy(root_profile)
+        child_profile["Parameters"] = {
+            "LinkedParameters": {
+                key: leaf(value, "[Anything]", "")
+                for key, value in {
+                    "filename": "settings.json",
+                    "template": str(template),
+                    "dependency_ports": "false",
+                    "target": "local",
+                }.items()
+            }
+        }
+        profile_entry = {
+            "node_path": ["child"],
+            "document": {"backend": {"id": "orchestrator"}, "configuration": child_profile},
+        }
+        sibling_profile = deepcopy(profile_entry)
+        sibling_profile["node_path"] = ["sibling"]
+        sibling_tree = sibling_profile["document"]["configuration"]
+        sibling_tree["Hosts"]["local"] = self.host(self.root / "other-execution")
+        sibling_tree["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
+        network = {
+            "version": 1,
+            "required_features": ["linked_workflow_profiles"],
+            "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                type_name: {
+                    "inputs": {"template": {"name": "Template", "type": "orchestrator::file"}},
+                    "outputs": {"Output files": {"name": "Parameter file", "type": "orchestrator::file"}},
+                },
+            }},
+            "workflow": {"nodes": {
+                "0": {
+                    "id": "child", "kind": "group", "inputs": {}, "outputs": {},
+                    "workflow": {"nodes": {"0": {"kind": "registered", "type": type_name}}, "edges": {}},
+                },
+                "1": {
+                    "id": "sibling", "kind": "group", "inputs": {}, "outputs": {},
+                    "workflow": {"nodes": {"0": {"kind": "registered", "type": type_name}}, "edges": {}},
+                },
+            }, "edges": {}},
+            "extensions": {"linked_workflow_profiles": [profile_entry, sibling_profile]},
+        }
+        request = {
+            "network": network,
+            **{key: active["__backend"][key] for key in ("registry_digest", "configuration_digest")},
+        }
+        validation = self.exchange("validate", **request)
+        self.assertTrue(validation["result"]["valid"], validation)
+
+        def verify(run_id, exchange, first_steps):
+            for _ in range(25):
+                result = exchange("status", run_id=run_id)["result"]
+                if result["state"] == "succeeded":
+                    break
+                self.assertIn(result["state"], {"queued", "running"}, result)
+                time.sleep(0.1)
+            self.assertEqual(result["state"], "succeeded")
+            for group, steps in (("child", first_steps), ("sibling", 9)):
+                artifact = exchange("artifact", run_id=run_id, name="settings.json",
+                                    node_path=[group, "0"], offset=0)["result"]
+                self.assertEqual(json.loads(base64.b64decode(artifact["data"])), {"steps": steps})
+
+        run_id = self.exchange("submit", **request)["result"]["run_id"]
+        verify(run_id, self.exchange, 4)
+        replay_id = self.exchange("replay", run_id=run_id)["result"]["run_id"]
+        verify(replay_id, self.exchange, 4)
+        self.assertEqual(self.exchange("describe")["result"], active)
+
+        profile_entry["node_path"] = ["missing"]
+        error = self.exchange("validate", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertEqual(error["node_path"], ["missing"])
+        profile_entry["node_path"] = ["sibling"]
+        error = self.exchange("validate", **request)["error"]
+        self.assertEqual(error["code"], "invalid_configuration")
+        self.assertEqual(error["node_path"], ["sibling"])
+        profile_entry["node_path"] = ["child"]
+
+        unmatched = deepcopy(request)
+        unmatched["network"]["workflow"]["nodes"]["2"] = {"kind": "registered", "type": type_name}
+        error = self.exchange("validate", **unmatched)["error"]
+        self.assertEqual(error["code"], "unknown_node")
+        self.assertEqual(error["node_path"], ["2"])
+
+        profile_entry["digest"] = "sha256:" + "0" * 64
+        error = self.exchange("validate", **request)["error"]
+        self.assertEqual(error["code"], "workflow_profile_mismatch")
+        self.assertEqual(error["node_path"], ["child"])
+        del profile_entry["digest"]
+
+        destination = deepcopy(root_profile)
+        destination["Hosts"]["local"] = self.host(self.root / "destination-execution")
+        destination["Parameters"] = deepcopy(child_profile["Parameters"])
+        destination["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
+        self.write_profile(destination)
+        profile_entry["document"]["portable"] = True
+        parent = {"backend": {"id": "orchestrator"}, "configuration": root_profile}
+
+        def with_parent(operation, **fields):
+            return self.exchange(operation, backend_profile=parent, **fields)
+
+        for exchange in (self.exchange, with_parent):
+            discovery = exchange("describe")["result"]["__backend"]
+            active_request = {**request, **{key: discovery[key] for key in ("registry_digest", "configuration_digest")}}
+            run = exchange("submit", **active_request)["result"]["run_id"]
+            verify(run, exchange, 9)
+
     def test_parameters_node_materializes_a_file_for_a_downstream_program(self):
         import yaml
 
@@ -1316,6 +1595,89 @@ printf 'message to stderr' >&2
         edited = preview["inherited_configuration"]
         edited["parameters"]["Tag"]["value"] = "case-A"
         Draft202012Validator(preview["configuration_schema"]).validate(edited)
+
+    def test_parameters_accepts_a_connected_json_schema(self):
+        profile = self.read_profile()
+        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        self.write_profile(profile)
+        self.jobs.mkdir()
+        schema = self.jobs / "settings.schema.json"
+        write(schema, {
+            "type": "object",
+            "$defs": {
+                "Tolerance": {"type": "number", "maximum": 0.1},
+            },
+            "properties": {
+                "scheme": {"type": "string", "enum": ["cg", "gmres"], "default": "cg"},
+                "tolerance": {"$ref": "#/$defs/Tolerance", "description": "Convergence tolerance."},
+                "override": {"anyOf": [{"type": "integer"}, {"type": "string"}]},
+            },
+            "required": ["scheme", "tolerance"],
+            "additionalProperties": False,
+        })
+        types = "orchestrator::GenericFile", "orchestrator::Parameters"
+        registry = self.exchange("describe")["result"]
+        source = file_node(schema.name, input_file=True)
+        connections = {"inputs": {"schema": [
+            {key: source[key] for key in ("type", "configuration")}
+        ]}, "outputs": {}}
+        preview = self.exchange(
+            "resolve_files", target_type=types[1],
+            configuration_digest=registry["__backend"]["configuration_digest"],
+            connections=connections,
+        )["result"]
+        hints = preview["inherited_configuration"]["parameters"]
+        self.assertEqual(hints["scheme"]["editor"]["choices"], ["cg", "gmres"])
+        self.assertEqual(hints["tolerance"]["editor"], {"kind": "number", "maximum": 0.1})
+        self.assertEqual(hints["tolerance"]["documentation"], "Convergence tolerance.")
+        self.assertEqual(hints["tolerance"]["value"], "")
+        document = {
+            "version": 1, "registry": "orchestrator",
+            "registries": {"orchestrator": {
+                name: {side: registry[name][side] for side in ("inputs", "outputs")}
+                for name in types
+            }},
+            "workflow": {
+                "nodes": {
+                    "0": {"kind": "registered", "type": types[0],
+                          "configuration": {"path": schema.name, "input_file": True, "location": "workdir"}},
+                    "1": {"kind": "registered", "type": types[1],
+                          "configuration": {"parameters": {"tolerance": 0.01, "override": 4}}},
+                    "2": {"kind": "registered", "type": types[0],
+                          "configuration": {"path": "settings.json", "input_file": False,
+                                            "output_file": True, "location": "rundir"}},
+                },
+                "edges": {
+                    "0": {"source": {"node": "0", "port": "Read by"}, "target": {"node": "1", "port": "schema"}},
+                    "1": {"source": {"node": "1", "port": "Output files"},
+                          "target": {"node": "2", "port": "Produced by"}},
+                },
+            },
+        }
+        write(self.network, document)
+        run = self.invoke("run", self.network)
+        output = Path(run["nodes"]["1"]["directory"]) / "settings.json"
+        self.assertEqual(read(output), {"scheme": "cg", "tolerance": 0.01, "override": 4})
+        document["workflow"]["nodes"]["1"]["configuration"]["parameters"]["tolerance"] = 0.2
+        write(self.network, document)
+        error = self.invoke("validate", self.network, success=False)
+        self.assertEqual(error["code"], "invalid_parameters")
+        self.assertIn("0.1", error["message"])
+
+        prm = file_node("settings.prm", output_file=True, location="rundir")
+        connections["outputs"]["Output files"] = [
+            {key: prm[key] for key in ("type", "configuration")}
+        ]
+        preview = self.exchange(
+            "resolve_files", target_type=types[1],
+            configuration_digest=registry["__backend"]["configuration_digest"],
+            connections=connections,
+        )["error"]
+        document["workflow"]["nodes"]["2"]["configuration"]["path"] = "settings.prm"
+        write(self.network, document)
+        preflight = self.invoke("validate", self.network, success=False)
+        self.assertEqual(preview["code"], preflight["code"])
+        self.assertEqual(preview["message"], preflight["message"])
 
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = self.read_profile()
@@ -1439,6 +1801,7 @@ printf 'message to stderr' >&2
             ("int", "int", "0", "+003", "3"),
             ("double", "double", "0", "-1.25e-3", "-1.25e-3"),
             ("std::string", "string", "", "", ""),
+            ("unsigned int", "unsigned int", "0", "4294967295", "4294967295"),
         ]
         registry = self.exchange("describe")["result"]
         parameters, ports, nodes, edges = {}, [], {}, {}
@@ -1462,7 +1825,7 @@ printf 'message to stderr' >&2
                 "target": 0,
                 "target_handle": "parameter-input-" + quote(json.dumps(path), safe=""),
             }
-        self.assertEqual(registry["bool"]["display_name"], "Option")
+        self.assertEqual(registry["bool"]["display_name"], "bool")
         nodes["0"] = stage(
             "Parameters",
             configuration={"parameters": parameters},
@@ -1471,7 +1834,7 @@ printf 'message to stderr' >&2
         self.write_graph(nodes, edges)
         result = self.invoke("run", self.network)
         self.assertEqual(result["state"], "succeeded")
-        for index, value in enumerate((True, 3, -1.25e-3, ""), 1):
+        for index, value in enumerate((True, 3, -1.25e-3, "", 4294967295), 1):
             self.assertEqual(result["nodes"][str(index)], {
                 "qualified_id": str(index), "state": "succeeded", "input_value": value, "output_value": value,
             })
@@ -1485,7 +1848,7 @@ printf 'message to stderr' >&2
             {port_type: expected for _, port_type, _, _, expected in literals},
         )
 
-        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN")):
+        for key, invalid in (("1", "True"), ("2", "3.5"), ("3", "NaN"), ("5", "-1"), ("5", "4294967296")):
             with self.subTest(node=key, value=invalid):
                 modified = {**nodes, key: {**nodes[key], "value": invalid}}
                 self.write_graph(modified, edges)
@@ -1518,6 +1881,38 @@ printf 'message to stderr' >&2
         checked = reply["result"]
         self.assertTrue(checked["valid"], checked)
         self.assertEqual(checked["nodes"]["1"]["input_value"], 4)
+
+    def test_unsigned_value_can_be_exposed_on_a_subnetwork(self):
+        registry = self.exchange("describe")["result"]
+        header = registry["__backend"]
+        kind = "unsigned int"
+        signature = {field: registry[kind][field] for field in ("inputs", "outputs")}
+        document = {
+            "version": 1, "registry": "root", "registries": {"root": {kind: signature}},
+            "workflow": {
+                "nodes": {
+                    "0": {"kind": "registered", "type": kind, "id": "levels", "value": 4294967295},
+                    "1": {"kind": "group", "id": "mesh",
+                          "inputs": {"refinements": {"node": "inside", "port": "value"}},
+                          "outputs": {"refinements": {"node": "inside", "port": "self"}},
+                          "workflow": {"nodes": {"0": {"kind": "registered", "type": kind, "id": "inside", "value": 0}},
+                                       "edges": {}}},
+                    "2": {"kind": "registered", "type": kind, "id": "received", "value": 0},
+                },
+                "edges": {
+                    "0": {"source": {"node": "levels", "port": "self"},
+                          "target": {"node": "mesh", "port": "refinements"}},
+                    "1": {"source": {"node": "mesh", "port": "refinements"},
+                          "target": {"node": "received", "port": "value"}},
+                },
+            },
+        }
+        reply = self.exchange("validate", network=document, **{
+            key: header[key] for key in ("configuration_digest", "registry_digest")})
+        self.assertIn("result", reply, reply)
+        checked = reply["result"]
+        self.assertTrue(checked["valid"], checked)
+        self.assertEqual(checked["nodes"]["2"]["input_value"], 4294967295)
 
     def test_primitive_formulas_follow_typed_configuration_edges(self):
         def primitive(kind, value, expression, *, linked=True):

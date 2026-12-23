@@ -4,6 +4,7 @@ from collections import Counter
 
 from parameter_files import LITERAL_TYPES, parameter_handle, parameter_handle_path, workflow_input_ports
 from protocol import Error, IDENTITY
+from registry_scopes import node_registry
 
 GROUP_TYPES = {"coral::Network", "network::coral"}
 PORT_FIELDS = {"source": "source_output", "target": "target_input"}
@@ -28,8 +29,9 @@ def workflow_group_members(network):
             ]
 
 
-def report_group_states(nodes, groups, *, require_all=False):
+def report_group_states(nodes, groups, *, require_all=False, started=()):
     """Include a group's execution state among the states of its members."""
+    started = set(started)
     for qid, members in groups:
         children = [nodes[member] for member in members if member in nodes]
         if not children or (require_all and len(children) != len(members)):
@@ -39,6 +41,11 @@ def report_group_states(nodes, groups, *, require_all=False):
             phase for phase in ("failed", "running", "queued", "cancelled", "succeeded", "skipped")
             if phase in phases
         )
+        if not started.isdisjoint(members):
+            started.add(qid)
+            # A group remains active between stages after execution has begun.
+            if state == "queued":
+                state = "running"
         record = {"qualified_id": qid, "state": state}
         if state == "failed":
             error = next(
@@ -59,7 +66,7 @@ def base_types(item):
 
 
 def node_ports(node, registry):
-    definition = {**registry.get(node["type"], {}), **node}
+    definition = {**node_registry(registry, node).get(node["type"], {}), **node}
     arguments = definition.get("arguments", [])
     sides = (("target", "input"), ("source", "output"))
     for side, direction in sides:
@@ -125,7 +132,7 @@ def boundary(group, registry, *, populate=False, shared_ports=False):
                 if isinstance(port, str):
                     native_id = identity
                 else:
-                    definition = {**registry.get(node["type"], {}), **node}
+                    definition = {**node_registry(registry, node).get(node["type"], {}), **node}
                     native_id = definition["outputs" if side == "source" else "inputs"][port]
                 signature = key, native_id, bool(reduced_output)
                 descriptors[signature] = argument

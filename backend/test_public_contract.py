@@ -292,7 +292,7 @@ class PublicContractTest(unittest.TestCase):
           import {openWorkflow, saveWorkflow} from './protocol/workflow.mjs'
           const {network, registry, type} = JSON.parse(fs.readFileSync(0,'utf8'))
           // A desktop session can refresh discovery using the same validator.
-          const {configurationDiagnostic} = await import('./test_files/protocol-mock/schemas.cjs')
+          const {configurationDiagnostic} = await import('./test_files/conformance/schemas.cjs')
           assert.equal(configurationDiagnostic(registry.__backend), undefined)
           assert.equal(configurationDiagnostic(structuredClone(registry.__backend)), undefined)
           network.workflow.nodes['2'].stable_id = 'final_stage'

@@ -1,18 +1,20 @@
 # Workflow v1 conformance
 
 The suite checks the [published contract](../../schemas/workflow-contract-v1.md)
-through JSON documents and public exchanges. The JavaScript mock runs in a fresh Node process
-for each CLI request against a disposable profile.
+through JSON documents and public exchanges. It uses two services, the JavaScript
+mock and the Python orchestrator. Each CLI request starts a new process against a disposable profile.
 
 ## Run the portable checks
 
-Use Node 22 from the repository root.
+Use Node 22 and an active Python virtual environment from the repository root.
 
 ```sh
 npm ci --ignore-scripts
+python -m pip install -r backend/requirements.txt
 npm run test:conformance
 ```
 
+Set `PYTHON` to choose another interpreter. No desktop or solver is required.
 A skipped scenario identifies a capability absent from that profile. A declared
 operation must complete a successful exchange. The runner validates requests,
 responses and diagnostics against JSON Schema 2020-12 with Ajv.
@@ -33,6 +35,35 @@ checks that the second stage stays queued, then resumes the same run.
 CTRL-02 requests cancellation during the first stage and checks that a later
 resume cannot change the outcome. Both scenarios reconnect by run ID and
 check revisions and terminal stability.
+
+## Run the delegated adapter checks
+
+The orchestrator owns the v1 service endpoint. Its two adapters load separate
+child registries. Supply matching installations of coral-cpp with the deal.II
+plugin and coral-python with the math plugin.
+
+```sh
+export CORAL_CPP_BINARY=/path/to/coral-cpp/bin/coral
+export CORAL_DEALII_PLUGIN=/path/to/libcoral_backend_dealii.so
+export CORAL_PYTHON_BINARY=/path/to/coral-python/.venv/bin/coral
+npm run test:conformance:adapters
+```
+
+This command repeats the shared service scenarios on each configured profile.
+Three additional [scope cases](adapters.cjs) per profile exercise the delegated
+registry itself. The first builds a workflow from discovered signatures,
+validates it, submits it, reconnects by run ID and checks logical paths and
+terminal states. The other two require both validation and submission to reject
+incompatible types in the child scope.
+
+| Scope        | Accepted connection                               | Rejected connection     |
+| ------------ | ------------------------------------------------- | ----------------------- |
+| coral-cpp    | `std::string` to the file name of `std::ofstream` | `int` to `double`       |
+| coral-python | `int` to the `float` input of `print_number`      | `str` to the same input |
+
+An unavailable requested adapter fails the check. The portable CI command
+runs independently of these optional installations. UI behavior, solver
+accuracy and visual rendering belong to separate integration tests.
 
 ## Add a service profile
 

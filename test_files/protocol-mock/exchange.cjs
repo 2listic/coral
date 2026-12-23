@@ -738,6 +738,8 @@ function dispatch(profilePath, request, useDefaults, now) {
       }
     }
     case 'configure': {
+      if (request.validate_only)
+        fail('unsupported_operation', 'Configuration checks are unavailable')
       if (request.configuration_digest !== header.configuration_digest)
         fail('stale_configuration', 'Reload settings before editing')
       const configuration = preserveDefaults(

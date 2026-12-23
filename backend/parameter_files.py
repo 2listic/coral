@@ -10,6 +10,7 @@ from urllib.parse import quote, unquote
 from executable_ports import argument_at
 from json_values import selection_options
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
+from registry_scopes import node_registry
 from protocol import (
     JSON_READERS,
     LITERAL_DEFAULTS,
@@ -134,11 +135,9 @@ def convert(value, kind, qid):
         return value
     if kind == "bool" and value in {"true", "false"}:
         return value
-    if (
-        kind in {"int", "unsigned int"}
-        and re.fullmatch(r"[+-]?[0-9]+", value)
-        and (kind == "int" or int(value) >= 0)
-    ):
+    if kind == "unsigned int":
+        return str(primitive_scalar(value, kind, qid))
+    if kind == "int" and re.fullmatch(r"[+-]?[0-9]+", value):
         return str(int(value))
     if kind == "double" and re.fullmatch(
         r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", value
@@ -233,9 +232,12 @@ def bind_configuration(workflow, registry, *, canonical=False):
     domains = {}
     workflow_ports = {}
     workflow_bindings = {}
+    definitions = {
+        key: node_registry(registry, node).get(node["type"], {}) for key, node in nodes.items()
+    }
     for key, node in nodes.items():
         type_name = node["type"]
-        definition = registry.get(type_name, {})
+        definition = definitions[key]
         if (
             node.get("node_type") == "network"
             and definition.get("workflow_inputs")
@@ -245,7 +247,6 @@ def bind_configuration(workflow, registry, *, canonical=False):
             raise Error("invalid_parameters", "Only a selection literal can specialize its choices", qualified_id=node["qualified_id"])
         if type_name in LITERAL_DEFAULTS:
             qid = node["qualified_id"]
-            definition = registry[type_name]
             if (
                 node.get("node_type", definition["node_type"]) != definition["node_type"]
                 or "parameter_bindings" in node
@@ -268,7 +269,7 @@ def bind_configuration(workflow, registry, *, canonical=False):
             qid = node["qualified_id"]
             if node.get("node_type", "void_function") != "void_function" or "parameter_bindings" in node:
                 raise Error("invalid_network", f"{qid}: set Selection options in configuration")
-            template = registry[SELECTION_TYPE]["configuration"]
+            template = definition["configuration"]
             choices[key] = merge_choices(template, node.get("configuration", {}), qid)
             if "choices" in node or "value" in node:
                 domain = node.get("choices", definition["arguments"][0]["choices"])
@@ -335,7 +336,7 @@ def bind_configuration(workflow, registry, *, canonical=False):
                 port = exposure(nodes[target], edge, "input", metadata)
             value = literals.get(source)
             source_type = nodes[source]["type"]
-            output = argument_at(registry.get(source_type, {}), "outputs", edge.get("source_output"))
+            output = argument_at(definitions[source], "outputs", edge.get("source_output"))
             runtime = source_type in JSON_READERS or source in runtime_inputs or bool(output and output.get("runtime_value"))
             if runtime and "source_handle" not in edge:
                 if not (output and output.get("runtime_value")) and edge.get("source_output") != 0:
@@ -351,7 +352,7 @@ def bind_configuration(workflow, registry, *, canonical=False):
                 output_path = output["path"]
                 output_type = LITERAL_TYPES.get(output["type"], output["type"])
             else:
-                definition = registry.get(nodes[source]["type"], {})
+                definition = definitions[source]
                 try:
                     index = definition["outputs"][edge["source_output"]]
                     argument = definition["arguments"][index] if index >= 0 else {}
@@ -362,13 +363,13 @@ def bind_configuration(workflow, registry, *, canonical=False):
             accepted = port.get("choices")
             if child is None:
                 declared = selection_choices(
-                    registry[nodes[target]["type"]].get("configuration", {}), choices.get(target, {}), path
+                    definitions[target].get("configuration", {}), choices.get(target, {}), path
                 )
                 if declared is not None:
                     accepted = declared
             offered = domains.get(source, (output or {}).get("choices"))
             if "source_handle" in edge:
-                live = selection_choices(registry[source_type].get("configuration", {}), choices[source], output_path)
+                live = selection_choices(definitions[source].get("configuration", {}), choices[source], output_path)
                 offered = live if live is not None else output.get("choices")
             check_selection_edge(offered, accepted, qid)
             if output_type == "selection":
@@ -556,8 +557,6 @@ def stage_parameter_files(network, load, registry, artifacts, occupied, workflow
             source = nodes[source_key]
             output = exposure(source, edge, "output")
             literal_type = LITERAL_TYPES[output["type"]]
-            if literal_type == "unsigned int" and literal_type not in registry:
-                literal_type = "int"
             if literal_type not in registry:
                 raise Error(
                     "unknown_node", f"The CORAL plugin cannot construct {literal_type}"

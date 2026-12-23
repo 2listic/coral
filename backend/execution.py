@@ -12,7 +12,7 @@ import time
 from threading import Lock
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
 from file_artifacts import (
@@ -38,7 +38,7 @@ from file_artifacts import (
 from json_values import read_json_value, selection_options
 from parameter_files import LITERAL_KINDS, stage_parameter_files
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
-from parameter_materialization import render_parameters, template_for
+from parameter_materialization import render_parameters, template_for, validate_resolved_parameter_schema
 from protocol import (
     DEFAULT_PARALLEL_STAGES,
     Error,
@@ -204,17 +204,30 @@ class Machine:
         ]
 
 
+def resolve_python_command(target, machine):
+    """Resolve on the execution host, including the target PATH, before hashing and running."""
+    if not target.python_plugins or PurePosixPath(target.binary).is_absolute():
+        return target
+    command = ["/bin/sh", "-c", 'command -v "$1"', "sh", target.binary]
+    found = machine.call(launch_environment(target, command), required=False)
+    path = found.stdout.decode().rstrip("\n")
+    if found.returncode or not PurePosixPath(path).is_absolute():
+        raise Error("target_unavailable", f"coral-python executable not found on PATH: {target.binary}")
+    return replace(target, binary=path)
+
+
 def discover(target, initialization=None, *, deadline=None):
     machine = Machine(target, deadline=deadline)
     if deadline is not None and time.monotonic() >= deadline:
         raise Error("discovery_timeout", f"{target.name}: discovery deadline exceeded")
     if target.parameter_generator:
         return template_for(target, machine)[0]
+    target = resolve_python_command(target, machine)
     if machine.call(["test", "-x", target.binary], required=False).returncode:
         raise Error("target_unavailable", f"Executable is missing or not executable: {target.binary}")
-    if not target.plugin:
+    if not target.delegated:
         return {}
-    if machine.call(["test", "-r", target.plugin], required=False).returncode:
+    if target.plugin and machine.call(["test", "-r", target.plugin], required=False).returncode:
         raise Error("target_unavailable", f"Plugin is missing or unreadable: {target.plugin}")
     machine.call(["mkdir", "-p", target.directory])
     directory = (
@@ -223,8 +236,8 @@ def discover(target, initialization=None, *, deadline=None):
         .strip()
     )
     try:
-        command = [target.binary, "-p", target.plugin, "register"]
-        if initialization is not None:
+        command = [target.binary, "-p", target.python_plugins or target.plugin, "register"]
+        if initialization is not None and not target.python_plugins:
             machine.put(
                 directory, "initialization.json", encode({"plugin": initialization})
             )
@@ -232,7 +245,12 @@ def discover(target, initialization=None, *, deadline=None):
         machine.call(launch_environment(target, command), directory)
         result = json.loads(machine.get(directory, "node_types.json"))
         check("native-registry", result, "invalid_registry")
-        if target.plugin_id:
+        if target.python_plugins:
+            result["__backend"] = {
+                "id": "coral-python", "type_matching": "coral-python",
+                "plugins": [{"id": name} for name in target.python_plugins.split(",")],
+            }
+        elif target.plugin_id:
             result["__backend"] = {"id": "coral", "plugin": target.plugin_id}
         return result
     finally:
@@ -259,11 +277,11 @@ def stage_argv(stage, directory):
         return []
     target = stage.target
     mpi, ranks, *_ = stage.resources
-    if target.plugin:
+    if target.delegated:
         argv = [
             target.binary,
             "-p",
-            target.plugin,
+            target.python_plugins or target.plugin,
             "run",
             "network.json",
             "--touch-dir",
@@ -305,12 +323,14 @@ def materialize(stage, registry, occupied):
         return {}
     if stage.target.parameter_generator:
         filename = stage.target.parameter_file
-        if "template" in stage.file_arguments:
-            binding = stage.inputs[stage.file_arguments["template"]]
-            if binding.producer_qid:
-                return {}  # Its bytes become available after the producer finishes.
-            return {filename: render_parameters(stage, machine, binding.final_path(None, stage.target.directory))}
-        return {filename: render_parameters(stage, machine)}
+        sources = {}
+        for port, argument in (("template", "source"), ("schema", "schema_source")):
+            if port in stage.file_arguments:
+                binding = stage.inputs[stage.file_arguments[port]]
+                if binding.producer_qid:
+                    return {}  # Its bytes become available after the producer finishes.
+                sources[argument] = binding.final_path(None, stage.target.directory)
+        return {filename: render_parameters(stage, machine, **sources)}
     if stage.target.script_path:
         target = stage.target
         machine.call(["test", "-x", target.binary])
@@ -342,13 +362,15 @@ def materialize(stage, registry, occupied):
         commands.append("python3")
     for command in commands:
         machine.call(launch_environment(stage.target, ["sh", "-c", 'command -v "$1"', "sh", command]))
-    if stage.target.plugin:
+    if stage.target.delegated:
+        stage.target = resolve_python_command(stage.target, machine)
         child = deepcopy(stage.node["value"])
-        plugin = child.setdefault("plugin", {})
-        mpi = plugin.setdefault("MPI", {})
-        mpi["enabled"] = stage.resources[0] and stage.target.mpi_mode == "backend"
-        if mpi["enabled"]:
-            mpi.setdefault("max_num_threads", 1)
+        if stage.target.plugin:
+            plugin = child.setdefault("plugin", {})
+            mpi = plugin.setdefault("MPI", {})
+            mpi["enabled"] = stage.resources[0] and stage.target.mpi_mode == "backend"
+            if mpi["enabled"]:
+                mpi.setdefault("max_num_threads", 1)
         artifacts = {}
 
         def load(source):
@@ -774,18 +796,27 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             value = state["port_values"][source_port] if source_port else state["output_value"]
             scalar_arguments[port] = scalar_text(value)
 
-        if target.parameter_generator and "template" in stage.file_arguments:
-            path = input_paths(stage, run.name)[stage.file_arguments["template"]]
-            artifacts = {target.parameter_file: render_parameters(stage, machine, path)}
+        schema_source = None
+        if target.parameter_generator:
+            paths = input_paths(stage, run.name)
+            sources = {argument: paths[stage.file_arguments[port]]
+                       for port, argument in (("template", "source"), ("schema", "schema_source"))
+                       if port in stage.file_arguments}
+            if sources:
+                artifacts = {target.parameter_file: render_parameters(stage, machine, **sources)}
+                schema_source = sources.get("schema_source")
         check_output_names(stage, artifacts)
         fingerprint = stage_fingerprint(
             stage, machine, input_hashes, artifacts, fingerprint_argv,
             previous_scalar, scalar_arguments, run_id=run.name, programs=replay_context["programs"],
         )
         record.update(fingerprint=fingerprint, replay_context=replay_context, input_hashes=input_hashes)
+        unresolved = artifacts
         artifacts, argv = resolve_references(
             stage, artifacts, stage_argv(stage, directory), run.name, scalar_arguments
         )
+        if schema_source and artifacts != unresolved:
+            validate_resolved_parameter_schema(stage, machine, schema_source, artifacts[target.parameter_file])
         record["argv"] = argv
         scalar_outputs = {name: port for name, port in target.interface.get("outputs", {}).items() if "from" in port}
         if any("stdout_json" in port["from"] for port in scalar_outputs.values()):
@@ -821,7 +852,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             return "succeeded"
         for name in stage.outputs:
             machine.call(["mkdir", "-p", str((PurePosixPath(directory) / name).parent)])
-        if target.plugin and not stage.transfer:
+        if target.delegated and not stage.transfer:
             machine.call(["mkdir", "--", "status"], directory)
         for name, text in artifacts.items():
             (stage_run / name).parent.mkdir(parents=True, exist_ok=True)
@@ -829,7 +860,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             machine.put(directory, name, text)
         tick = lambda: (
             mirror(machine, directory, touch)
-            if target.plugin and not stage.transfer
+            if target.delegated and not stage.transfer
             else None
         )
         if stopped(run):

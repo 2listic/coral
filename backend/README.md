@@ -202,11 +202,12 @@ uses the name of the host section, which also identifies the host in settings.
 | Setting                                                                           | Meaning                                                                                                                        |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `runs_directory`                                                                  | Absolute local directory for orchestration records.                                                                            |
-| `target`, `binary`                                                                | Name of a host section and absolute program path on that host.                                                                 |
+| `target`, `binary`                                                                | Host section name and absolute path on that host. A coral-python target also accepts a command on the host's PATH.             |
 | `node_id`                                                                         | Stable registry identifier relative to `orchestrator::`.                                                                       |
 | `display_name`, `palette_section`, `class_name`, `overload_group`, `variant_name` | Registry labels for concrete entries, sections, classes and overload families.                                                 |
-| `plugin`, `plugin_id`                                                             | CORAL plugin path and optional logical identity. Omit both for a standalone executable.                                        |
-| `mpi_enabled`, `mpi_processes`                                                    | Defaults for the stage's MPI switch and rank count. A placed node can override them.                                           |
+| `plugin`, `plugin_id`                                                             | CORAL C++ library path and optional logical identity.                                                                          |
+| `python_plugins`                                                                  | Comma-separated plugin names for coral-python. Omit all plugin settings for a standalone executable.                           |
+| `mpi_enabled`, `mpi_processes`                                                    | Stage defaults for MPI and rank count. Placed nodes can override them. Omit both for coral-python.                             |
 | `dependency_ports`                                                                | Enables explicit ordering-only ports. Standalone executables omit them by default.                                             |
 | `allow_exclusive`                                                                 | Enables exclusive execution for the stage.                                                                                     |
 | `inputs`, `outputs`                                                               | Typed ports published by a standalone executable. Omit either section or use an empty object to publish no ports on that side. |
@@ -295,6 +296,46 @@ artifact without editing either stage. A File node can also expose its
 `path` as a string to a configuration input. With both file roles disabled,
 it supplies text and creates no file dependency.
 
+#### Run a coral-python workflow
+
+Install the CLI and the math plugin. In a checkout of
+[coral-python](https://github.com/2listic/coral-python), run
+`uv sync --frozen --no-dev --package coral-app --package coral-plugin-math`.
+Set the binary in [the example profile](examples/coral-python.config.json)
+to that checkout's `.venv/bin/coral`. The absolute path distinguishes the
+Python launcher from the C++ launcher. A bare command such as `coral` uses
+the execution host's PATH, including the target's environment settings.
+
+Set `python_plugins` to `math` for this example. The adapter passes the names
+to `-p` during both registration and execution. Omit the native library,
+`plugin_id` and any child plugin initialization. Python stages reject MPI
+settings both in the profile and on placed nodes.
+
+The discovered child registry uses `coral-python` type matching. Output types
+match themselves and their declared base types. An `any` port accepts a
+connection in either direction. A `bool` output can feed an `int` or `float`
+input, and an `int` can feed a `float`. The reverse conversions are invalid.
+C++ spelling aliases apply only in the C++ scope.
+
+Run [the two-node workflow](examples/coral-python.network.json) from this
+repository's root.
+
+```sh
+backend/orchestrator --configuration backend/examples/coral-python.config.json \
+  run backend/examples/coral-python.network.json --touch-dir /tmp/coral-python-demo/status
+```
+
+The `int` literal feeds `print_number`'s `float` input. The stage's `run.log`
+contains `Print: 42`. The status directory contains `0.succeeded` for the
+stage and `0_0.succeeded` and `0_1.succeeded` for its two nodes. Run the
+acceptance test from the backend directory with the same installation.
+
+```sh
+cd backend
+CORAL_PYTHON_BINARY=/opt/coral-python/.venv/bin/coral \
+  python -m unittest test_orchestrator.OrchestratorTest.test_coral_python_math
+```
+
 ### Parameter files as workflow outputs
 
 The backend's optional `Parameters` section publishes configurable generators.
@@ -304,6 +345,11 @@ For a custom profile, declare each generator explicitly.
 1. Optionally connect a File to **Template**. The connected file takes
    precedence over the registry entry's optional absolute `template` path.
    A template produced upstream becomes available when its producer succeeds.
+   The separate **JSON Schema** input accepts a Draft 2020-12 object schema for
+   a JSON or YAML output. Its declared properties and defaults populate the
+   same configuration editor. Template values and explicit overrides take
+   precedence over schema defaults. The backend validates the materialized
+   document against the schema before writing it.
 2. Open the generator's gear and edit the parameter tree. Saving records
    explicit overrides. Other fields inherit their values from the template
    on each execution. The backend reads PRM, JSON and YAML templates.

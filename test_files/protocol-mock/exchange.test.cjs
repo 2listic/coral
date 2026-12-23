@@ -491,6 +491,16 @@ test('validates a portable profile and exercises optional configure and stale re
     Greeting: leaf('salve'),
   }
   const stale = revision(first)
+  client.rejection(
+    'configure',
+    {
+      configuration,
+      configuration_digest: stale.configuration_digest,
+      validate_only: true,
+    },
+    'unsupported_operation'
+  )
+  assert.equal(read(client.profile).configuration.Greeting.value, 'hello')
   const updated = client.result('configure', {
     configuration,
     configuration_digest: stale.configuration_digest,

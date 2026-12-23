@@ -7,6 +7,7 @@ import re
 import tempfile
 from collections import Counter
 from collections.abc import Mapping
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
@@ -22,9 +23,11 @@ from file_ports import (
     instance_file_declarations, instance_file_ports,
 )
 from public_registry import public_registry
+from registry_scopes import node_registry, scope_at
 
 from jsonschema import Draft202012Validator
-from jsonschema.exceptions import best_match
+from jsonschema.exceptions import ValidationError, best_match
+from jsonschema.validators import extend
 from referencing import Registry, Resource
 from rfc8785 import dumps as canonical_json
 
@@ -49,9 +52,9 @@ OPERATIONS = [
     "read_parameters", "write_parameters", "resolve_files",
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
+LINKED_PROFILE_FEATURE = "linked_workflow_profiles"
+CONFIGURE_VALIDATION = "configure_validation"
 DIRECTORY_VARIABLES = ("workdir", "rundir", "workflowdir")
-ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
-NODE_ID = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(?:::[A-Za-z][A-Za-z0-9_-]*)*")
 REGISTRY_LABELS = (
     "display_name", "palette_section", "palette_subsection", "class_name",
     "overload_group", "variant_name",
@@ -74,10 +77,11 @@ JSON_READERS = {
     "orchestrator::ReadJsonString": "std::string",
     JSON_SELECTION_READER: "selection",
 }
-LITERAL_DEFAULTS = {"bool": "false", "int": "0", "double": "0", "std::string": ""}
+LITERAL_DEFAULTS = {"bool": "false", "int": "0", "unsigned int": "0", "double": "0", "std::string": ""}
 VALUE_TYPES = {*LITERAL_DEFAULTS, SELECTION_TYPE}
 LITERAL_PATTERNS = {
     "bool": "[Bool]", "int": "[Integer range -2147483648...2147483647 (inclusive)]",
+    "unsigned int": "[Integer range 0...4294967295 (inclusive)]",
     "double": "[Double]", "std::string": "[Anything]",
 }
 class Error(Exception):
@@ -85,6 +89,28 @@ class Error(Exception):
         super().__init__(message)
         self.code = code
         self.qualified_id = qualified_id
+
+
+class ConfigurationError(Error):
+    """Keep field paths for a validation reply and render the same issues on save."""
+    def __init__(self, problems):
+        self.problems = [{"path": list(path), "message": message} for path, message in problems]
+        super().__init__("invalid_configuration", "\n".join(
+            f"{' / '.join(path) or 'Configuration'}: {message}" for path, message in problems
+        ))
+
+
+def configuration_error(message, *path):
+    return ConfigurationError([(path, message)])
+
+
+@contextmanager
+def configuration_field(*path):
+    """Locate an error raised by a parser shared with workflow execution."""
+    try:
+        yield
+    except Error as error:
+        raise configuration_error(str(error), *path) from error
 
 
 def diagnostic(error, default_code):
@@ -134,6 +160,68 @@ def check(schema, document, code):
         raise Error(code, f"{error.json_path}: {error.message}")
 
 
+def configuration_problems(tree):
+    """Report each configuration error at its editable field, including section keys."""
+    def keys_of(validator, path, value, schema):
+        section = tree
+        for key in path:
+            section = section.get(key) if isinstance(section, dict) else None
+        if isinstance(value, str) and (
+            value == "__extra" or not isinstance(section, dict) or value not in section
+        ):
+            yield ValidationError(f"Choose a name from {' / '.join(path)}.")
+
+    # jsonschema normally reports missing and forbidden keys at the parent
+    # object, and combines all unexpected keys into one error.
+    def required(validator, names, instance, schema):
+        if isinstance(instance, dict):
+            for name in names:
+                if name not in instance:
+                    yield ValidationError("This field is required.", path=[name])
+
+    def properties(validator, rules, instance, schema):
+        if isinstance(instance, dict):
+            for name, rule in rules.items():
+                if name not in instance:
+                    continue
+                if rule is False:
+                    yield ValidationError("This field is not allowed here.", path=[name])
+                else:
+                    yield from validator.descend(instance[name], rule, path=name, schema_path=name)
+
+    def additional(validator, rule, instance, schema):
+        if rule is not False:
+            yield from Draft202012Validator.VALIDATORS["additionalProperties"](validator, rule, instance, schema)
+        elif isinstance(instance, dict):
+            patterns = schema.get("patternProperties", {})
+            for name in instance.keys() - schema.get("properties", {}).keys():
+                if not any(re.search(pattern, name) for pattern in patterns):
+                    yield ValidationError("This entry is not allowed here.", path=[name])
+
+    validator = extend(Draft202012Validator, {
+        "x-coral-keys-of": keys_of,
+        "required": required,
+        "properties": properties,
+        "additionalProperties": additional,
+    })(SCHEMA_DOCUMENTS["orchestrator-configuration"], registry=SCHEMA_REGISTRY)
+    for error in validator.iter_errors(tree):
+        path = list(error.absolute_path)
+        if "propertyNames" in error.absolute_schema_path:
+            path.append(error.instance)
+        elif path[-1:] == ["value"] and isinstance(error.instance, str):
+            path.pop()
+        message = error.message
+        if error.validator == "enum":
+            message = "Choose one of " + ", ".join(map(json.dumps, error.validator_value)) + "."
+        elif error.validator == "type":
+            message = f"Expected a JSON {error.validator_value}."
+        elif error.validator == "anyOf":
+            message = "Expected a valid parameter entry or section."
+        if error.validator in {"pattern", "enum", "maxLength", "const", "x-coral-keys-of"}:
+            message = error.schema.get("description", message)
+        yield tuple(map(str, path)), message
+
+
 def leaf(value, pattern, documentation):
     return {
         "value": value,
@@ -158,13 +246,6 @@ def clean_parameters(tree):
         for key, value in tree.items()
         if key != "__extra"
     }
-
-
-def absolute(path, label):
-    if (not isinstance(path, str) or not path or any(ch in path for ch in "\x00\r\n")
-        or not PurePosixPath(path).is_absolute()):
-        raise Error("invalid_configuration", f"{label} must be an absolute path")
-    return path
 
 
 def positive(value, label, maximum=2147483647):
@@ -210,6 +291,11 @@ class Target:
     instance_argv: bool = False
     interface: dict = dataclass_field(default_factory=dict)
     configuration_defaults: dict = dataclass_field(default_factory=dict)
+    python_plugins: str = ""
+
+    @property
+    def delegated(self):
+        return bool(self.plugin or self.python_plugins)
 
     @property
     def run_root(self):
@@ -217,11 +303,11 @@ class Target:
 
     @property
     def kind(self):
-        return "coral" if self.plugin else "executable"
+        return "coral" if self.delegated else "executable"
 
     @property
     def node_type(self):
-        return "network" if self.plugin else "void_function"
+        return "network" if self.delegated else "void_function"
 
 
 @dataclass(frozen=True)
@@ -261,23 +347,6 @@ class Configuration:
     json_selection_choices: tuple[str, ...] = ("value",)
 
 
-def ssh_settings(name, ssh):
-    if not isinstance(ssh, dict) or ssh.keys() - {
-        "host", "user", "port", "identity_file", "known_hosts_file",
-    }:
-        raise Error("invalid_configuration", f"{name}: invalid ssh section")
-    host, user = ssh.get("host", ""), ssh.get("user", "")
-    if (not all(isinstance(value, str) for value in ssh.values())
-        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", host)
-        or user and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", user)):
-        raise Error("invalid_configuration", f"{name}: invalid SSH host or user")
-    positive(ssh.get("port", "22"), f"{name}.ssh.port", 65535)
-    for field in ("identity_file", "known_hosts_file"):
-        if ssh.get(field):
-            absolute(ssh[field], f"{name}.ssh.{field}")
-    return ssh
-
-
 def mpi_launcher(value, label):
     if not value or any(char in value for char in "\0\r\n") or (
         "/" in value and not PurePosixPath(value).is_absolute()
@@ -297,22 +366,23 @@ def slurm_settings(settings, label):
     return nodes, partition, limit
 
 
+def section_name_pattern(section):
+    """Use the same named-entry rule for editing and loading a section."""
+    schema = SCHEMA_DOCUMENTS["orchestrator-configuration"]["properties"][section]
+    return schema["propertyNames"]["pattern"]
+
+
 def structured_hosts(group):
-    if not isinstance(group, dict):
-        raise Error("invalid_configuration", "Hosts must be a section")
     hosts = {}
     for name, record in group.items():
-        if (not ID.fullmatch(name) or len(name) > 64 or not isinstance(record, dict)
-            or record.keys() - {"address", "display_name", "ssh", "workdir", "rundir", "workflowdir", "visualizer_root", "visualizer_url",
-                                "parameter_directory", "scheduler", "mpi", "slurm", "workflow_locations"}
-            or any(not isinstance(value, str) for key, value in record.items()
-                   if key not in {"ssh", "mpi", "slurm", "workflow_locations"})):
-            raise Error("invalid_configuration", f"Invalid Hosts section {name!r}")
         address = record.get("address", "")
         options = record.get("ssh", {})
-        if not isinstance(options, dict) or "host" in options or (not address and options):
-            raise Error("invalid_configuration", f"Hosts.{name}: set address separately from SSH options")
-        ssh = ssh_settings(f"Hosts.{name}", {**options, "host": address}) if address else {}
+        if not address and options:
+            raise configuration_error("Set an address to use SSH options.", "Hosts", name, "address")
+        ssh = {**options, "host": address} if address else {}
+        if address:
+            with configuration_field("Hosts", name, "ssh", "port"):
+                positive(ssh.get("port", "22"), f"Hosts.{name}.ssh.port", 65535)
         workflow = record.get("workflowdir", "")
         parameters = record.get("parameter_directory", "")
         visualizer = record.get("visualizer_root", "")
@@ -328,42 +398,31 @@ def structured_hosts(group):
             except ValueError:
                 valid = False
             if not valid:
-                raise Error("invalid_configuration", f"{label}.visualizer_url requires an HTTP(S) base URL and visualizer_root")
+                raise configuration_error("Use an HTTP(S) base URL and set visualizer_root.", "Hosts", name, "visualizer_url")
         scheduler = record.get("scheduler", "none")
-        if scheduler not in {"none", "slurm"}:
-            raise Error("invalid_configuration", f"{label}.scheduler must be none or slurm")
         mpi = record.get("mpi", {})
-        if (not isinstance(mpi, dict) or mpi.keys() - {"launcher", "coral_mode"}
-            or any(not isinstance(value, str) for value in mpi.values())):
-            raise Error("invalid_configuration", f"{label}: invalid MPI settings")
-        launcher = mpi_launcher(
-            mpi.get("launcher", "srun" if scheduler == "slurm" else "mpirun"),
-            f"{label}.mpi.launcher",
-        )
+        with configuration_field("Hosts", name, "mpi", "launcher"):
+            launcher = mpi_launcher(
+                mpi.get("launcher", "srun" if scheduler == "slurm" else "mpirun"),
+                f"{label}.mpi.launcher",
+            )
         coral_mode = mpi.get("coral_mode", "backend")
-        if coral_mode not in {"backend", "application"}:
-            raise Error("invalid_configuration", f"{label}.mpi.coral_mode must be backend or application")
         slurm = record.get("slurm", {})
-        if (not isinstance(slurm, dict) or slurm.keys() - {"nodes", "partition", "time_limit"}
-            or any(not isinstance(value, str) for value in slurm.values())
-            or ("slurm" in record and scheduler != "slurm")):
-            raise Error("invalid_configuration", f"{label}: invalid Slurm settings")
+        if "slurm" in record and scheduler != "slurm":
+            raise configuration_error("Select the slurm scheduler to use these settings.", "Hosts", name, "slurm")
         if scheduler == "slurm":
-            slurm_settings(slurm, f"{label}.slurm")
+            with configuration_field("Hosts", name, "slurm"):
+                slurm_settings(slurm, f"{label}.slurm")
         hosts[name] = Host(
             name, ssh,
-            absolute(record.get("workdir"), f"Hosts.{name}.workdir"),
-            absolute(record.get("rundir"), f"Hosts.{name}.rundir"),
-            absolute(workflow, f"Hosts.{name}.workflowdir") if workflow else "",
-            absolute(parameters, f"Hosts.{name}.parameter_directory") if parameters else "",
-            scheduler, launcher, coral_mode, slurm,
-            absolute(visualizer, f"{label}.visualizer_root") if visualizer else "",
+            record["workdir"], record["rundir"], workflow, parameters,
+            scheduler, launcher, coral_mode, slurm, visualizer,
             record.get("display_name", "").strip(), viewer,
         )
     return hosts
 
 
-def profile_configuration(document):
+def profile_configuration(document, machine=None):
     check("backend-settings", document, "invalid_configuration")
     backend = document["backend"]
     if (
@@ -373,163 +432,150 @@ def profile_configuration(document):
         or backend.get("plugins")
     ):
         raise Error("incompatible_backend", "Settings target a different backend")
-    return configuration(document["configuration"])
+    tree = document["configuration"]
+    if document.get("portable"):
+        if machine is None:
+            raise Error("missing_machine_profile", "Select local backend resources for the portable workflow")
+        tree = {
+            **tree,
+            **{key: machine.tree[key] for key in ("runs_directory", "Hosts") if key in machine.tree},
+        }
+        for section, fields in {
+            "Executables": ("binary", "plugin", "environment"),
+            "Parameters": ("template",),
+        }.items():
+            configured = machine.tree.get(section, {})
+            tree[section] = {
+                name: ({**{key: value for key, value in entry.items() if key not in fields},
+                        **{key: configured.get(name, {})[key] for key in fields
+                           if key in configured.get(name, {})}}
+                       if isinstance(entry, dict) else entry)
+                for name, entry in tree.get(section, {}).items()
+            }
+    return configuration(tree)
+
+
+def require_configuration(request, config):
+    if request["configuration_digest"] != configuration_digest(config):
+        raise Error("stale_configuration", "Refresh the active backend configuration")
+
+
+def validate_configuration(request, current, check_candidate=None):
+    """Check a draft against the active revision without discovering or persisting it."""
+    require_configuration(request, current)
+    try:
+        candidate = configuration(request["configuration"])
+        if check_candidate:
+            check_candidate(candidate)
+    except ConfigurationError as error:
+        return {"valid": False, "problems": error.problems}
+    return {"valid": True, "problems": []}
 
 
 def configuration(tree):
     from json_values import selection_options
 
-    check("parameters", tree, "invalid_configuration")
+    problems = sorted(set(configuration_problems(tree)))
+    if problems:
+        raise ConfigurationError(problems)
     settings = values(tree)
-    settings.setdefault("Parameters", {})
-    root = Path(absolute(settings.pop("runs_directory", ""), "runs_directory"))
-    max_parallel_stages = positive(
-        settings.pop("max_parallel_stages", str(DEFAULT_PARALLEL_STAGES)),
-        "max_parallel_stages", maximum=128,
-    )
-    choices = settings.pop("json_selection_choices", '["value"]')
-    if not isinstance(choices, str):
-        raise Error("invalid_configuration", "json_selection_choices must be a JSON array of strings")
-    json_selection_choices = tuple(selection_options(choices, "json_selection_choices"))
-    if settings.keys() != {"Hosts", "Executables", "Parameters"} or any(
-        not isinstance(settings[key], dict) for key in ("Executables", "Parameters")
-    ):
-        raise Error("invalid_configuration", "Use Hosts, Executables and optional Parameters sections, with workflow locations under Hosts")
+    root = Path(settings["runs_directory"])
+    max_parallel_stages = int(settings.get("max_parallel_stages", DEFAULT_PARALLEL_STAGES))
+    choices = settings.get("json_selection_choices", '["value"]')
+    with configuration_field("json_selection_choices"):
+        json_selection_choices = tuple(selection_options(choices, "json_selection_choices"))
     hosts = structured_hosts(settings["Hosts"])
     for host in hosts.values():
         if not host.ssh and Path(host.rundir).resolve() == root.resolve():
-            raise Error("invalid_configuration", f"Hosts.{host.name}.rundir needs its own directory, distinct from runs_directory")
+            raise configuration_error("Choose a directory distinct from runs_directory.", "Hosts", host.name, "rundir")
     targets = {}
+    identities = set()
     for name, target in settings["Executables"].items():
-        if not ID.fullmatch(name) or not isinstance(target, dict):
-            raise Error("invalid_configuration", f"Invalid target section {name!r}")
-        host_name = target.get("target")
-        if not isinstance(host_name, str) or host_name not in hosts:
-            raise Error("invalid_configuration", f"Executables.{name}.target must name a Hosts section")
-        host = hosts[host_name]
-        unknown = target.keys() - {
-            "target",
-            "binary",
-            "node_id",
-            "file_target_id",
-            *REGISTRY_LABELS,
-            "plugin",
-            "plugin_id",
-            "mpi_enabled",
-            "mpi_processes",
-            "allow_exclusive",
-            "dependency_ports",
-            "script_directory",
-            "argv",
-            "environment", "instance_file_ports", "instance_argv", "inputs", "outputs", "config",
-        }
-        if unknown:
-            raise Error(
-                "invalid_configuration", f"{name}: unknown settings {sorted(unknown)}"
-            )
-        if any(
-            not isinstance(value, str)
-            for key, value in target.items()
-            if key not in {"argv", "environment", "inputs", "outputs", "config"}
-        ):
-            raise Error("invalid_configuration", f"{name}: expected parameter leaves")
+        host = hosts[target["target"]]
         environment = target.get("environment", {})
-        if not isinstance(environment, dict) or any(
-            not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key)
-            or not isinstance(value, str) or "\0" in value
-            for key, value in environment.items()
-        ):
-            raise Error("invalid_configuration", f"{name}: invalid environment section")
+        if any("\0" in value or key.endswith("\n") for key, value in environment.items()):
+            raise configuration_error("Invalid environment name or value.", "Executables", name, "environment")
         plugin = target.get("plugin", "")
         plugin_id = target.get("plugin_id", "")
-        if plugin:
-            absolute(plugin, f"{name}.plugin")
-            if plugin_id and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", plugin_id):
-                raise Error(
-                    "invalid_configuration", f"{name}: invalid logical plugin_id"
-                )
-        elif plugin_id:
-            raise Error("invalid_configuration", f"{name}: plugin_id requires a plugin")
+        python_plugins = target.get("python_plugins", "")
+        if python_plugins:
+            if plugin:
+                raise configuration_error("Choose either a native library or Python plugins.",
+                                          "Executables", name, "plugin")
+            for field in ("mpi_enabled", "mpi_processes"):
+                if field in target:
+                    raise configuration_error("coral-python does not support MPI settings.",
+                                              "Executables", name, field)
+        delegated = bool(plugin or python_plugins)
         script_directory = target.get("script_directory", "")
         instance_files = target.get("instance_file_ports", "false")
         instance_argv = target.get("instance_argv", "false")
-        if script_directory:
-            absolute(script_directory, f"{name}.script_directory")
-            if plugin or "argv" in target:
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}: script_directory requires a standalone interpreter without fixed argv",
-                )
-        if plugin and "argv" in target:
-            raise Error(
-                "invalid_configuration",
-                f"{name}: argv is for standalone programs",
+        if script_directory and (delegated or "argv" in target):
+            raise configuration_error(
+                "script_directory requires a standalone interpreter without fixed argv",
+                "Executables", name, "script_directory",
+            )
+        if delegated and "argv" in target:
+            raise configuration_error(
+                "argv is for standalone programs",
+                "Executables", name, "argv",
             )
         argv = None
         if "argv" in target:
             arguments = target["argv"]
-            if not isinstance(arguments, dict) or arguments.keys() != {
-                str(index) for index in range(len(arguments))
-            }:
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}.argv must be a section indexed consecutively from 0",
+            if arguments.keys() != {str(index) for index in range(len(arguments))}:
+                raise configuration_error(
+                    "argv must be a section indexed consecutively from 0",
+                    "Executables", name, "argv",
                 )
             argv = [arguments[str(index)] for index in range(len(arguments))]
-            if any(not isinstance(arg, str) or "\x00" in arg for arg in argv):
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}.argv must contain text leaves without NUL",
+            if any("\x00" in arg for arg in argv):
+                raise configuration_error(
+                    "argv must contain text leaves without NUL",
+                    "Executables", name, "argv",
                 )
             if "{parameters_file}" in argv:
-                raise Error(
-                    "invalid_configuration",
-                    f"{name}.argv: connect the parameter file to an input File port and reference that input",
+                raise configuration_error(
+                    "argv: connect the parameter file to an input File port and reference that input",
+                    "Executables", name, "argv",
                 )
-        if instance_files not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}: instance_file_ports must be true or false")
-        if instance_argv not in {"true", "false"} or (instance_argv == "true" and (plugin or script_directory)):
-            raise Error("invalid_configuration", f"{name}: instance_argv must be a boolean on standalone executables")
-        if instance_files == "true":
-            if plugin or script_directory:
-                raise Error("invalid_configuration",
-                            f"{name}: instance_file_ports requires a standalone executable")
+        if delegated or script_directory:
+            if instance_argv == "true":
+                raise configuration_error("Requires a standalone executable.", "Executables", name, "instance_argv")
+            if instance_files == "true":
+                raise configuration_error("Requires a standalone executable.", "Executables", name, "instance_file_ports")
         explicit = target.keys() & {"inputs", "outputs"}
-        if explicit and plugin:
-            raise Error("invalid_configuration", f"{name}: declare CORAL ports on the workflow instance")
+        if explicit and delegated:
+            raise configuration_error("Declare CORAL ports on the workflow instance.", "Executables", name, sorted(explicit)[0])
         interface = parse_interface(target, name)
         config_defaults = tree["Executables"][name].get("config", {})
         if config_defaults.keys() & {
             "run_policy", "mpi_enabled", "mpi_processes", "exclusive", "parameters", "host", "script", "arguments"
         }:
-            raise Error("invalid_configuration", f"{name}: config uses a reserved stage setting")
-        expand_arguments(argv or (), interface, config_defaults, lambda _: "", lambda _: "", lambda _: "", name)
+            raise configuration_error("This configuration uses a reserved stage setting.", "Executables", name, "config")
+        with configuration_field("Executables", name, "argv"):
+            expand_arguments(argv or (), interface, config_defaults, lambda _: "", lambda _: "", lambda _: "", name)
         enabled = target.get("mpi_enabled", "false")
         processes = target.get("mpi_processes", "1")
-        if enabled not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}.mpi_enabled must be true or false")
         dependency_ports = target.get("dependency_ports", "false")
-        if dependency_ports not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}.dependency_ports must be true or false")
         allow_exclusive = target.get("allow_exclusive", "false")
-        if allow_exclusive not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{name}.allow_exclusive must be true or false")
-        positive(processes, f"{name}.mpi_processes")
-        node_id = target.get("node_id", "")
-        if not NODE_ID.fullmatch(node_id):
-            raise Error("invalid_configuration", f"{name}: invalid node_id")
+        with configuration_field("Executables", name, "mpi_processes"):
+            positive(processes, f"{name}.mpi_processes")
+        node_id = target["node_id"]
         key = f"orchestrator::{node_id}"
         if key in FILE_TYPES or key in {TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS} or key in targets:
-            raise Error("invalid_configuration", f"{name}: duplicate node type {key}")
+            raise configuration_error(f"Duplicate node type {key}.", "Executables", name, "node_id")
         file_target_id = target.get("file_target_id", node_id)
-        if not NODE_ID.fullmatch(file_target_id):
-            raise Error("invalid_configuration", f"{name}: invalid file_target_id")
+        if file_target_id in identities:
+            field = "file_target_id" if "file_target_id" in target else "node_id"
+            raise configuration_error("Duplicate file target identity.", "Executables", name, field)
+        identities.add(file_target_id)
         registry_labels = {field: target[field].strip() for field in REGISTRY_LABELS
                            if field != "display_name" and target.get(field, "").strip()}
         registry_labels.setdefault("palette_subsection", host.display_name or host.name)
         targets[key] = Target(
             file_target_id,
-            absolute(target.get("binary"), f"{name}.binary"),
+            target["binary"],
             host.workdir,
             plugin,
             plugin_id,
@@ -556,33 +602,29 @@ def configuration(tree):
             instance_argv=instance_argv == "true",
             interface=interface,
             configuration_defaults=config_defaults,
+            python_plugins=python_plugins,
         )
-    for name, spec in settings["Parameters"].items():
-        label = f"Parameters.{name}"
+    for name, spec in settings.get("Parameters", {}).items():
         key = f"orchestrator::{name}"
-        if not ID.fullmatch(name) or key in {*targets, *FILE_TYPES, TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS}:
-            raise Error("invalid_configuration", f"{label}: invalid or duplicate node type")
-        if not isinstance(spec, dict) or spec.keys() - {"target", "template", "filename", "dependency_ports"} or any(
-            not isinstance(value, str) for value in spec.values()
-        ):
-            raise Error("invalid_configuration", f"{label}: invalid parameter generator settings")
+        if key in {*targets, *FILE_TYPES, TRANSFER_TYPE, SELECTION_TYPE, *JSON_READERS}:
+            raise configuration_error("Duplicate node type.", "Parameters", name)
+        if name in identities:
+            raise configuration_error("Duplicate file target identity.", "Parameters", name)
         host_name = spec.get("target", "")
         host = hosts.get(host_name)
         if host_name and host is None:
-            raise Error("invalid_configuration", f"{label}.target must name a Hosts section")
+            raise configuration_error("Choose a host defined in Hosts.", "Parameters", name, "target")
         template = spec.get("template", "")
-        if template:
-            absolute(template, f"{label}.template")
         dependency_ports = spec.get("dependency_ports", "true")
-        if dependency_ports not in {"true", "false"}:
-            raise Error("invalid_configuration", f"{label}.dependency_ports must be true or false")
         suffix = PurePosixPath(template).suffix if template else ".json"
         filename = spec.get("filename", f"parameters{suffix}")
         formats = {".json", ".prm", ".yaml", ".yml"}
-        if suffix not in formats or PurePosixPath(filename).suffix not in formats or not re.fullmatch(
+        if suffix not in formats:
+            raise configuration_error("Expected a JSON, PRM or YAML template.", "Parameters", name, "template")
+        if PurePosixPath(filename).suffix not in formats or not re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9_.-]*", filename
         ):
-            raise Error("invalid_configuration", f"{label}: expected a JSON, PRM or YAML template and a plain output filename")
+            raise configuration_error("Expected a plain JSON, PRM or YAML filename.", "Parameters", name, "filename")
         targets[key] = Target(
             name=name, binary="", directory=host.workdir if host else str(root / "files"),
             plugin="", plugin_id="", launcher="", scheduler="none", ssh=host.ssh if host else {},
@@ -593,22 +635,17 @@ def configuration(tree):
             workflow_directory=host.workflowdir if host else "", visualizer_root=host.visualizer_root if host else "",
             visualizer_url=host.visualizer_url if host else "",
         )
-    names = {target.name: target for target in targets.values()}
-    if len(names) != len(targets):
-        raise Error("invalid_configuration", "Duplicate file target identity")
     locations = host_workflow_locations(settings["Hosts"], hosts)
-    pattern = r"^[A-Za-z][A-Za-z0-9_-]*$"
     references = [["Executables", "*", "target"]]
     if "Parameters" in tree:
         references.append(["Parameters", "*", "target"])
     section_renames = [
-        {"path": ["Hosts"], "key_pattern": pattern,
+        {"path": ["Hosts"], "key_pattern": section_name_pattern("Hosts"),
          "references": references},
-        {"path": ["Executables"], "key_pattern": pattern},
+        {"path": ["Executables"], "key_pattern": section_name_pattern("Executables")},
     ]
     if "Parameters" in tree:
-        section_renames.append({"path": ["Parameters"], "key_pattern": pattern})
-    check("orchestrator-configuration", tree, "invalid_configuration")
+        section_renames.append({"path": ["Parameters"], "key_pattern": section_name_pattern("Parameters")})
     return Configuration(tree, root, targets, locations, hosts, section_renames,
                          max_parallel_stages, json_selection_choices)
 
@@ -618,27 +655,22 @@ def host_workflow_locations(records, hosts):
     for host in hosts.values():
         record = records[host.name]
         collections = record.get("workflow_locations", {})
-        if not isinstance(collections, dict):
-            raise Error("invalid_configuration", f"Hosts.{host.name}.workflow_locations must be a section")
         for name, location in collections.items():
-            if (not ID.fullmatch(name) or len(name) > 64 or name in locations
-                or not isinstance(location, dict)
-                or location.keys() - {"directory", "label", "writable"}
-                or any(not isinstance(value, str) for value in location.values())):
-                raise Error("invalid_configuration", f"Hosts.{host.name}: invalid or duplicate workflow location {name!r}")
+            if name in locations:
+                raise configuration_error("Duplicate workflow location.", "Hosts", host.name, "workflow_locations", name)
             writable = location.get("writable", "false")
             label = location.get("label", name).strip()
-            if writable not in {"true", "false"} or not label or len(label) > 120:
-                raise Error("invalid_configuration", f"Invalid settings for workflow location {name!r}")
+            if not label or len(label) > 120:
+                raise configuration_error("Use a nonempty label of up to 120 characters.", "Hosts", host.name, "workflow_locations", name, "label")
             directory = location.get("directory", host.workflowdir)
-            locations[name] = WorkflowLocation(
-                label, absolute(directory, f"{name}.directory"), writable == "true", host,
-            )
+            if not directory:
+                raise configuration_error("Set a directory or a host workflowdir.", "Hosts", host.name, "workflow_locations", name, "directory")
+            locations[name] = WorkflowLocation(label, directory, writable == "true", host)
     if all("workflow_locations" not in record for record in records.values()):
         return {host.name: WorkflowLocation(host.name, host.workflowdir, False, host)
                 for host in hosts.values() if host.workflowdir}
     if len(locations) > 64:
-        raise Error("invalid_configuration", "Too many workflow locations")
+        raise configuration_error("Too many workflow locations.", "Hosts")
     return locations
 
 
@@ -658,11 +690,12 @@ def defaults(target, hosts):
         if target.mpi_mode == "application"
         else "Launch the program through MPI."
     )
-    result = {
-        "run_policy": run_policy(),
-        "mpi_enabled": leaf(target.mpi_enabled, "[Bool]", mpi_help),
-        "mpi_processes": leaf(target.mpi_processes, POSITIVE, "Total MPI ranks when MPI is enabled."),
-    }
+    result = {"run_policy": run_policy()}
+    if not target.python_plugins:
+        result.update(
+            mpi_enabled=leaf(target.mpi_enabled, "[Bool]", mpi_help),
+            mpi_processes=leaf(target.mpi_processes, POSITIVE, "Total MPI ranks when MPI is enabled."),
+        )
     result.update(target.configuration_defaults)
     if target.allow_exclusive:
         result["exclusive"] = leaf(
@@ -707,12 +740,17 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration": config.tree,
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
+            "workflow_configuration": True,
+            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION],
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():
         registry[type_name] = {
             "type": type_name,
-            "scalar": {"bool": "boolean", "int": "integer", "double": "number", "std::string": "string"}[type_name],
+            "scalar": {
+                "bool": "boolean", "int": "integer", "unsigned int": "integer",
+                "double": "number", "std::string": "string",
+            }[type_name],
             "node_type": "elementary_constructor",
             "arguments": [],
             "inputs": [],
@@ -724,7 +762,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
                 "output_value": leaf("{value}", "[Anything]", "Expression used to compute the typed output."),
             },
         }
-    registry["bool"]["display_name"] = "Option"
+    registry["bool"]["display_name"] = "bool"
     registry["std::string"]["display_name"] = "string"
     for type_name, output in JSON_READERS.items():
         name = "string" if output == "std::string" else output
@@ -899,6 +937,9 @@ def describe_target(config, key, discovered):
         outputs.append(len(arguments))
         arguments.append({"name": "Parameter file", "port_id": "Output files", "type": FILE_PORT,
                           "connection_type": "output", "max_connections": 1})
+        inputs.append(len(arguments))
+        arguments.append({"port_id": "schema", "name": "JSON Schema", "type": FILE_PORT,
+                          "connection_type": "input", "min_connections": 0, "max_connections": 1})
     for side, indices in (("inputs", inputs), ("outputs", outputs)):
         for port in arguments_for(target.interface, side):
             indices.append(len(arguments))
@@ -916,9 +957,9 @@ def describe_target(config, key, discovered):
     if target.instance_file_ports:
         families = {side: dynamic_file_family(side) for side in ("inputs", "outputs")}
     else:
-        if target.plugin or target.parameter_generator or target.script_directory:
+        if target.delegated or target.parameter_generator or target.script_directory:
             families["inputs"] = dynamic_file_family("inputs")
-        if target.plugin or target.script_directory:
+        if target.delegated or target.script_directory:
             families["outputs"] = dynamic_file_family("outputs")
     if families:
         definition["dynamic_ports"] = families
@@ -926,14 +967,14 @@ def describe_target(config, key, discovered):
         **definition,
         "configuration": defaults(target, config.hosts),
         "configuration_exposable": True,
-        **({"workflow_inputs": True} if target.plugin else {}),
+        **({"workflow_inputs": True} if target.delegated else {}),
     }
     if target.parameter_generator:
         definition["configuration_preview"] = True
     definition.update(target.registry_labels)
     if "class_name" not in target.registry_labels:
         definition.setdefault("palette_section", "Orchestrator")
-    if target.plugin:
+    if target.delegated:
         definition["value"] = {"registry": discovered}
         definition["file_references"] = {
             "file_type": FILE_PORT, "inputs": "{input:{id}}", "outputs": "{output:{id}}",
@@ -982,14 +1023,14 @@ def merge_choices(template, supplied, label):
 
 def resources(target, tree, label):
     choices = values(tree)
-    enabled = choices["mpi_enabled"]
+    enabled = "false" if target.python_plugins else choices["mpi_enabled"]
     if choices.get("exclusive", "false") not in {"true", "false"}:
         raise Error("invalid_configuration", f"{label}.exclusive must be true or false")
     if enabled not in {"true", "false"}:
         raise Error(
             "invalid_configuration", f"{label}.mpi_enabled must be true or false"
         )
-    ranks = positive(choices["mpi_processes"], f"{label}.mpi_processes")
+    ranks = 1 if target.python_plugins else positive(choices["mpi_processes"], f"{label}.mpi_processes")
     mpi = enabled == "true"
     if target.scheduler != "slurm":
         return mpi, ranks, 1, "", ""
@@ -1035,7 +1076,7 @@ def graph_ports(workflow, registry):
 
     ports = {}
     for key, node in workflow["nodes"].items():
-        if node["type"] not in registry:
+        if node["type"] not in node_registry(registry, node):
             raise Error("unknown_node", f"{node['type']} is unavailable",
                         qualified_id=node["qualified_id"])
         for _, field, index, argument in node_ports(node, registry):
@@ -1110,7 +1151,7 @@ def check_root_connections(workflow, registry):
         if expected["type"] == "selection" and not virtual and provided["type"] == "selection":
             offered = provided.get("choices")
             if JSON_READERS.get(source_node["type"]) == "selection":
-                template = registry[source_node["type"]]["configuration"]
+                template = node_registry(registry, source_node)[source_node["type"]]["configuration"]
                 effective = merge_choices(template, source_node.get("configuration", {}), source_node["qualified_id"])
                 offered = selection_options(effective["options"]["value"], source_node["qualified_id"])
             check_selection_edge(offered, expected.get("choices"), qid)
@@ -1136,7 +1177,8 @@ def check_root_connections(workflow, registry):
 
 def without_unavailable(workflow, registry, excluded):
     nodes, edges = workflow["nodes"], workflow["edges"]
-    missing = {key for key, node in nodes.items() if registry[node["type"]].get("_unavailable")}
+    missing = {key for key, node in nodes.items()
+               if node_registry(registry, node)[node["type"]].get("_unavailable")}
     if not missing:
         return workflow
     following = {key: set() for key in nodes}
@@ -1148,7 +1190,8 @@ def without_unavailable(workflow, registry, excluded):
             missing.add(dependent)
             pending.append(dependent)
     if len(missing) == len(nodes):
-        node = next(node for node in nodes.values() if registry[node["type"]].get("_unavailable"))
+        node = next(node for node in nodes.values()
+                    if node_registry(registry, node)[node["type"]].get("_unavailable"))
         raise Error("target_unavailable", f"Target {node['type']} is unavailable; no feasible nodes remain",
                     qualified_id=node["qualified_id"])
     for key in missing:
@@ -1182,6 +1225,16 @@ def native_type_key(value):
         else:
             break
     return value
+
+
+def compatible_native_port(candidates, expected, registry):
+    if registry.get("__backend", {}).get("type_matching") != "coral-python":
+        return native_type_key(expected) in map(native_type_key, candidates)
+    widening = {"bool": ("int", "float"), "int": ("float",)}
+    return expected == "any" or any(
+        actual in ("any", expected) or expected in widening.get(actual, ())
+        for actual in candidates
+    )
 
 
 def native_graph(network, registry, *, offline_children=None):
@@ -1235,7 +1288,7 @@ def native_graph(network, registry, *, offline_children=None):
                 check_selection_edge(provided.get("choices") if provided["type"] == "selection" else None,
                                      expected.get("choices", []), nodes[key]["qualified_id"])
             candidates = resolved.get(source, (provided["type"], *base_types(provided)))
-            if native_type_key(expected["type"]) not in map(native_type_key, candidates):
+            if not compatible_native_port(candidates, expected["type"], registry):
                 raise Error(
                     "invalid_edge",
                     f"CORAL edge {edge_id}: {provided['type']} is incompatible with {expected['type']}",
@@ -1454,11 +1507,11 @@ def file_declaration(node, settings, has_readers, writers, default_location="wor
     return FileBinding(qid, path, location, optional, workdir_collection=collection, overwrite=overwrite and output_file and location != "rundir"), options.get("target", "auto")
 
 
-def bind_files(workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources, domains, file_sources):
+def bind_files(workflow, stages, registry, config, configuration_bindings, primitive_values, path_sources, domains, file_sources, profiles):
     from primitive_values import scalar_text
 
     def definition(node):
-        return {**registry.get(node["type"], {}), **node}
+        return {**node_registry(registry, node).get(node["type"], {}), **node}
 
     def declared_files(stage, direction):
         paths = stage.node.get(f"file_{direction}")
@@ -1534,7 +1587,7 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
             continue
         consumers = [stages[reader_key] for reader_key in sorted({reader for reader, _ in readers[key]})]
         target = file_target(
-            config, node["type"], binding, requested, producer, consumers
+            scope_at(profiles, binding.qid, config), node["type"], binding, requested, producer, consumers
         )
         binding.target = target
         if binding.location == "workflowdir":
@@ -1715,11 +1768,12 @@ def script_target(target, choices, hosts, qid):
     )
 
 
-def plan(network, config, registry, discover_child, skipped=None, excluded=None, *, canonical=False):
+def plan(network, config, registry, discover_child, skipped=None, excluded=None, *, canonical=False, profiles=None):
     from json_values import pointer_parts, selection_options
     from parameter_files import bind_configuration, entry, validate_parameter_values
     from workflow_groups import flatten_workflow
 
+    profiles = profiles or {}
     network = deepcopy(network)
     check("network", network, "invalid_network")
     backend = network.get("backend", IDENTITY)
@@ -1741,10 +1795,18 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     # later skipped by run_when or excluded by partial execution.
     file_sources = {str(edge["source"]) for edge in workflow["edges"].values() if "source_output" in edge}
     for node in workflow["nodes"].values():
-        target = config.targets.get(node["type"])
-        definition = registry[node["type"]]
-        if target and target.plugin and not definition.get("_unavailable") and node.get("node_type") == "network":
+        profile = scope_at(profiles, node["qualified_id"], config)
+        target = profile.targets.get(node["type"])
+        definition = node_registry(registry, node)[node["type"]]
+        if target and target.delegated and not definition.get("_unavailable") and node.get("node_type") == "network":
             child = node["value"]
+            if target.python_plugins:
+                if node.get("configuration", {}).keys() & {"mpi_enabled", "mpi_processes"}:
+                    raise Error("invalid_configuration", f"{node['qualified_id']}: coral-python does not support MPI settings.",
+                                qualified_id=node["qualified_id"])
+                if "plugin" in child:
+                    raise Error("invalid_network", "coral-python does not accept native plugin initialization.",
+                                qualified_id=node["qualified_id"])
             if canonical or not child.get("plugin"):
                 native_graph(child, definition["value"]["registry"])
     if excluded is not None:
@@ -1758,13 +1820,14 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     inactive = set()
     for key in TopologicalSorter(all_parents).static_order():
         node = workflow["nodes"][key]
-        definition = registry[node["type"]]
+        definition = node_registry(registry, node)[node["type"]]
+        profile = scope_at(profiles, node["qualified_id"], config)
         effective = configuration_bindings[key]
-        if node["type"] in config.targets:
+        if node["type"] in profile.targets:
             validate_parameter_values(definition["configuration"], effective, node["qualified_id"])
         condition = node.get("run_when")
         if condition is not None:
-            if not registry.get(node["type"], {}).get("supports_run_when"):
+            if not definition.get("supports_run_when"):
                 raise Error("unsupported_feature", "This node does not support run_when", qualified_id=node["qualified_id"])
             selected = entry(effective, condition["path"], node["qualified_id"])["value"]
             if selected != condition["equals"]:
@@ -1786,6 +1849,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     native_registries = {}
     for key, node in workflow["nodes"].items():
         qid = node["qualified_id"]
+        profile = scope_at(profiles, qid, config)
         if node["type"] in FILE_TYPES or (node["type"] in VALUE_TYPES and key not in runtime_inputs):
             continue
         choices = configuration_bindings[key]
@@ -1795,7 +1859,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
                 if JSON_READERS[node["type"]] == "selection":
                     selection_options(choices["options"]["value"], qid)
             source, port = runtime_inputs.get(key, (None, None))
-            stages[key] = Stage(key, qid, replace(local_file_target(config), dependency_ports=False),
+            stages[key] = Stage(key, qid, replace(local_file_target(profile), dependency_ports=False),
                                 node, choices, (False, 1, 1, "", ""), scalar_source=source,
                                 scalar_configuration=configuration_bindings.get(source) if source else None,
                                 scalar_source_port=port)
@@ -1813,29 +1877,30 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
             stages[key] = Stage(
                 key,
                 qid,
-                local_file_target(config),
+                local_file_target(profile),
                 node,
                 choices,
                 (False, 1, 1, "", ""),
             )
             continue
-        target = config.targets.get(node["type"])
-        if target is None or node["type"] not in registry:
+        definitions = node_registry(registry, node)
+        target = profile.targets.get(node["type"])
+        if target is None or node["type"] not in definitions:
             raise Error("unknown_node", f"{qid}: unavailable node {node['type']!r}", qualified_id=qid)
         if node.get("node_type", target.node_type) != target.node_type:
             raise Error(
                 "invalid_network", f"{qid}: expected node_type {target.node_type}"
             )
-        if "parameter_bindings" in node or (not target.plugin and "value" in node):
+        if "parameter_bindings" in node or (not target.delegated and "value" in node):
             raise Error(
                 "invalid_network",
                 f"{qid}: unexpected parameter resource or value on an executable node",
             )
         if target.script_directory:
-            target = script_target(target, choices, config.hosts, qid)
+            target = script_target(target, choices, profile.hosts, qid)
         elif target.instance_argv:
             target = replace(target, argv=instance_arguments(choices, qid))
-        expected_definition = registry[node["type"]]
+        expected_definition = definitions[node["type"]]
         has_instance_files = any(node.get(f"file_{side}") for side in ("inputs", "outputs"))
         for side in ("inputs", "outputs"):
             entries = node.get(f"file_{side}")
@@ -1864,22 +1929,24 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
                             qualified_id=qid)
         settings = (False, 1, 1, "", "") if target.parameter_generator else resources(target, choices, qid)
         check_run_policy(choices, qid)
-        if target.plugin:
+        if target.delegated:
             if node.get("node_type") != "network":
                 raise Error(
                     "invalid_network", f"{qid}: a CORAL node requires node_type network"
                 )
             child = node["value"]
-            backend = child.get("backend", {"id": "coral"})
-            if backend["id"] != "coral" or (
-                target.plugin_id
-                and backend.get("plugin", target.plugin_id) != target.plugin_id
+            engine = "coral-python" if target.python_plugins else "coral"
+            backend = child.get("backend", {"id": engine})
+            plugins = target.python_plugins.split(",") if target.python_plugins else [target.plugin_id]
+            if backend["id"] != engine or (
+                (target.plugin_id or target.python_plugins) and "plugin" in backend
+                and backend["plugin"] not in plugins
             ):
                 raise Error(
                     "incompatible_backend",
                     f"{qid}: child requires a different CORAL plugin",
                 )
-            child_registry = registry[node["type"]]["value"]["registry"]
+            child_registry = definitions[node["type"]]["value"]["registry"]
             if child.get("plugin"):
                 child_registry = discover_child(target, child["plugin"])
                 native_graph(child, child_registry)
@@ -1896,7 +1963,7 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
     }
     parents = bind_files(
         execution_workflow, stages, registry, config, configuration_bindings, primitive_values,
-        path_sources, domains, file_sources,
+        path_sources, domains, file_sources, profiles,
     )
     for key, (source, _) in runtime_inputs.items():
         if key in stages:

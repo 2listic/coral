@@ -23,7 +23,8 @@ def parameter_tree(values, template):
                 if isinstance(value, str)
                 else json.dumps(value, separators=(",", ":"), ensure_ascii=False)
             )
-            tree[key] = {**(entry or leaf(text, "[Anything]", "")), "value": text}
+            pattern = {bool: "[Bool]", int: "[Integer]", float: "[Double]"}.get(type(value), "[Anything]")
+            tree[key] = {**(entry or leaf(text, pattern, "")), "value": text}
     return tree
 
 
@@ -57,14 +58,20 @@ def recorded_definition(type_name, signature):
     return node
 
 
-def with_unavailable(document, registry, unavailable):
+def with_unavailable(document, registry, targets):
     signatures = document["registries"].get(document["registry"], {})
-    return {**registry, **{key: recorded_definition(key, signatures[key])
-                           for key in unavailable if key in signatures}}
+    result = dict(registry)
+    for key in (targets.keys() - registry.keys()) & signatures.keys():
+        result[key] = recorded_definition(key, signatures[key])
+        # Preserve numeric widening when checking a temporarily offline Python child.
+        if targets[key].python_plugins:
+            result[key]["_type_matching"] = "coral-python"
+    return result
 
 
-def resolve(document, registry):
+def resolve(document, registry, *, linked_registries=None):
     check("workflow-v1", document, "invalid_network")
+    linked_registries = linked_registries or {}
     if set(document.get("required_features", [])) - set(
         registry["__backend"].get("features", [])
     ):
@@ -90,6 +97,12 @@ def resolve(document, registry):
                 raise Error("invalid_network", f"Duplicate node ID {identity}", qualified_id=qid)
             ids[identity] = key
             kind = item["kind"]
+            if "link" in item:
+                error = Error("unresolved_workflow_link",
+                              f"Resolve linked workflow {item['link']['path']} before execution",
+                              qualified_id=qid)
+                error.node_path = paths[qid]
+                raise error
             typename = item.get("type", "coral::Network")
             if kind == "group" and typename not in GROUP_TYPES:
                 typename = "coral::Network"
@@ -182,7 +195,7 @@ def resolve(document, registry):
                 registry_child = (
                     ({} if unavailable else definition["value"]["registry"])
                     if nested
-                    else definitions
+                    else linked_registries.get(qid, definitions)
                 )
                 if registry_child is None:
                     raise Error(
@@ -230,6 +243,8 @@ def resolve(document, registry):
                         stage_inputs[key][label] = parameter_handle(["$workflow", child_key, *path], "input")
                 if nested and unavailable:
                     from protocol import identify, native_graph
+                    if "_type_matching" in definition:
+                        child_definitions["__backend"] = {"type_matching": definition["_type_matching"]}
                     offline_children[qid] = child_definitions
                     identify(node["value"], qid + "_", set())
                     native_graph(node["value"], child_definitions, offline_children=offline_children)
@@ -239,12 +254,12 @@ def resolve(document, registry):
                                for label, target in item[direction].items()}
                         for side, direction, index in SIDES
                     }
-                    native_ports = boundary(node, definitions, populate=True)
+                    native_ports = boundary(node, child_definitions, populate=True)
                     if any(
                         binding not in native_ports[side]
                         for side, ports in bindings.items() for binding in ports.values()
                     ):
-                        native_ports = boundary(node, definitions, populate=True, shared_ports=True)
+                        native_ports = boundary(node, child_definitions, populate=True, shared_ports=True)
                     group_ports = {}
                     for side, direction, _ in SIDES:
                         free = native_ports[side]

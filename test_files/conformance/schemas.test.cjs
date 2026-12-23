@@ -8,6 +8,8 @@ const { ajv, configurationDiagnostic } = require('./schemas.cjs')
 const schemas = join(__dirname, '../../schemas')
 const examples = join(schemas, 'examples')
 const example = (name) => require(join(examples, name + '.json'))
+const backend = require('../../backend/configuration.schema.json')
+ajv.addSchema(backend)
 const leaf = (value) => ({
   value,
   default_value: value,
@@ -79,6 +81,18 @@ const frontend = {
   'VTK visualizer URL': leaf(''),
   'Project server URL': leaf(''),
 }
+const host = { workdir: leaf('/work'), rundir: leaf('/runs') }
+const executable = {
+  target: leaf('local'),
+  node_id: leaf('demo::solver'),
+  binary: leaf('/bin/true'),
+}
+const config = {
+  runs_directory: leaf('/runs'),
+  Hosts: { local: host },
+  Executables: { solver: executable },
+}
+const file = { type: leaf('file'), path: leaf('results/out.csv') }
 const invalidLeaf = { ...leaf('2'), value: 2 }
 
 // Each pair is an accepted value followed by one or more rejected neighbors.
@@ -365,6 +379,32 @@ const cases = {
     ],
     write_parameters: [{ revision: digest }, { revision: null }],
   },
+  '../backend/configuration': {
+    root: [
+      config,
+      { ...config, Hosts: {} },
+      { ...config, Hosts: { __extra: true } },
+    ],
+    leaf: [leaf('1'), invalidLeaf],
+    tree: [profile.configuration, { Size: invalidLeaf }],
+    absolutePath: [leaf('/tmp'), leaf('tmp')],
+    optionalPath: [leaf(''), leaf('file')],
+    jsonPointer: [leaf('/a~1b'), leaf('/a~2b')],
+    positiveInteger: [leaf('1'), leaf('0')],
+    boolean: [leaf('true'), leaf('1')],
+    host: [host, { ...host, rundir: leaf('relative') }],
+    ssh: [{ port: leaf('22') }, { port: leaf('-1') }],
+    mpi: [{ coral_mode: leaf('backend') }, { coral_mode: leaf('other') }],
+    slurm: [{ nodes: leaf('2') }, { nodes: leaf('0') }],
+    workflowLocation: [
+      { directory: leaf('/data') },
+      { directory: leaf('data') },
+    ],
+    parameterGenerator: [{ template: leaf('/t') }, { template: leaf('t') }],
+    executable: [executable, { ...executable, target: leaf('absent') }],
+    ports: [{ out: file }, { out: {} }],
+    port: [file, { ...file, path: leaf('../x') }],
+  },
 }
 
 test('discovery validates repeated configuration schema IDs independently', () => {
@@ -455,8 +495,8 @@ test('every shipped example has an assigned schema', () => {
   }
 })
 
-test('all contract schemas have cases', () => {
-  const files = ['.'].flatMap((dir) =>
+test('all contract and backend schemas have cases', () => {
+  const files = ['.', '../backend'].flatMap((dir) =>
     readdirSync(join(schemas, dir), { recursive: true })
       .filter((f) => f.endsWith('.schema.json'))
       .map((f) => join(dir, f))
@@ -479,15 +519,27 @@ for (const [schema, pairs] of Object.entries(cases)) {
     test(schema + ' / ' + key, () => {
       const fragment = key === 'root' ? '' : '#/$defs/' + key
       const check = ajv.getSchema(document.$id + fragment)
-      assert.ok(check(valid), ajv.errorsText(check.errors))
+      // x-coral-keys-of resolves references against the full profile.
+      const validate = (value) =>
+        check(
+          value,
+          document === backend && key !== 'root'
+            ? { rootData: config }
+            : undefined
+        )
+      assert.ok(validate(valid), ajv.errorsText(check.errors))
       assert.ok(invalid.length)
       for (const value of invalid)
-        assert.equal(check(value), false, JSON.stringify(value).slice(0, 200))
+        assert.equal(
+          validate(value),
+          false,
+          JSON.stringify(value).slice(0, 200)
+        )
       const spec = key === 'root' ? document : document.$defs[key]
       for (const field of spec.required ?? []) {
         const mutation = { ...valid }
         delete mutation[field]
-        assert.equal(check(mutation), false, 'missing ' + field)
+        assert.equal(validate(mutation), false, 'missing ' + field)
       }
     })
   }
