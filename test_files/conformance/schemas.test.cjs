@@ -204,6 +204,26 @@ const cases = {
   'dashboard-v1': {
     root: [dashboard, { ...dashboard, version: 0 }],
     identifier: ['panel', ''],
+    relativeMediaPath: [
+      'demo-media/scan 1.csv',
+      '',
+      '/scan.csv',
+      'C:/scan.csv',
+      'C:scan.csv',
+      'file:scan.csv',
+      'https://example.org/scan.csv',
+      '\\\\host\\share\\scan.csv',
+      'media\\scan.csv',
+      './scan.csv',
+      '../scan.csv',
+      'media/./scan.csv',
+      'media/../scan.csv',
+      'media//scan.csv',
+      'media/',
+      'media/..',
+      'scan.csv\n',
+      'media/\0scan.csv',
+    ],
     view: [{ name: 'Results', panels: [panel] }, { name: 'Results' }],
     panel: [panel, { id: 'panel' }],
     grid: [
@@ -361,6 +381,34 @@ test('discovery validates repeated configuration schema IDs independently', () =
   const updated = structuredClone(entry)
   updated.configuration_schema.required = ['Width']
   assert.match(configurationDiagnostic(updated), /Width/)
+})
+
+test('local dashboard media require the right file type inside the workflow directory', () => {
+  const schema = require('../../schemas/dashboard-v1.schema.json')
+  const check = ajv.getSchema(schema.$id)
+  for (const [kind, suffix, wrong] of [
+    ['local_video', 'Mp4', 'csv'],
+    ['local_csv_plot', 'CsV', 'mp4'],
+  ]) {
+    const item = { id: 'media', kind, ...widgets[kind] }
+    const document = {
+      version: 1,
+      default_view: 'main',
+      views: { main: { name: 'Main', panels: [{ ...panel, items: [item] }] } },
+    }
+    item.path = 'demo-media/run 1/α.2.' + suffix
+    assert.ok(check(document), ajv.errorsText(check.errors))
+    for (const path of [
+      '../scan.' + suffix,
+      '/scan.' + suffix,
+      'dir/.' + suffix,
+      'scan.' + wrong,
+      'scan',
+    ]) {
+      item.path = path
+      assert.equal(check(document), false, path)
+    }
+  }
 })
 
 test('dashboard accepts named video previews and rejects unknown media kinds', () => {

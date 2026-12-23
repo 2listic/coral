@@ -429,6 +429,11 @@
       "required": ["id", "kind", "source"],
       "additionalProperties": false
     },
+    "relativeMediaPath": {
+      "description": "Path inside the workflow directory, with forward slashes between nonempty segments. Do not use absolute paths, URLs, backslashes, control characters or dot segments.",
+      "type": "string",
+      "pattern": "^(?!(?:[^/]+/)*\\.{1,2}(?:/|$))[^/\\\\:\\u0000-\\u001f\\u007f]+(?:/[^/\\\\:\\u0000-\\u001f\\u007f]+)*$(?!\\n)"
+    },
     "local_video": {
       "description": "A prepared MP4 preview stored relative to the local workflow document.",
       "type": "object",
@@ -436,7 +441,11 @@
         "id": { "$ref": "#/$defs/identifier" },
         "label": { "$ref": "#/$defs/identifier" },
         "kind": { "const": "local_video" },
-        "path": { "type": "string", "minLength": 1 }
+        "path": {
+          "$ref": "#/$defs/relativeMediaPath",
+          "type": "string",
+          "pattern": "[^/]\\.[mM][pP]4$"
+        }
       },
       "required": ["id", "kind", "path"],
       "additionalProperties": false
@@ -484,7 +493,11 @@
         "id": { "$ref": "#/$defs/identifier" },
         "label": { "$ref": "#/$defs/identifier" },
         "kind": { "const": "local_csv_plot" },
-        "path": { "type": "string", "minLength": 1 },
+        "path": {
+          "$ref": "#/$defs/relativeMediaPath",
+          "type": "string",
+          "pattern": "[^/]\\.[cC][sS][vV]$"
+        },
         "x_column": { "$ref": "#/$defs/identifier" },
         "y_columns": {
           "type": "array",

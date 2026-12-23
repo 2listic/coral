@@ -1980,14 +1980,17 @@ Specific value: `"local_video"`
 </summary>
 <blockquote>
 
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | Yes      |
+|                |                           |
+| -------------- | ------------------------- |
+| **Type**       | `string`                  |
+| **Required**   | Yes                       |
+| **Defined in** | #/$defs/relativeMediaPath |
 
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
+**Description:** Path inside the workflow directory, with forward slashes between nonempty segments. Do not use absolute paths, URLs, backslashes, control characters or dot segments.
+
+| Restrictions                      |                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```[^/]\.[mM][pP]4$``` [Test](https://regex101.com/?regex=%5B%5E%2F%5D%5C.%5BmM%5D%5BpP%5D4%24) |
 
 </blockquote>
 </details>
@@ -2062,14 +2065,17 @@ Specific value: `"local_csv_plot"`
 </summary>
 <blockquote>
 
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | Yes      |
+|                |                           |
+| -------------- | ------------------------- |
+| **Type**       | `string`                  |
+| **Required**   | Yes                       |
+| **Defined in** | #/$defs/relativeMediaPath |
 
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
+**Description:** Path inside the workflow directory, with forward slashes between nonempty segments. Do not use absolute paths, URLs, backslashes, control characters or dot segments.
+
+| Restrictions                      |                                                                                                           |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```[^/]\.[cC][sS][vV]$``` [Test](https://regex101.com/?regex=%5B%5E%2F%5D%5C.%5BcC%5D%5BsS%5D%5BvV%5D%24) |
 
 </blockquote>
 </details>
