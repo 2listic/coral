@@ -8,6 +8,11 @@ const { checkExchange, validates } = require('./client.cjs')
 
 for (const [id, command, script] of [
   ['mock', process.execPath, '../protocol-mock/backend.cjs'],
+  [
+    'orchestrator',
+    process.env.PYTHON || 'python3',
+    '../../backend/orchestrator',
+  ],
 ]) {
   test(
     id + ' / initial discovery, configuration file and isolated overrides',
@@ -33,7 +38,9 @@ for (const [id, command, script] of [
         backend: { id },
         configuration: structuredClone(base.configuration),
       }
-      profile.configuration.Greeting.value = 'changed'
+      if (id === 'mock') profile.configuration.Greeting.value = 'changed'
+      else
+        profile.configuration.runs_directory.value = join(home, 'selected-runs')
       validates('backend-settings', profile)
       writeFileSync(file, JSON.stringify(profile))
       const selected = launch('--configuration', file)
