@@ -1,3 +1,4 @@
+import { mcpToolTimeoutMs } from '../../../protocol/workflowTimeouts.ts'
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
@@ -99,7 +100,7 @@ export function companionServer(client: Client) {
       client.request({ method: 'tools/list', params })
     )
     server.setRequestHandler('tools/call', ({ params }) =>
-      client.callTool(params)
+      client.callTool(params, { timeout: mcpToolTimeoutMs })
     )
   }
   if (upstream?.resources) {

@@ -1,3 +1,4 @@
+import { socketClientTimeoutMs } from '../../../protocol/workflowTimeouts.ts'
 import { connect } from 'node:net'
 import { DiagnosticError, fail } from './backend.ts'
 import type { Diagnostic, JsonObject } from './backend.ts'
@@ -16,7 +17,7 @@ export function desktopRequest(
         })
       )
     )
-    client.setTimeout(65_000, () =>
+    client.setTimeout(socketClientTimeoutMs, () =>
       client.destroy(new Error('Desktop session timed out'))
     )
     client.once('connect', () => client.write(JSON.stringify(request) + '\n'))

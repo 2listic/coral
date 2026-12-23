@@ -1,3 +1,4 @@
+import { backendTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -433,7 +434,7 @@ export function registerWorkflowService(
           'exchange',
         ],
         {
-          timeout: 180_000,
+          timeout: backendTimeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           env: onProgress
             ? { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' }

@@ -1,3 +1,4 @@
+import { backendTimeoutMs } from '../../../protocol/workflowTimeouts.ts'
 import type { DashboardDocument } from '../../../src/lib/dashboard/model.js'
 import type { ExecutionDiagnostic } from '../../../src/lib/types/executionService.js'
 import { execFile } from 'node:child_process'
@@ -279,7 +280,7 @@ export class Backend {
         args,
         {
           cwd: fileURLToPath(new URL('../../../', import.meta.url)),
-          timeout: 60_000,
+          timeout: backendTimeoutMs,
           maxBuffer: 32 * 1024 * 1024,
         },
         (error, output, stderr) => {

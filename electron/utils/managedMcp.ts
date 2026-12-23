@@ -1,3 +1,4 @@
+import { mcpToolTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -109,7 +110,7 @@ export function registerManagedMcp(
         .filter(([, url]) => url)
         .map(
           ([name, url]) =>
-            `[mcp_servers.${name}]\nurl = "${url}"\nhttp_headers = { Authorization = "Bearer ${token}" }\n`
+            `[mcp_servers.${name}]\nurl = "${url}"\ntool_timeout_sec = ${mcpToolTimeoutMs / 1000}\nhttp_headers = { Authorization = "Bearer ${token}" }\n`
         )
         .join('\n')
     )

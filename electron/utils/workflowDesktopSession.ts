@@ -1,3 +1,7 @@
+import {
+  desktopTimeoutMs,
+  socketTimeoutMs,
+} from '../../protocol/workflowTimeouts.js'
 import { ipcMain } from 'electron/main'
 import type { BrowserWindow } from 'electron/main'
 import { randomUUID } from 'node:crypto'
@@ -96,7 +100,7 @@ export function createWorkflowDesktop(
       }
       const timer = setTimeout(
         () => finish(unavailable('The desktop did not respond')),
-        62_000
+        desktopTimeoutMs
       )
       timer.unref()
       pending.set(id, { sender: target.id, reply: finish })
@@ -139,7 +143,7 @@ export function serveWorkflowDesktop(
     let buffers: Buffer[] = []
     let size = 0
     socket.on('error', () => socket.destroy())
-    socket.setTimeout(63_000, () => socket.destroy())
+    socket.setTimeout(socketTimeoutMs, () => socket.destroy())
     function send(reply: unknown) {
       socket.end(JSON.stringify(reply) + '\n')
     }

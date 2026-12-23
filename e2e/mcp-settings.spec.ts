@@ -140,6 +140,7 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
     const token = (await readFile(join(userData, 'mcp-token'), 'utf8')).trim()
     expect(copied.includes('Bearer ' + token)).toBe(true)
     expect(copied).toContain('[mcp_servers.dealiix-workflow]')
+    expect(copied.match(/tool_timeout_sec = 240/g)).toHaveLength(2)
     expect(copied).toContain('[mcp_servers.dealiix-backend]')
     expect((await fetch(url + '/mcp')).status).toBe(401)
     const platform = await connect(url + '/mcp', token)
