@@ -9,7 +9,11 @@ import {
 } from './workflowDesktopSession'
 
 vi.mock('./workflowService.svelte', () => ({
-  workflowService: { enabled: true, saveDocument: () => ({}) },
+  workflowService: {
+    enabled: true,
+    operations: ['describe'],
+    saveDocument: () => ({}),
+  },
 }))
 vi.mock('./graphNavigation.svelte', () => ({
   snapshotRootWorkflow: () => ({}),

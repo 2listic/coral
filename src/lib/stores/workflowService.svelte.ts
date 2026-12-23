@@ -375,6 +375,20 @@ export const workflowService = {
     return profileBlocked
   },
 
+  get canWriteWorkflowProfile() {
+    return (
+      !profileBlocked &&
+      !graphStackState.canGoBack &&
+      !parameterNodeEditorState.isOpen
+    )
+  },
+
+  get configurable() {
+    return Boolean(
+      registry?.__backend.configuration && this.operations.includes('configure')
+    )
+  },
+
   get workflowProfileAvailable() {
     return Boolean(registry?.__backend.workflow_configuration)
   },
@@ -569,11 +583,7 @@ export const workflowService = {
           },
         }
       if (saveToWorkflow) {
-        if (
-          profileBlocked ||
-          graphStackState.canGoBack ||
-          parameterNodeEditorState.isOpen
-        )
+        if (!workflowService.canWriteWorkflowProfile)
           return {
             version: executionVersion,
             operation: 'configure',

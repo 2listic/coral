@@ -4,18 +4,29 @@ import {
   actionCatalogSchema,
   actionCatalogUri,
 } from '../../../protocol/actionCatalog.ts'
+import {
+  configurationActions,
+  workflowActions,
+} from '../../../protocol/serviceActions.ts'
 import { fail } from './backend.ts'
-import type { JsonObject } from './backend.ts'
+import type { Backend, JsonObject } from './backend.ts'
 
 type Desktop = (request: JsonObject) => Promise<unknown>
 
 /**
- * Register the read-only desktop action resource.
+ * Register the read-only action resource for a Coral MCP endpoint.
  * @param server MCP server that publishes the catalog.
+ * @param backend Source of capabilities for standalone servers.
  * @param desktop Optional bridge to the active desktop session.
- * @returns Nothing. Standalone servers publish an empty partial catalog.
+ * @param endpoint The extended tool set registered on this server.
+ * @returns Nothing. Each read resolves the current catalog.
  */
-export function registerActionCatalog(server: McpServer, desktop?: Desktop) {
+export function registerActionCatalog(
+  server: McpServer,
+  backend: Backend,
+  desktop?: Desktop,
+  endpoint?: 'assistant' | 'administration'
+) {
   server.registerResource(
     'coral-action-catalog',
     actionCatalogUri,
@@ -25,13 +36,11 @@ export function registerActionCatalog(server: McpServer, desktop?: Desktop) {
     },
     async () => {
       const reply = desktop
-        ? await desktop({ action: 'action_catalog' })
-        : {
-            version: 1,
-            coverage: 'partial',
-            context: { surface: 'standalone' },
-            actions: [],
-          }
+        ? await desktop({
+            action: 'action_catalog',
+            ...(endpoint && { endpoint }),
+          })
+        : await standaloneCatalog(backend, endpoint === 'administration')
       const result = actionCatalogSchema.safeParse(reply)
       if (!result.success)
         fail(
@@ -49,4 +58,21 @@ export function registerActionCatalog(server: McpServer, desktop?: Desktop) {
       }
     }
   )
+}
+
+// ── Private helpers ──
+
+async function standaloneCatalog(backend: Backend, admin: boolean) {
+  const { header } = await backend.describe(true)
+  const editable = Boolean(
+    header.operations?.includes('configure') && header.configuration
+  )
+  return {
+    version: 1,
+    coverage: 'complete',
+    context: { surface: 'standalone' },
+    actions: admin
+      ? configurationActions('administration', editable, false)
+      : workflowActions(header.operations ?? []),
+  }
 }

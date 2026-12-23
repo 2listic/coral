@@ -9,10 +9,7 @@ import type {
 import { Backend, DiagnosticError } from './backend.ts'
 import type { Diagnostic, JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
-import {
-  createAdministrationServer,
-  registerConfigurationTools,
-} from './administrationServer.ts'
+import { createAdministrationServer } from './administrationServer.ts'
 import { companionClient, companionServer, findCompanion } from './companion.ts'
 
 type CompanionStatus = DesktopMcpStatus['backend']
@@ -40,20 +37,16 @@ export function desktopWorkflowMcp(dispatch: Dispatch) {
   const configurationContext = () =>
     desktop({ action: 'configuration_context' })
   return {
-    backend,
     createServer,
-    configurationContext,
-    createAssistantServer: () => {
-      const server = createServer()
-      registerConfigurationTools(
-        server,
+    createAdminServer: (documentation?: string) =>
+      createAdministrationServer(
         backend,
-        'describe_backend_configuration',
-        undefined,
-        configurationContext
-      )
-      return server
-    },
+        documentation,
+        configurationContext,
+        desktop
+      ),
+    createAssistantServer: () =>
+      createWorkflowServer(backend, desktop, configurationContext),
   }
 }
 
@@ -62,11 +55,8 @@ export async function startManagedMcp(
   token: string,
   dispatch: Dispatch
 ) {
-  const {
-    backend,
-    configurationContext,
-    createServer: createPlatformServer,
-  } = desktopWorkflowMcp(dispatch)
+  const { createAdminServer, createServer: createPlatformServer } =
+    desktopWorkflowMcp(dispatch)
   const platform = createMcpHandler(createPlatformServer, {
     maxRequestBodySize,
   })
@@ -160,12 +150,7 @@ export async function startManagedMcp(
       if (spec.kind === 'configuration-admin') {
         // Both HTTP endpoints act on the same backend selected in the editor.
         companion = createMcpHandler(
-          () =>
-            createAdministrationServer(
-              backend,
-              spec.documentation,
-              configurationContext
-            ),
+          () => createAdminServer(spec.documentation),
           { maxRequestBodySize }
         )
       } else {

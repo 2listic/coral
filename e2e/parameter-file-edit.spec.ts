@@ -1,3 +1,7 @@
+import {
+  actionCatalogSchema,
+  actionCatalogUri,
+} from '../protocol/actionCatalog'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -147,6 +151,28 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
         ],
       })
     )
+    const { contents } = await client.readResource({ uri: actionCatalogUri })
+    const resource = contents[0]
+    if (!('text' in resource)) throw new Error('Expected catalog JSON')
+    const catalog = actionCatalogSchema.parse(JSON.parse(resource.text))
+    expect(catalog.coverage).toBe('complete')
+    expect(
+      catalog.actions.find(
+        ({ tool }) => tool === 'write_active_parameter_resource'
+      )?.prerequisites
+    ).toEqual([
+      {
+        argument: 'revision',
+        from: { tool: 'read_active_parameter_resource', path: ['revision'] },
+      },
+      {
+        argument: 'expected_revision',
+        from: {
+          tool: 'read_active_parameter_resource',
+          path: ['resource_revision'],
+        },
+      },
+    ])
     const node_path = ['1', '0']
     const read = await client.callTool({
       name: 'read_active_parameter_resource',

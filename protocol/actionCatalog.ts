@@ -7,7 +7,7 @@ import * as z from 'zod/v4'
 export const actionCatalogUri = 'coral://actions/v1'
 
 export const actionCatalogGuidance =
-  'Listed tools are usable in the editor state at read time once their prerequisites are met. A partial catalog can omit usable tools. The editor checks again at invocation.'
+  'Listed tools are usable in the editor state at read time once their prerequisites are met. A partial catalog can omit usable tools. A complete catalog covers the current MCP endpoint. When an entry lists operations, choose one of them. The editor checks again at invocation.'
 
 const toolName = z
   .string()
@@ -25,9 +25,11 @@ export const actionCatalogSchema = z.object({
   actions: z.array(
     z.object({
       tool: toolName,
+      operations: z.array(toolName).min(1).optional(),
       prerequisites: z.array(
         z.object({
           argument: resultField,
+          when: z.object({ scope: z.enum(['graph', 'dashboard']) }).optional(),
           from: z.object({
             tool: toolName,
             path: z.array(resultField).min(1),

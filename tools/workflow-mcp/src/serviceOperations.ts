@@ -1,3 +1,7 @@
+import {
+  serviceQueries as queries,
+  serviceWrites as writes,
+} from '../../../protocol/serviceActions.ts'
 import { readFile } from 'node:fs/promises'
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod/v4'
@@ -11,15 +15,6 @@ const uri = 'dealiix://workflow/execution-service.schema.json'
 // Canvas submissions and profile selection go through their own tools.
 // For these operations the service contract already supplies all field and
 // reply validation, including protection against stale writes.
-const queries = [
-  'resolve_files',
-  'read_parameters',
-  'artifact',
-  'list_workflows',
-  'read_workflow',
-  'migrate',
-] as const
-const writes = ['write_parameters', 'write_workflow'] as const
 export const serviceOperations = [...queries, ...writes]
 
 export function registerServiceOperations(server: McpServer, backend: Backend) {

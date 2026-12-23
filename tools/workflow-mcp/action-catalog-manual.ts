@@ -10,10 +10,7 @@ import {
   actionCatalogUri,
 } from '../../protocol/actionCatalog.ts'
 import { describeDesktopActions } from '../../src/lib/stores/desktopActionCatalog.ts'
-import {
-  createAdministrationServer,
-  registerConfigurationTools,
-} from './src/administrationServer.ts'
+import { createAdministrationServer } from './src/administrationServer.ts'
 import { Backend, executionSchemaUrl } from './src/backend.ts'
 import type { JsonObject } from './src/backend.ts'
 import { createWorkflowServer } from './src/workflowServer.ts'
@@ -114,11 +111,26 @@ try {
     describeService
   )
 
-  // Render the desktop surface with a dashboard open and a save destination available.
-  const desktop = async ({ action }: JsonObject) => {
+  // The reference combines snapshots from several surfaces. No single editor
+  // state offers both graph navigation and dashboard run controls.
+  let dashboard: Parameters<typeof describeDesktopActions>[0]['dashboard'] = {
+    shown: false,
+  }
+  const desktop = async ({ action, endpoint }: JsonObject) => {
     if (action !== 'action_catalog')
       throw new Error('Unexpected request in the documentation fixture')
-    return describeDesktopActions(true, { shown: true }, true)
+    return describeDesktopActions({
+      endpoint: endpoint === 'assistant' ? endpoint : undefined,
+      operations,
+      configurable: true,
+      dashboard,
+      canSave: !dashboard?.editing,
+      canNavigate: !dashboard?.shown,
+      canEdit: !dashboard?.editing,
+      canStepGraph: !dashboard?.editing,
+      canOpen: true,
+      canRunEditorAction: true,
+    })
   }
   const desktopView = await useServer(
     createWorkflowServer(registryMock, desktop),
@@ -127,18 +139,63 @@ try {
       tools: await listTools(client),
     })
   )
-  const assistantServer = createWorkflowServer(registryMock, desktop)
-  registerConfigurationTools(
-    assistantServer,
-    registryMock,
-    'describe_backend_configuration'
+  const assistant = await useServer(
+    createWorkflowServer(registryMock, desktop, async () => ({})),
+    async (client) => {
+      dashboard = {
+        shown: true,
+        revision: 'page',
+        files: [
+          {
+            node_path: ['1'],
+            label: 'File',
+            path: '',
+            optional: true,
+            status: 'checking',
+            needs_selection: false,
+          },
+        ],
+      }
+      const page = await readCatalog(client)
+      dashboard = {
+        shown: true,
+        revision: 'draft',
+        editing: true,
+        can_undo: true,
+      }
+      return {
+        tools: await listTools(client),
+        page,
+        editor: await readCatalog(client),
+      }
+    }
   )
-  const assistant = await useServer(assistantServer, listTools)
+  const requirements = new Map<string, Set<string>>()
+  for (const snapshot of [
+    desktopView.catalog,
+    assistant.page,
+    assistant.editor,
+  ]) {
+    for (const { tool, prerequisites } of snapshot.actions) {
+      for (const { argument, from, when } of prerequisites) {
+        const sources = requirements.get(tool) ?? new Set<string>()
+        sources.add(
+          (when ? code(when.scope) + ' scope, ' : '') +
+            code(argument) +
+            ' from ' +
+            code(from.tool) +
+            ' → ' +
+            code(from.path.join('.'))
+        )
+        requirements.set(tool, sources)
+      }
+    }
+  }
   const admin = await useServer(
     createAdministrationServer(registryMock),
     listTools
   )
-  const variants = [registry.tools, desktopView.tools, assistant, admin]
+  const variants = [registry.tools, desktopView.tools, assistant.tools, admin]
   const tools = [...new Set(variants.flat().map(({ name }) => name))].sort()
 
   await writePage('manual/extend/action-reference.md', [
@@ -160,27 +217,17 @@ try {
     '',
     `The resource ${code(actionCatalogUri)} declares ${code('coverage: ' + desktopView.catalog.coverage)}. ${actionCatalogGuidance} Use \`tools/list\` for tools and argument schemas.`,
     '',
+    'These input sources combine graph, dashboard and dashboard editor examples with all contract operations enabled. Administration uses `describe_service` for configuration fields. Standalone administration writes require only the digest for concurrency control.',
+    '',
     row(['Tool', 'Required input source']),
     row(['---', '---']),
-    ...desktopView.catalog.actions.map(({ tool, prerequisites }) =>
-      row([
-        code(tool),
-        prerequisites
-          .map(
-            ({ argument, from }) =>
-              code(argument) +
-              ' from ' +
-              code(from.tool) +
-              ' → ' +
-              code(from.path.join('.'))
-          )
-          .join(', ') || '—',
-      ])
-    ),
+    ...[...requirements]
+      .sort(([a], [b]) => a.localeCompare(b, 'en'))
+      .map(([tool, sources]) => row([code(tool), [...sources].join('<br>')])),
     '',
     '## Registered MCP tools',
     '',
-    'Descriptions and availability come from `tools/list` in each server mode. The Pi assistant uses a subset of its endpoint’s tools.',
+    'Descriptions and registration by endpoint come from `tools/list` in each server mode. The Pi assistant uses a subset of its endpoint’s tools.',
     '',
     row([
       'Tool',

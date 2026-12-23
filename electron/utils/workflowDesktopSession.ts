@@ -172,6 +172,8 @@ export function serveWorkflowDesktop(
         command.ids.every((id: unknown) => typeof id === 'string')
       const valid =
         command?.action === 'snapshot' ||
+        (command?.action === 'action_catalog' &&
+          command.endpoint === undefined) ||
         (command?.action === 'graph_nodes' &&
           (command.revision === undefined ||
             typeof command.revision === 'string') &&

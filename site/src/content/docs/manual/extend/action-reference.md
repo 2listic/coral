@@ -30,18 +30,35 @@ This reference uses the v1 execution service schema, the action catalog and MCP 
 
 ## Desktop action prerequisites
 
-The resource `coral://actions/v1` declares `coverage: partial`. Listed tools are usable in the editor state at read time once their prerequisites are met. A partial catalog can omit usable tools. The editor checks again at invocation. Use `tools/list` for tools and argument schemas.
+The resource `coral://actions/v1` declares `coverage: complete`. Listed tools are usable in the editor state at read time once their prerequisites are met. A partial catalog can omit usable tools. A complete catalog covers the current MCP endpoint. When an entry lists operations, choose one of them. The editor checks again at invocation. Use `tools/list` for tools and argument schemas.
 
-| Tool                           | Required input source                              |
-| ------------------------------ | -------------------------------------------------- |
-| `get_active_workflow`          | —                                                  |
-| `get_active_dashboard`         | —                                                  |
-| `preview_active_workflow_save` | `revision` from `get_active_workflow` → `revision` |
-| `save_active_workflow`         | `revision` from `get_active_workflow` → `revision` |
+These input sources combine graph, dashboard and dashboard editor examples with all contract operations enabled. Administration uses `describe_service` for configuration fields. Standalone administration writes require only the digest for concurrency control.
+
+| Tool                                    | Required input source                                                                                                                                                              |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apply_active_instance_configuration`   | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `apply_active_parameter_exposure`       | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `apply_active_workflow`                 | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `apply_backend_configuration`           | `configuration_digest` from `describe_backend_configuration` → `configuration_digest`<br>`configuration_revision` from `describe_backend_configuration` → `configuration_revision` |
+| `choose_active_dashboard_input`         | `revision` from `get_active_dashboard` → `revision`                                                                                                                                |
+| `navigate_active_graph`                 | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `prepare_active_dashboard_run`          | `revision` from `get_active_dashboard` → `revision`                                                                                                                                |
+| `prepare_active_instance_configuration` | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `prepare_active_parameter_exposure`     | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `preview_active_workflow_graph`         | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `preview_active_workflow_save`          | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `preview_backend_configuration`         | `configuration_digest` from `describe_backend_configuration` → `configuration_digest`                                                                                              |
+| `register_executable`                   | `configuration_digest` from `describe_backend_configuration` → `configuration_digest`<br>`configuration_revision` from `describe_backend_configuration` → `configuration_revision` |
+| `run_workflow_editor_action`            | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `save_active_workflow`                  | `revision` from `get_active_workflow` → `revision`                                                                                                                                 |
+| `step_active_history`                   | `graph` scope, `revision` from `get_active_workflow` → `revision`<br>`dashboard` scope, `revision` from `get_active_dashboard` → `revision`                                        |
+| `submit_active_dashboard_run`           | `draft_id` from `prepare_active_dashboard_run` → `draft_id`                                                                                                                        |
+| `update_executable`                     | `configuration_digest` from `describe_backend_configuration` → `configuration_digest`<br>`configuration_revision` from `describe_backend_configuration` → `configuration_revision` |
+| `write_active_parameter_resource`       | `revision` from `read_active_parameter_resource` → `revision`<br>`expected_revision` from `read_active_parameter_resource` → `resource_revision`                                   |
 
 ## Registered MCP tools
 
-Descriptions and availability come from `tools/list` in each server mode. The Pi assistant uses a subset of its endpoint’s tools.
+Descriptions and registration by endpoint come from `tools/list` in each server mode. The Pi assistant uses a subset of its endpoint’s tools.
 
 | Tool                                    | Description                                                                                                                                                                                                                                                                                                                                             | Standalone | Desktop | Assistant endpoint | Administration |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------- | ------------------ | -------------- |

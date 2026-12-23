@@ -1,3 +1,5 @@
+import { runControls, runQueries } from '../../../protocol/serviceActions.ts'
+import { registerConfigurationTools } from './administrationServer.ts'
 import { actionCatalogUri } from '../../../protocol/actionCatalog.ts'
 import { registerActionCatalog } from './actionCatalog.ts'
 import {
@@ -56,14 +58,15 @@ const annotations = { readOnlyHint: true, openWorldHint: false }
 
 export function createWorkflowServer(
   backend: Backend,
-  desktop?: (request: JsonObject) => Promise<unknown>
+  desktop?: (request: JsonObject) => Promise<unknown>,
+  configurationContext?: () => Promise<unknown>
 ) {
   const server = new McpServer(
     { name: 'dealiix-workflow', version: '0.1.0' },
     {
       instructions: [
         'Use the simplest solution that satisfies the request. Look for an equivalent node on the canvas or in the registry before adding one. Reuse existing scripts and executables and use their ports and arguments directly. Create a script, executable definition, or node only when an existing equivalent cannot do the job.',
-        `Use describe_service for backend capabilities and revisions. Partial desktop action metadata is available at ${actionCatalogUri}. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.`,
+        `Use describe_service for backend capabilities and revisions. Read current action availability and prerequisites at ${actionCatalogUri}. Inspect registered nodes and named ports before editing a workflow. In desktop mode, read the active workflow and apply the edited document with the revision you read.`,
       ].join(' '),
     }
   )
@@ -460,7 +463,7 @@ export function createWorkflowServer(
         'Read status, logs or outputs for a run ID. Filter a node or group by its stable path. When reading logs, keep paging with next_cursor even if a filtered page is empty.',
       inputSchema: z.object({
         run_id: identifier,
-        operation: z.enum(['status', 'logs', 'outputs']).default('status'),
+        operation: z.enum(runQueries).default('status'),
         cursor: identifier.optional(),
         limit: z.number().int().positive().optional(),
         document: documentInput.optional(),
@@ -506,7 +509,7 @@ export function createWorkflowServer(
         'Cancel, pause, resume or replay a run when the selected service advertises the operation.',
       inputSchema: z.object({
         run_id: identifier,
-        operation: z.enum(['cancel', 'pause', 'resume', 'replay']),
+        operation: z.enum(runControls),
       }),
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
@@ -911,7 +914,20 @@ export function createWorkflowServer(
   }
 
   registerGraphEditing(server, backend, preflightWorkflow, desktop)
-  registerActionCatalog(server, desktop)
+  if (configurationContext)
+    registerConfigurationTools(
+      server,
+      backend,
+      'describe_backend_configuration',
+      undefined,
+      configurationContext
+    )
+  registerActionCatalog(
+    server,
+    backend,
+    desktop,
+    configurationContext ? 'assistant' : undefined
+  )
   registerServiceOperations(server, backend)
   registerArtifactPreview(server, backend)
   registerDashboardTools(server, backend, desktop)

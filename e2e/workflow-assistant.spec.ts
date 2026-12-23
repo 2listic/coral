@@ -364,7 +364,7 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       const graphActions = modelContext(
         provider.requests[0].input
       ).action_catalog
-      expect(graphActions.coverage).toBe('partial')
+      expect(graphActions.coverage).toBe('complete')
       expect(graphActions.context).toEqual({ surface: 'graph' })
       expect(graphActions.actions).toContainEqual({
         tool: 'preview_active_workflow_save',
@@ -379,6 +379,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         graphActions.actions.map(({ tool }: { tool: string }) => tool)
       ).not.toContain('save_active_workflow')
       const offeredTools = provider.requests[0].tools.map(({ name }) => name)
+      for (const { tool, prerequisites } of graphActions.actions) {
+        expect(offeredTools).toContain(tool)
+        for (const { from } of prerequisites)
+          expect(offeredTools).toContain(from.tool)
+      }
       expect(offeredTools).toEqual(
         expect.arrayContaining([
           'get_active_graph_nodes',

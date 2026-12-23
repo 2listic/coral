@@ -87,7 +87,7 @@ export function registerWorkflowEditorActions(run: RunEditorAction) {
 }
 
 type Command =
-  | { action: 'action_catalog' }
+  | { action: 'action_catalog'; endpoint?: 'assistant' | 'administration' }
   | { action: 'snapshot' }
   | {
       action: 'graph_nodes'
@@ -278,10 +278,7 @@ async function desktopGraphView(
       })),
     }
   }
-  if (
-    desktopDashboardSession().state().shown ||
-    parameterNodeEditorState.isOpen
-  )
+  if (navigationBlocked(desktopDashboardSession().state().shown))
     throw new WorkflowRequestError({
       code: 'canvas_busy',
       message: 'Open the graph editor and close the parameter editor first.',
@@ -668,6 +665,10 @@ async function desktopInstance(
   }
 }
 
+function navigationBlocked(shown?: boolean) {
+  return shown !== false || parameterNodeEditorState.isOpen
+}
+
 function liveEditBlocker(
   action: Command['action'],
   session = currentDesktopDashboardSession()
@@ -742,13 +743,34 @@ export async function serveDesktopSession(value: unknown) {
       }
     }
     if (command.action === 'action_catalog') {
+      const { endpoint } = command
+      const profileWrite =
+        endpoint &&
+        workflowService.workflowProfileAvailable &&
+        workflowService.configurable &&
+        (await workflowService.configurationDestination()).save_required
       const session = currentDesktopDashboardSession()
+      const dashboard = session?.state()
       return {
-        result: describeDesktopActions(
-          workflowService.enabled,
-          session?.state(),
-          Boolean(saveActive && session && !liveEditBlocker('save', session))
-        ),
+        result: describeDesktopActions({
+          endpoint,
+          operations: workflowService.enabled
+            ? workflowService.operations
+            : undefined,
+          parameterOperations: workflowService.parameterOperations,
+          configurable: workflowService.configurable,
+          canConfigure:
+            !profileWrite || workflowService.canWriteWorkflowProfile,
+          dashboard,
+          canEdit: !liveEditBlocker('apply', session),
+          canStepGraph:
+            !liveEditBlocker('history', session) &&
+            (graphHistoryState.canUndo || graphHistoryState.canRedo),
+          canSave: Boolean(saveActive),
+          canOpen: Boolean(openSaved),
+          canRunEditorAction: Boolean(runEditorAction),
+          canNavigate: !navigationBlocked(dashboard?.shown),
+        }),
       }
     }
     if (!workflowService.enabled)

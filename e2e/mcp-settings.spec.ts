@@ -168,6 +168,23 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         using_configuration_file: true,
         save_required: false,
       })
+      const reply = await admin.readResource({ uri: actionCatalogUri })
+      const resource = reply.contents[0]
+      if (!('text' in resource)) throw new Error('Expected the admin catalog')
+      const adminCatalog = actionCatalogSchema.parse(JSON.parse(resource.text))
+      expect(adminCatalog.coverage).toBe('complete')
+      expect(adminCatalog.actions.map(({ tool }) => tool)).not.toContain(
+        'get_active_workflow'
+      )
+      expect(
+        adminCatalog.actions.find(({ tool }) => tool === 'register_executable')
+          ?.prerequisites
+      ).toEqual(
+        ['configuration_digest', 'configuration_revision'].map((argument) => ({
+          argument,
+          from: { tool: 'describe_service', path: [argument] },
+        }))
+      )
       const registration = await admin.callTool({
         name: 'register_executable',
         arguments: {
