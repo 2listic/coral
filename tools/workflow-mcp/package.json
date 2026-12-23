@@ -1,0 +1,16 @@
+{
+  "name": "@dealiix/workflow-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node ../../dist-electron/tools/workflow-mcp/server.mjs",
+    "prestart": "npm --prefix ../.. run build:mcp",
+    "predemo": "npm --prefix ../.. run build:mcp",
+    "check": "tsc --noEmit",
+    "demo": "node demo.mjs"
+  }
+}

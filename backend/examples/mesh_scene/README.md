@@ -22,8 +22,8 @@ ParaView's `pvpython`.
 example=backend/examples/mesh_scene
 workspace=$(mktemp -d)
 python "$example/prepare.py" --output "$workspace" \
-  --coral /path/to/coral --plugin /path/to/libcoral_backend_dealii.so \
-  --mesh-graph coral/test_files/graph-no-name.json \
+  --coral /path/to/coral-cpp --plugin /path/to/libcoral_backend_dealii.so \
+  --mesh-graph coral-cpp/test_files/graph-no-name.json \
   --python /path/to/python-with-vtk --pvpython /path/to/pvpython
 backend/orchestrator --configuration "$workspace/backend.config.json" \
   validate "$workspace/network.json"

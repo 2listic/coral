@@ -1,8 +1,10 @@
 """Add the deterministic point field sample = x + 2y to a legacy VTK grid."""
 import argparse
+from pathlib import Path
 
 from vtkmodules.vtkCommonCore import vtkDoubleArray
 from vtkmodules.vtkIOLegacy import vtkUnstructuredGridReader, vtkUnstructuredGridWriter
+from vtkmodules.vtkIOXML import vtkXMLUnstructuredGridWriter
 
 
 def read_grid(filename):
@@ -28,7 +30,11 @@ def main():
         x, y, _ = grid.GetPoint(index)
         field.InsertNextValue(x + 2 * y)
     grid.GetPointData().SetScalars(field)
-    writer = vtkUnstructuredGridWriter()
+    writer = (
+        vtkXMLUnstructuredGridWriter()
+        if Path(args.output).suffix.lower() == ".vtu"
+        else vtkUnstructuredGridWriter()
+    )
     writer.SetInputData(grid)
     writer.SetFileName(args.output)
     if not writer.Write() or writer.GetErrorCode():
