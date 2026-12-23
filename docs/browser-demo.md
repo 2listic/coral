@@ -17,11 +17,13 @@ graph**, then **Run → Run new job**. The run table updates automatically.
 
 ## Browser examples
 
-Select **Examples → Generate samples** to start with a single node. Run it
-from the dashboard to see **Sample mean** (0.5) and **Sample count** (5).
-The mean is a `double` and the count is an `int`. Drag each output to an
-empty spot on the canvas to create a connected **Double** or **Integer** node,
-respectively.
+Select **Examples → Generate samples** to start with a single node. Drag
+**Sample mean** (`double`) and **Sample count** (`int`) to empty space on the
+graph canvas to create connected **Double** and **Integer** nodes. In
+**Dashboard editor**, add their exposed outputs to the **Sample statistics**
+panel. Select **Start run** in the dashboard to see the mean (0.5) and count
+(5). Deleting an output node from the graph hides its readout from the
+dashboard.
 
 The default **Sample analysis (simulated)** example branches a
 fixed sample stream, compares its raw and filtered means, and counts the samples

@@ -52,14 +52,6 @@ const starterDashboard: DashboardDocument = {
           items: [
             { id: 'run', kind: 'run_controls' },
             { id: 'status', kind: 'run_status' },
-            ...Object.entries(
-              mockDefinitions['demo::SampleStatistics'].outputs
-            ).map(([port, output]) => ({
-              id: port,
-              kind: 'value' as const,
-              label: output.name,
-              source: { node_path: ['0'], port },
-            })),
           ],
         },
       ],

@@ -137,6 +137,10 @@ describe('browser demo workflows', () => {
       name: 'Generate samples',
       type: 'demo::SampleStatistics',
     })
+    const dashboard = parseDashboards(document.extensions?.[dashboardKey])
+    expect(
+      dashboard?.views.samples.panels[0].items.map(({ kind }) => kind)
+    ).toEqual(['run_controls', 'run_status'])
     expect(registry['demo::SampleStatistics']).toHaveProperty('outputs', {
       mean: { name: 'Sample mean', type: 'double', runtime_value: true },
       count: { name: 'Sample count', type: 'int', runtime_value: true },
