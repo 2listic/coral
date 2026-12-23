@@ -717,6 +717,7 @@ def defaults(target, hosts):
 
 def describe(config, discovery, progress=None, *, rejected=None):
     """Build the registry from target results, supplied as a mapping or completion stream."""
+    from directory_permissions import binds_machine_resources
     from parameter_files import validate_parameter_values
 
     # A client may compile several discovery replies in one schema registry.
@@ -726,7 +727,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
         "__backend": {
             **IDENTITY,
             "version": BACKEND_VERSION,
-            "operations": OPERATIONS + (
+            "operations": [op for op in OPERATIONS if op != "export_run_bash" or not binds_machine_resources()] + (
                 [operation for operation in WORKFLOW_OPERATIONS
                  if operation != "write_workflow" or any(location.writable for location in config.workflow_locations.values())]
                 if config.workflow_locations else []

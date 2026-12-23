@@ -25,6 +25,7 @@ try:
     from canonical_workflow import locate, resolve, with_unavailable
     from run_bash import export_run_bash, start_recording
     from execution import Machine, cancel_slurm_admission, discover, execute, materialize, stage_argv, stopped
+    from directory_permissions import POLICY_ENV, binds_machine_resources, preflight, resolve_profile
     from file_artifacts import (
         RESERVED,
         cached_outputs,
@@ -303,12 +304,27 @@ def preparation(document, config, registry, *, allow_partial=False, machine=None
                        skipped, paths, {qid: paths[qid] for qid in sorted(excluded)}, documents)
 
 
+def preflight_stage(stage, machine):
+    if POLICY_ENV in os.environ and not stage.scalar_source:
+        paths = [(file.final_path("run-preview", stage.target.directory), "write")
+                 for file in stage.outputs.values()]
+        for file in stage.inputs.values():
+            path = file.input_path("run-preview", stage.target.directory)
+            if file.target and file.target.ssh != stage.target.ssh:
+                preflight(machine.for_file(file), file.target, [(path, "read")])
+            else:
+                paths.append((path, "read"))
+        preflight(machine, stage.target, paths)
+
+
 def prepare_stages(stages, native_registries, occupied):
     artifacts = {}
     verified_inputs = set()
     for key, stage in stages.items():
         try:
-            verified_inputs.update(check_inputs(stage, Machine(stage.target)))
+            machine = Machine(stage.target)
+            preflight_stage(stage, machine)
+            verified_inputs.update(check_inputs(stage, machine))
             files = materialize(stage, native_registries.get(key), occupied)
             check_output_names(stage, files)
             preview_id = "run-preview"
@@ -443,13 +459,17 @@ def effective_files(run, key):
             for path in directory.rglob("*") if path.is_file()}
 
 
-def new_replay(source):
+def new_replay(source, machine=None):
     if read(source / "state.json")["state"] != "succeeded":
         raise Error("replay_unavailable", "Replay requires a successful run")
     for filename in ("plan.json", "network.json", "backend.config.json", "effective"):
         if not (source / filename).exists():
             raise Error("replay_unavailable", f"Missing recorded replay context: {filename}")
     try:
+        # Before using a recorded plan, check the original hosts against
+        # this installation and each stage against the current grants.
+        if machine is not None:
+            resolve_profile(read(source / "backend.config.json"), machine)
         plan = read(source / "plan.json")
         stages = plan["stages"]
         if not isinstance(stages, dict) or any(
@@ -469,8 +489,10 @@ def new_replay(source):
             if "replay_context" not in recorded:
                 raise Error("replay_unavailable", "The source run has no recorded replay context")
             replay_stage = recorded_stage(stage)
+            worker_machine = Machine(replay_stage.target)
+            preflight_stage(replay_stage, worker_machine)
             current = static_replay_context(
-                replay_stage, Machine(replay_stage.target), effective_files(source, key),
+                replay_stage, worker_machine, effective_files(source, key),
                 argv=stage_argv(replay_stage, "{run_directory}"),
             )
             if current != recorded["replay_context"]:
@@ -740,7 +762,7 @@ def log_chunk(run, key, stage, node, offset, size):
     local = run / key / "run.log"
     if directory and not local.is_file():
         machine = Machine(Target(**stage["target"]))
-        if machine.ssh:
+        if machine.ssh or POLICY_ENV in os.environ:
             script = ("import os,sys; f=open('run.log','rb'); f.seek(int(sys.argv[1])); "
                       "sys.stdout.buffer.write(b'1'+f.read(int(sys.argv[2])) if os.fstat(f.fileno()).st_size else b'0')")
             result = machine.call(["python3", "-c", script, str(offset), str(size)],
@@ -1086,9 +1108,9 @@ def dispatch(request, path, registry_progress=None, profile=None):
             return validate_configuration(request, load_configuration(path, use_defaults=use_defaults))
         return public_registry(configure(request, path, use_defaults=use_defaults))
     machine = None
-    if profile is None or profile.get("portable"):
+    if profile is None or profile.get("portable") or binds_machine_resources():
         machine = load_configuration(path, use_defaults=use_defaults)
-    config = profile_configuration(profile, machine) if profile is not None else machine
+    config = resolve_profile(profile, machine) if profile is not None else machine
     if operation == "resolve_files":
         from file_preview import resolve_files
         require_configuration(request, config)
@@ -1125,7 +1147,7 @@ def dispatch(request, path, registry_progress=None, profile=None):
     if operation == "replay":
         source = find_run(config, request["run_id"])
         try:
-            run = new_replay(source)
+            run = new_replay(source, machine if binds_machine_resources() else None)
         except Error as error:
             error.node_path = stored_paths(source).get(error.qualified_id)
             raise
@@ -1180,7 +1202,7 @@ def dispatch(request, path, registry_progress=None, profile=None):
             destination = load_configuration(path, use_defaults=use_defaults)
         if association is not None:
             expected = (association["digest"] if "path" in association
-                        else configuration_digest(profile_configuration(association, destination)))
+                        else configuration_digest(resolve_profile(association, destination)))
             if association["backend"]["id"] != IDENTITY["id"] or expected != configuration_digest(config):
                 raise Error("workflow_profile_mismatch", "Resolve the backend configuration associated with this workflow")
         registry = registry_for(config)

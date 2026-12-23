@@ -1,0 +1,17 @@
+{
+  "runs_directory": "/var/lib/coral/records",
+  "Hosts": {
+    "local": {
+      "workdir": "/work",
+      "rundir": "/work/runs",
+      "workflow_locations": {
+        "projects": {
+          "directory": "/work/projects",
+          "label": "Projects",
+          "writable": true
+        }
+      }
+    }
+  },
+  "Executables": {}
+}
