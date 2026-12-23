@@ -166,7 +166,7 @@ const samplingDashboard: DashboardDocument = {
 }
 
 export function browserMockFixture(example: BrowserMockExample): {
-  definitions: Record<string, unknown>
+  definitions: Record<string, { inputs: unknown; outputs: unknown }>
   workflow: SavedWorkflow['workflow']
   backend: string
   extensions?: SavedWorkflow['extensions']

@@ -11,6 +11,7 @@ import { dashboardPortCatalog } from '../dashboard/catalog'
 import { dashboardKey, parseDashboards } from '../dashboard/model'
 import { resolveConnectionAndCompatibleNodes } from '../graph/canvasNodeUtils'
 import { validateGraphData } from '../graph/graphParser'
+import { protocolErrors } from '../testing/protocolSchemas'
 import type { SavedWorkflow } from '../types/executionService'
 import type { StandardNodeDefinition } from '../types/nodeTypes'
 import { browserMock } from './browserMock'
@@ -50,6 +51,15 @@ async function fixture(name: BrowserMockExample) {
 afterEach(() => vi.useRealTimers())
 
 describe('browser demo workflows', () => {
+  it.each(['starter', 'sampling', 'immersx'] as const)(
+    'ships a schema-valid %s workflow with saved port signatures',
+    (example) => {
+      expect(
+        protocolErrors('workflow-v1', browserMock(example).example)
+      ).toEqual([])
+    }
+  )
+
   it.each([
     ['demo::Count', 'count', 'int', 5],
     ['demo::Mean', 'mean', 'double', 0.5],

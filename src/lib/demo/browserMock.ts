@@ -22,7 +22,14 @@ export function browserMock(selected: BrowserMockExample) {
   const example: SavedWorkflow = {
     version: 1,
     registry: backend,
-    registries: { [backend]: definitions },
+    registries: {
+      [backend]: Object.fromEntries(
+        Object.entries(definitions).map(([type, { inputs, outputs }]) => [
+          type,
+          { inputs, outputs },
+        ])
+      ),
+    },
     workflow,
     ...(extensions && { extensions }),
   }
