@@ -2,7 +2,9 @@
 
 The suite checks the [published contract](../../schemas/workflow-contract-v1.md)
 through JSON documents and public exchanges. It uses two services, the JavaScript
-mock and the Python orchestrator. Each CLI request starts a new process against a disposable profile.
+mock and the Python orchestrator. Node and the browser exercise the same mock
+dispatcher. The browser profile uses an in-memory store and a simulated clock.
+Each CLI request starts a new process against a disposable profile.
 
 ## Run the portable checks
 

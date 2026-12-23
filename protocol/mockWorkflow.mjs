@@ -1,5 +1,5 @@
-const executable = require('./executable.cjs')
-const { configurationDiagnostic, validator } = require('../conformance/schemas.cjs')
+import * as executable from './mockExecutable.mjs'
+import { flattenGroups, withInstanceFilePorts } from './workflow.mjs'
 
 const isFile = (type) =>
   ['mock::LocalFile', 'mock::RemoteFile', 'mock::GenericFile'].includes(type)
@@ -236,12 +236,10 @@ function checkIdentity(target, header) {
   }
 }
 
-const {
-  flattenGroups,
-  withInstanceFilePorts,
-} = require('../../protocol/workflow.mjs')
-
-function prepare(network, registry, resource) {
+function prepare(network, registry, resource, checks) {
+  const { configurationDiagnostic, validateTypes, validateNetwork, tasks } =
+    checks
+  const steps = {}
   const nodes = {}
   const work = []
   const dependents = {}
@@ -261,7 +259,9 @@ function prepare(network, registry, resource) {
       definitions
     )
     const keys = Object.keys(graphNodes)
-    const edges = Object.values(graphEdges)
+    const edges = Object.values(graphEdges).map((edge) => ({ ...edge }))
+    if (tasks && !keys.length)
+      fail('invalid_network', 'Add at least one node to the graph.')
     const runtime = []
     const bindings = []
     const parameters = {}
@@ -373,10 +373,26 @@ function prepare(network, registry, resource) {
       }
       checkConfiguration(key)
     }
+    if (validateTypes)
+      validateTypes({ nodes: graphNodes, edges: graphEdges }, definitions)
     for (const edge of edges) {
       const source = graphNodes[edge.source]
       const target = graphNodes[edge.target]
       if (!source || !target) fail('invalid_edge', 'Edge endpoint is absent')
+      // Task registries expose the literal input as a runtime port. Other
+      // profiles can bind it before scheduling, while resolving configuration.
+      if (
+        tasks &&
+        edge.target_handle &&
+        isPrimitive(interfaces[edge.target]) &&
+        isValuePath(parameterPath(edge.target_handle, 'input'))
+      ) {
+        const def = interfaces[edge.target]
+        edge.target_input = def.inputs.findIndex(
+          (i) => def.arguments[i].port_id === 'value'
+        )
+        delete edge.target_handle
+      }
       for (const [direction, key, index, field, fallback] of [
         ['source', edge.source, edge.source_output, 'outputs', null],
         ['target', edge.target, edge.target_input, 'inputs', 1],
@@ -414,8 +430,9 @@ function prepare(network, registry, resource) {
             into.arguments[input].choices,
             prefix + edge.target
           )
-        if (!type || type !== into.arguments[input]?.type)
-          fail('invalid_edge', 'Edge ports are incompatible')
+        const accepted = into.arguments[input]?.type
+        if (!type || !accepted || (!validateTypes && type !== accepted))
+          fail('invalid_edge', 'Type mismatch: ' + type + ' to ' + accepted)
         runtime.push(edge)
       }
     }
@@ -427,11 +444,21 @@ function prepare(network, registry, resource) {
         ['target', 'inputs'],
       ]) {
         definition[field].forEach((arg, index) => {
-          const minimum = definition.arguments[arg]?.min_connections ?? 0
+          const port = definition.arguments[arg]
+          const minimum =
+            port?.min_connections ??
+            (tasks && side === 'target' && !port?.configuration_path ? 1 : 0)
           if ((connections.get(side + ':' + key + ':' + index) ?? 0) < minimum)
             fail(
               'invalid_edge',
-              field + ' port requires at least ' + minimum + ' connections',
+              tasks
+                ? 'Missing required input: ' +
+                    (graphNodes[key].name ??
+                      definition.display_name ??
+                      definition.type) +
+                    ' / ' +
+                    port.name
+                : field + ' port requires at least ' + minimum + ' connections',
               prefix + key
             )
         })
@@ -562,7 +589,8 @@ function prepare(network, registry, resource) {
       const checked =
         (!produced && file) ||
         item.type === 'mock::Selection' ||
-        (Object.hasOwn(literals, key) &&
+        (!tasks &&
+          Object.hasOwn(literals, key) &&
           !Object.hasOwn(runtimeInputs, qualified_id))
       const condition = item.run_when
       let outcome
@@ -599,6 +627,25 @@ function prepare(network, registry, resource) {
         }),
       }
       effective[qualified_id] = parameters[key]
+      if (tasks) {
+        const inputs = runtime
+          .filter((e) => String(e.target) === key)
+          .map((edge) => {
+            const source = interfaces[edge.source]
+            const target = interfaces[key]
+            return {
+              source: prefix + edge.source,
+              output:
+                source.arguments[source.outputs[edge.source_output]].port_id,
+              input: target.arguments[target.inputs[edge.target_input]].port_id,
+            }
+          })
+        steps[qualified_id] = {
+          type: item.type,
+          inputs,
+          literal: literals[key],
+        }
+      }
       if (['mock::Executable', 'mock::Stage'].includes(item.type)) {
         const spec = executable.settings(
           parameters[key],
@@ -689,12 +736,13 @@ function prepare(network, registry, resource) {
         )
     }
   }
-  if (!validator('network')(network))
+  if (validateNetwork && !validateNetwork(network))
     fail('invalid_network', 'Invalid saved workflow')
   walk(network, registry)
   return {
     nodes,
     work,
+    ...(tasks && { steps }),
     files,
     effective,
     dependents,
@@ -707,4 +755,4 @@ function prepare(network, registry, resource) {
   }
 }
 
-module.exports = { fail, checkIdentity, prepare }
+export { fail, checkIdentity, prepare }
