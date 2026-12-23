@@ -31,6 +31,7 @@
     "make:deb": "electron-forge make --targets=@electron-forge/maker-deb",
     "make:dmg": "electron-forge make --targets=@electron-forge/maker-zip,@electron-forge/maker-dmg",
     "test": "vitest run",
+    "test:conformance": "node --test test_files/conformance/*.test.cjs",
     "test:e2e": "playwright test",
     "test:e2e:build": "npm run build && npm run test:e2e",
     "test:e2e:remote": "playwright test --config playwright.remote.config.ts",

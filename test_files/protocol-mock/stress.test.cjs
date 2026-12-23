@@ -3,7 +3,7 @@ const { existsSync, readdirSync } = require('node:fs')
 const { join } = require('node:path')
 const test = require('node:test')
 const { fixture, read, revision, validates } = require('./client.cjs')
-const { validator, schemaNames } = require('./schemas.cjs')
+const { validator, schemaNames } = require('../conformance/schemas.cjs')
 const { leaf } = require('./definitions.cjs')
 
 test('each schema rejects a broken instance and every shipped example is classified', () => {

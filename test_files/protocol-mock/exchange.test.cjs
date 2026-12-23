@@ -3,7 +3,7 @@ const { spawnSync } = require('node:child_process')
 const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
-const { ajv, validator, schemaNames } = require('./schemas.cjs')
+const { ajv, validator, schemaNames } = require('../conformance/schemas.cjs')
 const { prepare } = require('./workflow.cjs')
 
 const {

@@ -20,7 +20,7 @@ const {
   operations,
   version,
 } = require('./definitions.cjs')
-const { ajv, configurationDiagnostic, validator } = require('./schemas.cjs')
+const { ajv, configurationDiagnostic, validator } = require('../conformance/schemas.cjs')
 const { checkIdentity, fail, prepare } = require('./workflow.cjs')
 
 const { openWorkflow } = require('../../protocol/workflow.mjs')
