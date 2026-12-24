@@ -86,16 +86,27 @@ jobs:
       - name: Package the Python backend with its matching schemas
         run: |
           git archive --prefix=coral-backend/ -o coral-backend.tar.gz HEAD \
-            LICENSE backend/orchestrator backend/requirements.txt backend/configuration.schema.json \
+            LICENSE bin/coral-backend bin/coral-backend.mcp.json \
+            backend/orchestrator backend/orchestrator.mcp.json backend/README.md \
+            backend/requirements.txt backend/configuration.schema.json \
             ':(glob)backend/*.py' ':(exclude,glob)backend/test_*.py' ':(glob)schemas/*.schema.json'
       - name: Check discovery outside the checkout
         run: |
           tar xzf coral-backend.tar.gz -C "$RUNNER_TEMP"
           cd "$RUNNER_TEMP/coral-backend"
-          python3 -m venv .venv
-          .venv/bin/python -m pip install -r backend/requirements.txt
-          echo '{"version":1,"operation":"describe"}' | .venv/bin/python backend/orchestrator exchange > reply.json
-          .venv/bin/python -c 'import json; assert json.load(open("reply.json"))["result"]["__backend"]["id"] == "orchestrator"'
+          export XDG_CACHE_HOME="$RUNNER_TEMP/backend cache"
+          for pass in first cached; do
+            echo '{"version":1,"operation":"describe"}' | bin/coral-backend exchange > reply.json
+            python3 -c 'import json; assert json.load(open("reply.json"))["result"]["__backend"]["id"] == "orchestrator"'
+          done
+          python3 - <<'PY'
+          import json, pathlib
+          for name in ("bin/coral-backend", "backend/orchestrator"):
+              path = pathlib.Path(name + ".mcp.json")
+              descriptor = json.loads(path.read_text())
+              assert descriptor["kind"] == "configuration-admin"
+              assert (path.parent / descriptor["documentation"]).is_file()
+          PY
       - uses: actions/upload-artifact@v7
         with:
           name: coral-backend.tar.gz

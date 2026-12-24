@@ -1,0 +1,5 @@
+{
+  "kind": "configuration-admin",
+  "bash": true,
+  "documentation": "../backend/README.md"
+}

@@ -2,7 +2,62 @@
 
 Start with `describe` to populate the editor. Add `validate`, `submit` and `status` for a backend that runs workflows. The backend owns placement, scheduling, MPI, storage and execution policy. The desktop builds its UI from the registry and advertised operations.
 
-## Implement the integration in four steps
+## Select a backend in Coral
+
+1. Unpack a trusted backend on the machine running the desktop editor. Keep the directory after setup. Coral uses it in place.
+2. Open **Settings → Frontend Settings → Select backend…** and choose the directory containing `bin/`. The picker fills in **Backend command**. Switching directories clears the previous configuration file and MCP command in the draft. Set either override now if you need it.
+3. Choose **Save**. Coral runs the launcher with your permissions, checks its `describe` reply and populates the palette. If discovery fails, the previous saved settings remain active. **Cancel** discards the draft.
+4. Open **Settings → Backend Settings** if the backend advertises `configure`. A workflow names operations. The active backend, its profile and its environment determine which programs actually run.
+
+For a first test on Linux or macOS, use Node.js 24 and run `npm ci` at the repository root. Select `test_files/protocol-mock` and look for **Model controls**. Use the [mock workflow](../test_files/protocol-mock/README.md) to try a run without external solvers.
+
+For the [Python orchestrator](../backend/README.md), select the extracted `coral-backend` directory. From a checkout, select the repository root. The launcher handles its own dependencies.
+
+## Distribute a backend directory
+
+Give users a directory containing **one predictable launcher**. This optional desktop convention works with any implementation. An existing command can also be entered directly as a JSON array such as `["/opt/acme/bin/solver", "--batch"]`. Coral appends the exchange arguments and starts the executable directly.
+
+```text
+acme/
+  bin/
+    coral-backend           executable launcher
+    coral-backend.mcp.json  optional MCP descriptor
+  schemas/                  schemas used by this implementation
+  mcp/
+    server                  optional standalone MCP server
+```
+
+- Ship `bin/coral-backend` with execute permission on Linux and macOS, or `bin/coral-backend.exe` on Windows. The picker checks only this entry point. Use a native binary or a launcher that forwards arguments and standard streams. Resolve resources relative to the installation so it works from any working directory.
+- Include the runtime, libraries and schema files your implementation needs, or document the prerequisites. The launcher owns any setup. Send setup output to stderr and keep stdin and stdout available for the exchange. Store mutable profiles, caches and run files in writable user locations.
+- Supply a working default for discovery without a profile. Support `--configuration FILE exchange` if you advertise `configuration_file`. For remote execution, install the runtime on the host that runs it and provide a local launcher that forwards the exchange or dispatches work there. The picker selects a local path and transfers no files.
+
+### Attach an optional MCP server
+
+The desktop discovers a companion independently of the workflow protocol. Place a descriptor next to the selected program by appending `.mcp.json` to its full name, including any `.exe` suffix. For an interpreter command with an absolute script path as its first argument, Coral checks beside the script first. For the example above, put this in `bin/coral-backend.mcp.json`.
+
+```json
+{ "kind": "stdio", "command": ["../mcp/server", "--stdio"] }
+```
+
+The executable path resolves from the descriptor directory. The server starts there and receives the remaining arguments unchanged. The `mcp/` directory is just one possible location. For a configurable backend that uses Coral's built-in administration tools, the following descriptor exposes its settings with local documentation instead.
+
+```json
+{ "kind": "configuration-admin", "documentation": "../README.md" }
+```
+
+To test, turn on **Enable MCP servers**, leave **Start backend MCP automatically** enabled and save. Check the **Backend MCP** endpoint at `/backend/mcp`. An explicit **Backend MCP command** overrides discovery. Leave it blank to follow the selected backend. Only enable companions you trust. Workflow discovery and execution work with MCP disabled.
+
+## Build a backend
+
+Start with a command that accepts `exchange`. Test the installed directory from an unrelated working directory, including a path with spaces.
+
+```sh
+printf '%s\n' '{"version":1,"operation":"describe"}' | "/opt/Acme Solver/bin/coral-backend" exchange
+```
+
+Expect a single JSON reply with `version` equal to `1`, `operation` equal to `describe` and a registry in `result` containing `__backend`. Check requests and replies against the [wire schemas](../schemas/README.md). Publish editable configuration and its schema through the registry. The editor learns capabilities from this reply and never scans the backend's schema directory.
+
+### Implement the integration in four steps
 
 | Step                        | What the backend must provide                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

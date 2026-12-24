@@ -6,6 +6,8 @@ See [Backend conformance](../conformance/README.md) for shared scenarios. Run th
 node --test test_files/protocol-mock/*.test.cjs
 ```
 
+To use this checkout in the Linux or macOS desktop editor, run `npm ci` at the repository root with Node.js 24 on your path. Open **Settings → Frontend Settings → Select backend…**, choose `test_files/protocol-mock`, and click **Save**. Look for **Model controls** in the palette. The launcher uses the repository's shared protocol modules and schemas. Its optional MCP descriptor exposes the mock's settings through Coral's administration tools.
+
 The tests invoke `backend.cjs --configuration CONFIG_FILE exchange` and validate
 its JSON messages against the [protocol schemas](../../schemas/README.md).
 The suite requires a successful exchange for every operation in the schema

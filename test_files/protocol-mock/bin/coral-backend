@@ -1,0 +1,4 @@
+#!/bin/sh
+# Resolve the fixture from this launcher, even when the editor starts elsewhere.
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+exec node "$(dirname "$0")/../backend.cjs" "$@"

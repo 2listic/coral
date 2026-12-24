@@ -5,6 +5,18 @@ workflow. Configure each installation or program as a separate target to use
 plugins on different machines. The same graph can mix local processes,
 direct SSH and Slurm.
 
+## Start the standalone backend
+
+On Linux or macOS, install Python 3.10 or later with `venv` and pip. On Debian or Ubuntu you may need `python3-venv`. Extract `coral-backend.tar.gz`. In **Settings → Frontend Settings → Select backend…**, choose the extracted `coral-backend` directory and click **Save**. Keep the directory in place. Use **Backend Settings** to configure your targets.
+
+To verify discovery without the desktop, run this from the extracted directory or the repository root.
+
+```sh
+printf '%s\n' '{"version":1,"operation":"describe"}' | bin/coral-backend exchange
+```
+
+The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The launcher, orchestrator, matching schemas and optional MCP descriptors travel together. The examples below use a full checkout.
+
 ## Run from a checkout
 
 Use Python 3.10 or later on macOS or Linux. Copy the example configuration and
