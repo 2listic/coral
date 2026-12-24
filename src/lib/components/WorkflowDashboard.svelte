@@ -2984,10 +2984,6 @@
   select,
   textarea,
   input:not([type='checkbox']) {
-    background: var(--primary-color);
-    border: 1px solid var(--border-color);
-    border-radius: 0.3rem;
-    padding: 0.35rem;
     max-width: 100%;
     min-width: 0;
   }

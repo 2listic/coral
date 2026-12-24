@@ -97,14 +97,6 @@
     align-items: center;
     gap: 0.5rem;
   }
-  /* The same look as the settings fields in ParametersView. */
-  select {
-    padding: 0.35rem 0.5rem;
-    background: var(--background-color);
-    color: var(--ternary-color);
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-  }
   p {
     grid-column: 1/-1;
     color: var(--problem-color);

@@ -43,7 +43,6 @@
       type="text"
       bind:value={editedName}
       placeholder="Enter node name"
-      class="input-field"
     />
     <div class="button-container">
       <Button type="button" variant="default" onclick={handleCancel}
@@ -59,14 +58,6 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-  }
-
-  .input-field {
-    padding: 1vh;
-    border: 1px solid var(--ternary-color);
-    border-radius: 8px;
-    font-size: 1rem;
-    background: var(--secondary-color);
   }
 
   .button-container {

@@ -180,17 +180,8 @@
   }
 
   .modal-select {
-    padding: 0.5rem;
-    border: 1px solid var(--ternary-color);
-    border-radius: 4px;
-    font-size: 0.9rem;
     cursor: pointer;
     width: 100%;
-  }
-
-  .modal-select:focus {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 1px;
   }
 
   .modal-actions {

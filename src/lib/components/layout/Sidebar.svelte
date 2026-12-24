@@ -253,17 +253,6 @@
 
   .search-input {
     width: 100%;
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--ternary-color);
-    border-radius: 4px;
-    background: var(--background-color-secondary);
-    color: var(--ternary-color);
-    font-size: inherit;
-    outline: none;
-  }
-
-  .search-input:focus {
-    border-color: var(--border-color-hover);
   }
 
   .close {

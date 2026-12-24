@@ -157,7 +157,7 @@
   .search-panel {
     width: min(19rem, 55vw);
     padding: 0.4rem;
-    color: var(--text-color);
+    color: var(--ternary-color);
     background: var(--primary-color);
     border: 1px solid grey;
     border-radius: 8px;
@@ -173,11 +173,6 @@
   input {
     flex: 1;
     min-width: 0;
-    padding: 0.35rem;
-    color: inherit;
-    background: var(--background-color-secondary);
-    border: 1px solid grey;
-    border-radius: 4px;
   }
 
   button {

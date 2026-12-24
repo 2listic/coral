@@ -86,11 +86,7 @@
     </p>
 
     <label for="connected-node-type">Node type</label>
-    <select
-      id="connected-node-type"
-      bind:value={selectedOptionId}
-      class="input-field"
-    >
+    <select id="connected-node-type" bind:value={selectedOptionId}>
       {#each options as option (optionId(option))}
         <option value={optionId(option)}>
           {compatibleNodeOptionLabel(option)}
@@ -103,7 +99,6 @@
       id="connected-node-name"
       type="text"
       bind:value={nodeName}
-      class="input-field"
       placeholder="Enter node name"
     />
 
@@ -129,14 +124,6 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
-  }
-
-  .input-field {
-    padding: 1vh;
-    border: 1px solid var(--ternary-color);
-    border-radius: 8px;
-    font-size: 1rem;
-    background: var(--secondary-color);
   }
 
   .button-container {

@@ -9,6 +9,8 @@
   --ternary-color: #383838;
   --surface-color: #f5f5f5;
   --border-color: #d0d0d0;
+  /* At least 3:1 against the field and the dialog around it. */
+  --field-border-color: #8a8a8a;
   --border-color-hover: #646cff;
   --handle-color: #383838;
   --link-color: #1f6feb;
@@ -44,6 +46,7 @@
   --ternary-color: #ececec;
   --surface-color: #2a2a2a;
   --border-color: #3d3d3d;
+  --field-border-color: #8a8a8a;
   --border-color-hover: #646cff;
   --handle-color: #646cff;
   --link-color: #58a6ff;
@@ -124,8 +127,9 @@ button {
   textarea,
   select
 ) {
+  box-sizing: border-box;
   padding: 0.35rem 0.5rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--field-border-color);
   border-radius: 4px;
   background: var(--background-color);
 }

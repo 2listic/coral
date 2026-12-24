@@ -494,10 +494,6 @@
 
   .file-port-list input {
     min-width: 0;
-    padding: 0.35rem 0.5rem;
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    background-color: var(--background-color);
   }
 
   .icon-label {
