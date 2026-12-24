@@ -103,4 +103,4 @@ Run **Video tutorial preview** from the Actions tab. Leave the tutorial ID blank
 
 A tutorial is a regular end-to-end test with `clip.*` calls. In ordinary runs those calls do nothing. While recording (`clip.enabled`), some tests also change the layout so the clip is readable, for example a different node position or a larger window. The recorded flow is therefore close to the tested flow but not identical. Keep every assertion outside a `clip.enabled` branch, and keep the fixture shared by several tests free of layout changes that only a clip needs.
 
-`./start_recording.sh` uses Playwright's private recorder method `_enableRecorder`. A unit test (`site/scripts/start-recording.test.ts`) fails when a Playwright upgrade removes it. If it fails, update `site/scripts/start-recording.mjs` before the upgrade lands.
+`./start_recording.sh` uses Playwright's private recorder method `_enableRecorder`. Run `npx playwright test e2e/tutorial-recorder.spec.ts` after building the app. It clicks Settings in Electron and checks the generated Playwright action. If the bridge changes, update `site/scripts/start-recording.mjs` before upgrading Playwright.

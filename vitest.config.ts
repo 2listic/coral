@@ -8,7 +8,6 @@ export default defineConfig({
       'src/**/*.test.{js,ts}',
       'electron/**/*.test.ts',
       'tools/workflow-mcp/src/**/*.test.ts',
-      'site/scripts/**/*.test.ts',
     ],
     environment: 'node',
     globals: false,
