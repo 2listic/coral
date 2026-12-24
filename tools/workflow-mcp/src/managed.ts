@@ -9,6 +9,7 @@ import type {
 import { Backend, DiagnosticError } from './backend.ts'
 import type { Diagnostic, JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
+import { registerOrchestratorBash } from './orchestratorBash.ts'
 import { createAdministrationServer } from './administrationServer.ts'
 import { companionClient, companionServer, findCompanion } from './companion.ts'
 
@@ -38,12 +39,13 @@ export function desktopWorkflowMcp(dispatch: Dispatch) {
     desktop({ action: 'configuration_context' })
   return {
     createServer,
-    createAdminServer: (documentation?: string) =>
+    createAdminServer: (documentation?: string, bash = false) =>
       createAdministrationServer(
         backend,
         documentation,
         configurationContext,
-        desktop
+        desktop,
+        bash ? registerOrchestratorBash : undefined
       ),
     createAssistantServer: () =>
       createWorkflowServer(backend, desktop, configurationContext),
@@ -150,7 +152,7 @@ export async function startManagedMcp(
       if (spec.kind === 'configuration-admin') {
         // Both HTTP endpoints act on the same backend selected in the editor.
         companion = createMcpHandler(
-          () => createAdminServer(spec.documentation),
+          () => createAdminServer(spec.documentation, spec.bash),
           { maxRequestBodySize }
         )
       } else {

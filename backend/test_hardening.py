@@ -455,6 +455,31 @@ class HardeningTest(unittest.TestCase):
         (self.jobs / run / "0/history.txt").write_text("mutated snapshot")
         self.assertEqual(self.send("artifact", **args)["error"]["code"], "artifact_changed")
 
+    def test_bash_export_requires_a_complete_successful_recording(self):
+        self.executable("Producer", """echo '{"number":1}'""",
+                        outputs={"number": {"type": "int", "from": {"stdout_json": "/number"}}})
+        registry = self.send("describe")["result"]
+        doc = self.document(registry, [stage("Producer")])
+        run_id = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run_id)["state"], "succeeded")
+        run = self.records / run_id
+        journal = run / "commands.jsonl"
+        entry = json.loads(journal.read_text())
+        self.assertIn('exec "$@" > .stdout.json', entry["argv"])
+        result = self.send("export_run_bash", run_id=run_id)["result"]
+        self.assertEqual(result["run_id"], run_id)
+        self.assertEqual(len(list(self.jobs.glob("replay-*"))), 0)
+        subprocess.run(["bash"], input=result["script"], text=True, capture_output=True, check=True)
+        output, = self.jobs.glob("replay-*/0/.stdout.json")
+        self.assertEqual(read(output), {"number": 1})
+        write(run / "state.json", {"state": "running"})
+        self.assertEqual(self.send("export_run_bash", run_id=run_id)["error"]["code"], "export_unavailable")
+        write(run / "state.json", {"state": "succeeded"})
+        journal.write_text("")
+        self.assertEqual(self.send("export_run_bash", run_id=run_id)["error"]["code"], "export_unavailable")
+        journal.unlink()
+        self.assertEqual(self.send("export_run_bash", run_id=run_id)["error"]["code"], "export_unavailable")
+
     def test_replay_reads_fresh_scalar_results_and_checks_programs_before_admission(self):
         flag = self.root / "already-ran"
         producer = self.executable(

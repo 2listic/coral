@@ -38,6 +38,85 @@ For an HTTP execution service, use `--backend-url URL` and supply the token thro
 
 Both protocol failures and tool failures set the MCP `isError` flag. The structured response retains the backend diagnostic, including the partial-execution offer when present.
 
+## Translate between Bash and a workflow
+
+The Python orchestrator’s **backend MCP** provides `import_workflow_bash` and `export_run_bash`. Its `backend/orchestrator.mcp.json` descriptor enables these tools on the desktop companion and on `orchestrator-admin.mjs` when you supply the absolute path to the orchestrator. Use the Platform MCP to edit, validate and submit the workflow.
+
+### Export commands from a successful run
+
+On the backend companion, check `tools/list` for `export_run_bash` and
+`describe_service` for the matching operation. Pass the original run ID as
+the only argument. Replace this example with an ID from the same profile.
+
+```json
+{ "run_id": "run-0123456789abcdef0123456789abcdef" }
+```
+
+Check the returned `structuredContent.run_id` and save
+`structuredContent.script` as plain text in a private file. The script can
+contain host paths, explicit environment assignments and generated solver
+inputs. Review it before sharing or running it. Export starts no jobs.
+
+Only successful recorded runs can be exported. A draft graph has no
+recording. To repeat a job with fresh scalar results and backend checks,
+use the Platform tool `control_workflow_run` with `operation` set to
+`replay` when available.
+
+### Draft a graph and a profile from SSH commands
+
+For commands that have no registered node yet, call `import_workflow_bash` with these arguments.
+
+```json
+{
+  "mode": "propose",
+  "script": "count=\"$1\"\nssh hostname \"cd /work && /path/to/executable --option arg1 arg2 --option $count\"",
+  "arguments": ["3"]
+}
+```
+
+The result contains a workflow `document` and two proposed profile additions in `edits`. The host `hostname` supplies the working directory `/work`. The node `executable` keeps both `--option` flags in its command template. Its settings `arg2`, `arg3` and `arg5` hold `arg1`, `arg2` and `3`. The draft leaves the profile and canvas untouched.
+
+- Use one command per line and absolute program paths. Write `ssh [user@]host 'cd /work && /path/to/program args'` without SSH options. Supply an absolute `remote_home` for relative or omitted remote directories and `local_workdir` for local commands.
+- The importer links successive commands through `Completed` and `After`. A failure stops the sequence. Review file dependencies, transfers and published outputs separately. The importer treats arguments as text. It never evaluates shell expressions or reads environment variables.
+- The backend normally starts each stage in its run directory. The proposed profile uses `/usr/bin/env -C` to start the program in the requested work directory. Check support for `-C` and write access to `.coral-runs` there. Review paths and arguments before running. Programs can modify existing files.
+- Review up to 100 additions against the selected profile. Reuse matching entries and resolve name conflicts before saving. Discovery of an active profile can contact hosts and run plugin registration. Use `describe_service` for the current digest, then pass `edits`, `configuration_digest` and any desktop `configuration_revision` to `preview_backend_configuration`. Apply the reviewed configuration with `apply_backend_configuration` only when ready. Validate the document against that profile before submission.
+
+### Translate registered local file pipelines
+
+The default import mode, `registered`, matches commands against an existing profile. It returns the required `inputs`, generated `outputs` (including intermediate files), registry and configuration digests and usage notes.
+
+Try [the standalone example](bash-demo.mjs) on macOS or Linux with Node.js 22.18 or newer, Bash, `/usr/bin/sort` and `/bin/cp`. From the repository root, after `npm ci`, run the following commands.
+
+```sh
+python3 -m venv .ai/bash-venv
+.ai/bash-venv/bin/python -m pip install -r backend/requirements.txt
+npm run build:mcp
+node tools/workflow-mcp/bash-demo.mjs "$PWD/.ai/bash-venv/bin/python"
+```
+
+The example creates a temporary profile with two commands. It starts with this handwritten script.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+sort -o 'sorted list.txt' "Ada's notes.txt"
+cp 'sorted list.txt' result.txt
+```
+
+1. Call `import_workflow_bash` with the script text in `script`. The importer matches the commands to registered argument lists. The output of Sort becomes the file that Copy reads. Pass the returned `document` to the Platform MCP’s `validate_workflow` before running it.
+2. Submit the workflow. Once it succeeds, call `export_run_bash` with its `run_id`. The backend returns that ID and a `script` containing the recorded commands and resolved settings. Review it before sharing or running it.
+3. The example runs the script and compares both output files with Coral’s results. Open `workflow.json` with the printed directory’s `backend.config.json` to inspect the graph in Coral.
+
+The [replay script](../../backend/README.md#export-a-bash-replay) can include SSH transfers, Slurm jobs and embedded files. The importer accepts a smaller subset of Bash.
+
+#### Limits for registered file pipelines
+
+The importer translates file dependencies and command arguments for a flat graph of local executables with up to 256 nodes including files. It uses the active profile to resolve names. Review the selected profile before connecting. Discovery can invoke plugin registration. The importer parses the supplied text without running its commands. Only run workflows and scripts whose programs and arguments you trust.
+
+- Use one command per line, with a registered executable path or an unambiguous command name. Import accepts up to 262,144 characters of Bash. Quote file names with spaces. Start variable names with a lowercase letter and double-quote references. For a script using `scan="$1"` and `"$scan"`, pass `arguments: ["board-a.csv"]` alongside `script`. Import resolves these values for one invocation.
+- Declare files and settings as whole arguments in the [backend profile](../../backend/README.md#executable-inputs-outputs-and-arguments). Use a single local host and file names without directories or leading dashes. Each command must produce at least one file. Each output must have one producer. Select input files in the working directory and write outputs to the run directory. Express every dependency through a file. Independent stages can run concurrently in Coral. Bash replay runs them sequentially.
+- Shell pipes, redirections, command substitution, loops and conditionals are outside this subset.
+
 ## Connect to a live desktop session
 
 In the desktop app, open **Settings → Frontend Settings**, check **Enable MCP servers**, and click **Save**. The app starts the Platform MCP immediately and restores it on the next launch. Click **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same Streamable HTTP URLs and Authorization header. Both endpoints listen on `127.0.0.1` and share the port shown in the settings. The desktop stores the local credential in its user-data directory.

@@ -19,13 +19,15 @@ type Desktop = (request: JsonObject) => Promise<unknown>
  * @param backend Source of capabilities for standalone servers.
  * @param desktop Optional bridge to the active desktop session.
  * @param endpoint The extended tool set registered on this server.
+ * @param extraTools Read-only companion tools with no revision prerequisites.
  * @returns Nothing. Each read resolves the current catalog.
  */
 export function registerActionCatalog(
   server: McpServer,
   backend: Backend,
   desktop?: Desktop,
-  endpoint?: 'assistant' | 'administration'
+  endpoint?: 'assistant' | 'administration',
+  extraTools: string[] = []
 ) {
   server.registerResource(
     'coral-action-catalog',
@@ -47,6 +49,8 @@ export function registerActionCatalog(
           'invalid_desktop_response',
           'Expected the desktop action catalog v1'
         )
+      for (const tool of extraTools)
+        result.data.actions.push({ tool, prerequisites: [] })
       return {
         contents: [
           {

@@ -210,6 +210,12 @@ async function exerciseCapabilities({
     )
   }
   if (supported('artifact')) await readArtifact(result, reject, final.run_id)
+  if (supported('export_run_bash')) {
+    const exported = await result('export_run_bash', query)
+    assert.equal(exported.run_id, query.run_id)
+    assert.ok(exported.script.trim())
+    assert.deepEqual(await result('status', query), final)
+  }
   if (supported('replay')) {
     const replay = await result('replay', query)
     assert.notEqual(replay.run_id, final.run_id)

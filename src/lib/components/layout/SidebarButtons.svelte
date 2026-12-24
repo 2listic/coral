@@ -20,6 +20,7 @@
   } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
   import { openNewWindow } from '../../execution/openNewWindow'
+  import { downloadBrowserFile } from '../../utils/downloadBrowserFile'
   import Modal, { getModal } from './Modal.svelte'
   import WorkflowArchiveModal from './WorkflowArchiveModal.svelte'
   import { buildVtkVisualizerUrl } from '../../vtk/vtkVisualizerUrl'
@@ -294,6 +295,17 @@
       )
       getModal(reconnectModalId)?.close()
       reconnectRunId = ''
+    })
+
+  const exportLatestRun = () =>
+    runAction(async () => {
+      if (latestRun?.state !== 'succeeded') return
+      const { run_id } = latestRun
+      const script = await workflowService.exportRunBash(run_id)
+      downloadBrowserFile(
+        new Blob([script], { type: 'text/x-shellscript;charset=utf-8' }),
+        run_id + '-replay.sh'
+      )
     })
 
   const showLatestOutputs = () =>
@@ -1435,6 +1447,13 @@
             label="Cancel latest run"
             onclick={cancelLatestRun}
             disabled={runActionPending || !canCancelLatestRun}
+          />
+        {/if}
+        {#if workflowService.operations.includes('export_run_bash')}
+          <SidebarGroupButtonItem
+            label="Export replay script"
+            onclick={exportLatestRun}
+            disabled={runActionPending || latestRun?.state !== 'succeeded'}
           />
         {/if}
         {#if workflowService.operations.includes('replay')}

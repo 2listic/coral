@@ -30,6 +30,7 @@ const operations = new Set([
   'pause',
   'resume',
   'replay',
+  'export_run_bash',
   'list_workflows',
   'read_workflow',
   'write_workflow',

@@ -1,4 +1,5 @@
 {
   "kind": "configuration-admin",
+  "bash": true,
   "documentation": "README.md"
 }

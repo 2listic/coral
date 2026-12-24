@@ -8,6 +8,7 @@ import schema from '../../../schemas/execution-service.schema.json'
 import { describeDesktopActions } from '../../../src/lib/stores/desktopActionCatalog.ts'
 import { Backend, type JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
+import { registerOrchestratorBash } from './orchestratorBash.ts'
 import { createAdministrationServer } from './administrationServer.ts'
 
 const operations = schema.$defs.operation.enum
@@ -54,7 +55,7 @@ const editor: State = {
   },
 }
 
-async function connect(mode: string) {
+async function connect(mode: string, bash = false) {
   let state = graph
   const desktop = vi.fn(async ({ action, endpoint }: JsonObject) => {
     expect(action).toBe('action_catalog')
@@ -70,11 +71,24 @@ async function connect(mode: string) {
     digests: { configuration_digest: 'settings', registry_digest: 'nodes' },
   })
   const context = async () => ({})
+  const extra = bash ? registerOrchestratorBash : undefined
   const server =
     mode === 'administration'
-      ? createAdministrationServer(backend)
+      ? createAdministrationServer(
+          backend,
+          undefined,
+          undefined,
+          undefined,
+          extra
+        )
       : mode === 'desktop administration'
-        ? createAdministrationServer(backend, undefined, context, desktop)
+        ? createAdministrationServer(
+            backend,
+            undefined,
+            context,
+            desktop,
+            extra
+          )
         : createWorkflowServer(
             backend,
             mode === 'standalone' ? undefined : desktop,
@@ -97,7 +111,7 @@ async function connect(mode: string) {
     if (!('text' in resource)) throw new Error('Expected catalog JSON')
     return actionCatalogSchema.parse(JSON.parse(resource.text))
   }
-  return { read, byName, discover }
+  return { read, byName, discover, client, backend }
 }
 
 it.each([
@@ -224,3 +238,64 @@ it('restricts operation choices and configuration writes to the selected backend
     true
   )
 })
+
+it.each([
+  'standalone',
+  'desktop',
+  'assistant',
+  'administration',
+  'desktop administration',
+])(
+  'keeps orchestrator Bash translation off the generic %s endpoint',
+  async (mode) => {
+    const { byName, read } = await connect(mode)
+    for (const { tool } of (await read()).actions)
+      expect(tool).not.toMatch(/_bash$/)
+    expect([...byName.keys()].some((n) => n.endsWith('_bash'))).toBe(false)
+  }
+)
+
+it.each(['administration', 'desktop administration'])(
+  'publishes the Python companion tools on %s and rejects shell expressions before discovery',
+  async (mode) => {
+    const { byName, read, client, discover, backend } = await connect(
+      mode,
+      true
+    )
+    const result = await client.callTool({
+      name: 'import_workflow_bash',
+      arguments: { script: 'cp "$(date)" out' },
+    })
+    expect(result.structuredContent).toMatchObject({
+      error: { code: 'unsupported_bash' },
+    })
+    const script =
+      "ssh hostname 'cd /work && /path/to/executable --option arg1 arg2 --option 3'"
+    const draft = await client.callTool({
+      name: 'import_workflow_bash',
+      arguments: { mode: 'propose', script },
+    })
+    expect(draft.isError).toBeFalsy()
+    expect(discover).not.toHaveBeenCalled()
+    const run_id = 'run-' + 'a'.repeat(32)
+    const recording = { run_id, script: 'echo recorded' }
+    const call = vi.spyOn(backend, 'call').mockResolvedValue({
+      version: 1,
+      operation: 'export_run_bash',
+      result: recording,
+    })
+    const exported = await client.callTool({
+      name: 'export_run_bash',
+      arguments: { run_id },
+    })
+    expect(exported.structuredContent).toEqual(recording)
+    expect(call).toHaveBeenCalledWith(expect.anything(), 'export_run_bash', {
+      run_id,
+    })
+    const { actions } = await read()
+    for (const name of ['import_workflow_bash', 'export_run_bash']) {
+      expect(byName.has(name)).toBe(true)
+      expect(actions.some((a) => a.tool === name)).toBe(true)
+    }
+  }
+)

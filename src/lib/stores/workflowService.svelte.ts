@@ -101,6 +101,7 @@ const activityLabels: Partial<Record<Request['operation'], string>> = {
   resume: 'Resuming run',
   cancel: 'Cancelling run',
   replay: 'Replaying run',
+  export_run_bash: 'Exporting replay script',
   logs: 'Loading run logs',
   outputs: 'Loading run outputs',
   list_workflows: 'Loading workflow list',
@@ -1085,6 +1086,13 @@ export const workflowService = {
     if (reply.operation !== operation)
       throw new Error('Expected the run status')
     return record(reply.result)
+  },
+
+  async exportRunBash(run_id: string) {
+    const reply = await exchange({ operation: 'export_run_bash', run_id })
+    if (reply.operation !== 'export_run_bash')
+      throw new Error('Expected a replay script')
+    return reply.result.script
   },
 
   async outputs(run_id: string, quiet = false) {

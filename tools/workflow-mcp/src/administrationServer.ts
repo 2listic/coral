@@ -57,7 +57,8 @@ export function createAdministrationServer(
   backend: Backend,
   documentationFile?: string,
   desktopContext?: ReadConfigurationContext,
-  desktop?: (request: JsonObject) => Promise<unknown>
+  desktop?: (request: JsonObject) => Promise<unknown>,
+  registerExtraTools?: (server: McpServer, backend: Backend) => string[]
 ) {
   const server = new McpServer(
     { name: 'dealiix-orchestrator-admin', version: '0.1.0' },
@@ -127,7 +128,13 @@ export function createAdministrationServer(
       tool(() => inspectExecutable(executable, help_flag))
   )
 
-  registerActionCatalog(server, backend, desktop, 'administration')
+  registerActionCatalog(
+    server,
+    backend,
+    desktop,
+    'administration',
+    registerExtraTools?.(server, backend)
+  )
   return server
 }
 

@@ -7,7 +7,7 @@ import { Server } from '@modelcontextprotocol/server'
 import type { BackendLaunch } from '../../../src/lib/types/frontendSettings.js'
 
 type Companion =
-  | { kind: 'configuration-admin'; documentation?: string }
+  | { kind: 'configuration-admin'; documentation?: string; bash?: boolean }
   | { kind: 'stdio'; command: string[]; cwd: string }
 
 function commandArray(value: unknown): value is string[] {
@@ -47,6 +47,7 @@ export async function findCompanion(
     ) {
       return {
         kind: 'configuration-admin',
+        bash: spec.bash === true,
         documentation: spec.documentation
           ? resolve(directory, spec.documentation)
           : undefined,

@@ -532,6 +532,25 @@ declared result and verify its recorded checksum. Permanent copies in
 recorded result reports `artifact_changed`. Download continuations still
 require the revision from the previous page.
 
+## Export a Bash replay
+
+After a successful run, use **Run → Export replay script** or save the script from the command line.
+
+```sh
+out=$(mktemp -d)
+python backend/orchestrator --configuration "$profile" \
+  export-run-bash "$run_id" > "$out/replay.sh"
+bash -n "$out/replay.sh"
+```
+
+The Python backend records stage dispatches in `commands.jsonl` and saves resolved input files under `inputs/` in the private run directory. The optional `export_run_bash` operation reads this recording by run ID. It needs no current graph. Older runs without a recording, incomplete recordings and scripts over 8 MiB cannot be exported. The HTTP demo bridge and managed profiles keep this operation disabled.
+
+The syntax check does not execute the script. Review it before sharing or executing it. It embeds generated files, explicit environment assignments, command arguments and host paths, which can contain sensitive data. It requires the same programs, external files, SSH access and cached outputs. A command that writes to a fixed path can still change existing files.
+
+Run `bash "$out/replay.sh"` to execute stages sequentially in fresh directories under the original run roots. The printed `Replay directory ID` identifies the new directories. It is not a Coral run ID. Slurm submissions wait for completion. Cache hits reuse their recorded paths. Generated files and scalar arguments keep the recorded values. Bash does not repeat Coral's validation, scheduling, permanent output publication or run tracking. Use **Replay latest run** to have Coral check the inputs and propagate newly computed scalar values.
+
+See [the MCP example](../tools/workflow-mcp/README.md#export-commands-from-a-successful-run) for export by ID.
+
 ## Transfer files
 
 Connect **LocalFile** or **RemoteFile** to the **Source file** port of a

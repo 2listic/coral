@@ -42,6 +42,8 @@ with the same value the run recorded.
 The name selects the artifact for a read. If a viewer can access the data
 through shared storage, the backend can include `view_path`, a path relative
 to the configured viewer's data root.
+`export_run_bash`, when advertised, returns a successful run's ID and a Bash
+script for review. Export starts no jobs.
 `replay` starts a new run from the recorded workflow. Pause and resume keep
 the same run ID; scheduling state and its revision are separate from stage states.
 

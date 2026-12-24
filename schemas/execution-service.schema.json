@@ -83,6 +83,7 @@
         "pause",
         "resume",
         "replay",
+        "export_run_bash",
         "migrate",
         "artifact",
         "list_workflows",
@@ -207,7 +208,9 @@
       },
       "required": ["version", "operation"],
       "dependentSchemas": {
-        "validate_only": { "properties": { "operation": { "const": "configure" } } }
+        "validate_only": {
+          "properties": { "operation": { "const": "configure" } }
+        }
       },
       "additionalProperties": false,
       "oneOf": [
@@ -278,7 +281,14 @@
         {
           "properties": {
             "operation": {
-              "enum": ["outputs", "cancel", "pause", "resume", "replay"]
+              "enum": [
+                "outputs",
+                "cancel",
+                "pause",
+                "resume",
+                "replay",
+                "export_run_bash"
+              ]
             }
           },
           "required": ["run_id"],
@@ -910,6 +920,24 @@
                 },
                 "result": {
                   "$ref": "#/$defs/write_parameters"
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": { "const": "export_run_bash" },
+                "result": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["run_id", "script"],
+                  "properties": {
+                    "run_id": { "$ref": "#/$defs/run_id" },
+                    "script": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Bash replay of a successful run. Review before executing."
+                    }
+                  }
                 }
               }
             }

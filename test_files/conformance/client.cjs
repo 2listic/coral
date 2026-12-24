@@ -26,6 +26,7 @@ const mandatory = {
   logs: run,
   outputs: run,
   replay: run,
+  export_run_bash: run,
   artifact: [...run, 'name', 'offset'],
   migrate: ['document'],
   list_workflows: location,

@@ -48,7 +48,7 @@ VERSION = 1
 BACKEND_VERSION = "1"
 OPERATIONS = [
     "describe", "configure", "validate", "submit", "status", "logs", "outputs",
-    "cancel", "pause", "resume", "replay", "artifact",
+    "cancel", "pause", "resume", "replay", "export_run_bash", "artifact",
     "read_parameters", "write_parameters", "resolve_files",
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
