@@ -36,7 +36,20 @@ test('Frontend Settings switches between the desktop command, mock and Python co
       await button('Frontend Settings').click()
       await expect(backend).toHaveValue('command')
       await expect(backend.locator('option')).toHaveCount(4)
+      const command = dialog.getByRole('textbox', {
+        name: 'Backend command',
+        exact: true,
+      })
+      const config = dialog.getByRole('textbox', {
+        name: 'Backend configuration file',
+        exact: true,
+      })
+      const savedCommand = await command.inputValue()
+      const savedConfig = await config.inputValue()
+      await command.fill('unfinished')
+      await config.fill('relative.json')
       await backend.selectOption('mock')
+      await expect(command).toBeHidden()
       await dialog.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(
         page.getByRole('group', { name: 'Generate samples', exact: true })
@@ -59,6 +72,12 @@ test('Frontend Settings switches between the desktop command, mock and Python co
       await settings.click()
       await expect(button('Backend Settings')).toHaveCount(0)
       await button('Frontend Settings').click()
+      await backend.selectOption('command')
+      await expect(command).toHaveValue(savedCommand)
+      await expect(config).toHaveValue(savedConfig)
+      // A valid but uncommitted command must not become the next startup default.
+      await command.fill(JSON.stringify([process.execPath, '--version']))
+      await config.fill(info.outputPath('draft.json'))
       await backend.selectOption('remote')
       await page
         .getByLabel('HTTPS exchange URL')
@@ -116,6 +135,9 @@ test('Frontend Settings switches between the desktop command, mock and Python co
       const saved = await readFile(userData + '/frontend.config.json', 'utf8')
       expect(saved).not.toContain(token)
       expect(saved).not.toContain(remote)
+      const preferences = JSON.parse(saved)
+      expect(preferences['Backend command'].value).toBe(savedCommand)
+      expect(preferences['Backend configuration file'].value).toBe(savedConfig)
       await backend.selectOption('command')
       await dialog.getByRole('button', { name: 'Save', exact: true }).click()
       await button('Switch backend').click()

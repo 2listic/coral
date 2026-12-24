@@ -200,7 +200,21 @@ export function registerFrontendSettings(
     input: unknown,
     selected?: BackendConnection
   ): Promise<FrontendSettingsSave> => {
-    const document = migrateNotificationDurations(input)
+    const draft = migrateNotificationDurations(input)
+    // Only the local command editor can change the next desktop launch.
+    // Other connections keep both saved fields, even when switching in one dialog.
+    const document =
+      (selected ?? connection).kind !== 'command' &&
+      draft &&
+      typeof draft === 'object' &&
+      !Array.isArray(draft)
+        ? {
+            ...draft,
+            'Backend command': preferences['Backend command'],
+            'Backend configuration file':
+              preferences['Backend configuration file'],
+          }
+        : draft
     const command = validate(document)
     const { choice, launch } = selected
       ? selectConnection(selected, command)
