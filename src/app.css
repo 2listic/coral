@@ -1,5 +1,7 @@
 :root,
 :root.light {
+  /* Native controls and scrollbars follow the theme. */
+  color-scheme: light;
   --primary-color: white;
   --secondary-color: #e0e0e0;
   --background-color: white;
@@ -34,6 +36,7 @@
 }
 
 :root.dark {
+  color-scheme: dark;
   --primary-color: #1f1f1f;
   --secondary-color: #383838;
   --background-color: black;
@@ -107,4 +110,22 @@ button {
   font-family: inherit;
   font-size: inherit;
   color: var(--ternary-color);
+}
+
+/* Default look of the fields. `:where` has no specificity, so any rule of a component overrides it. */
+:where(
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='color'],
+    [type='file']
+  ),
+  textarea,
+  select
+) {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--background-color);
 }

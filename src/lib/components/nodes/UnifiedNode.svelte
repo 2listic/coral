@@ -1042,7 +1042,7 @@
     {/if}
     {#if fileReferences?.choices.length}
       <select
-        class="nodrag"
+        class="output-choice nodrag"
         aria-label="Insert connected File"
         onchange={(event) => {
           graphHistoryState.checkpoint()

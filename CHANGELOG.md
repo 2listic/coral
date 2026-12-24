@@ -107,6 +107,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### UI/UX
 
+- [#401](https://github.com/2listic/coral/pull/401) In dark mode, text fields, lists and buttons that kept the browser's light background are readable, for example in Reconnect to run and in the run outputs. Scrollbars follow the theme too.
 - [#370](https://github.com/2listic/coral/pull/370) Inside an open group, ports that are not exposed take the theme's handle colour, so they stay visible in dark mode. In the collapsed node palette, tiles are evenly spaced.
 
 - [#320](https://github.com/2listic/coral/pull/320) The dashboard offers unconnected primitive values and other configuration-bound inputs under Exposed inputs.
