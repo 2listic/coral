@@ -13,7 +13,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Documentation and installation
 
-- [#399](https://github.com/2listic/coral/pull/399) Download Debian, macOS and Windows installers from the Coral website, GitHub Actions or the release page. The Python backend is available separately with matching schemas. Each desktop packaging command rebuilds the desktop app first. Packages exclude local environment files, run outputs and unrelated project folders.
+- [#399](https://github.com/2listic/coral/pull/399) Download Debian, macOS and Windows installers from the Coral website, GitHub Actions or the release page. Use **Select backend…** in Frontend Settings to connect a backend directory, including the JavaScript mock. The standalone Python backend includes matching schemas, prepares its environment on first use and offers an optional MCP companion. Each desktop packaging command rebuilds the desktop app first. Packages exclude local environment files, run outputs and unrelated project folders.
 
 - [#312](https://github.com/2listic/coral/pull/312) The C++ backend defaults now use the `coral-cpp` checkout and executable, including the tutorial container launchers.
 

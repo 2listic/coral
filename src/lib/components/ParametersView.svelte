@@ -93,6 +93,8 @@
     hiddenRootEntries?: string[]
     /** Title of the card holding the fields outside any section; none when omitted. */
     rootHeading?: string
+    /** Optional controls for a visible top-level field. */
+    rootFieldAction?: import('svelte').Snippet<[string]>
     /** Failures of the tree, each shown under the entry it concerns. */
     problems?: ConfigurationProblem[]
     /** Paths of empty fields that still need a value, each marked "required". */
@@ -122,6 +124,7 @@
     primitive = false,
     hiddenRootEntries = [],
     rootHeading,
+    rootFieldAction,
     problems = [],
     requiredBlanks = [],
     completeRequiredEntries = false,
@@ -1140,6 +1143,9 @@
           </div>
           {#if problemId}
             {@render problemList(rowProblems, problemId)}
+          {/if}
+          {#if depth === 0 && !readOnly}
+            {@render rootFieldAction?.(key)}
           {/if}
         {:else}
           {@const help = fieldHelp(path, key)}

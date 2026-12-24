@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld('electron', {
     },
   },
   frontendSettings: {
+    selectBackend: () => ipcRenderer.invoke('frontend-settings:select-backend'),
     get: () => ipcRenderer.invoke('frontend-settings:get'),
     mcpStatus: () => ipcRenderer.invoke('frontend-settings:mcp-status'),
     copyMcpConfiguration: () =>

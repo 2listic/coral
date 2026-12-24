@@ -12,39 +12,14 @@ Choose a desktop installer from the [latest GitHub release](https://github.com/2
 
 <DesktopDownloads />
 
-Install the backend separately on the machine that runs your workflows.
+To connect a [backend directory](../platform/reference/backend-integration/#select-a-backend-in-coral), open **Settings → Frontend Settings → Select backend…**, choose the folder containing `bin/` and click **Save**.
 
 ## Python backend only
 
-On Linux or macOS with Python 3.10 or later, look for <a data-backend href="https://github.com/2listic/coral/releases/latest">coral-backend.tar.gz</a> in the release assets. The archive contains the orchestrator and its matching schemas. You can run it without Node.js or Electron.
+Download <a data-backend href="https://github.com/2listic/coral/releases/latest">coral-backend.tar.gz</a> for **Linux or macOS**. If the latest release predates the archive, use the [Coral packages artifacts](https://github.com/2listic/coral/actions/workflows/packages.yml) from a recent build.
 
-Extract the archive in a new directory.
+1. Extract the archive in a new directory. You need Python 3.10 or later with `venv` and pip.
+2. In **Select backend…**, choose the extracted `coral-backend` directory and click **Save**. The first launch downloads dependencies into a private Python environment.
+3. Open **Backend Settings** to configure your programs.
 
-```bash
-tar -xzf coral-backend.tar.gz
-```
-
-If the release has no backend archive, use Git instead to get the backend and schemas from the development branch.
-
-```bash
-git clone --depth 1 --filter=blob:none --no-checkout https://github.com/2listic/coral.git coral-backend
-git -C coral-backend sparse-checkout set --no-cone '/backend/' '/schemas/'
-git -C coral-backend checkout
-```
-
-With either download, create an isolated environment and request the list of available nodes.
-
-```bash
-cd coral-backend
-python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
-echo '{"version":1,"operation":"describe"}' | .venv/bin/python backend/orchestrator exchange
-```
-
-Look for `"id": "orchestrator"` in the reply. To connect a desktop editor on the same machine, copy the JSON array printed by this command into **Frontend Settings → Backend command**.
-
-```bash
-.venv/bin/python -c 'import json, sys, pathlib; print(json.dumps([sys.executable, str(pathlib.Path("backend/orchestrator").resolve())]))'
-```
-
-[Configure execution targets](../platform/reference/python-orchestrator/) · [Connect the desktop editor](../platform/guides/workflow-service/)
+[Run without the desktop](../platform/reference/python-orchestrator/#start-the-standalone-backend) · [Distribute your own backend](../platform/reference/backend-integration/#distribute-a-backend-directory)

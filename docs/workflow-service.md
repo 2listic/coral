@@ -1,5 +1,9 @@
 # Use the workflow service in the desktop editor
 
+Open **Settings → Frontend Settings → Select backend…**. Choose a [backend directory](backend-integration.md#select-a-backend-in-coral) and click **Save** to load its registry. To use the JavaScript mock in a checkout after `npm ci`, choose `test_files/protocol-mock` on Linux or macOS.
+
+## Start with an explicit command
+
 Build the desktop and [prepare your backend profile](../backend/README.md).
 Launch the desktop with an absolute backend command. Set
 `CORAL_CONFIGURATION` when selecting a file for a backend that advertises

@@ -16,6 +16,35 @@ import {
  * @returns {void}
  */
 export function registerIpcHandlers(): void {
+  ipcMain.handle('frontend-settings:select-backend', async (event) => {
+    const parent = BrowserWindow.fromWebContents(event.sender)
+    if (!parent || event.senderFrame !== parent.webContents.mainFrame)
+      throw new Error('Select a backend from the editor.')
+    const { canceled, filePaths } = await dialog.showOpenDialog(parent, {
+      title: 'Select backend directory',
+      properties: ['openDirectory'],
+    })
+    if (canceled || !filePaths[0]) return null
+    const windows = process.platform === 'win32'
+    const launcher = path.join(
+      'bin',
+      windows ? 'coral-backend.exe' : 'coral-backend'
+    )
+    const entry = path.join(filePaths[0], launcher)
+    try {
+      if (!(await fs.promises.stat(entry)).isFile()) throw new Error()
+      await fs.promises.access(
+        entry,
+        windows ? fs.constants.F_OK : fs.constants.X_OK
+      )
+    } catch {
+      throw new Error(
+        `Choose a directory containing an executable ${launcher}.`
+      )
+    }
+    return entry
+  })
+
   /**
    * Shows a native save dialog for a JSON file without writing it.
    * @param defaultPath - Pre-filled file name shown in the dialog.
