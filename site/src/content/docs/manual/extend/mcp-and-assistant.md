@@ -12,11 +12,25 @@ description: Configure standalone and desktop clients, discover actions and revi
 | Backend companion       | Desktop loopback proxy to stdio, or standalone administration over stdio | Inspect or configure a service that provides the relevant operations                              |
 | Integrated AI Assistant | In-process                                                               | Ask for a proposal with the selected Pi profile. See [AI Assistant](/manual/platform/assistant/). |
 
+### Current connections
+
+![Current routes from the desktop and standalone MCP servers to the editor, backend and optional companion.](../../../../assets/mcp-current.svg)
+
+For the open canvas, use the desktop Platform endpoint. The editor supplies
+the active session and backend profile. The integrated assistant uses the
+same editor session in process and works with the HTTP listener turned off.
+
+A client that launches `server.mjs` over stdio chooses one destination.
+Use `--backend` or `--backend-url` to work without the frontend. To attach to
+a running desktop instead, start Coral with `DEALIIX_MCP_SOCKET` set to a
+private socket path and pass that path to `--desktop-socket`.
+
 ## Desktop settings
 
-1. Open **Settings → Frontend Settings**, enable **MCP servers** and save.
+1. Open **Settings → Frontend Settings**, select **Enable MCP servers** and save.
    Coral starts the Platform endpoint on `127.0.0.1` and restores it on the next
-   launch. Both desktop endpoints share **MCP port** (38123 by default).
+   launch. Both desktop endpoints use bearer authentication and share **MCP port**
+   (38123 by default).
 2. **Start backend MCP automatically** discovers the descriptor beside the
    selected backend executable or entry point. To override discovery, set
    **Backend MCP command** to a JSON array starting with an absolute
@@ -100,3 +114,35 @@ shell constructs outside that syntax. The [worked MCP example](/platform/referen
 imports a local pipeline, runs it and compares both output files with Bash.
 
 Watch the [desktop MCP setup](/platform/tutorials/?scope=all#connect-desktop-mcp).
+
+## Proposed single desktop endpoint
+
+[PR #400](https://github.com/2listic/coral/pull/400) proposes the following
+change. Use the [current settings](#desktop-settings) for this edition.
+
+![Proposed routes through one desktop endpoint or a standalone server using a command, HTTP or a desktop socket.](../../../../assets/mcp-proposed.svg)
+
+A fresh desktop would start one authenticated loopback endpoint, `/mcp`,
+by default and respect a saved opt-out. The editor would supply the active
+session and configuration for both workflow and backend tools. Clients
+using `/backend/mcp` would switch to `/mcp`. Coral would no longer launch a
+companion from a descriptor. Standalone clients would keep the three
+connection choices above.
+
+### From a candidate to a registered node
+
+1. Call `describe_service` to read the operations, features and configuration
+   digest from the backend's `describe` response. Try `search_nodes` first
+   to reuse a registered type.
+2. If the backend advertises candidate discovery, call `discover_nodes`
+   with that digest. Pass the returned scope, selected candidate IDs and
+   original digest to `inspect_discovered_nodes`. Review the instructions
+   and compare the complete draft with the active configuration.
+3. When the backend advertises `configure_validation`, use
+   `check_backend_configuration` with `validate_only: true`. This asks the
+   backend to check the draft without saving it. The proposal includes
+   this check in the protocol mock.
+4. After approval, pass the draft, original digest and any desktop
+   configuration revision to `apply_backend_configuration`. This calls
+   `configure`. Use the type IDs in the refreshed registry to add nodes.
+   If the profile changed during review, start again with `describe_service`.

@@ -59,7 +59,7 @@ try {
         const logo = document.querySelector('img.manual-logo')
         if (!logo)
           throw new Error('The printable manual is missing the Coral logo.')
-        const images = [logo, ...figures]
+        const images = [...document.images]
         for (const img of images) img.loading = 'eager'
         await Promise.all(images.map((img) => img.decode()))
         await document.fonts.ready

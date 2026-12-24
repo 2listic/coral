@@ -30,6 +30,8 @@ Check the exchange envelopes against `execution-service.schema.json`, the discov
 
 For automatic [backend MCP discovery](/manual/extend/mcp-and-assistant/#desktop-settings), place `<program>.mcp.json` beside the program, retaining its filename extension. A `stdio` descriptor resolves the companion executable relative to that descriptor. A service that supports `configure` can instead select `configuration-admin` to use the bundled administration server.
 
+The [single-endpoint proposal](/manual/extend/mcp-and-assistant/#proposed-single-desktop-endpoint) separates the search for new node types from the current registry. It would let backends offer candidates through the workflow protocol without shipping an MCP companion.
+
 Test the installed command from outside the source tree to catch dependencies on the build directory. In editions with directory selection, follow **Build a backend**, **Distribute a backend directory** and **Select a backend in Coral** in the [backend integration guide](/platform/reference/backend-integration/). On Linux and macOS, a checkout with the mock launcher lets you try the selector after `npm ci`. Choose `test_files/protocol-mock` and save.
 
 ## Check compatibility before shipping
