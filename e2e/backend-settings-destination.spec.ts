@@ -1,6 +1,8 @@
+import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
+import { manualSnapshot } from './tutorials/manual-snapshot'
 
 const cases = [
   {
@@ -26,6 +28,7 @@ for (const { withFile, destination, label } of cases) {
     const network = info.outputPath('workflow.json')
     const xdg = info.outputPath('configuration')
     const implicitFile = resolve(xdg, 'dealiix/orchestrator.json')
+    const showSshHost = withFile && destination === 'workflow'
     const leaf = (value: string) => ({
       value,
       default_value: value,
@@ -41,7 +44,17 @@ for (const { withFile, destination, label } of cases) {
         configuration: {
           runs_directory: leaf(info.outputPath('runs')),
           max_parallel_stages: leaf('2'),
-          Hosts: {},
+          Hosts: showSshHost
+            ? {
+                'slurm-container': {
+                  address: leaf('localhost'),
+                  workdir: leaf('/app/shared-data'),
+                  rundir: leaf('/app/shared-data/runs'),
+                  scheduler: leaf('slurm'),
+                  ssh: { user: leaf('root'), port: leaf('2222') },
+                },
+              }
+            : {},
           Executables: {},
           Parameters: { Parameters: {} },
         },
@@ -64,8 +77,8 @@ for (const { withFile, destination, label } of cases) {
         ELECTRON_USERDATA: info.outputPath('userdata'),
         XDG_CONFIG_HOME: xdg,
         XDG_STATE_HOME: info.outputPath('state'),
-        DEALIIX_CONFIGURATION: withFile ? profile : '',
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_CONFIGURATION: withFile ? profile : '',
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           resolve('backend/orchestrator'),
         ]),
       },
@@ -104,10 +117,34 @@ for (const { withFile, destination, label } of cases) {
       await expect(
         settings.getByRole('button', { name: 'Save to backend settings' })
       ).toHaveCount(withFile ? 1 : 0)
+      if (showSshHost) {
+        const hostSummary = settings
+          .locator('summary')
+          .filter({ hasText: /^slurm-container/ })
+        await hostSummary.locator('span').first().click()
+        const host = hostSummary.locator('..')
+        await host
+          .locator('summary')
+          .filter({ hasText: /^ssh/ })
+          .locator('span')
+          .first()
+          .click()
+        await expect(host.getByLabel('address', { exact: true })).toHaveValue(
+          'localhost'
+        )
+        const port = host.getByLabel('port', { exact: true })
+        await expect(port).toHaveValue('2222')
+        await port.scrollIntoViewIfNeeded()
+        await manualSnapshot(page, 'remote-setup-ssh-host', host)
+      }
       await settings
         .getByLabel('max_parallel_stages', { exact: true })
         .fill('3')
       const check = settings.getByRole('button', { name: 'Check', exact: true })
+      const clip = tutorial(`save-backend-${destination}`)
+      await clip.step(page, 'Check the changes before saving.', {
+        target: check,
+      })
       const before = await readFile(profile, 'utf8')
       await check.click()
       await expect(
@@ -117,8 +154,20 @@ for (const { withFile, destination, label } of cases) {
       expect(await readFile(profile, 'utf8')).toBe(before)
       const button =
         destination === 'file' ? 'Save to backend settings' : 'Save to workflow'
-      await settings.getByRole('button', { name: button, exact: true }).click()
+      const save = settings.getByRole('button', { name: button, exact: true })
+      await clip.step(page, `Choose ${button} as the destination.`, {
+        target: save,
+      })
+      await save.click()
       await expect(settings).toBeHidden()
+
+      await clip.step(
+        page,
+        destination === 'file'
+          ? 'The selected backend settings file is updated.'
+          : 'The profile is attached to the workflow.'
+      )
+      await clip.finish()
 
       const saved = () => readFile(network, 'utf8').then(JSON.parse)
       if (destination === 'file') {
@@ -162,8 +211,8 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: xdg,
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },
@@ -277,8 +326,8 @@ test('explains each field from the backend schema', async ({}, info) => {
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },
@@ -392,8 +441,8 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },
@@ -465,8 +514,8 @@ test('marks the required fields and adds the fields a choice requires', async ({
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },

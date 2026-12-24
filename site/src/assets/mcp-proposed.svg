@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="178" viewBox="0 0 620 178" role="img" aria-labelledby="title desc">
+  <title id="title">Proposed MCP connections in PR 400</title>
+  <desc id="desc">One desktop endpoint uses the editor session for workflow and backend tools. A standalone client can contact a backend directly or use a desktop socket.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="#425969" d="M0 0 6 3 0 6Z"/></marker>
+    <style>
+      text { font: 14px Arial, sans-serif; fill: #193444; text-anchor: middle }
+      .heading { font-size: 15px; font-weight: bold }
+      .route { fill: none; stroke: #425969; stroke-width: 2; marker-end: url(#arrow) }
+      .server { fill: #e8f1ff; stroke: #436ba2 }
+      .editor { fill: #fff1e2; stroke: #af5724 }
+      .service { fill: #e1f4ef; stroke: #267865 }
+    </style>
+  </defs>
+  <rect width="620" height="178" rx="8" fill="#fff"/>
+  <text class="heading" x="100" y="24">MCP entry point</text>
+  <text class="heading" x="310" y="24">Request path</text>
+  <text class="heading" x="520" y="24">Destination</text>
+  <rect class="server" x="10" y="38" width="180" height="54" rx="7"/>
+  <text class="heading" x="100" y="60">Desktop /mcp</text>
+  <text x="100" y="79">On by default</text>
+  <path class="route" d="M190 65H219"/>
+  <rect class="editor" x="220" y="38" width="180" height="54" rx="7"/>
+  <text class="heading" x="310" y="60">Editor session</text>
+  <text x="310" y="79">Canvas and profile</text>
+  <path class="route" d="M400 65H429"/>
+  <rect class="service" x="430" y="38" width="180" height="54" rx="7"/>
+  <text class="heading" x="520" y="60">Active backend</text>
+  <text x="520" y="79">Advertised operations</text>
+  <rect class="server" x="10" y="108" width="180" height="54" rx="7"/>
+  <text class="heading" x="100" y="130">server.mjs</text>
+  <text x="100" y="149">Standalone over stdio</text>
+  <path class="route" d="M190 122H310V93"/>
+  <text x="254" y="116">Socket</text>
+  <path class="route" d="M190 148H429"/>
+  <text x="310" y="143">Command or HTTP</text>
+  <rect class="service" x="430" y="108" width="180" height="54" rx="7"/>
+  <text class="heading" x="520" y="130">Explicit backend</text>
+  <text x="520" y="149">No editor required</text>
+</svg>

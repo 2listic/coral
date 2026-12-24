@@ -35,8 +35,8 @@ test('a new workflow detaches from its source and offers to save before running'
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/protocol-mock/backend.cjs'),
       ]),

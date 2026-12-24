@@ -55,8 +55,8 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/dashboard-preview/backend.cjs'),
         info.outputPath('runs'),
@@ -327,8 +327,8 @@ test('opens artifact previews and controls inline MP4 playback', async ({}, info
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/dashboard-preview/backend.cjs'),
         info.outputPath('runs'),
@@ -466,8 +466,8 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/dashboard-preview/backend.cjs'),
         runs,
@@ -1166,8 +1166,8 @@ test('opens a linked dashboard view with a prepared MP4 before any run', async (
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/dashboard-preview/backend.cjs'),
         info.outputPath('runs'),

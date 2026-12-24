@@ -1,3 +1,4 @@
+import { manualSnapshot } from './tutorials/manual-snapshot'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
@@ -33,8 +34,8 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/protocol-mock/backend.cjs'),
       ]),
@@ -99,6 +100,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(panel.getByRole('status')).toContainText('succeeded', {
       timeout: 30000,
     })
+    await manualSnapshot(page, 'dashboard-run-succeeded', panel)
     const runId = await panel.locator('code').innerText()
     const record = JSON.parse(
       await readFile(profile + '.runs/' + runId + '.json', 'utf8')

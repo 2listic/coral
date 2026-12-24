@@ -31,8 +31,8 @@ try {
       ELECTRON_USERDATA: join(workspace, 'profile'),
       XDG_CONFIG_HOME: join(workspace, 'config'),
       XDG_STATE_HOME: join(workspace, 'state'),
-      DEALIIX_MCP_SOCKET: socket,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_MCP_SOCKET: socket,
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         join(root, 'test_files/protocol-mock/backend.cjs'),
       ]),
@@ -153,8 +153,9 @@ try {
     .getByRole('button', { name: 'Result details', exact: true })
     .click()
   await page
-    .locator('[aria-current="page"]')
-    .getByText('Result details')
+    .getByRole('navigation', { name: 'Dashboard path' })
+    .locator('[aria-current="location"]')
+    .filter({ hasText: /^Result details$/ })
     .waitFor()
   assert.equal(
     canvas.document.extensions['dealiix.dashboard.v1'].views.dashboard.panels[0]

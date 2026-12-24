@@ -1,0 +1,103 @@
+{
+  "sections": [
+    {
+      "id": "start",
+      "label": "Start here",
+      "chapters": ["manual"]
+    },
+    {
+      "id": "platform",
+      "label": "Coral Platform",
+      "chapters": [
+        "manual/platform/setup",
+        "manual/platform/configuration",
+        "manual/workflow-canvas",
+        "manual/platform/reuse",
+        "manual/platform/runs",
+        "manual/platform/dashboards",
+        "manual/platform/results-and-sharing",
+        "manual/platform/assistant"
+      ]
+    },
+    {
+      "id": "coral-backend",
+      "label": "Coral execution backend",
+      "chapters": [
+        "manual/backend/thermal-dashboard",
+        "manual/backend/profiles",
+        "manual/backend/files-and-parameters",
+        "manual/backend/execution",
+        "manual/backend/remote-and-hpc",
+        "manual/backend/scientific-workflows"
+      ]
+    },
+    {
+      "id": "components",
+      "label": "Companion components",
+      "chapters": [
+        "manual/components/cpp",
+        "manual/components/python",
+        "manual/components/visualizer",
+        "manual/components/remote-server"
+      ]
+    },
+    {
+      "id": "integration",
+      "label": "Integration and development",
+      "chapters": [
+        "manual/extend/backend-contract",
+        "manual/extend/mcp-and-assistant",
+        "manual/extend/action-reference",
+        "manual/extend/contributing"
+      ]
+    },
+    {
+      "id": "reference",
+      "label": "Support and reference",
+      "chapters": [
+        "manual/reference/troubleshooting",
+        "manual/reference/glossary",
+        "manual/reference/formats",
+        "manual/reference/frontend-settings",
+        "manual/reference/orchestrator-settings"
+      ]
+    }
+  ],
+  "snapshots": [
+    {
+      "id": "nodes-panel-pinned",
+      "spec": "e2e/nodes-panel.spec.ts",
+      "test": "shows, pins and collapses the Nodes panel"
+    },
+    {
+      "id": "connected-ports",
+      "spec": "e2e/connect.spec.ts",
+      "test": "connecting an output handle to a compatible input handle creates an edge"
+    },
+    {
+      "id": "unified-node-overload",
+      "spec": "e2e/overload-families.spec.ts",
+      "test": "choosing a variant on one family narrows the family connected to it"
+    },
+    {
+      "id": "unified-node-passthrough",
+      "spec": "e2e/overload-families.spec.ts",
+      "test": "choosing a variant on one family narrows the family connected to it"
+    },
+    {
+      "id": "remote-setup-ssh-host",
+      "spec": "e2e/backend-settings-destination.spec.ts",
+      "test": "Save to workflow with an external profile available"
+    },
+    {
+      "id": "thermal-dashboard",
+      "spec": "e2e/dashboard-file-input.spec.ts",
+      "test": "thermal inspection compares files and detection settings"
+    },
+    {
+      "id": "dashboard-run-succeeded",
+      "spec": "e2e/workflow-dashboard.spec.ts",
+      "test": "runs a draft from exposed inputs and keeps the prepared workflow defaults"
+    }
+  ]
+}

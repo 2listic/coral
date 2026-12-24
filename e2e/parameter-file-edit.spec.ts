@@ -94,10 +94,10 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     env: {
       ...process.env,
       E2E_TEST: '1',
-      DEALIIX_MCP_SOCKET: socket,
+      CORAL_MCP_SOCKET: socket,
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/protocol-mock/backend.cjs'),
       ]),

@@ -23,7 +23,7 @@ From the Coral checkout, initialize the submodules and build [coral-cpp](https:/
 ```bash
 git submodule update --init --recursive coral-cpp
 cmake -S coral-cpp -B coral-cpp/build -DCMAKE_BUILD_TYPE=Release
-cmake --build coral/build -j4
+cmake --build coral-cpp/build -j4
 ```
 
 After the build you should have:

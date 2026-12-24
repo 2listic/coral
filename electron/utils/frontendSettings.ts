@@ -11,24 +11,14 @@ import type {
 import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
 import { readShortcuts, shortcutConflict } from '../../src/lib/shortcuts.js'
 import store from './storage.js'
+import { frontendDefaults } from './frontendDefaults.js'
+import { launchSetting } from './launchEnv.js'
 import { desktopMcpSettings } from './managedMcp.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import {
   registerWorkflowService,
   type BackendLaunch,
 } from './workflowService.js'
-
-const leaf = (
-  value: string,
-  documentation: string,
-  pattern = '[Anything]'
-): ParameterLeaf => ({
-  value,
-  default_value: value,
-  documentation,
-  pattern,
-  pattern_description: pattern,
-})
 
 function backendLaunch(
   commandValue: string,
@@ -75,89 +65,13 @@ export function registerFrontendSettings(
   const path = join(app.getPath('userData'), 'frontend.config.json')
   const preset = store.get('settings')
   const previousTheme = store.get('colorMode')
-  const defaults: FrontendPreferences = {
-    'Backend command': leaf(
-      process.env.DEALIIX_BACKEND_COMMAND ?? '',
-      'JSON array of executable and arguments. The first entry must be an absolute path.'
-    ),
-    'Backend configuration file': leaf(
-      process.env.DEALIIX_CONFIGURATION ?? '',
-      'Optional absolute file path. Used if the backend advertises configuration-file support.'
-    ),
-    'Enable MCP servers': {
-      ...leaf(
-        'false',
-        'Allow local MCP clients to edit and run workflows through the desktop.',
-        '[Bool]'
-      ),
-      value: 'false',
-    },
-    'Start backend MCP automatically': {
-      ...leaf(
-        'true',
-        "Start the selected backend's MCP server when its descriptor or command is available.",
-        '[Bool]'
-      ),
-      value: 'true',
-    },
-    'MCP port': leaf(
-      '38123',
-      'Local port shared by the Platform and backend MCP endpoints.',
-      '[Integer range 1...65535 (inclusive)]'
-    ),
-    'Backend MCP command': leaf(
-      '',
-      'Optional JSON array of executable and arguments. Blank discovers a server from the selected backend.'
-    ),
-    'Workflow directory': leaf(
-      '',
-      'Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.'
-    ),
-    'Success notification duration (ms)': leaf(
-      '',
-      'Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
-    ),
-    'Error notification duration (ms)': leaf(
-      '',
-      'Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.'
-    ),
-    'Preview refresh interval': leaf(
-      '1000',
-      'Milliseconds between checks for a new revision of a visible dashboard preview.',
-      '[Integer range 100...60000]'
-    ),
-    'Activity animation': {
-      ...leaf(
-        'pulse',
-        'Animation for running nodes and palette discovery.',
-        '[Selection pulse|spin ]'
-      ),
-      value: 'pulse',
-    },
-    Theme: {
-      ...leaf(
-        'auto',
-        'Follow the system appearance with auto.',
-        '[Selection auto|light|dark ]'
-      ),
-      value:
-        previousTheme === 'light' || previousTheme === 'dark'
-          ? previousTheme
-          : 'auto',
-    },
-    'VTK visualizer URL': leaf(
-      preset?.urlVisualizer ?? '',
-      'HTTP(S) endpoint for the VTK visualizer.'
-    ),
-    'Project server URL': leaf(
-      preset?.urlRemoteServer ?? '',
-      'HTTP(S) endpoint for login and shared projects.'
-    ),
-    'Pi profile directory': leaf(
-      '',
-      'Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.'
-    ),
-  }
+  const defaults = frontendDefaults({
+    backendCommand: launchSetting('BACKEND_COMMAND'),
+    configurationFile: launchSetting('CONFIGURATION'),
+    previousTheme,
+    visualizerUrl: preset?.urlVisualizer,
+    projectServerUrl: preset?.urlRemoteServer,
+  })
   const ajv = new Ajv2020({ strictTypes: false })
   const schema = (name: string) =>
     JSON.parse(readFileSync(join(appPath, 'schemas', name), 'utf8'))
@@ -179,9 +93,10 @@ export function registerFrontendSettings(
       if (Object.hasOwn(updated, name)) continue
 
       const seconds = (previous as Partial<ParameterLeaf> | null)?.value
-      const value = typeof seconds === 'string' && seconds !== ''
-        ? String(Number(seconds) * 1000)
-        : seconds
+      const value =
+        typeof seconds === 'string' && seconds !== ''
+          ? String(Number(seconds) * 1000)
+          : seconds
       updated[name] = { ...defaults[name], value }
     }
     return updated

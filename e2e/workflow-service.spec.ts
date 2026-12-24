@@ -1,4 +1,5 @@
 import { simulateDragToCanvas } from './helpers'
+import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -118,8 +119,8 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile,
     },
   })
   try {
@@ -320,6 +321,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
 
 test('Backend Settings validates imports and renames declared sections with their references', async ({}, info) => {
   const helper = info.outputPath('backend.cjs')
+  const clip = tutorial('register-executable')
   const profile = info.outputPath('backend.config.json')
   const incompatible = info.outputPath('incompatible.json')
   const compatible = info.outputPath('compatible.json')
@@ -492,8 +494,8 @@ test('Backend Settings validates imports and renames declared sections with thei
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile,
     },
   })
   try {
@@ -509,10 +511,16 @@ test('Backend Settings validates imports and renames declared sections with thei
         exact: false,
       })
     ).toBeVisible()
+    await clip.pinNodesPanel(page)
     await page.getByTitle('Settings', { exact: true }).click()
-    await page
-      .getByRole('button', { name: 'Backend Settings', exact: true })
-      .click()
+    const menuItem = page.getByRole('button', {
+      name: 'Backend Settings',
+      exact: true,
+    })
+    await clip.step(page, 'Choose Settings, then Backend Settings.', {
+      target: menuItem,
+    })
+    await menuItem.click()
     const backendSettings = page.locator('#settings-modal')
     await app.evaluate(
       ({ dialog }, paths) => {
@@ -675,10 +683,16 @@ test('Backend Settings validates imports and renames declared sections with thei
       exact: true,
     })
     await expect(executables.locator('option')).toHaveText(['+', 'Executable'])
+    await clip.step(page, 'Under Executables, choose + → Executable.', {
+      target: executables,
+    })
     await executables.selectOption({ label: 'Executable' })
     await backendSettings
       .getByRole('textbox', { name: 'Section name', exact: true })
       .fill('local_solver')
+    await clip.step(page, 'Name the new executable section and click Add.', {
+      target: add,
+    })
     await add.click()
     const summary = backendSettings
       .locator('summary')
@@ -743,7 +757,11 @@ test('Backend Settings validates imports and renames declared sections with thei
     await binary.press('Tab')
     await nodeId.fill('LocalSolver')
     await nodeId.press('Tab')
-
+    if (clip.enabled) await nodeId.scrollIntoViewIfNeeded()
+    await clip.step(page, 'Set target, binary and node_id, then save.', {
+      target: nodeId,
+      seconds: 3,
+    })
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
@@ -756,6 +774,8 @@ test('Backend Settings validates imports and renames declared sections with thei
       node_id: { value: 'LocalSolver' },
       timeout: { value: '0' },
     })
+    await clip.step(page, 'The executable configuration has been saved.')
+    await clip.finish()
     delete saved.Executables.local_solver
     expect({ configuration: saved, backend }).toEqual({
       backend: { id: 'independent' },

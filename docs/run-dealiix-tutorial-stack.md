@@ -6,7 +6,7 @@ The [dealii-X tutorial stack](https://github.com/dealii-X/dealii-X/blob/main/doc
 | ------------------ | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `coral-ssh-slurm`  | `ghcr.io/dealii-x/dealii-x`        | Slurm and an SSH server, on the [ImmersX](https://github.com/luca-heltai/immersx) image: coral-cpp, the ImmersX plugins, and the coral-cpp deal.II backend |
 | `coral-visualizer` | `ghcr.io/2listic/coral-visualizer` | the VTK visualizer                                                                                                                              |
-| `dealiix-platform` | `ghcr.io/2listic/dealiix-platform` | Coral, in the browser through noVNC                                                                                                     |
+| Coral Desktop | [Image selected by the stack](https://github.com/dealii-X/dealii-X/blob/main/compose.yaml) | Coral in a browser through noVNC |
 
 ImmersX reads parameter files through its "Initialize parameters" node, so use this stack to run graphs with parameter-file nodes end to end. Use it with the platform in the browser, or with the desktop app run from this repository. To test changes to coral-cpp from the `coral-cpp/` submodule, use [this repository's stack](run-coral-docker.md) instead, which builds coral-cpp inside its container.
 
@@ -22,14 +22,14 @@ cd dealii-X
 
 `tutorial-init.sh` creates the SSH key pair in `.dealiix-tutorial/ssh/` and the `.dealiix-tutorial/shared-data/` folder. The commands below run from the dealii-X folder.
 
-## The platform in the browser
+## Coral in the browser
 
 ```bash
 docker compose pull
 docker compose up -d --no-build
 ```
 
-Open <http://localhost:6080>. The platform image starts with the stack's settings, so **Save & Sync Execution** works without editing Settings, and the examples are in `/opt/dealiix/immersx/coral/examples`. The full description, including release versions, is in dealii-X's [doc/tutorial-containers.md](https://github.com/dealii-X/dealii-X/blob/main/doc/tutorial-containers.md).
+Open <http://localhost:6080>. Coral starts with the stack's settings, so you can validate a bundled graph without editing Settings, and the examples are in `/opt/dealiix/immersx/coral/examples`. The full description, including release versions, is in dealii-X's [doc/tutorial-containers.md](https://github.com/dealii-X/dealii-X/blob/main/doc/tutorial-containers.md).
 
 ## The desktop app on the stack's backend
 
@@ -101,20 +101,21 @@ Two graphs in this repository's [examples/graphs/](../examples/graphs/) already 
 
 ## Other versions of the images
 
-Each image is selected by a variable, `main` by default:
+Run `docker compose config --images` in the dealii-X checkout to see the exact images and tags.
+The [Compose file](https://github.com/dealii-X/dealii-X/blob/main/compose.yaml) lists the Coral Desktop image and its tag variable under the service that publishes port `6080`. Each tag defaults to `main`.
 
 | Service            | Variable               | Published tags                             |
 | ------------------ | ---------------------- | ------------------------------------------ |
 | `coral-ssh-slurm`  | `DEALIIX_TAG`          | `main`, `vX.Y.Z`, `latest`                 |
 | (its ImmersX base) | `IMMERSX_TAG`          | `main`, `vX.Y.Z`, `latest`, `sha-<commit>` |
 | `coral-visualizer` | `CORAL_VISUALIZER_TAG` | `main`, `vX.Y.Z`, `latest`, `sha-<commit>` |
-| `dealiix-platform` | `DEALIIX_PLATFORM_TAG` | `main`, `vX.Y.Z`, `latest`                 |
+| Coral Desktop | See the Compose file above | `main`, `vX.Y.Z`, `latest` |
 
 `sha-<commit>` exists for commits on the default branch. Set the variables in the dealii-X `.env` file, or in front of each `docker compose` command, and keep the same values for every command.
 
 Branches and pull requests are not published: build their images locally under a `local` tag, then select it.
 
-- **Coral**, from this repository: `docker build -f docker/platform.Dockerfile -t ghcr.io/2listic/dealiix-platform:local .`, then `DEALIIX_PLATFORM_TAG=local`.
+- **Coral Desktop**. From the Coral checkout run `docker build -f docker/platform.Dockerfile -t coral-desktop:local .`. In the dealii-X checkout set the desktop service’s `image` to `coral-desktop:local` in `compose.override.yaml`. Keep the service name from your checkout and verify the tag with `docker compose config --images`.
 - **Visualizer**, from a coral-visualizer clone: `docker build -t ghcr.io/2listic/coral-visualizer:local .`, then `CORAL_VISUALIZER_TAG=local`.
 - **ImmersX**, from an ImmersX clone: `docker build -t ghcr.io/luca-heltai/immersx:local .`, then, in dealii-X, rebuild the backend on it:
 
@@ -129,9 +130,9 @@ With a `local` tag, leave out `--pull` on `docker compose build` and do not `doc
 
 ## Troubleshooting
 
-### The platform cannot reach the backend or the visualizer
+### Coral cannot reach the backend or the visualizer
 
-**Save & Sync Execution** fails with `Timed out while waiting for handshake`, or the visualizer window stays empty. On some hosts Docker keeps a firewall rule for each container of a removed network, which blocks a new container that gets the same address. List these rules:
+Backend discovery fails with `Timed out while waiting for handshake`, or the visualizer window stays empty. On some hosts Docker keeps a firewall rule for each container of a removed network, which blocks a new container that gets the same address. List these rules:
 
 ```bash
 sudo iptables -t raw -S PREROUTING | grep -E '! -i br-[0-9a-f]+ -j DROP$'

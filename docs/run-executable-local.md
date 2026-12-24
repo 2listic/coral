@@ -1,8 +1,8 @@
 # Run a Custom Executable Locally (no Docker, no SSH)
 
-This approach uses the **local + executable** execution mode with any deal.II-based program that follows the DealiiX executable contract. Serial and single-host MPI runs are supported; MPI uses `mpirun`.
+This approach uses the **local + executable** execution mode with any deal.II-based program that follows the Coral executable contract. Serial and single-host MPI runs are supported; MPI uses `mpirun`.
 
-The contract is simple: when called with a parameters file path that **does not exist**, the binary writes a template with all parameters and exits. When the file **exists**, it reads it and runs the simulation. DealiiX accepts either JSON (`.json`) or deal.II-style text parameters (`.prm`) and translates between the two formats internally.
+The contract is simple: when called with a parameters file path that **does not exist**, the binary writes a template with all parameters and exits. When the file **exists**, it reads it and runs the simulation. Coral accepts either JSON (`.json`) or deal.II-style text parameters (`.prm`) and translates between the two formats internally.
 
 ## Example: deal.II step-70 (Stokes immersed boundary)
 
@@ -22,7 +22,7 @@ cmake --build build -j4
 
 ### Dimension suffix convention
 
-step-70 (and DealiiX-compatible executables in general) pick up the spatial dimension from a numeric suffix on the parameters file name. For example:
+The step-70 executable reads the spatial dimension from a numeric suffix on the parameters file name. For example:
 
 | File name                                 | Dimension      |
 | ----------------------------------------- | -------------- |

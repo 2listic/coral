@@ -1,5 +1,6 @@
 import fs from 'fs'
 import store from './storage.js'
+import { launchSetting } from './launchEnv.js'
 import {
   applySuppliedSettings,
   buildSuppliedSettings,
@@ -10,7 +11,8 @@ import { isValidAppSettings } from '../../src/lib/types/settingsTypes.js'
 
 /**
  * Brings the stored settings up to date with the ones the app supplies (the
- * defaults, overlaid with the preset file named by `DEALIIX_SETTINGS_PRESET`),
+ * defaults, overlaid with the preset file named by `CORAL_SETTINGS_PRESET`, or the earlier
+ * `DEALIIX_SETTINGS_PRESET`),
  * keeping what the user changed, and records the supplied settings for the
  * next launch.
  * The frontend preference loader uses the stored server and visualizer URLs.
@@ -19,7 +21,7 @@ import { isValidAppSettings } from '../../src/lib/types/settingsTypes.js'
  * @returns Nothing; the result is written to the electron store.
  */
 export function applyStartupSettings(): void {
-  const preset = readPreset(process.env.DEALIIX_SETTINGS_PRESET)
+  const preset = readPreset(launchSetting('SETTINGS_PRESET'))
   const stored = store.get('settings')
   if (stored !== undefined && !isValidAppSettings(stored)) {
     console.warn('Stored settings have an unknown shape; preset not applied')

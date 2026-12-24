@@ -1,0 +1,106 @@
+---
+title: Create a video tutorial
+description: Record, review, and add a Playwright walkthrough to the documentation.
+---
+
+The [video tutorials](../../platform/tutorials/) record continuous video from Playwright end-to-end tests. Each clip starts at its first caption and ends at `clip.finish()`. Pointer movements and clicks appear during the recording. FFmpeg encodes the WebM and extracts a poster. Ordinary test runs skip tutorial capture.
+
+## Record from the command line
+
+From the repository root, with the dependencies installed, run:
+
+```sh
+./start_recording.sh "Backend setup" "Backend profiles" "Open Frontend Settings"
+```
+
+Perform the actions in the Electron test window. The recorder highlights supported controls on replay and records where nodes are dropped when you drag them from the Nodes panel to the canvas. To supply a caption for the next action, type it in the terminal and press Enter. Press **Alt+Shift+S** in Electron, or Enter on an empty line in the terminal, to finish.
+
+For a new title, the command writes an editable test under `e2e/`, adds it to the catalog, and runs it to generate the WebM. Review the locators and add assertions for the intended outcome. For an existing title, the command saves a draft under `test-results/tutorial-drafts/` for you to review and copy into the existing test.
+
+Use `--no-build` with a current desktop build and `--source-only` to skip automatic replay. For native dialogs and gestures that need an explicit fixture or helper, edit the generated test before replaying it.
+
+## 1. Pick a test and an area
+
+Run the commands below from the platform repository root. You need Node.js 24, the root and site dependencies, and FFprobe and FFmpeg with VP9 and WebP support.
+
+```sh
+npm ci
+npm ci --prefix site
+npx playwright install ffmpeg
+```
+
+Find a matching test under `e2e/`. Use the test's isolated profile and fixtures. Pick an existing `area` and `section` in `site/src/data/video-tutorials.json`, or add a new pair there if the topic needs one.
+
+## 2. Add capture steps to the test
+
+Import `tutorial` from `./tutorials/capture` and create the capture inside the test. Give each visible action a short caption and use a locator for the highlighted control. Keep the existing assertions and finish recording after the action succeeds.
+
+```ts
+const clip = tutorial('my-workflow-action')
+await clip.pinNodesPanel(page)
+
+const action = page.getByRole('button', { name: 'Action', exact: true })
+await clip.step(page, 'Choose Action.', { target: action, seconds: 2 })
+await action.click()
+
+await expect(page.getByText('Finished', { exact: true })).toBeVisible()
+await clip.step(page, 'The action is complete.')
+await clip.finish()
+```
+
+Use `clip.dragNodeToCanvas(page, caption, tile)` to show a node moving from the Nodes panel to the canvas. During capture it replays the pointer movement and moves the label with the pointer. You can pass a fourth argument such as `{ x: 0.6, y: 0.4 }` to position the drop relative to the canvas.
+
+Use `clip.frameNodes(canvas, firstNode, secondNode)` when the viewer needs to see both nodes. Adjust the graph fixture or the camera before capturing the interaction. The check compares the full node rectangles with the canvas bounds.
+
+## 3. Add it to the catalog
+
+Add an object to `site/src/data/video-tutorials.json` with these fields.
+
+| Field         | Example                                                     |
+| ------------- | ----------------------------------------------------------- |
+| `id`          | `my-workflow-action`, the ID passed to `tutorial()`         |
+| `title`       | `Edit a workflow action`                                    |
+| `description` | One sentence explaining how to perform the action           |
+| `area`        | `Workflow editor`                                           |
+| `section`     | `Canvas`                                                    |
+| `spec`        | `my-workflow` for `e2e/my-workflow.spec.ts`                 |
+| `firstSteps`  | `true` for introductory clips                               |
+| `test`        | The exact title from the Playwright `test(...)` declaration |
+
+The catalog order gives the viewing order. **First steps** shows entries marked with `firstSteps`. The gallery derives the navigation from `area` and `section`. The text filter searches titles, descriptions, and topic names within the selected area.
+
+## 4. Generate and review the clip
+
+```sh
+npm run tutorials:record -- my-workflow-action
+npm run dev --prefix site
+```
+
+Open `/coral/platform/tutorials/` at the local address Astro prints. Select the area and subsection, play the clip, and check that the full nodes, control highlights, and final result are visible.
+
+Use `--no-build` when the desktop build is current. Use `--render-only` to encode existing captures from `test-results/video-tutorials/`. Running the command without a tutorial ID records the entire catalog. Raw recordings and rendered clips stay outside Git.
+
+For live editing, run the focused test in the Playwright Inspector.
+
+```sh
+CORAL_TUTORIAL_DIR="$PWD/test-results/video-tutorials" \
+CORAL_TUTORIAL_INTERACTIVE=1 \
+npx playwright test e2e/my-workflow.spec.ts --debug \
+  --output test-results/video-tutorials/my-workflow-action
+```
+
+Edit the test or fixture and rerun it. When the recording looks right, use `npm run tutorials:record -- my-workflow-action --render-only`.
+
+### Capture the Visualizer
+
+Set `CORAL_TUTORIAL_VISUALIZER_URL` to a test Visualizer and `CORAL_TUTORIAL_VTK_FILE` to a VTU path relative to its data directory. Use an isolated Visualizer session because opening the result adds a reader to its pipeline. Install Chromium with `npx playwright install chromium` before recording this optional final shot.
+
+### Generate an artifact on GitHub
+
+Run **Video tutorial preview** from the Actions tab. Leave the tutorial ID blank to record the full catalog, or enter one ID to review a specific change. The workflow uploads the built documentation with the generated recordings.
+
+## Know what a recording shares with the regression test
+
+A tutorial is a regular end-to-end test with `clip.*` calls. In ordinary runs those calls do nothing. While recording (`clip.enabled`), some tests also change the layout so the clip is readable, for example a different node position or a larger window. The recorded flow is therefore close to the tested flow but not identical. Keep every assertion outside a `clip.enabled` branch, and keep the fixture shared by several tests free of layout changes that only a clip needs.
+
+`./start_recording.sh` uses Playwright's private recorder method `_enableRecorder`. Run `npx playwright test e2e/tutorial-recorder.spec.ts` after building the app. It clicks Settings in Electron and checks the generated Playwright action. If the bridge changes, update `site/scripts/start-recording.mjs` before upgrading Playwright.

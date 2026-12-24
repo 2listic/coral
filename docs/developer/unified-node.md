@@ -2,6 +2,8 @@
 
 [UnifiedNode.svelte](../../src/lib/components/nodes/UnifiedNode.svelte) draws every node of the graph canvas except pipeline stages: concrete registry entries, literals, parameter-file nodes, subnetworks and overload families. Its border colour comes from the node type (`nodeColors` in [nodeTypes.ts](../../src/lib/types/nodeTypes.ts)), or `PARAMETER_FILE_COLOR` for a parameter-file node.
 
+<!-- github-only -->
+
 ```
 ┌──────────────────────────────────────────────┐
 │ ID 13        Weak term          [✎][ⓘ][🗑]   │  header: name, buttons
@@ -16,6 +18,10 @@
 │  [ value ]                                   │  literals only
 └──────────────────────────────────────────────┘
 ```
+
+<!-- /github-only -->
+
+<!-- figure: unified-node-overload | A Triangulation node with the variant count and Choose variant selector beneath its header. -->
 
 ## Build a group from the inside
 
@@ -42,6 +48,7 @@ in the linked file through the usual linked workflow save operation.
 
 The title is [returnNodeName](../../src/lib/graph/canvasNodeUtils.ts):
 
+<!-- diagram: How the editor chooses a node title -->
 ```mermaid
 flowchart TD
   A{data.name set?} -- yes --> N1["formatSuggestedNodeName(name)"]
@@ -80,6 +87,7 @@ A family is a frontend-only node (`node_type: overload`) that stands for two or 
 
 The variants a family can still be are computed from the graph, never stored. All family nodes read one resolution of the whole canvas, [overloadResolution.svelte.ts](../../src/lib/stores/overloadResolution.svelte.ts), through `getOverloadCandidates(id)`. It reruns `resolveOverloadGraph` only when a node's `data` or the connections change; a drag or a selection keeps the previous result.
 
+<!-- diagram: How connections and explicit choices change the overload state -->
 ```mermaid
 stateDiagram-v2
   [*] --> unresolved: dropped
@@ -127,12 +135,20 @@ It throws `UnresolvedOverloadError` when a family has more or fewer than one var
 
 `buildArgumentPortRows` gives each port a grid row: inputs in order; a passthrough output reuses its input's row; other outputs take the next rows.
 
+<!-- github-only -->
+
 ```
 Initialize parameters                  Weak term
   row 0: parameter_1 ⇄ parameter_1       row 0: rhs / trial_gradient / trial   (input 0)
   row 1: parameter_bindings                  row 1: test / test_gradient          (input 1)
                                          row 2:                     output    (SELF)
 ```
+
+<!-- /github-only -->
+
+<!-- figure: unified-node-passthrough | The resolved Grid generator node shows the triangulation input and output on the same row, joined by the passthrough guide. -->
+
+<!-- github-only -->
 
 The port grid has three columns, and each handle lives inside its row:
 
@@ -145,6 +161,8 @@ The port grid has three columns, and each handle lives inside its row:
  └──────┴──────────────────┴─────────────────────────┴──────────────────┴──────┘
    the row reaches over padding + border (-17px); the handle (top: 50%) is centred on it
 ```
+
+<!-- /github-only -->
 
 - Each `<Handle>` sits in its `.port-label`, placed by `grid-row`. Rows stretch to the grid row, so a passthrough pair stays level. The guide column is 0 wide on a node without passthrough rows.
 - Canvas handles use the published port ID. For example, `refine_global` forwards `triangulation` on both sides, while its second input is `n_refinements`. Exposure marks and locks include the direction so the two sides can be edited independently.
@@ -159,6 +177,7 @@ The port grid has three columns, and each handle lives inside its row:
 
 [resolveOverloadGraph](../../src/lib/registry/overloadResolution.ts) narrows every family on the canvas to the variants its edges allow:
 
+<!-- diagram: How the editor narrows candidate sets until the graph stabilizes -->
 ```mermaid
 flowchart TD
   S["states: family → its variants (the finalized one only)<br/>other node → itself"] --> P["next = copy of states"]

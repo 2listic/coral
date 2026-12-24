@@ -1,3 +1,4 @@
+import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -258,11 +259,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: info.outputPath('userdata'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
           resolve('test_files/protocol-mock/backend.cjs'),
         ]),
-        DEALIIX_CONFIGURATION: backendProfile,
+        CORAL_CONFIGURATION: backendProfile,
         OPENAI_API_KEY: '',
         PI_CODING_AGENT_DIR: info.outputPath('default-pi-profile'),
       },
@@ -309,6 +310,14 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       )
       expect(JSON.parse(persisted)['Pi profile directory'].value).toBe(profile)
       expect(persisted).not.toContain('pi-profile-fixture')
+      const clip = tutorial('configure-pi-and-review')
+      await clip.step(
+        page,
+        'Verify the Pi profile and model. This example uses a test provider.',
+        {
+          target: settings.getByRole('region', { name: 'Pi profile' }),
+        }
+      )
       await settings.getByRole('button', { name: 'Reload Pi profile' }).click()
       await expect(
         settings.getByRole('region', { name: 'Pi profile' })
@@ -331,6 +340,13 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
           'Connect prepared_stage.Completed → assistant_stage.After'
         )
       ).toBeVisible()
+      await clip.step(
+        page,
+        'Review the proposed node and connection before applying them.',
+        {
+          target: assistant.getByRole('button', { name: 'Apply to workflow' }),
+        }
+      )
       const node = page.getByRole('button', {
         name: 'Configure Assistant stage',
       })
@@ -338,6 +354,10 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await assistant.getByRole('button', { name: 'Apply to workflow' }).click()
       await expect(node).toBeVisible()
       await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
+      await clip.step(page, 'The approved stage appears in the graph.', {
+        target: node,
+      })
+      await clip.finish()
       await page.keyboard.press(
         process.platform === 'darwin' ? 'Meta+z' : 'Control+z'
       )
@@ -577,8 +597,8 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
     ...process.env,
     E2E_TEST: '1',
     ELECTRON_USERDATA: info.outputPath('userdata'),
-    DEALIIX_BACKEND_COMMAND: JSON.stringify([backend]),
-    DEALIIX_CONFIGURATION: '',
+    CORAL_BACKEND_COMMAND: JSON.stringify([backend]),
+    CORAL_CONFIGURATION: '',
     XDG_CONFIG_HOME: xdg,
     XDG_STATE_HOME: info.outputPath('state'),
     PI_CODING_AGENT_DIR: piProfile,
@@ -874,7 +894,7 @@ await import(${JSON.stringify(pathToFileURL(cli).href)})
         E2E_TEST: '1',
         DEALIIX_E2E_BACKGROUND: '1',
         ELECTRON_USERDATA: info.outputPath('userdata'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
           resolve('test_files/protocol-mock/backend.cjs'),
         ]),

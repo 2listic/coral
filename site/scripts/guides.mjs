@@ -1,11 +1,19 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderMermaidSVG } from 'beautiful-mermaid'
 import { visit } from 'unist-util-visit'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const content = path.join(repository, 'site/src/content/docs')
 const github = 'https://github.com/2listic/coral'
+const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
+  cwd: repository,
+  encoding: 'utf8',
+}).trim()
+const movingSource = /^https:\/\/github\.com\/2listic\/coral\/(blob|tree|raw)\/main\//
+
 const guides = new Map([
   ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
   ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],
@@ -23,6 +31,7 @@ const guides = new Map([
   ['docs/backend-integration.md', 'platform/reference/backend-integration'],
   ['backend/README.md', 'platform/reference/python-orchestrator'],
   ['schemas/workflow-contract-v1.md', 'platform/reference/workflow-contract'],
+  ['tools/workflow-mcp/README.md', 'platform/reference/workflow-mcp'],
   ['schemas/README.md', 'platform/reference/schemas'],
   ['docs/developer/unified-node.md', 'platform/reference/unified-node'],
   ['test_files/protocol-mock/README.md', 'platform/reference/protocol-mock'],
@@ -32,13 +41,29 @@ const sources = new Map(
   [...guides].map(([source, route]) => [path.join(content, route + '.md'), source]),
 )
 
+// GitHub renders Mermaid and the text diagrams. The site uses static SVG
+// and Playwright figures, with no browser-side diagram renderer or web fonts.
+function guideMarkdown(source) {
+  return source
+    .replaceAll('\r\n', '\n')
+    .replace(/^<!-- github-only -->\n[\s\S]*?^<!-- \/github-only -->$/gm, '')
+    .replace(
+      /^<!-- figure: ([a-z0-9-]+) \| (.+?) -->$/gm,
+      (_, id, caption) => `![${caption}](snapshot:${id})`,
+    )
+    .replace(/^<!-- diagram: (.+?) -->\n```mermaid\n([\s\S]+?)\n```$/gm, (_, alt, code) => {
+      const svg = renderMermaidSVG(code, { font: 'Arial' }).replace(/@import url\([^)]+\);/g, '')
+      return `![${alt}](data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')})`
+    })
+}
+
 export function syncGuides() {
   return {
     name: 'platform-guides',
     hooks: {
       'astro:config:setup': async () => {
         for (const [destination, source] of sources) {
-          const markdown = await readFile(path.join(repository, source), 'utf8')
+          const markdown = guideMarkdown(await readFile(path.join(repository, source), 'utf8'))
           const heading = markdown.match(/^# (.+)\r?\n/)
           if (!heading) throw new Error(`Expected a top-level heading in ${source}`)
           const page = [
@@ -68,10 +93,11 @@ export function syncGuides() {
 export function linkFromGuide({ base }) {
   return async (tree, file) => {
     const source = file.path && sources.get(path.resolve(file.path))
-    if (!source) return
 
     const repositoryLinks = new Map()
     visit(tree, ['link', 'definition', 'image'], (node) => {
+      node.url = node.url.replace(movingSource, `${github}/$1/${revision}/`)
+      if (!source) return
       if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
       const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), destination))
@@ -91,7 +117,7 @@ export function linkFromGuide({ base }) {
       })
       for (const { node, suffix } of links) {
         const view = entry.isDirectory() ? 'tree' : node.type === 'image' ? 'raw' : 'blob'
-        node.url = `${github}/${view}/main/${target}${suffix}`
+        node.url = `${github}/${view}/${revision}/${target}${suffix}`
       }
     }))
   }

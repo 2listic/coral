@@ -1,6 +1,6 @@
 # Run a Custom Executable Remotely (SSH)
 
-This approach uses the **remote + executable** execution mode to run any deal.II-based program that follows the DealiiX executable contract on a remote machine over SSH — without Coral as an intermediary. Parameter files can be JSON (`.json`) or deal.II-style PRM (`.prm`).
+In **remote + executable** mode, Coral runs a deal.II program over SSH. The program follows the [same parameter file contract as a local executable](run-executable-local.md) and accepts JSON (`.json`) or deal.II-style PRM (`.prm`) files.
 
 ## Prerequisites
 

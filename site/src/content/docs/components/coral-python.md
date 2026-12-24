@@ -12,9 +12,9 @@ The Python implementation provides a typed graph runtime in `coral-core` and the
 
 Run `coral register` to generate the registry and `coral run path/to/workflow.json` to execute a graph. Put `-p` and a comma-separated list of plugin names before the subcommand when selecting specific plugins.
 
-## Connect the platform
+## Connect Coral Desktop
 
-Set the platform's CORAL binary path to the installed `coral` executable or the workspace's `coral-py` launcher. Set the CORAL plugin field to the list of Python plugin names. See the [launcher instructions](https://github.com/2listic/coral-python#coral-launcher-for-the-dealiix-platform) for the two setups.
+In the Python orchestrator profile, set the target’s `binary` to the absolute path of the installed `coral` executable. Set `python_plugins` to a comma-separated list of plugin names. Follow [Run a coral-python workflow](../../platform/reference/python-orchestrator/#run-a-coral-python-workflow) to try the math plugin.
 
 ## Usage and examples
 

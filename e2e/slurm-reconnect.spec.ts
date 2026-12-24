@@ -99,8 +99,8 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: info.outputPath('user'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify(command),
-        DEALIIX_CONFIGURATION: '',
+        CORAL_BACKEND_COMMAND: JSON.stringify(command),
+        CORAL_CONFIGURATION: '',
       },
     })
   let app = await launch()

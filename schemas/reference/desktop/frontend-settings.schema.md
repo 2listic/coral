@@ -368,6 +368,8 @@
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
+**Description:** Expose the loopback MCP endpoints for external clients. Defaults to false.
+
 <blockquote>
 
 | All of(Requirement)                    |
@@ -379,12 +381,12 @@
 
 ### <a id="Enable_MCP_servers_allOf_i0"></a>3.1. Property `Frontend settings > Enable MCP servers > allOf > leaf`
 
-|                           |                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| **Type**                  | `object`                                                                               |
-| **Required**              | No                                                                                     |
-| **Additional properties** | Any type allowed                                                                       |
-| **Defined in**            | https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf |
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
 
 </blockquote>
 <blockquote>
@@ -436,6 +438,8 @@ Must be one of:
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
+**Description:** Start the configured or discovered companion when MCP is enabled. Defaults to true.
+
 <blockquote>
 
 | All of(Requirement)                                 |
@@ -447,12 +451,12 @@ Must be one of:
 
 ### <a id="Start_backend_MCP_automatically_allOf_i0"></a>4.1. Property `Frontend settings > Start backend MCP automatically > allOf > leaf`
 
-|                           |                                                             |
-| ------------------------- | ----------------------------------------------------------- |
-| **Type**                  | `object`                                                    |
-| **Required**              | No                                                          |
-| **Additional properties** | Any type allowed                                            |
-| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
 
 </blockquote>
 <blockquote>
@@ -498,12 +502,14 @@ Must be one of:
 </summary>
 <blockquote>
 
-|                           |                                                             |
-| ------------------------- | ----------------------------------------------------------- |
-| **Type**                  | `object`                                                    |
-| **Required**              | No                                                          |
-| **Additional properties** | Any type allowed                                            |
-| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+**Description:** Shared desktop MCP port. The desktop requires an integer from 1 to 65535. Defaults to 38123.
 
 </blockquote>
 </details>
@@ -515,12 +521,14 @@ Must be one of:
 </summary>
 <blockquote>
 
-|                           |                                                             |
-| ------------------------- | ----------------------------------------------------------- |
-| **Type**                  | `object`                                                    |
-| **Required**              | No                                                          |
-| **Additional properties** | Any type allowed                                            |
-| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+**Description:** Optional JSON array starting with an absolute executable path. Blank uses descriptor discovery.
 
 </blockquote>
 </details>
@@ -556,6 +564,8 @@ Must be one of:
 | **Type**                  | `combining`      |
 | **Required**              | Yes              |
 | **Additional properties** | Any type allowed |
+
+**Description:** Desktop appearance. Defaults to auto, which follows the system.
 
 <blockquote>
 
@@ -1067,6 +1077,8 @@ Must be one of:
 | **Additional properties** | Not allowed                         |
 | **Same definition as**    | [Backend command](#Backend_command) |
 
+**Description:** Optional HTTP(S) endpoint for visualizing datasets.
+
 </blockquote>
 </details>
 
@@ -1084,6 +1096,8 @@ Must be one of:
 | **Additional properties** | Not allowed                         |
 | **Same definition as**    | [Backend command](#Backend_command) |
 
+**Description:** Optional HTTP(S) endpoint for login and project sharing.
+
 </blockquote>
 </details>
 
@@ -1094,12 +1108,12 @@ Must be one of:
 </summary>
 <blockquote>
 
-|                           |                                                             |
-| ------------------------- | ----------------------------------------------------------- |
-| **Type**                  | `object`                                                    |
-| **Required**              | No                                                          |
-| **Additional properties** | Any type allowed                                            |
-| **Same definition as**    | [Enable_MCP_servers_allOf_i0](#Enable_MCP_servers_allOf_i0) |
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
 
 **Description:** Optional absolute path to the Pi agent profile used by AI Assistant. Blank uses Pi's default profile.
 

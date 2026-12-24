@@ -1,8 +1,10 @@
+import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 test('frontend settings validate, persist and switch the root backend', async ({}, info) => {
+  const clip = tutorial('configure-backend')
   const helper = info.outputPath('backend.cjs')
   const initial = info.outputPath('initial.json')
   const alternative = info.outputPath('alternative.json')
@@ -44,8 +46,8 @@ test('frontend settings validate, persist and switch the root backend', async ({
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: userData,
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-        DEALIIX_CONFIGURATION: initial,
+        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+        CORAL_CONFIGURATION: initial,
       },
     })
   const app = await launch()
@@ -59,15 +61,23 @@ test('frontend settings validate, persist and switch the root backend', async ({
       '[data-testid=sidebar-node-class][data-class-name=Alternative]'
     )
     await expect(initialPalette).toBeVisible()
-    await page.getByTitle('Settings', { exact: true }).click()
+    await clip.pinNodesPanel(page)
+    const settingsButton = page.getByTitle('Settings', { exact: true })
+    await clip.step(page, 'Open Settings.', { target: settingsButton })
+    await settingsButton.click()
     await expect(settings).toBeHidden()
     const menu = page.getByRole('menu')
     await expect(
       menu.getByRole('button', { name: 'Backend Settings', exact: true })
     ).toBeVisible()
-    await menu
-      .getByRole('button', { name: 'Frontend Settings', exact: true })
-      .click()
+    const frontendSettings = menu.getByRole('button', {
+      name: 'Frontend Settings',
+      exact: true,
+    })
+    await clip.step(page, 'Choose Frontend Settings.', {
+      target: frontendSettings,
+    })
+    await frontendSettings.click()
     await expect(
       settings.getByRole('heading', { name: 'Frontend Settings' })
     ).toBeVisible()
@@ -150,9 +160,18 @@ test('frontend settings validate, persist and switch the root backend', async ({
     await successDuration.fill('5')
     await errorDuration.fill('20')
     await expect(initialPalette).toBeVisible()
+    await clip.step(page, 'Check the Backend configuration file and save.', {
+      target: backendProfile,
+      seconds: 3,
+    })
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(settings).toBeHidden()
     await expect(alternativePalette).toBeVisible()
+    await clip.step(
+      page,
+      'The palette now shows nodes from the selected backend.'
+    )
+    await clip.finish()
     await expect(initialPalette).toHaveCount(0)
     await expect(page.locator('html')).toHaveClass('dark')
     const saved = JSON.parse(

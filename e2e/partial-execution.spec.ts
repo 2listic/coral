@@ -61,8 +61,8 @@ test('aborts locally and submits the accepted preflight offer', async ({}, info)
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: profile,
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, wrapper]),
+      CORAL_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, wrapper]),
     },
   })
   try {

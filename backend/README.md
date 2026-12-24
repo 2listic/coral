@@ -549,7 +549,7 @@ The syntax check does not execute the script. Review it before sharing or execut
 
 Run `bash "$out/replay.sh"` to execute stages sequentially in fresh directories under the original run roots. The printed `Replay directory ID` identifies the new directories. It is not a Coral run ID. Slurm submissions wait for completion. Cache hits reuse their recorded paths. Generated files and scalar arguments keep the recorded values. Bash does not repeat Coral's validation, scheduling, permanent output publication or run tracking. Use **Replay latest run** to have Coral check the inputs and propagate newly computed scalar values.
 
-See [the MCP example](../tools/workflow-mcp/README.md#export-commands-from-a-successful-run) for export by ID.
+See [the MCP example](../tools/workflow-mcp/README.md#export-commands-from-a-successful-run) for export by ID and [the thermal example](examples/thermal-dashboard/README.md#compare-a-bash-replay) for a file comparison.
 
 ## Transfer files
 

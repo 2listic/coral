@@ -1,0 +1,109 @@
+---
+import { execFileSync } from 'node:child_process'
+import { getEntry, render } from 'astro:content'
+import '../styles/manual.css'
+
+const { edition } = Astro.props
+const logo = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/coral-orange.svg`
+const revision = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
+  encoding: 'utf8',
+}).trim()
+const sections = await Promise.all(edition.sections.map(async (section: {
+  id: string, label: string, chapters: string[]
+}) => {
+  const chapters = await Promise.all(section.chapters.map(async (id) => {
+    const entry = await getEntry('docs', id)
+    if (!entry) throw new Error(`Missing manual chapter: ${id}`)
+    const { Content } = await render(entry)
+    return { id, title: entry.data.title, Content }
+  }))
+  return { ...section, chapters }
+}))
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>{edition.title}</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img class="manual-logo" src={logo} width="52" height="52" alt="" />
+        <div>
+          <p>Coral user documentation</p>
+          <h1>{edition.title}</h1>
+          <p class="revision">Source revision <code>{revision}</code></p>
+        </div>
+      </header>
+      <nav aria-label="Contents">
+        <h2>Contents</h2>
+        {sections.map(({ id, label, chapters }) => (
+          <section>
+            <h3><a href={`#section-${id}`}>{label}</a></h3>
+            <ul>{chapters.map(({ id, title }) => <li><a href={`#${id}`}>{title}</a></li>)}</ul>
+          </section>
+        ))}
+      </nav>
+      {sections.map(({ id, label, chapters }) => (
+        <section class="manual-part" id={`section-${id}`}>
+          <h2>{label}</h2>
+          {chapters.map(({ id, title, Content }) => (
+            <article id={id}>
+              <h3>{title}</h3>
+              <Content />
+            </article>
+          ))}
+        </section>
+      ))}
+    </main>
+  </body>
+</html>
+
+<style>
+  body { margin: 0 auto; max-width: 46rem; padding: 2rem; color: #172f39; font: 11pt/1.49 system-ui, sans-serif; }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    padding: .8rem 0;
+    border-top: 3px solid #e26830;
+    border-bottom: 1px solid #c5d0d5;
+    margin-bottom: 1rem;
+    break-inside: avoid;
+  }
+  .manual-logo { flex: 0 0 auto; align-self: flex-start; margin-top: .18rem; }
+  header p { color: #923914; font-weight: 700; margin: 0; }
+  header .revision { color: #415b65; font-size: .88rem; font-weight: 400; }
+  h1 { margin: 0.1em 0 0.35em; }
+  h2 { font-size: 19pt; margin-top: 1.2rem; }
+  h3 { font-size: 14pt; margin: .95em 0 .45em; }
+  nav h3 { margin: .5em 0 0; font-size: 11pt; }
+  nav ul { margin: .15em 0 .55em; padding-inline-start: 1.25em; }
+  nav section { break-inside: avoid; }
+  .manual-part { break-before: page; }
+  article { margin-bottom: 1.3rem; }
+  article + article { border-top: 1px solid #d5dfe2; }
+  a { color: #006474; }
+  :global(.sl-anchor-link) { display: none; }
+  article :global(h4) { font-size: 12pt; margin-bottom: .35em; }
+  article :global(h5), article :global(h6) { font-size: 10.5pt; margin-bottom: .35em; }
+  article :global(pre) { white-space: pre-wrap; overflow-wrap: anywhere; background: #f0f3f5 !important; color: #172f39 !important; padding: .6em; }
+  article :global(pre span) { color: #172f39 !important; }
+  article :global(code) { overflow-wrap: anywhere; }
+  article :global(table) { border-collapse: collapse; width: 100%; font-size: 0.91em; margin-bottom: .9em; }
+  article :global(td), article :global(th) { border-bottom: 1px solid #becbd0; text-align: left; vertical-align: top; padding: .4em .5em; overflow-wrap: anywhere; }
+  article :global(th) { background: #eaf1f3; }
+  article :global(tr) { break-inside: avoid; }
+  article :global(blockquote) { border-inline-start: 3px solid #e26830; margin-inline: 0; padding-inline: .85em; }
+  @page { size: A4; margin: 16mm 17mm 19mm; }
+  @media print {
+    body { padding: 0; max-width: none; font-size: 10.5pt; line-height: 1.43; }
+    :global(h1), :global(h2), :global(h3), :global(h4), :global(h5), :global(h6) { break-after: avoid; }
+    :global(p), :global(li) { orphans: 3; widows: 3; }
+    .manual-part > h2 { margin-top: 0; }
+    article :global(.manual-figure img) { max-height: 100mm; }
+  }
+</style>

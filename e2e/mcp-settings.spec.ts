@@ -1,3 +1,4 @@
+import { tutorial } from './tutorials/capture'
 import {
   actionCatalogSchema,
   actionCatalogUri,
@@ -63,7 +64,7 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       const result = {
         initialize: { protocolVersion: '2025-11-25', serverInfo: { name: 'backend-fixture', version: '1' }, capabilities: { tools: {} } },
         'tools/list': { tools: [{ name: 'profile', inputSchema: { type: 'object' } }] },
-        'tools/call': { content: [{ type: 'text', text: process.env.DEALIIX_BACKEND_COMMAND }] }
+        'tools/call': { content: [{ type: 'text', text: process.env.CORAL_BACKEND_COMMAND }] }
       }[method]
       console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: 'Unknown method' } }) }))
     })
@@ -78,8 +79,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         ELECTRON_USERDATA: userData,
         XDG_CONFIG_HOME: info.outputPath('config'),
         XDG_STATE_HOME: info.outputPath('state'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
-        DEALIIX_CONFIGURATION: profile,
+        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
+        CORAL_CONFIGURATION: profile,
       },
     })
   let app = await launch()
@@ -103,6 +104,14 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
   }
   try {
     let settings = await openSettings()
+    const clip = tutorial('connect-desktop-mcp')
+    await clip.step(
+      await app.firstWindow(),
+      'Enable MCP servers in Frontend Settings.',
+      {
+        target: settings.getByRole('checkbox', { name: 'Enable MCP servers' }),
+      }
+    )
     await expect(
       settings.getByRole('checkbox', { name: 'Enable MCP servers' })
     ).not.toBeChecked()
@@ -132,6 +141,16 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       .getByRole('button', { name: 'Copy Codex configuration' })
       .click()
     await expect(settings.getByText('Configuration copied.')).toBeVisible()
+    await clip.step(
+      await app.firstWindow(),
+      'Copy the configuration to your local client. Keep its credentials private.',
+      {
+        target: settings.getByRole('button', {
+          name: 'Copy Codex configuration',
+        }),
+      }
+    )
+    await clip.finish()
     const copied = await app.evaluate(
       () =>
         (globalThis as typeof globalThis & { copiedMcpConfiguration: string })

@@ -2,12 +2,12 @@
 
 Build the desktop and [prepare your backend profile](../backend/README.md).
 Launch the desktop with an absolute backend command. Set
-`DEALIIX_CONFIGURATION` when selecting a file for a backend that advertises
+`CORAL_CONFIGURATION` when selecting a file for a backend that advertises
 configuration-file support.
 
 ```sh
-export DEALIIX_CONFIGURATION=/absolute/path/to/backend.config.json
-export DEALIIX_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
+export CORAL_CONFIGURATION=/absolute/path/to/backend.config.json
+export CORAL_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
 npm run build
 npm start
 ```
@@ -22,8 +22,12 @@ settings. On save the desktop validates and loads the selected root backend.
 
 The desktop first discovers the backend with `backend exchange`.
 **Backend Settings** is enabled when the backend advertises `configure`.
-Saving sends the settings and their revision to the backend. With the Python service, **Save** overwrites the selected backend profile. A node’s gear
-edits the settings of that instance, which are saved with the workflow.
+**Check**, when available, validates the draft without writing. **Save to
+backend settings** writes the profile selected in Frontend Settings.
+**Save to workflow** embeds the settings in the workflow. Complete the
+workflow save to retain the association. The node’s gear edits instance
+overrides stored in the graph. See the [profile association
+rules](../schemas/workflow-contract-v1.md#backend-configuration-association).
 
 Drag a selection input onto an empty part of the canvas to create and connect
 a dropdown with the choices accepted by that input. Changing the dropdown edits
