@@ -106,7 +106,6 @@
 
 <style>
   .projects-container {
-    padding: 1rem;
     min-width: 60vw;
   }
 

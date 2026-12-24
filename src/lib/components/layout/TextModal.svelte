@@ -55,10 +55,6 @@
 </Modal>
 
 <style>
-  .text-modal {
-    padding: 1rem;
-  }
-
   .text-modal h2 {
     margin: 0 0 1rem 0;
     text-align: center;

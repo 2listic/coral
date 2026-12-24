@@ -243,7 +243,7 @@
     background: var(--background-color-secondary);
     border: 1px solid var(--primary-color);
     /* filter: drop-shadow(1px 1px var(--primary-color)); */
-    padding: 1em;
+    --modal-padding: 1.5em;
     min-width: 300px;
     overscroll-behavior: contain;
     /* Canvas nodes set user-select: none, which a modal inside a node inherits. */
@@ -251,16 +251,17 @@
     /*min-height: 50vh; */
   }
 
+  /* The sizes are the width of the contents, without the padding. */
   .modal.sm {
-    width: 30vw;
+    width: calc(30vw + 2 * var(--modal-padding));
   }
 
   .modal.md {
-    width: 50vw;
+    width: calc(50vw + 2 * var(--modal-padding));
   }
 
   .modal.lg {
-    width: 80vw;
+    width: calc(80vw + 2 * var(--modal-padding));
   }
 
   .modal-backdrop.within-parent {
@@ -300,7 +301,11 @@
     stroke-width: 2;
   }
 
+  /* The padding is inside the scrolling box, which would otherwise cut off the
+     focus outline of a field at its edge. */
   .modal-content {
+    box-sizing: border-box;
+    padding: var(--modal-padding);
     max-width: calc(100vw - 20px);
     max-height: calc(100vh - 20px);
     overflow: auto;

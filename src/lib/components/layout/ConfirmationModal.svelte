@@ -85,7 +85,6 @@
 <style>
   .confirmation-modal {
     text-align: center;
-    padding: 1rem;
   }
 
   .confirmation-modal h2 {
