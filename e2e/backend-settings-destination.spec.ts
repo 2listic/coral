@@ -77,8 +77,8 @@ for (const { withFile, destination, label } of cases) {
         ELECTRON_USERDATA: info.outputPath('userdata'),
         XDG_CONFIG_HOME: xdg,
         XDG_STATE_HOME: info.outputPath('state'),
-        DEALIIX_CONFIGURATION: withFile ? profile : '',
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([
+        CORAL_CONFIGURATION: withFile ? profile : '',
+        CORAL_BACKEND_COMMAND: JSON.stringify([
           resolve('backend/orchestrator'),
         ]),
       },
@@ -211,8 +211,8 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: xdg,
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },
@@ -326,8 +326,8 @@ test('explains each field from the backend schema', async ({}, info) => {
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },
@@ -441,8 +441,8 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },
@@ -514,8 +514,8 @@ test('marks the required fields and adds the fields a choice requires', async ({
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         resolve('backend/orchestrator'),
       ]),
     },

@@ -12,11 +12,11 @@ test('builds a typed workflow from an empty canvas and reopens it', async ({}, i
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       XDG_STATE_HOME: info.outputPath('state'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/protocol-mock/backend.cjs'),
       ]),
-      DEALIIX_CONFIGURATION: '',
+      CORAL_CONFIGURATION: '',
     },
   })
   try {

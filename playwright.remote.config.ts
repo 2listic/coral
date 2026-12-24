@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test'
+import './e2e/isolated-launch'
 
 /**
  * Playwright configuration for Tier 2 E2E tests (auth + project management).

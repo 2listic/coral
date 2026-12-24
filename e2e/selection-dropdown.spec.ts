@@ -85,8 +85,8 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      DEALIIX_CONFIGURATION: profile,
+      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
+      CORAL_CONFIGURATION: profile,
     },
   })
   try {

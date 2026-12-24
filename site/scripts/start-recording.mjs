@@ -177,7 +177,8 @@ async function recordActions() {
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: profile,
-        DEALIIX_SETTINGS_PRESET:
+        CORAL_SETTINGS_PRESET:
+          process.env.CORAL_SETTINGS_PRESET ??
           process.env.DEALIIX_SETTINGS_PRESET ??
           'docker/presets/dev-stack.json',
         CORAL_TUTORIAL_DIR: profile,

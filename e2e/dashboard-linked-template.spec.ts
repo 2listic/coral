@@ -98,8 +98,8 @@ async function openTemplate(info: TestInfo, embed = false) {
       ...process.env,
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
-      DEALIIX_CONFIGURATION: '',
-      DEALIIX_BACKEND_COMMAND: JSON.stringify([
+      CORAL_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
         resolve('test_files/dashboard-preview/backend.cjs'),
         info.outputPath('runs'),

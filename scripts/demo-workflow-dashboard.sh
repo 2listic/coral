@@ -39,6 +39,6 @@ NODE
 
 printf '\nWorkflow: %s/dashboard-preview.json\n' "$demo_dir"
 printf 'In Electron, use Import / Export → Import Graph, then Open dashboard → Start run.\n\n'
-unset DEALIIX_SETTINGS_PRESET
+unset CORAL_SETTINGS_PRESET DEALIIX_SETTINGS_PRESET
 export ELECTRON_USERDATA="$demo_dir/userdata"
 exec electron --no-sandbox "$@" .
