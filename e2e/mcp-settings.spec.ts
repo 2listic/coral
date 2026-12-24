@@ -1,28 +1,13 @@
+import type { Client } from '@modelcontextprotocol/client'
 import { tutorial } from './tutorials/capture'
 import {
   actionCatalogSchema,
   actionCatalogUri,
 } from '../protocol/actionCatalog'
 import { _electron as electron, expect, test } from '@playwright/test'
-import {
-  Client,
-  StreamableHTTPClientTransport,
-} from '@modelcontextprotocol/client'
+import { connect, localPort } from './desktopMcp'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:net'
-import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
-
-async function localPort() {
-  const server = createServer()
-  await new Promise<void>((ready, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', ready)
-  })
-  const { port } = server.address() as AddressInfo
-  await new Promise<void>((ready) => server.close(() => ready()))
-  return port
-}
 
 test('frontend settings start, expose, restore and stop desktop MCP servers', async ({}, info) => {
   const backend = info.outputPath('backend.cjs')
@@ -92,15 +77,6 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       .getByRole('button', { name: 'Frontend Settings', exact: true })
       .click()
     return page.locator('#frontend-settings-modal')
-  }
-  async function connect(endpoint: string, token: string) {
-    const client = new Client({ name: 'desktop-test-client', version: '1' })
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(endpoint), {
-        requestInit: { headers: { Authorization: 'Bearer ' + token } },
-      })
-    )
-    return client
   }
   try {
     let settings = await openSettings()
