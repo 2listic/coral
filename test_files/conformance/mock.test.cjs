@@ -12,6 +12,11 @@ registerConformance(test, 'Node mock', (t, profileName) => {
   return {
     resource: { target_type: 'mock::Child', resource_id: 'demo-controls' },
     preview: 'mock::Executable',
+    requiredFeatures: ['configure_validation'],
+    invalidDraft(configuration) {
+      configuration.Archive = leaf('sometimes')
+      return ['Archive']
+    },
     editDraft(configuration) {
       configuration.Greeting.value = 'updated'
     },

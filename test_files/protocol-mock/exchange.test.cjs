@@ -483,16 +483,15 @@ test('validates a portable profile and exercises optional configure and stale re
     Greeting: leaf('salve'),
   }
   const stale = revision(first)
-  client.rejection(
-    'configure',
-    {
-      configuration,
-      configuration_digest: stale.configuration_digest,
-      validate_only: true,
-    },
-    'unsupported_operation'
-  )
-  assert.equal(read(client.profile).configuration.Greeting.value, 'hello')
+  const draft = {configuration, configuration_digest: stale.configuration_digest, validate_only: true}
+  const before = require('node:fs').readFileSync(client.profile)
+  assert.deepEqual(client.result('configure',draft),{valid:true,problems:[]})
+  const checked = client.result('configure',{...draft,configuration:invalid})
+  assert.equal(checked.valid,false)
+  assert.deepEqual(checked.problems[0].path,['Archive'])
+  client.rejection('configure',{...draft,configuration_digest:'sha256:'+'0'.repeat(64)},'stale_configuration')
+  assert.deepEqual(require('node:fs').readFileSync(client.profile),before)
+  assert.deepEqual(client.result('describe'),first)
   const updated = client.result('configure', {
     configuration,
     configuration_digest: stale.configuration_digest,

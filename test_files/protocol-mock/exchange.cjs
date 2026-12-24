@@ -81,6 +81,8 @@ const configurationSchema = {
     },
   },
 }
+const validConfiguration = ajv.compile(configurationSchema)
+
 function discoverDefinitions(registry) {
   const { __backend, ...definitions } = registry
   const invalidRoot = configurationDiagnostic(__backend)
@@ -161,6 +163,7 @@ function describe(configuration) {
       }),
       configuration,
       configuration_schema: configurationSchema,
+      features: ['configure_validation'],
       configuration_file: true,
     },
     ...nodes,
@@ -709,17 +712,22 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
           }
         }
         case 'configure': {
-          if (request.validate_only)
-            fail(
-              'unsupported_operation',
-              'Configuration checks are unavailable'
-            )
           if (request.configuration_digest !== header.configuration_digest)
             fail('stale_configuration', 'Reload settings before editing')
           const configuration = preserveDefaults(
             profile.configuration,
             request.configuration
           )
+          if (request.validate_only) {
+            const valid = validConfiguration(configuration)
+            const problems = (validConfiguration.errors ?? []).map((issue) => {
+              const path = issue.instancePath.split('/').slice(1)
+              if (path.at(-1) === 'value') path.pop()
+              if (issue.keyword === 'required') path.push(issue.params.missingProperty)
+              return { path, message: ajv.errorsText([issue]) }
+            })
+            return {valid, problems}
+          }
           const described = publicRegistry(describe(configuration))
           write(profilePath, { ...profile, configuration })
           return described
@@ -847,7 +855,7 @@ async function exchange(profilePath, { now = Date.now, demo = false } = {}) {
       'cancel',
       'replay',
     ]
-    if (writes.includes(request.operation)) {
+    if (writes.includes(request.operation) && !request.validate_only) {
       // The mock advances its run records on status polls as well as on controls.
       if (useDefaults)
         mkdirSync(dirname(profilePath), { recursive: true, mode: 0o700 })
