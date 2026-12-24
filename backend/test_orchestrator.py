@@ -369,6 +369,23 @@ printf 'message to stderr' >&2
         self.assertEqual(self.exchange("inspect_discovered_nodes", **request)["error"]["code"], "stale_configuration")
         self.assertFalse(marker.exists())
 
+    def test_candidate_draft_for_an_embedded_profile_only_changes_that_profile(self):
+        before = self.config.read_bytes()
+        profile = read(self.config)
+        del profile["configuration"]["Executables"]["Success"]
+        original = self.exchange("describe", backend_profile=profile)["result"]
+        self.assertNotIn("orchestrator::Success", original)
+        fields = {"configuration_digest": original["__backend"]["configuration_digest"], "scope": "local"}
+        with patch.dict(os.environ, PATH=str(self.root)):
+            found = self.exchange("discover_nodes", backend_profile=profile, query="Success", **fields)["result"]
+            draft = self.exchange("inspect_discovered_nodes", backend_profile=profile,
+                                  candidate_ids=[found["candidates"][0]["id"]], **fields)["result"]
+        reviewed = {**profile, "configuration": draft["configuration"]}
+        active = self.exchange("describe", backend_profile=reviewed)["result"]
+        self.assertIn("orchestrator::Success", active)
+        self.assertNotIn("orchestrator::Success", self.exchange("describe", backend_profile=profile)["result"])
+        self.assertEqual(self.config.read_bytes(), before)
+
     def test_source_proposal_preserves_existing_names_and_reserved_types(self):
         tree = self.read_profile()
         tree["Executables"]["Success"]["file_target_id"] = leaf("Custom", "[Anything]", "")

@@ -91,7 +91,11 @@ When streaming discovery, the backend reports cumulative `completed` and `total`
 1. Read `__backend.operations` and `configuration_digest` from `describe`. A backend offering candidate discovery advertises `discover_nodes`, `inspect_discovered_nodes` and `configure` together. Existing services can omit both new operations.
 2. Call `discover_nodes` with that digest. Optional `scope` selects a backend-defined context such as a host or a plugin collection. Optional `query` narrows the search. The backend chooses a default context and returns its `scope`, available `scopes` and `candidates`. Each has an opaque `id`, a `label` and optional `description`. An empty list is valid. When `truncated` is true, narrow the query.
 3. Pass the returned `scope`, the original digest and one or more distinct `candidate_ids` to `inspect_discovered_nodes`. The backend rechecks availability and returns readable `instructions` and **one complete proposed configuration tree** for the selection. Preserve unrelated settings. Fail the whole request if a candidate is missing or ambiguous. Neither operation saves settings, executes a workflow or changes the active registry.
-4. Review the diff against the original configuration. Use the existing configuration schema and optional `validate_only` check. Only an explicit `configure` with the original digest applies the draft. Use its returned registry to decide what can be placed on the canvas. Candidate IDs never become workflow node IDs by implication.
+4. Review the diff against the original configuration and check the draft against the published schema. Use `validate_only` when the active profile advertises `configure_validation`. After explicit approval, apply the draft to its intended destination.
+   - For backend settings, send `configure` with the original configuration digest and the reviewed tree.
+   - For a profile stored in the workflow, verify that the workflow and configuration revisions are still current. Send `describe` with the reviewed profile in the envelope’s `backend_profile` field. On success, use that profile for subsequent exchanges and save it with the workflow. This leaves the backend’s own settings unchanged.
+
+   In both cases, use the returned registry to decide which types can be placed on the canvas. Candidate IDs never become workflow node IDs by implication.
 
 For example, a backend can offer the C++ function `geometry::area` from a library. The following requests and result fragments use `D` as shorthand for the actual configuration digest.
 
