@@ -1,5 +1,5 @@
 {
-  "name": "dealiix-platform-docs",
+  "name": "coral-docs",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24.0.0" },

@@ -625,7 +625,7 @@ test('thermal inspection compares files and detection settings', async ({}, info
   test.skip(
     !process.env.CORAL_MANUAL_CAPTURE &&
       !process.env.CORAL_THERMAL_TEST &&
-      !process.env.DEALIIX_TUTORIAL_DIR,
+      !process.env.CORAL_TUTORIAL_DIR,
     'Requires the thermal example dependencies'
   )
   test.setTimeout(110000)

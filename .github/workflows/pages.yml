@@ -70,14 +70,14 @@ jobs:
       - name: Record and encode the tutorial catalog
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
-          DEALIIX_TUTORIAL_INTERACTIVE: "1"
+          CORAL_TUTORIAL_INTERACTIVE: "1"
         run: xvfb-run --auto-servernum npm run tutorials:record
 
       - name: Capture the manual figures from Playwright
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
           # Xvfb isolates focus. Give Chromium a visible surface so it can paint.
-          DEALIIX_TUTORIAL_INTERACTIVE: "1"
+          CORAL_TUTORIAL_INTERACTIVE: "1"
         run: xvfb-run --auto-servernum npm run docs:snapshots -- --no-build
 
       - name: Build the web and PDF manual

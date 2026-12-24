@@ -37,7 +37,7 @@ jobs:
       - run: npx playwright install ffmpeg
       - name: Record and encode the tutorials
         env:
-          DEALIIX_TUTORIAL_INTERACTIVE: "1"
+          CORAL_TUTORIAL_INTERACTIVE: "1"
           TUTORIAL_ID: ${{ inputs.tutorial }}
         run: |
           args=()

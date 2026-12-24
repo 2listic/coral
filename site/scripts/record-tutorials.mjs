@@ -89,7 +89,7 @@ if (!args.includes('--render-only')) {
         '--retries',
         '0',
       ],
-      { env: { ...process.env, DEALIIX_TUTORIAL_DIR: directory } }
+      { env: { ...process.env, CORAL_TUTORIAL_DIR: directory } }
     )
   }
 }

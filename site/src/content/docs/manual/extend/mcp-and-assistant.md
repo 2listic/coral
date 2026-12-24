@@ -22,7 +22,7 @@ same editor session in process and works with the HTTP listener turned off.
 
 A client that launches `server.mjs` over stdio chooses one destination.
 Use `--backend` or `--backend-url` to work without the frontend. To attach to
-a running desktop instead, start Coral with `DEALIIX_MCP_SOCKET` set to a
+a running desktop instead, start Coral with `CORAL_MCP_SOCKET` set to a
 private socket path and pass that path to `--desktop-socket`.
 
 ## Desktop settings
@@ -52,7 +52,7 @@ and `npm run build:mcp`, then register it with a local MCP client. For Codex
 CLI, run this from the repository root.
 
 ```sh
-codex mcp add dealiix-workflow -- "$(command -v node)" \
+codex mcp add coral-workflow -- "$(command -v node)" \
   "$PWD/dist-electron/tools/workflow-mcp/server.mjs" \
   --backend "$(command -v node)" \
   --backend-arg "$PWD/test_files/protocol-mock/backend.cjs"

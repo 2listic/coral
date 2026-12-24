@@ -12,11 +12,11 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
   const profile = info.outputPath('backend.config.json')
   const preset = info.outputPath('preset.json')
   const visualizer =
-    viewerClip.enabled && process.env.DEALIIX_TUTORIAL_VISUALIZER_URL
-      ? new URL(process.env.DEALIIX_TUTORIAL_VISUALIZER_URL).origin
+    viewerClip.enabled && process.env.CORAL_TUTORIAL_VISUALIZER_URL
+      ? new URL(process.env.CORAL_TUTORIAL_VISUALIZER_URL).origin
       : 'http://127.0.0.1:8008'
   const vtkPath = viewerClip.enabled
-    ? process.env.DEALIIX_TUTORIAL_VTK_FILE || 'run/dataset.vtu'
+    ? process.env.CORAL_TUTORIAL_VTK_FILE || 'run/dataset.vtu'
     : 'run/dataset.vtu'
   await mkdir(dirname(profile), { recursive: true })
   await writeFile(profile, '{}')
@@ -250,8 +250,8 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await expect(opened).toHaveCount(1)
     if (
       viewerClip.enabled &&
-      process.env.DEALIIX_TUTORIAL_VISUALIZER_URL &&
-      process.env.DEALIIX_TUTORIAL_VTK_FILE
+      process.env.CORAL_TUTORIAL_VISUALIZER_URL &&
+      process.env.CORAL_TUTORIAL_VTK_FILE
     ) {
       const url = new URL('/api/open', visualizer)
       url.searchParams.set('file', vtkPath)

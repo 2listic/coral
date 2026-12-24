@@ -1,7 +1,6 @@
 # Remote setup guide
 
-How to connect the DealiiX Electron app (running locally) to a real remote machine
-that runs the coral-cpp and Slurm containers.
+Connect Coral Desktop to a remote host running the coral-cpp and Slurm containers.
 
 ## Architecture
 

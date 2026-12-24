@@ -14,7 +14,7 @@ description: See which settings apply and where edits are saved.
 | Pi profile        | Credentials, provider and model selected in Pi                          | The Pi profile directory                                                               |
 
 The desktop starts with the saved FE settings. On a fresh profile,
-`DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION` seed the launch
+`CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION` seed the launch
 fields. Importing a settings file opens a draft. Use an isolated
 `ELECTRON_USERDATA` directory to try a different installation.
 

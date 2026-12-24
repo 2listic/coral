@@ -26,7 +26,7 @@ Use Node.js 22.18 or newer. Build the shared MCP entry points at the repository 
 ```sh
 npm ci
 npm run build:mcp
-codex mcp add dealiix-workflow -- "$(command -v node)" \
+codex mcp add coral-workflow -- "$(command -v node)" \
   "$PWD/dist-electron/tools/workflow-mcp/server.mjs" \
   --backend "$(command -v node)" \
   --backend-arg "$PWD/test_files/protocol-mock/backend.cjs"
@@ -163,7 +163,7 @@ node tools/workflow-mcp/desktop-demo.mjs
 
 ### Publish an MCP descriptor for a backend
 
-Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete filename including any extension. A descriptor can name a companion stdio server. The process starts in the descriptor's directory and receives the selected `DEALIIX_BACKEND_COMMAND` and `DEALIIX_CONFIGURATION`.
+Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete filename including any extension. A descriptor can name a companion stdio server. The process starts in the descriptor's directory and receives the selected `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
 
 ```json
 {
@@ -247,7 +247,7 @@ Select the printed `backend.config.json` in the desktop frontend settings and im
 | Task                                          | Tools                                                                                                                        |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Discover pages, inputs, grid size and results | `inspect_workflow_dashboard` `run_id` to include reported artifacts                                                          |
-| Build a dashboard                             | `set_workflow_dashboard`. The MCP resource `dealiix://workflow/dashboard-v1.schema.json` describes widgets                   |
+| Build a dashboard                             | `set_workflow_dashboard`. Read the `dashboard-schema` resource at the URI returned in `inspect_workflow_dashboard.schema`                   |
 | Add or edit pages, panels and widgets         | `edit_workflow_dashboard` to batch edits and identify each page or panel by its stable ID                                    |
 | Make a configuration value editable           | `expose_dashboard_input`. Select the value in an `inputs.fields` widget by node path and configuration path                  |
 | Open a live page or a result                  | `open_active_dashboard` with optional `view` and `run_id`, or `open_workflow_artifact` with `run_id`, `node_path` and `name` |

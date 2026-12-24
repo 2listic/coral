@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectHandles, simulateDragToCanvas } from '../helpers.ts'
 
-const enabled = process.env.DEALIIX_TUTORIAL_DIR !== undefined
+const enabled = process.env.CORAL_TUTORIAL_DIR !== undefined
 
 type Point = { x: number; y: number }
 type Shot = {

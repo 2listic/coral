@@ -27,15 +27,15 @@ function createWindow() {
 
   const captureTutorial = Boolean(
     process.env.E2E_TEST &&
-      (process.env.DEALIIX_TUTORIAL_DIR || process.env.CORAL_MANUAL_CAPTURE)
+      (process.env.CORAL_TUTORIAL_DIR || process.env.CORAL_MANUAL_CAPTURE)
   )
   const hideTutorialWindow =
-    captureTutorial && process.env.DEALIIX_TUTORIAL_INTERACTIVE !== '1'
+    captureTutorial && process.env.CORAL_TUTORIAL_INTERACTIVE !== '1'
   const backgroundTest =
     process.platform === 'darwin' &&
     process.env.E2E_TEST === '1' &&
     process.env.DEALIIX_E2E_BACKGROUND === '1' &&
-    process.env.DEALIIX_TUTORIAL_INTERACTIVE !== '1'
+    process.env.CORAL_TUTORIAL_INTERACTIVE !== '1'
   const hidden = backgroundTest || hideTutorialWindow
   if (hidden && process.platform === 'darwin')
     app.setActivationPolicy('accessory')
@@ -100,7 +100,7 @@ app.whenReady().then(async () => {
   registerNativePi(() => mainWindow, piProfile)
   createWindow()
 
-  const socket = process.env.DEALIIX_MCP_SOCKET
+  const socket = process.env.CORAL_MCP_SOCKET ?? process.env.DEALIIX_MCP_SOCKET
   if (socket) {
     try {
       const session = serveWorkflowDesktop(socket, app.getAppPath(), dispatch)

@@ -27,4 +27,4 @@ npm run build
 npx playwright test e2e/dashboard-preview.spec.ts e2e/workflow-dashboard.spec.ts
 ```
 
-The [dashboard schema](../schemas/dashboard-v1.schema.json) stores authored views and their artifact references. Follow design and acceptance tasks in [#284](https://github.com/2listic/dealiiX-platform/issues/284).
+The [dashboard schema](../schemas/dashboard-v1.schema.json) stores authored views and their artifact references. Follow design and acceptance tasks in [#284](https://github.com/2listic/coral/issues/284).

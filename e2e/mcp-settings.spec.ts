@@ -64,7 +64,7 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       const result = {
         initialize: { protocolVersion: '2025-11-25', serverInfo: { name: 'backend-fixture', version: '1' }, capabilities: { tools: {} } },
         'tools/list': { tools: [{ name: 'profile', inputSchema: { type: 'object' } }] },
-        'tools/call': { content: [{ type: 'text', text: process.env.DEALIIX_BACKEND_COMMAND }] }
+        'tools/call': { content: [{ type: 'text', text: process.env.CORAL_BACKEND_COMMAND }] }
       }[method]
       console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: 'Unknown method' } }) }))
     })
@@ -79,8 +79,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         ELECTRON_USERDATA: userData,
         XDG_CONFIG_HOME: info.outputPath('config'),
         XDG_STATE_HOME: info.outputPath('state'),
-        DEALIIX_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
-        DEALIIX_CONFIGURATION: profile,
+        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
+        CORAL_CONFIGURATION: profile,
       },
     })
   let app = await launch()

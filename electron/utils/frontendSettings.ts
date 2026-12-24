@@ -65,8 +65,10 @@ export function registerFrontendSettings(
   const preset = store.get('settings')
   const previousTheme = store.get('colorMode')
   const defaults = frontendDefaults({
-    backendCommand: process.env.DEALIIX_BACKEND_COMMAND,
-    configurationFile: process.env.DEALIIX_CONFIGURATION,
+    backendCommand:
+      process.env.CORAL_BACKEND_COMMAND ?? process.env.DEALIIX_BACKEND_COMMAND,
+    configurationFile:
+      process.env.CORAL_CONFIGURATION ?? process.env.DEALIIX_CONFIGURATION,
     previousTheme,
     visualizerUrl: preset?.urlVisualizer,
     projectServerUrl: preset?.urlRemoteServer,

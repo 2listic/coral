@@ -76,15 +76,15 @@ npm run tutorials:record -- my-workflow-action
 npm run dev --prefix site
 ```
 
-Open `/dealiiX-platform/platform/tutorials/` at the local address Astro prints. Select the area and subsection, play the clip, and check that the full nodes, control highlights, and final result are visible.
+Open `/coral/platform/tutorials/` at the local address Astro prints. Select the area and subsection, play the clip, and check that the full nodes, control highlights, and final result are visible.
 
 Use `--no-build` when the desktop build is current. Use `--render-only` to encode existing captures from `test-results/video-tutorials/`. Running the command without a tutorial ID records the entire catalog. Raw recordings and rendered clips stay outside Git.
 
 For live editing, run the focused test in the Playwright Inspector.
 
 ```sh
-DEALIIX_TUTORIAL_DIR="$PWD/test-results/video-tutorials" \
-DEALIIX_TUTORIAL_INTERACTIVE=1 \
+CORAL_TUTORIAL_DIR="$PWD/test-results/video-tutorials" \
+CORAL_TUTORIAL_INTERACTIVE=1 \
 npx playwright test e2e/my-workflow.spec.ts --debug \
   --output test-results/video-tutorials/my-workflow-action
 ```
@@ -93,7 +93,7 @@ Edit the test or fixture and rerun it. When the recording looks right, use `npm 
 
 ### Capture the Visualizer
 
-Set `DEALIIX_TUTORIAL_VISUALIZER_URL` to a test Visualizer and `DEALIIX_TUTORIAL_VTK_FILE` to a VTU path relative to its data directory. Use an isolated Visualizer session because opening the result adds a reader to its pipeline. Install Chromium with `npx playwright install chromium` before recording this optional final shot.
+Set `CORAL_TUTORIAL_VISUALIZER_URL` to a test Visualizer and `CORAL_TUTORIAL_VTK_FILE` to a VTU path relative to its data directory. Use an isolated Visualizer session because opening the result adds a reader to its pipeline. Install Chromium with `npx playwright install chromium` before recording this optional final shot.
 
 ### Generate an artifact on GitHub
 

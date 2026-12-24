@@ -166,7 +166,7 @@ async function recordPaletteDrops(page, onDrop) {
 }
 
 async function recordActions() {
-  const profile = await mkdtemp(path.join(tmpdir(), 'dealiix-tutorial-author-'))
+  const profile = await mkdtemp(path.join(tmpdir(), 'coral-tutorial-author-'))
   let app
   let terminal
   try {
@@ -180,8 +180,8 @@ async function recordActions() {
         DEALIIX_SETTINGS_PRESET:
           process.env.DEALIIX_SETTINGS_PRESET ??
           'docker/presets/dev-stack.json',
-        DEALIIX_TUTORIAL_DIR: profile,
-        DEALIIX_TUTORIAL_INTERACTIVE: '1',
+        CORAL_TUTORIAL_DIR: profile,
+        CORAL_TUTORIAL_INTERACTIVE: '1',
       },
     })
     const page = await app.firstWindow()

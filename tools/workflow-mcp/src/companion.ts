@@ -76,6 +76,9 @@ export function companionClient(
     args,
     cwd: spec.cwd,
     env: {
+      CORAL_BACKEND_COMMAND: JSON.stringify(launch.command),
+      CORAL_CONFIGURATION: launch.configuration ?? '',
+      // Existing third-party companions can still read the previous names.
       DEALIIX_BACKEND_COMMAND: JSON.stringify(launch.command),
       DEALIIX_CONFIGURATION: launch.configuration ?? '',
     },

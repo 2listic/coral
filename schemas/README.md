@@ -68,7 +68,7 @@ effective tree against the schema advertised by discovery.
 
 ## Dashboard presentation
 
-The [dashboard schema](dashboard-v1.schema.json) validates the optional `dealiix.dashboard.v1` workflow extension. See its [generated reference](reference/dashboard-v1.schema.md). Its [example](examples/dashboard-v1.json) saves two named views, the default view, and ordered panels with optional grid positions. An image or CSV plot refers to a run artifact by producer path and artifact name. A CSV plot also names its X and Y columns.
+The [dashboard schema](dashboard-v1.schema.json) validates the optional dashboard extension under `workflow.extensions`. See its [generated reference](reference/dashboard-v1.schema.md). Its [example](examples/dashboard-v1.json) saves two named views, the default view, and ordered panels with optional grid positions. An image or CSV plot refers to a run artifact by producer path and artifact name. A CSV plot also names its X and Y columns.
 
 ## Reference pages
 

@@ -3,6 +3,7 @@
 from html.parser import HTMLParser
 import json
 import os
+import re
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
@@ -14,11 +15,20 @@ base = f"/{project}/" if not preview else f"/{project}/pr{preview}/"
 origin = "https://2listic.github.io"
 
 
+# Keep project credits and paths from the dealii-X tutorial stack. Check
+# links and metadata too, including pages imported from repository READMEs.
+retired_names = re.compile(
+    r"deal\.?ii[-_ ]?x[-_ ]+platform|(?<!/opt/)dealiix(?!-tutorial\b|_tag\b)",
+    re.IGNORECASE,
+)
+
+
 class Page(HTMLParser):
     def __init__(self, content):
         super().__init__(convert_charrefs=True)
         self.anchors = set()
         self.links = set()
+        self.old_names = set(retired_names.findall(content))
         self.feed(content)
 
     def handle_starttag(self, tag, attrs):
@@ -39,6 +49,8 @@ if not pages:
 
 errors = []
 for route, page in pages.items():
+    for name in sorted(page.old_names):
+        errors.append(f"{route} still uses {name}. Check the Coral name or project reference.")
     for href in page.links:
         url = urlsplit(urljoin(origin + base + route, href))
         if f"{url.scheme}://{url.netloc}" != origin or not url.path.startswith(base):
