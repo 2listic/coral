@@ -265,12 +265,6 @@
   input {
     flex: 1;
     min-width: 0;
-    padding: 0.35rem 0.45rem;
-    color: inherit;
-    background: var(--primary-color);
-    border: 1px solid var(--border-color);
-    border-radius: 0.35rem;
-    font: inherit;
     font-size: 0.8rem;
   }
 </style>

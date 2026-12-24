@@ -126,14 +126,6 @@
     justify-content: flex-end;
   }
 
-  .input-field {
-    padding: 1vh;
-    border: 1px solid var(--ternary-color);
-    border-radius: 8px;
-    font-size: 1rem;
-    background: var(--secondary-color);
-  }
-
   .input-field:invalid {
     border-color: red;
   }

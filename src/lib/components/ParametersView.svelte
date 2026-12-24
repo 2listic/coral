@@ -1290,7 +1290,6 @@
       <span>{sectionForm.label}</span>
       <input
         type="text"
-        class="section-input"
         bind:value={sectionName}
         oninput={() => (sectionError = undefined)}
         aria-invalid={!!sectionError}
@@ -1300,7 +1299,7 @@
     {#if sectionAction === 'add-parameter' && settingKeyChoices !== undefined}
       <label class="section-field">
         <span>Initial value</span>
-        <select class="section-input" bind:value={settingSelection.value}>
+        <select bind:value={settingSelection.value}>
           {#each settingKeyChoices as choice (choice)}
             <option value={choice}>{choice}</option>
           {/each}
@@ -1315,15 +1314,14 @@
       <label class="section-field">
         <span>Initial value</span>
         {#if settingType === 'bool'}
-          <select class="section-input" bind:value={settingValue}>
+          <select bind:value={settingValue}>
             <option value="false">False</option>
             <option value="true">True</option>
           </select>
         {:else if settingType === 'multiline'}
-          <textarea class="section-input" rows="4" bind:value={settingValue}
-          ></textarea>
+          <textarea rows="4" bind:value={settingValue}></textarea>
         {:else}
-          <input class="section-input" type="text" bind:value={settingValue} />
+          <input type="text" bind:value={settingValue} />
         {/if}
       </label>
     {/if}
@@ -1537,18 +1535,11 @@
     font-size: 0.95rem;
   }
 
-  /* Same look as the other dialog fields, such as the File port name. */
   .param-leaf input[type='text'],
   .param-leaf input[type='number'],
   .param-leaf select,
   .param-leaf textarea {
-    box-sizing: border-box;
     width: 100%;
-    padding: 0.35rem 0.5rem;
-    background: var(--background-color);
-    color: var(--ternary-color);
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
     min-width: 0;
   }
 
@@ -1646,14 +1637,6 @@
     flex-direction: column;
     gap: 0.5rem;
     font-weight: 600;
-  }
-
-  .section-input {
-    padding: 0.6rem 0.75rem;
-    border: 1px solid var(--ternary-color);
-    border-radius: 8px;
-    background: var(--secondary-color);
-    font: inherit;
   }
 
   .section-actions {

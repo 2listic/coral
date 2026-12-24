@@ -213,9 +213,6 @@
   .archive select,
   .archive input {
     width: 100%;
-    padding: 0.4rem;
-    color: inherit;
-    background: var(--background-color);
   }
 
   .archive-actions {

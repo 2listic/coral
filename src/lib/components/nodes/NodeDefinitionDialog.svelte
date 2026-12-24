@@ -229,15 +229,14 @@
 
   input,
   .definition {
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--primary-color);
-    padding: 0.45rem;
     flex: 1;
     min-width: 0;
   }
 
   .definition {
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--primary-color);
     overflow: auto;
     overscroll-behavior: contain;
     padding: 0.75rem 0.75rem 0.75rem 2rem;
