@@ -157,11 +157,11 @@
   .search-panel {
     width: min(19rem, 55vw);
     padding: 0.4rem;
+    /* The same look as the jobs table above it. */
     color: var(--ternary-color);
-    background: var(--primary-color);
-    border: 1px solid grey;
-    border-radius: 8px;
-    box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.3);
+    background: var(--surface-color);
+    border-radius: 5px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
   }
 
   .search-controls {
