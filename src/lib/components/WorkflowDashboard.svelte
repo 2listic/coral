@@ -2960,6 +2960,7 @@
   .run-controls {
     display: grid;
     gap: 0.4rem;
+    padding: 0.75rem 0;
   }
   fieldset {
     margin: 0 0 0.7rem;

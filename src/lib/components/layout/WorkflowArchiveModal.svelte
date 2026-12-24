@@ -202,7 +202,6 @@
   .archive {
     display: grid;
     gap: 1rem;
-    padding: 1rem;
   }
 
   .archive label {
