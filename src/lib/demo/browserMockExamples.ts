@@ -4,13 +4,11 @@ import type { DashboardDocument } from '../dashboard/model'
 import type { SavedWorkflow } from '../types/executionService'
 import poisson from './immersxCoupledPoisson.json'
 
-export const browserMockExamples = {
-  starter: 'Generate samples',
-  sampling: 'Sample analysis (simulated)',
-  immersx: 'ImmersX Coupled Poisson (validation only)',
-}
-
-export type BrowserMockExample = keyof typeof browserMockExamples
+import {
+  browserMockExamples,
+  type BrowserMockExample,
+} from './browserMockLabels'
+export type { BrowserMockExample } from './browserMockLabels'
 
 const endpoint = (node: string, port: string) => ({ node, port })
 const edge = (

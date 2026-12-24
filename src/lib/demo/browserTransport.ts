@@ -1,9 +1,8 @@
 import {
-  exchangeOverHttp,
+  pythonExchange,
   remotePythonUrl,
   localPythonUrl,
 } from '../../../protocol/workflowHttp'
-import { httpTimeoutMs } from '../../../protocol/workflowTimeouts'
 import network from '../../../backend/examples/network.json'
 import type {
   ExecutionReply,
@@ -72,42 +71,19 @@ export function remotePython(endpoint: string, token: string) {
   return pythonBackend(remotePythonUrl(endpoint), token)
 }
 
-export class BrowserHttpError extends Error {
-  constructor(
-    public readonly status: number,
-    message = `Python backend returned HTTP ${status}.`
-  ) {
-    super(message)
-  }
-}
+export { PythonHttpError as BrowserHttpError } from '../../../protocol/workflowHttp'
 
 function pythonBackend(endpoint: string, token: string, pagesPairing = false) {
   const exchange: BrowserExchange = async (request, profile) => {
-    const response = await exchangeOverHttp(
+    const document = await pythonExchange(
       endpoint,
       token,
-      profile ? { request, backend_profile: profile } : request,
+      request,
+      profile,
       pagesPairing ? { targetAddressSpace: 'loopback' } : undefined
-    ).catch((cause) => {
-      if (cause?.name === 'TimeoutError')
-        throw new DOMException(
-          `Python backend request "${request.operation}" timed out after ${httpTimeoutMs / 1000} seconds.`,
-          'TimeoutError'
-        )
-      if (pagesPairing && cause instanceof TypeError)
-        throw new TypeError(
-          'Could not reach Local Python. Check the connector’s port and allow loopback access in your browser’s site settings.'
-        )
-      throw cause
-    })
-    if (pagesPairing && response.status === 401)
-      throw new BrowserHttpError(
-        401,
-        'The local connector rejected the session token. Open the latest link printed by Docker.'
-      )
-    if (!response.ok) throw new BrowserHttpError(response.status)
+    )
     const { browserResponse } = await import('./browserResponse')
-    return browserResponse(request, await response.json())
+    return browserResponse(request, document)
   }
   return {
     exchange: Object.assign(exchange, { endpoint }),

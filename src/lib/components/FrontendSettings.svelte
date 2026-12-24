@@ -18,7 +18,7 @@
   import { getAvailableNodes } from '../stores/registryStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import type { Network } from '../types/nodeTypes'
-  import { browserMock } from '../demo/browserMock'
+  import type { browserMock } from '../demo/browserMock'
   import { type BrowserMockExample } from '../demo/browserMockExamples'
   import {
     defaultLocalPythonPort,
@@ -98,6 +98,7 @@
   }
 
   export async function loadExample(demo: BrowserMockExample) {
+    const { browserMock } = await import('../demo/browserMock')
     const { exchange, example } = browserMock(demo)
     await workflowService.useBrowserBackend(exchange)
     active = { kind: 'mock' }
@@ -139,7 +140,7 @@
     else if (choice.kind !== 'command') await loadGraph(pythonExample)
   }
 
-  function readHandoff() {
+  function readHandoff(accept: boolean) {
     const url = new SvelteURL(window.location.href)
     const fragment = new SvelteURLSearchParams(url.hash.slice(1))
     const tokens = fragment.getAll('coral-demo-token')
@@ -150,6 +151,7 @@
       url.hash = fragment.toString()
       window.history.replaceState(window.history.state, '', url)
     }
+    if (!accept) return
     const handoff = tokens.length === 1 ? tokens[0].trim() : ''
     const handoffPort =
       ports.length === 0
@@ -163,7 +165,6 @@
       (allowLocal || allowPairing)
     )
       pendingHandoff = { token: handoff, port: handoffPort }
-    if (!loading) openHandoff()
   }
 
   function openHandoff() {
@@ -190,13 +191,14 @@
         })
       return
     }
-    readHandoff()
-    window.addEventListener('hashchange', readHandoff)
+    readHandoff(true)
+    const clearHandoff = () => readHandoff(false)
+    window.addEventListener('hashchange', clearHandoff)
     void loadExample(mockExample).finally(() => {
       loading = false
       openHandoff()
     })
-    return () => window.removeEventListener('hashchange', readHandoff)
+    return () => window.removeEventListener('hashchange', clearHandoff)
   })
 </script>
 
@@ -266,7 +268,9 @@
         oninput={() => (token = '')}
       />
       {#if allowPairing}<small
-          >Your browser may ask for permission to access loopback.</small
+          >Connect to http://127.0.0.1:{port ??
+            defaultLocalPythonPort}/exchange. Your browser may ask for
+          permission to access loopback.</small
         >{/if}
     {/if}
     {#if python}

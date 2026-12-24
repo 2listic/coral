@@ -60,6 +60,16 @@ test('Pages runs on loopback and recovers from a lost status response', async ({
     )
     const button = (name: string) =>
       page.getByRole('button', { name, exact: true })
+    await expect(
+      page.getByText(`Connect to http://127.0.0.1:${bridge.port}/exchange`)
+    ).toBeVisible()
+    await page.evaluate(() => {
+      location.hash = 'coral-demo-token=ignored&coral-demo-port=9999'
+    })
+    await expect(page).toHaveURL(demo)
+    await expect(page.getByLabel('Port on 127.0.0.1')).toHaveValue(
+      String(bridge.port)
+    )
     await button('Connect').click()
     await button('Switch backend').click()
     await expect(page.locator('.svelte-flow__node')).toHaveCount(3, {

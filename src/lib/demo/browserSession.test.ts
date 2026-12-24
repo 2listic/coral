@@ -195,7 +195,7 @@ it('retries an uncertain submission only on the same HTTP endpoint', async () =>
           run,
           calls.length ? undefined : 'offer'
         )
-      ).rejects.toThrow('Connection lost')
+      ).rejects.toThrow('Could not reach Remote Python')
     }
     expect(calls[1].accept_partial).toBeUndefined()
     expect(calls[1].request_key).not.toBe(calls[0].request_key)

@@ -52,7 +52,7 @@
   import {
     browserMockExamples,
     type BrowserMockExample,
-  } from '../../demo/browserMockExamples'
+  } from '../../demo/browserMockLabels'
   import ProjectsList from '../ProjectsList.svelte'
   import { toastState } from '../../stores/toastsStore.svelte'
   import { graphHistoryState } from '../../stores/graphStack.svelte'

@@ -52,3 +52,59 @@ export function remotePythonUrl(endpoint: string) {
     )
   return url.href
 }
+
+export class PythonHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message = `Python backend returned HTTP ${status}.`
+  ) {
+    super(message)
+  }
+}
+
+export async function pythonExchange(
+  endpoint: string,
+  token: string,
+  request: { operation: string },
+  profile?: unknown,
+  options?: Parameters<typeof exchangeOverHttp>[3]
+): Promise<unknown> {
+  const local = endpoint.startsWith('http://127.0.0.1:')
+  const pairing = options?.targetAddressSpace === 'loopback'
+  try {
+    const response = await exchangeOverHttp(
+      endpoint,
+      token,
+      profile ? { request, backend_profile: profile } : request,
+      options
+    )
+    if (response.status === 401)
+      throw new PythonHttpError(
+        401,
+        'Python backend rejected the session token (HTTP 401). ' +
+          (pairing
+            ? 'Open the latest link printed by Docker.'
+            : 'Enter the current session token.')
+      )
+    if (!response.ok) throw new PythonHttpError(response.status)
+    return await response.json()
+  } catch (cause) {
+    if (cause instanceof Error && cause.name === 'TimeoutError')
+      throw new DOMException(
+        `Python backend request "${request.operation}" timed out after ${httpTimeoutMs / 1000} seconds.`,
+        'TimeoutError'
+      )
+    if (cause instanceof TypeError) {
+      if (pairing)
+        throw new TypeError(
+          'Could not reach Local Python. Check the connector’s port and allow loopback access in your browser’s site settings.'
+        )
+      throw new TypeError(
+        local
+          ? 'Could not reach Local Python. Check the connector’s port and make sure the bridge is running.'
+          : 'Could not reach Remote Python. Check the HTTPS exchange URL and network connection.'
+      )
+    }
+    throw cause
+  }
+}

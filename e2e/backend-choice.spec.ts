@@ -93,6 +93,12 @@ test('Frontend Settings switches between the desktop command, mock and Python co
       await page.getByLabel('Port on 127.0.0.1').fill(String(bridge.port))
       await page.getByLabel('Bridge origin').fill(origin)
       await expect(page.getByLabel('Session token')).toHaveValue('')
+      await page.getByLabel('Session token').fill('incorrect')
+      await button('Connect').click()
+      await button('Switch backend').click()
+      await expect(dialog.getByRole('alert')).toContainText(
+        'rejected the session token (HTTP 401)'
+      )
       await page.getByLabel('Session token').fill(token)
       await button('Connect').click()
       await button('Switch backend').click()

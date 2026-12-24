@@ -3,7 +3,7 @@ import {
   requireSettingsTarget,
 } from '../../protocol/workflowResponse.js'
 import { backendTimeoutMs } from '../../protocol/workflowTimeouts.js'
-import { exchangeOverHttp } from '../../protocol/workflowHttp.js'
+import { pythonExchange } from '../../protocol/workflowHttp.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -428,7 +428,11 @@ export function registerWorkflowService(
           timeout: backendTimeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           env: onProgress
-            ? { ...process.env, CORAL_REGISTRY_PROGRESS: '1' }
+            ? {
+                ...process.env,
+                CORAL_REGISTRY_PROGRESS: '1',
+                DEALIIX_REGISTRY_PROGRESS: '1',
+              }
             : process.env,
         },
         (error, stdout) => {
@@ -480,15 +484,9 @@ export function registerWorkflowService(
     let document: unknown
     if ('http' in launch) {
       const { endpoint, token, origin } = launch.http
-      const reply = await exchangeOverHttp(
-        endpoint,
-        token,
-        profile ? { request, backend_profile: profile } : request,
-        { origin }
-      )
-      if (!reply.ok)
-        throw new Error(`Python backend returned HTTP ${reply.status}.`)
-      document = await reply.json()
+      document = await pythonExchange(endpoint, token, request, profile, {
+        origin,
+      })
     } else {
       document = JSON.parse(
         await callCommand(launch, request, onProgress, profile)

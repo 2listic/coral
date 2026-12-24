@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { exchangeOverHttp } from '../../protocol/workflowHttp'
+import { exchangeOverHttp, pythonExchange } from '../../protocol/workflowHttp'
 import { httpTimeoutMs } from '../../protocol/workflowTimeouts'
 
 afterEach(() => {
@@ -21,3 +21,30 @@ it('leaves the bridge time to report its own timeout', async () => {
   expect(fetch).toHaveBeenCalledOnce()
   expect(fetch.mock.calls[0][1].signal).toBe(signal)
 })
+
+it.each([
+  ['http://127.0.0.1:8765/exchange', 'Local Python'],
+  ['https://backend.example/exchange', 'Remote Python'],
+])(
+  'distinguishes authentication, timeout and network errors at %s',
+  async (endpoint, label) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response('', { status: 401 }))
+        .mockRejectedValueOnce(new DOMException('timeout', 'TimeoutError'))
+        .mockRejectedValueOnce(new TypeError('fetch failed'))
+    )
+    const call = () =>
+      pythonExchange(endpoint, 'secret', { operation: 'describe' })
+    await expect(call()).rejects.toThrow(
+      'rejected the session token (HTTP 401)'
+    )
+    await expect(call()).rejects.toMatchObject({
+      name: 'TimeoutError',
+      message: expect.stringContaining('"describe" timed out'),
+    })
+    await expect(call()).rejects.toThrow('Could not reach ' + label)
+  }
+)
