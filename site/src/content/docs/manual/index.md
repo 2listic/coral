@@ -11,9 +11,11 @@ description: Follow a workflow from the editor to execution and results, or inte
 | Run a prepared workflow through a form        | [Use a dashboard](/manual/platform/dashboards/) and [follow a run](/manual/platform/runs/).                                                                                                                          |
 | Automate file-based post-processing           | [Build the thermal inspection dashboard](/manual/backend/thermal-dashboard/) with the Coral execution backend.                                                                                                       |
 | Use a library, view results or share projects | Open the guide for [Coral C++](/manual/components/cpp/), [Coral Python](/manual/components/python/), [Coral Visualizer](/manual/components/visualizer/) or [Coral Remote Server](/manual/components/remote-server/). |
-| Install services or run on a cluster          | [Configure the Coral backend](/manual/backend/profiles/), [set up SSH and Slurm](/manual/backend/remote-and-hpc/) and [operate the project server](/manual/components/remote-server/).                               |
+| Install a backend for a user                  | [Connect an installed service](/manual/platform/setup/#select-a-backend-directory) or [install the Python orchestrator](/manual/backend/profiles/#install-the-python-orchestrator).                                  |
+| Deploy services on a cluster                  | [Set up SSH and Slurm](/manual/backend/remote-and-hpc/) and [operate the project server](/manual/components/remote-server/).                                                                                         |
 | Connect an MCP client or configure Pi         | [Connect MCP clients](/manual/extend/mcp-and-assistant/) and [configure AI Assistant](/manual/platform/assistant/).                                                                                                  |
-| Connect a new backend or maintain Coral       | [Implement the workflow service](/manual/extend/backend-contract/) and [run the development checks](/manual/extend/contributing/).                                                                                   |
+| Build and distribute a backend                | [Implement a workflow service](/manual/extend/backend-contract/) and [prepare a distribution](/manual/extend/backend-contract/#prepare-a-distribution).                                                              |
+| Maintain Coral                                | [Run the development checks](/manual/extend/contributing/).                                                                                                                                                          |
 
 ## How the components fit together
 

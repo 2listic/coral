@@ -9,6 +9,14 @@ Use a package from [Coral Releases](https://github.com/2listic/coral/releases) t
 
 Start without a workflow to learn the canvas. For a solver-free developer exercise, use the [JavaScript protocol mock](/platform/reference/protocol-mock/). It is a fixture for testing editor and service behavior. For a real local workflow, begin with [thermal inspection](/manual/backend/thermal-dashboard/).
 
+## Select a backend directory
+
+If **Settings → Frontend Settings** offers **Select backend…**, choose the folder containing `bin/coral-backend` (`bin/coral-backend.exe` on Windows). Select the folder above `bin/`. Check the **Backend command** it fills in, click **Save** and look for a known node in the palette. The launcher prepares the environment and dependencies.
+
+The selector is optional. If the button or launcher is absent, use the launch command supplied by the backend author. Enter only the command and its arguments. The desktop appends `exchange` and sends a `describe` request when you save.
+
+For the [Python orchestrator](/manual/backend/profiles/#install-the-python-orchestrator), check the first-run requirements before saving. For other packages, see **Select a backend in Coral** in the [backend integration guide](/platform/reference/backend-integration/).
+
 ## Choose and verify a workflow service
 
 1. Open **Settings → Frontend Settings**. Set **Backend command** to a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Coral backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backend/orchestrator"]`, replacing both paths with those on your machine.
