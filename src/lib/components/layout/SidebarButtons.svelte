@@ -15,6 +15,7 @@
     importGraphFromProtocol,
     parseGraphWithQualifiedIds,
     rememberWorkflowMetadata,
+    hasWorkflowExtension,
     snapshotCanvasWorkflow,
   } from '../../graph/graphParser'
   import { canvasActivityState } from '../../stores/canvasActivity.svelte'
@@ -32,6 +33,10 @@
     SavedWorkflow,
   } from '../../types/executionService'
   import { linkedWorkflows } from '../../stores/linkedWorkflows.svelte'
+  import {
+    linkedInterfaceKey,
+    linkedInterfaceSelection,
+  } from '../../../../protocol/linkedWorkflows'
   import { editorSource } from '../../../../protocol/workflow.mjs'
   import {
     registerActiveWorkflowSaver,
@@ -197,12 +202,16 @@
     toastState.add({ message: 'Logged out', type: 'success' })
   }
 
-  const runAction = async (action: () => Promise<void>) => {
-    if (runActionPending) return
+  const runAction = async (action: () => Promise<void>, propagate = false) => {
+    if (runActionPending) {
+      if (propagate) throw new Error('Another editor action is still running.')
+      return
+    }
     runActionPending = true
     try {
       await action()
     } catch (error) {
+      if (propagate) throw error
       toastState.add({
         message: error instanceof Error ? error.message : String(error),
         type: 'error',
@@ -750,7 +759,7 @@
     return activeOrigin?.kind === 'local' ? activeOrigin.source : undefined
   }
 
-  const insertWorkflow = (embed: boolean) =>
+  const insertWorkflow = (embed: boolean, propagate = false) =>
     runAction(async () => {
       if (graphStackState.canGoBack) {
         warnSavingFromSubnetwork()
@@ -774,7 +783,7 @@
         message: embed ? 'Embedded workflow copy' : 'Linked workflow file',
         type: 'success',
       })
-    })
+    }, propagate)
 
   const selectedGroup = $derived.by(() => {
     const selected = getNodes().filter((node) => node.selected)
@@ -843,7 +852,7 @@
       })
     })
 
-  const newLinkedWorkflow = () =>
+  const newLinkedWorkflow = (propagate = false) =>
     runAction(async () => {
       if (graphStackState.canGoBack) {
         warnSavingFromSubnetwork()
@@ -903,9 +912,9 @@
         message: 'Created and linked a new workflow',
         type: 'success',
       })
-    })
+    }, propagate)
 
-  const reloadLinkedWorkflows = () =>
+  const reloadLinkedWorkflows = (propagate = false) =>
     runAction(async () => {
       if (
         !(await confirmAction({
@@ -917,13 +926,13 @@
       )
         return
       await linkedWorkflows.sync(true)
-    })
+    }, propagate)
   onMount(() =>
     registerWorkflowEditorActions(async (operation) => {
-      if (operation === 'new_link') await newLinkedWorkflow()
+      if (operation === 'new_link') await newLinkedWorkflow(true)
       else if (operation === 'link' || operation === 'embed')
-        await insertWorkflow(operation === 'embed')
-      else if (operation === 'reload_links') await reloadLinkedWorkflows()
+        await insertWorkflow(operation === 'embed', true)
+      else if (operation === 'reload_links') await reloadLinkedWorkflows(true)
       else if (operation === 'layout_elastic') await handleElasticLayout()
       else
         await handleAutoLayout(operation === 'layout_horizontal' ? 'LR' : 'TB')
@@ -991,13 +1000,15 @@
   const handleGraphSave = async ({
     downloadCopy = false,
     includeProfile = false,
+    interfaceGroup,
     dashboards,
     root = false,
     newFileOnly = false,
     overwriteRevision,
   }: {
     downloadCopy?: boolean
-    includeProfile?: boolean
+    includeProfile?: boolean | 'preserve'
+    interfaceGroup?: string | null
     dashboards?: DashboardDocument
     root?: boolean
     newFileOnly?: boolean
@@ -1048,33 +1059,37 @@
         const network = root
           ? snapshotRootWorkflow()
           : snapshotWorkflow(dashboards)
-        const document = await workflowService.saveLocalDocument(
-          network,
-          target,
-          !downloadCopy
-        )
+        const document = downloadCopy
+          ? workflowService.savePortableDocument(network, includeProfile)
+          : await workflowService.saveLocalDocument(network, target)
+        const selected = linkedInterfaceSelection(document, interfaceGroup)
+        if (interfaceGroup !== undefined) {
+          const extensions = { ...document.extensions }
+          if (selected) extensions[linkedInterfaceKey] = selected.key
+          else delete extensions[linkedInterfaceKey]
+          if (Object.keys(extensions).length) document.extensions = extensions
+          else delete document.extensions
+        }
         const source = await window.electron.workflow.saveLocal(
           target,
-          JSON.stringify(
-            downloadCopy
-              ? workflowService.savePortableDocument(
-                  network,
-                  includeProfile,
-                  document
-                )
-              : document,
-            null,
-            2
-          ),
+          JSON.stringify(document, null, 2),
           newFileOnly ? null : (overwriteRevision ?? origin?.source.revision)
         )
         if (!downloadCopy) {
           rememberGraphOrigin({ kind: 'local', source }, generation)
+          if (
+            interfaceGroup !== undefined &&
+            generation === graphStackState.generation
+          )
+            rememberWorkflowMetadata({
+              ...network,
+              extensions: document.extensions,
+            })
           if (insertedWorkflowGeneration === generation)
             insertedWorkflowGeneration = undefined
         }
         toastState.add({
-          message: `Graph saved in ${source.directory}`,
+          message: `Graph saved in ${source.directory}. Backend configuration ${!document.backend_configuration ? 'omitted' : 'path' in document.backend_configuration ? 'referenced' : 'embedded'}.`,
         })
         return true
       })
@@ -1088,6 +1103,7 @@
           return await handleGraphSave({
             downloadCopy: true,
             includeProfile: true,
+            interfaceGroup,
             dashboards,
             root,
             newFileOnly: true,
@@ -1111,6 +1127,7 @@
           savingGraph = false
           return await handleGraphSave({
             includeProfile,
+            interfaceGroup,
             dashboards,
             root,
             overwriteRevision: latest.source.revision,
@@ -1132,8 +1149,13 @@
 
   onMount(() =>
     registerActiveWorkflowSaver({
-      write: (copy) =>
-        handleGraphSave({ downloadCopy: copy, newFileOnly: copy }),
+      write: (copy, includeProfile, interfaceGroup) =>
+        handleGraphSave({
+          downloadCopy: copy,
+          newFileOnly: copy,
+          includeProfile,
+          interfaceGroup,
+        }),
       preview: (copy) => ({
         target:
           !copy && activeOrigin
@@ -1498,7 +1520,7 @@
         <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
         <SidebarGroupButtonItem
           label="New linked workflow"
-          onclick={newLinkedWorkflow}
+          onclick={() => newLinkedWorkflow()}
           disabled={runActionPending ||
             savingGraph ||
             graphStackState.canGoBack}
@@ -1532,6 +1554,27 @@
           onclick={() => handleGraphSave()}
           disabled={savingGraph}
         />
+        {#if !graphStackState.canGoBack && activeOrigin?.kind !== 'archive'}
+          {#if selectedGroup}
+            <SidebarGroupButtonItem
+              label="Save with selected subnetwork as linked interface"
+              onclick={() =>
+                selectedGroup &&
+                handleGraphSave({
+                  interfaceGroup:
+                    selectedGroup.data.stable_id ?? selectedGroup.id,
+                })}
+              disabled={runActionPending || savingGraph}
+            />
+          {/if}
+          {#if hasWorkflowExtension(linkedInterfaceKey)}
+            <SidebarGroupButtonItem
+              label="Clear linked interface and save"
+              onclick={() => handleGraphSave({ interfaceGroup: null })}
+              disabled={runActionPending || savingGraph}
+            />
+          {/if}
+        {/if}
         {#if canSaveArchive}
           <SidebarGroupButtonItem
             label="Save Remote Graph"

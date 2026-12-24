@@ -449,6 +449,23 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
         ],
       })
     )
+    await app.evaluate(({ dialog }) => {
+      dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
+    })
+    const beforeLink = await client.callTool({
+      name: 'get_active_workflow',
+      arguments: {},
+    })
+    const cancelled = await client.callTool({
+      name: 'run_workflow_editor_action',
+      arguments: {
+        operation: 'link',
+        revision: beforeLink.structuredContent?.revision,
+      },
+    })
+    expect(cancelled.structuredContent?.error).toMatchObject({
+      code: 'editor_action_cancelled',
+    })
     const node_path = ['lungs', 'native', 'deck']
     const preview = await client.callTool({
       name: 'inspect_active_instance',
@@ -522,11 +539,38 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
 
     const copyPlan = await client.callTool({
       name: 'preview_active_workflow_save',
-      arguments: { revision: stored.structuredContent?.revision, copy: true },
+      arguments: {
+        revision: stored.structuredContent?.revision,
+        copy: true,
+        interface_group: 'thorax',
+      },
     })
     expect(copyPlan.structuredContent).toMatchObject({
       target: { kind: 'choose_local_file' },
+      interface_group: 'thorax',
+      backend_configuration: {
+        source: 'desktop',
+        inclusion: 'choice_required',
+      },
       linked_sources: [],
+    })
+    const ambiguous = await client.callTool({
+      name: 'save_active_workflow',
+      arguments: { revision: stored.structuredContent?.revision, copy: true },
+    })
+    expect(ambiguous.structuredContent?.error).toMatchObject({
+      code: 'backend_configuration_required',
+    })
+    const omitted = await client.callTool({
+      name: 'preview_active_workflow_save',
+      arguments: {
+        revision: stored.structuredContent?.revision,
+        copy: true,
+        include_backend_configuration: false,
+      },
+    })
+    expect(omitted.structuredContent?.backend_configuration).toMatchObject({
+      inclusion: 'omitted',
     })
     const portable = info.outputPath('overview-copy.json')
     await app.evaluate(({ dialog }, filePath) => {
@@ -534,10 +578,25 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
     }, portable)
     const copy = await client.callTool({
       name: 'save_active_workflow',
-      arguments: { revision: copyPlan.structuredContent?.revision, copy: true },
+      arguments: {
+        revision: copyPlan.structuredContent?.revision,
+        copy: true,
+        include_backend_configuration: true,
+        interface_group: 'thorax',
+      },
     })
     expect(copy.structuredContent).toMatchObject({ saved: true })
     const copied = (await read(portable)) as LinkedDocument
+    const wrapper = copied.extensions?.['dealiix.linked_interface.v1']
+    expect(typeof wrapper).toBe('string')
+    expect(copied.workflow.nodes[String(wrapper)].id).toBe('thorax')
+    expect(copied.backend_configuration).toMatchObject({
+      portable: true,
+      backend: { id: 'orchestrator' },
+    })
+    expect(copy.structuredContent?.backend_configuration).toMatchObject({
+      inclusion: 'embedded',
+    })
     const copiedOuter = Object.values(copied.workflow.nodes).find(
       ({ id }) => id === 'thorax'
     )
@@ -552,7 +611,11 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
     }, parent)
     const overwriteCopy = await client.callTool({
       name: 'save_active_workflow',
-      arguments: { revision: copy.structuredContent?.revision, copy: true },
+      arguments: {
+        revision: copy.structuredContent?.revision,
+        copy: true,
+        include_backend_configuration: false,
+      },
     })
     expect(overwriteCopy.structuredContent).toMatchObject({ saved: false })
     expect(await read(parent)).toEqual(storedParent)

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { SavedWorkflow } from '../../src/lib/types/executionService'
 import {
   compactWorkflow,
+  linkedInterfaceSelection,
   executionWorkflow,
   type LinkedDocument,
   type WorkflowGraph,
@@ -76,6 +77,25 @@ it('resolves nested sources, pins their revisions and persists a reference-only 
     },
   })
   expect(executionWorkflow(resolved)).not.toHaveProperty('required_features')
+})
+
+it('selects only embedded root groups by effective ID and allows clearing a stale selector', () => {
+  const document = graph({
+    0: { kind: 'registered', type: 'File' },
+    1: { kind: 'group', id: 'organ', workflow: { nodes: {}, edges: {} } },
+    2: link('linked.json'),
+  })
+  expect(linkedInterfaceSelection(document, 'organ')).toEqual({
+    id: 'organ',
+    key: '1',
+  })
+  for (const id of ['0', '1', '2', 'missing'])
+    expect(() => linkedInterfaceSelection(document, id)).toThrow(
+      'embedded top-level'
+    )
+  document.extensions = { 'dealiix.linked_interface.v1': '5' }
+  expect(() => linkedInterfaceSelection(document)).toThrow('clear')
+  expect(linkedInterfaceSelection(document, null)).toBeNull()
 })
 
 it('links the advertised interface and uses its backend without importing standalone inputs', async () => {
@@ -223,3 +243,23 @@ it('saves child content and refuses to replace newer edits from another editor',
   ).rejects.toThrow('changed on disk')
   expect((await read('child.json')).workflow.nodes[3].name).toBe('Updated')
 })
+
+it.each([false, true])(
+  'reserves numeric stable IDs and storage keys when inserting a workflow (embed %s)',
+  async (embed) => {
+    await write('child.json', graph())
+    const parent = graph({
+      '0': { kind: 'group', id: '2', workflow: graph().workflow },
+      '1': { kind: 'group', id: '3', workflow: graph().workflow },
+    })
+    const result = await createWorkflowLink(
+      parent,
+      { directory: folder, fileName: 'root.json' },
+      (await readLocalWorkflow(join(folder, 'child.json'))).source,
+      embed,
+      check
+    )
+    expect(Object.keys(result.workflow.nodes)).toEqual(['0', '1', '4'])
+    expect(result.workflow.nodes['4'].workflow).toBeDefined()
+  }
+)

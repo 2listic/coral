@@ -13,6 +13,7 @@ vi.mock('./workflowService.svelte', () => ({
     enabled: true,
     operations: ['describe'],
     saveDocument: () => ({}),
+    backendSavePlan: () => ({ source: 'desktop', inclusion: 'omitted' }),
   },
 }))
 vi.mock('./graphNavigation.svelte', () => ({
@@ -84,7 +85,7 @@ it.each([
       if (error) expect(result).toEqual({ error })
       else expect(result).toMatchObject({ result: { revision } })
     }
-    expect(preview).toHaveBeenCalledTimes(error ? 0 : 1)
+    expect(preview).toHaveBeenCalledTimes(error ? 0 : 2)
     expect(write).toHaveBeenCalledTimes(error ? 0 : 1)
   }
 )

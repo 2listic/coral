@@ -27,6 +27,7 @@ export type SavedWorkflow = {
   version: 1
   registry: string
   registries: Record<string, unknown>
+  extensions?: Network['extensions']
   workflow: { nodes: Record<string, unknown>; edges: Record<string, unknown> }
 }
 export type WireWorkflow = WorkflowDocument | SavedWorkflow

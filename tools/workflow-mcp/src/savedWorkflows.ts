@@ -12,6 +12,23 @@ import { tool } from './tool.ts'
 
 const name = z.string().min(1).max(255)
 const revision = z.string().min(1)
+const saveOptions = z.object({
+  revision,
+  copy: z.boolean().default(false),
+  interface_group: z
+    .string()
+    .min(1)
+    .nullish()
+    .describe(
+      'For a local file or a copy, name an embedded top-level group by ID to expose only that group when linked. Keep standalone inputs in the file. Pass null to clear the selection.'
+    ),
+  include_backend_configuration: z
+    .boolean()
+    .optional()
+    .describe(
+      'Portable copies only. Choose true to embed the portable backend profile or false to omit it. Preview first when using desktop settings.'
+    ),
+})
 const reference = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('local'), name, revision }),
   z.object({
@@ -249,14 +266,14 @@ export function registerSavedWorkflowTools(
     'preview_active_workflow_save',
     {
       description:
-        'Read the destination and pending linked files for a desktop workflow save at the current canvas revision. For a portable copy, report that the desktop will ask for a new filename. This preview does not save anything.',
-      inputSchema: z.object({ revision, copy: z.boolean().default(false) }),
+        'Read the destination, backend configuration source and inclusion, and pending linked files for a desktop workflow save at the current canvas revision. For a portable copy, report that the desktop will ask for a new filename. This preview does not save anything.',
+      inputSchema: saveOptions,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    ({ revision, copy }) =>
+    (options) =>
       tool(
         async () =>
-          (await desktop({ action: 'plan_save', revision, copy })) as JsonObject
+          (await desktop({ action: 'plan_save', ...options })) as JsonObject
       )
   )
 
@@ -265,17 +282,17 @@ export function registerSavedWorkflowTools(
     {
       description:
         'Save the active desktop workflow using the chosen file or archive. Pass its current canvas revision. For a new workflow or an explicit portable copy, the desktop asks for a filename.',
-      inputSchema: z.object({ revision, copy: z.boolean().default(false) }),
+      inputSchema: saveOptions,
       annotations: {
         readOnlyHint: false,
         destructiveHint: true,
         openWorldHint: false,
       },
     },
-    ({ revision, copy }) =>
+    (options) =>
       tool(
         async () =>
-          (await desktop({ action: 'save', revision, copy })) as JsonObject
+          (await desktop({ action: 'save', ...options })) as JsonObject
       )
   )
 

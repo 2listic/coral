@@ -260,7 +260,13 @@ export function serveWorkflowDesktop(
           ].includes(command.operation)) ||
         ((command?.action === 'save' || command?.action === 'plan_save') &&
           typeof command.revision === 'string' &&
-          typeof command.copy === 'boolean') ||
+          typeof command.copy === 'boolean' &&
+          (command.interface_group == null ||
+            (typeof command.interface_group === 'string' &&
+              command.interface_group.length > 0)) &&
+          (command.include_backend_configuration === undefined ||
+            (command.copy &&
+              typeof command.include_backend_configuration === 'boolean'))) ||
         (command?.action === 'open_dashboard' &&
           (command.view === undefined || typeof command.view === 'string') &&
           (command.run_id === undefined ||

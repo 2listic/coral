@@ -286,6 +286,15 @@
           {#if scope === 'frontend'}
             <ShortcutSettings bind:bindings={shortcuts} {conflict} />
           {/if}
+          {#if scope === 'backend' && workflowService.workflowProfileAvailable}
+            <p>
+              Save to workflow embeds these settings in the workflow.
+              {#if backendProfileFile}
+                Save to backend settings updates the external file. A local
+                workflow saved afterwards references that file.
+              {/if}
+            </p>
+          {/if}
           <ParametersView
             bind:this={parametersView}
             {parameters}

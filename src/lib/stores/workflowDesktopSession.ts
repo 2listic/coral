@@ -1,6 +1,7 @@
 import { describeDesktopActions } from './desktopActionCatalog'
 import {
   asLinkedDocument,
+  linkedInterfaceSelection,
   hasWorkflowLinks,
 } from '../../../protocol/linkedWorkflows'
 import { WorkflowLinkBindingError } from '../../../protocol/linkBindings'
@@ -83,6 +84,13 @@ export function registerWorkflowEditorActions(run: RunEditorAction) {
   }
 }
 
+type SaveOptions = {
+  revision: string
+  copy: boolean
+  include_backend_configuration?: boolean
+  interface_group?: string | null
+}
+
 type Command =
   | { action: 'action_catalog'; endpoint?: 'assistant' | 'administration' }
   | { action: 'snapshot' }
@@ -102,8 +110,8 @@ type Command =
       ids: string[]
     }
   | { action: 'prepare_workflow'; document: SavedWorkflow }
-  | { action: 'save'; revision: string; copy: boolean }
-  | { action: 'plan_save'; revision: string; copy: boolean }
+  | ({ action: 'save' } & SaveOptions)
+  | ({ action: 'plan_save' } & SaveOptions)
   | {
       action: 'editor_operation'
       revision: string
@@ -194,7 +202,11 @@ export function registerSavedWorkflowOpener(open: OpenSaved) {
 }
 
 type ActiveWorkflowSaver = {
-  write(copy: boolean): Promise<boolean>
+  write(
+    copy: boolean,
+    includeProfile: boolean | 'preserve',
+    interfaceGroup?: string | null
+  ): Promise<boolean>
   preview(copy: boolean): {
     target: SavedWorkflowOrigin | { kind: 'choose_local_file' }
     linked_sources: ReturnType<typeof linkedWorkflows.sourcesToSave>
@@ -952,21 +964,75 @@ export async function serveDesktopSession(value: unknown) {
         throw new Error('The workflow editor is still loading')
       await runEditorAction(command.operation)
       const after = snapshot()
+      if (
+        ['link', 'embed', 'new_link'].includes(command.operation) &&
+        Object.keys(after.document.workflow.nodes).length <=
+          Object.keys(current.document.workflow.nodes).length
+      )
+        return {
+          error: {
+            code: 'editor_action_cancelled',
+            message:
+              'No workflow was inserted. Check the file selection and the active canvas.',
+          },
+        }
       return {
         result: { changed: after.revision !== current.revision, ...after },
       }
     }
     if (command.action === 'save' || command.action === 'plan_save') {
       if (!saveActive) throw new Error('The workflow editor is still loading')
+      const plan = saveActive.preview(command.copy)
+      if (
+        plan.target.kind === 'archive' &&
+        command.interface_group !== undefined
+      )
+        throw new Error('Choose a local file or a copy for a linked interface.')
+      const selected = linkedInterfaceSelection(
+        current.document,
+        command.interface_group
+      )
+      const interface_group = selected?.id ?? null
+      const backend_configuration = workflowService.backendSavePlan(
+        command.copy,
+        plan.target.kind === 'archive',
+        command.include_backend_configuration
+      )
       if (command.action === 'plan_save')
         return {
           result: {
-            ...saveActive.preview(command.copy),
+            ...plan,
+            interface_group,
+            backend_configuration,
             revision: current.revision,
           },
         }
-      const saved = await saveActive.write(command.copy)
-      return { result: { saved, revision: snapshot().revision } }
+      if (
+        ['choice_required', 'unresolved'].includes(
+          backend_configuration.inclusion
+        )
+      )
+        return {
+          error: {
+            code: 'backend_configuration_required',
+            message:
+              'Choose include_backend_configuration explicitly for a portable copy. Resolve any missing profile before including it.',
+          },
+        }
+      const saved = await saveActive.write(
+        command.copy,
+        backend_configuration.preserve
+          ? 'preserve'
+          : backend_configuration.inclusion === 'embedded',
+        command.interface_group
+      )
+      return {
+        result: {
+          saved,
+          ...(saved && { backend_configuration, interface_group }),
+          revision: snapshot().revision,
+        },
+      }
     }
     if (command.action === 'open_saved') {
       if (!openSaved) throw new Error('The workflow editor is still loading')

@@ -325,6 +325,28 @@ export const workflowService = {
     return Boolean(registry?.__backend.workflow_configuration)
   },
 
+  backendSavePlan(copy: boolean, archive: boolean, include?: boolean) {
+    const reference =
+      attachedProfile?.file || (association && 'path' in association)
+    const source = reference ? 'file' : association ? 'workflow' : 'desktop'
+    if (!copy) {
+      if (!archive && reference) return { source, inclusion: 'reference' }
+      return { source, inclusion: association ? 'embedded' : 'omitted' }
+    }
+    if (include === false) return { source, inclusion: 'omitted' }
+    if (profileBlocked) return { source, inclusion: 'unresolved' }
+    if (include === undefined && source === 'workflow')
+      return { source, inclusion: 'embedded', preserve: true }
+    const available =
+      attachedProfile ||
+      (registry?.__backend.workflow_configuration &&
+        registry.__backend.configuration)
+    if (!available && include)
+      throw new Error('The active backend does not provide a workflow profile.')
+    if (include) return { source, inclusion: 'embedded' }
+    return { source, inclusion: available ? 'choice_required' : 'omitted' }
+  },
+
   async saveLocalDocument(
     network: WorkflowDocument,
     target: LocalWorkflowTarget,
@@ -346,14 +368,22 @@ export const workflowService = {
 
   savePortableDocument(
     network: WorkflowDocument,
-    includeProfile = true,
-    saved?: SavedWorkflow
+    includeProfile: boolean | 'preserve'
   ) {
-    const document = asLinkedDocument(
-      saved ?? workflowService.saveDocument(network)
-    )
+    const document = asLinkedDocument(workflowService.saveDocument(network))
     document.workflow = compactWorkflow(document.workflow, () => undefined)
-    if (!includeProfile) return document
+    if (includeProfile === 'preserve') {
+      if (
+        !document.backend_configuration ||
+        'path' in document.backend_configuration
+      )
+        throw new Error('The embedded profile changed. Preview the save again.')
+      return document
+    }
+    if (!includeProfile) {
+      delete document.backend_configuration
+      return document
+    }
     if (attachedProfile)
       document.backend_configuration = portableProfile(attachedProfile.document)
     else if (
