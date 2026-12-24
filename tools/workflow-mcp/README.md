@@ -8,6 +8,7 @@ Coral MCP uses the same canonical workflow document and [codec](../../protocol/w
 
 The arrows show who initiates each request. The desktop and standalone paths are alternative ways to use the same server implementation.
 
+<!-- diagram: How desktop and standalone MCP clients reach the editor and backend -->
 ```mermaid
 flowchart LR
   Client[MCP client] -->|Desktop HTTP /mcp| MCP[Coral MCP]
@@ -163,7 +164,7 @@ Select another backend in the editor and read `describe_service` and `coral://ac
 
 Coral rejects files containing **Enable MCP servers**, **Start backend MCP automatically** or **Backend MCP command**. The unified endpoint also allows changes to backend settings. Remove all three obsolete keys and choose **Enable MCP** explicitly. If startup cannot load the saved settings, the listener stays off and the original file remains untouched until you save.
 
-The built-in Pi assistant uses the server in process with a restricted set of tools. For an explicit desktop socket, launch Electron with `DEALIIX_MCP_SOCKET` set and pass that path to `server.mjs --desktop-socket PATH`. Both paths work independently of the HTTP listener.
+The built-in Pi assistant uses the server in process with a restricted set of tools. For an explicit desktop socket, launch Electron with `CORAL_MCP_SOCKET` set and pass that path to `server.mjs --desktop-socket PATH`. Both paths work independently of the HTTP listener.
 
 Open the root canvas and close any open parameter editor. Read the canvas with `get_active_workflow`. Supply its revision and an ordered batch of operations to `preview_active_workflow_graph`. The preview includes node changes and connections before and after the edit, grouped by graph path. Set `preflight: true` to include the backend validation response for the candidate. Apply the result with `apply_active_workflow`, using the document and revision returned by the preview. The editor records one undo step for the batch. If the revision has changed, fetch a fresh snapshot before previewing again. The managed HTTP endpoint is exercised by `e2e/mcp-settings.spec.ts`.
 

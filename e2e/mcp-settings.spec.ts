@@ -79,9 +79,9 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     const clip = tutorial('connect-desktop-mcp')
     await clip.step(
       await app.firstWindow(),
-      'Enable MCP servers in Frontend Settings.',
+      'Check that Enable MCP is selected in Frontend Settings.',
       {
-        target: settings.getByRole('checkbox', { name: 'Enable MCP servers' }),
+        target: settings.getByRole('checkbox', { name: 'Enable MCP' }),
       }
     )
     await expect(

@@ -21,6 +21,7 @@ origin = "https://2listic.github.io"
 allowed_names = re.compile(
     r"\bDEALIIX_(?:BACKEND_COMMAND|CONFIGURATION|MCP_SOCKET|SETTINGS_PRESET|"
     r"MPI_ENABLED|MPI_PROCESSES|MPI_LAUNCHER|TAG)\b|\bdealiix/orchestrator\.json\b"
+    r"|\bdealiix://backend/documentation\b"
 )
 retired_names = re.compile(
     r"deal\.?ii[-_ ]?x[-_ ]+platform|(?<!/opt/)dealiix(?!-tutorial\b)",
