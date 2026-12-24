@@ -6,6 +6,7 @@ export const toolEffects = new Map<
   ['search_nodes', 'read'],
   ['discover_nodes', 'read'],
   ['inspect_discovered_nodes', 'prepare'],
+  ['import_workflow_source', 'prepare'],
   ['describe_node', 'read'],
   ['get_active_workflow', 'read'],
   ['get_active_graph_nodes', 'read'],

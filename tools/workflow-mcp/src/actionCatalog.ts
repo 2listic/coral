@@ -67,7 +67,7 @@ async function standaloneCatalog(backend: Backend) {
     coverage: 'complete',
     context: { surface: 'standalone' },
     actions: [
-      ...workflowActions(header.operations ?? [], header.features),
+      ...workflowActions(header.operations ?? []),
       ...configurationActions(editable, false),
     ],
   }

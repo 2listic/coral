@@ -54,6 +54,18 @@ test('standalone MCP uses the browser connector’s authenticated v1 exchange', 
         configuration_digest,
       })
       expect(operations).not.toContain('discover_nodes')
+      expect(operations).not.toContain('import_workflow_source')
+      const localDraft = await accepted.callTool({
+        name: 'import_workflow_source',
+        arguments: {
+          language: 'bash',
+          source: '/bin/echo hello',
+          options: { mode: 'propose', local_workdir: '/tmp' },
+        },
+      })
+      expect(localDraft.structuredContent).toMatchObject({
+        error: { code: 'unsupported_operation' },
+      })
       const denied = await accepted.callTool({
         name: 'discover_nodes',
         arguments: { configuration_digest },
@@ -119,6 +131,15 @@ test('one MCP client discovers, checks and publishes a node through the editable
         return reply.structuredContent!
       }
       const { configuration_digest } = await call('describe_service')
+      const translated = await call('import_workflow_source', {
+        language: 'bash',
+        source: '/usr/bin/wc -l input.txt',
+        options: { mode: 'propose', local_workdir: '/tmp' },
+      })
+      expect(translated).toMatchObject({
+        document: { registry: 'orchestrator' },
+        configuration_digest,
+      })
       const { scope, candidates } = await call('discover_nodes', {
         query: 'echo',
         configuration_digest,

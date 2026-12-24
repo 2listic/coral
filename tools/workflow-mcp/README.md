@@ -55,9 +55,27 @@ For an HTTP execution service, use `--backend-url URL` and supply the token thro
 
 Both protocol failures and tool failures set the MCP `isError` flag. The structured response retains the backend diagnostic, including the partial-execution offer when present.
 
-## Translate between Bash and a workflow
+## Import workflow source
 
-The Python orchestrator advertises `import_workflow_bash` in `features` for matching commands against a registered profile and `export_run_bash` in `operations` for replay. The same server also supports offline drafts for Python orchestrator profiles with `mode: "propose"`. This mode parses the script locally without contacting the backend.
+Read `describe_service` for `import_workflow_source` in `operations` and language IDs such as `source_language:python` in `features`. Send the original text to that tool. MCP forwards the request with the current configuration digest. Only the backend translates source, chooses how to resolve functions and programs, and decides which diagnostics to return. A remote backend receives the source text. Select a backend you trust before sending it code.
+
+For example, with the [Python math profile](../../backend/README.md#run-a-coral-python-workflow), call `import_workflow_source` with these arguments.
+
+```json
+{
+  "language": "python",
+  "source": "import math\na = math.sqrt(36)\nb = multiply(a, 7)\nprint_number(b)",
+  "options": { "target": "orchestrator::PythonMath" }
+}
+```
+
+The draft contains a delegated stage with five nodes. Two integer literals feed the registered square root and multiplication functions, and the product feeds `print_number`. Inspect the returned `document` and pass it to `validate_workflow`. Only a separate submission runs the graph. The expected output is `Print: 42.0`.
+
+Each backend defines its languages and translation limits. The mock translates `value 42` with `language: "mock"`. A backend could accept a C++ function through the same operation. The bundled translators do not implement C++ parsing. If the operation is unavailable, the client reports that and leaves the graph untouched.
+
+## Bash on the Python orchestrator
+
+The orchestrator uses Bash as its default source language. Use `language: "bash"` explicitly for portability. The backend accepts registered file pipelines or proposes settings for local and SSH commands. Bash export remains a separate operation for successful runs.
 
 ### Export commands from a successful run
 
@@ -81,19 +99,20 @@ use the tool `control_workflow_run` with `operation` set to
 
 ### Draft a graph and a profile from SSH commands
 
-For commands that have no registered node yet, call `import_workflow_bash` with these arguments.
+For commands that have no registered node yet, call `import_workflow_source` with these arguments.
 
 ```json
 {
-  "mode": "propose",
-  "script": "count=\"$1\"\nssh hostname \"cd /work && /path/to/executable --option arg1 arg2 --option $count\"",
+  "language": "bash",
+  "options": { "mode": "propose" },
+  "source": "count=\"$1\"\nssh hostname \"cd /work && /path/to/executable --option arg1 arg2 --option $count\"",
   "arguments": ["3"]
 }
 ```
 
 The result contains a workflow `document` and two proposed profile additions in `edits`. The host `hostname` supplies the working directory `/work`. The node `executable` keeps both `--option` flags in its command template. Its settings `arg2`, `arg3` and `arg5` hold `arg1`, `arg2` and `3`. The draft leaves the profile and canvas untouched.
 
-- Use one command per line and absolute program paths. Write `ssh [user@]host 'cd /work && /path/to/program args'` without SSH options. Supply an absolute `remote_home` for relative or omitted remote directories and `local_workdir` for local commands.
+- Use one command per line and absolute program paths. Write `ssh [user@]host 'cd /work && /path/to/program args'` without SSH options. Supply an absolute `options.remote_home` for relative or omitted remote directories and `options.local_workdir` for local commands.
 - The importer links successive commands through `Completed` and `After`. A failure stops the sequence. Review file dependencies, transfers and published outputs separately. The importer treats arguments as text. It never evaluates shell expressions or reads environment variables.
 - The backend normally starts each stage in its run directory. The proposed profile uses `/usr/bin/env -C` to start the program in the requested work directory. Check support for `-C` and write access to `.coral-runs` there. Review paths and arguments before running. Programs can modify existing files.
 - Review up to 100 additions against the selected profile. Reuse matching entries and resolve name conflicts before saving. Discovery of an active profile can contact hosts and run plugin registration. Use `describe_service` for the current digest, then pass `edits`, `configuration_digest` and any desktop `configuration_revision` to `preview_backend_configuration`. Apply the reviewed configuration with `apply_backend_configuration` only when ready. Validate the document against that profile before submission.
@@ -120,7 +139,7 @@ sort -o 'sorted list.txt' "Ada's notes.txt"
 cp 'sorted list.txt' result.txt
 ```
 
-1. Call `import_workflow_bash` with the script text in `script`. The importer matches the commands to registered argument lists. The output of Sort becomes the file that Copy reads. Pass the returned `document` to `validate_workflow` before running it.
+1. Call `import_workflow_source` with `language` set to `bash` and the script text in `source`. The importer matches the commands to registered argument lists. The output of Sort becomes the file that Copy reads. Pass the returned `document` to `validate_workflow` before running it.
 2. Submit the workflow. Once it succeeds, call `export_run_bash` with its `run_id`. The backend returns that ID and a `script` containing the recorded commands and resolved settings. Review it before sharing or running it.
 3. The example runs the script and compares both output files with Coral’s results. Open `workflow.json` with the printed directory’s `backend.config.json` to inspect the graph in Coral.
 
@@ -194,6 +213,7 @@ For a single direct write, use `add_configuration_entry` or `replace_configurati
 
 ## Migrate a client or backend
 
+- Replace `import_workflow_bash` with `import_workflow_source` and set `language` to `bash`. Rename `script` to `source` and move `mode`, `remote_home` and `local_workdir` into `options`. Drafts now require a compatible backend, including SSH proposals.
 - Keep the desktop `/mcp` connection and remove `/backend/mcp`. Standalone clients use `server.mjs` for both workflows and configuration. Remove the `orchestrator-admin.mjs` launch.
 - Use `describe_backend_configuration` for the old administration server's `describe_service` configuration reads. Use `add_configuration_entry` and `replace_configuration_entry` in place of `register_executable` and `update_executable`.
 - Replace `discover_executables` and `inspect_executable` with the [optional v1 discovery operations](../../schemas/workflow-contract-v1.md#discover-nodes-to-add-to-a-backend). MCP no longer probes the client's PATH or executes a candidate's help command. Backends provide the scope, candidates and registration instructions.

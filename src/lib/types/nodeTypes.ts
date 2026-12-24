@@ -298,6 +298,7 @@ export type BackendOperation =
   | 'pause'
   | 'resume'
   | 'replay'
+  | 'import_workflow_source'
   | 'export_run_bash'
   | 'artifact'
   | 'migrate'

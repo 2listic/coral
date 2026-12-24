@@ -1,6 +1,6 @@
 import { runControls, runQueries } from '../../../protocol/serviceActions.ts'
 import { registerConfigurationTools } from './configurationTools.ts'
-import { registerOrchestratorBash } from './orchestratorBash.ts'
+import { registerWorkflowSource } from './workflowSource.ts'
 import { actionCatalogUri } from '../../../protocol/actionCatalog.ts'
 import { registerActionCatalog } from './actionCatalog.ts'
 import {
@@ -921,7 +921,7 @@ export function createWorkflowServer(
     desktop ? () => desktop({ action: 'configuration_context' }) : undefined,
     documentationFile
   )
-  registerOrchestratorBash(server, backend)
+  registerWorkflowSource(server, backend)
   registerActionCatalog(server, backend, desktop)
   registerServiceOperations(server, backend)
   registerArtifactPreview(server, backend)

@@ -135,6 +135,27 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
         arguments: {},
       })
       expect(result.structuredContent?.id).toBe('mock')
+      expect(result.structuredContent?.features).toContain(
+        'source_language:mock'
+      )
+      const translated = await platform.callTool({
+        name: 'import_workflow_source',
+        arguments: { language: 'mock', source: 'value @0', arguments: ['42'] },
+      })
+      expect(translated.structuredContent).toMatchObject({
+        document: { workflow: { nodes: { 0: { type: 'int', value: 42 } } } },
+      })
+      const rejected = await platform.callTool({
+        name: 'import_workflow_source',
+        arguments: {
+          language: 'bash',
+          source: '/bin/echo hello',
+          options: { mode: 'propose', local_workdir: '/tmp' },
+        },
+      })
+      expect(rejected.structuredContent).toMatchObject({
+        error: { code: 'unsupported_language' },
+      })
       const readSettings = () =>
         platform.callTool({
           name: 'describe_backend_configuration',

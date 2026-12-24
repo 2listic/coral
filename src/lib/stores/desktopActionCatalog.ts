@@ -6,7 +6,6 @@ import {
 import type { DashboardState } from '../dashboard/desktopSession'
 
 type Session = {
-  features?: readonly string[]
   operations?: readonly string[]
   parameterOperations?: readonly string[]
   dashboard?: DashboardState
@@ -26,14 +25,14 @@ type Session = {
  * @returns The catalog for the requested desktop endpoint.
  */
 export function describeDesktopActions(session: Session): ActionCatalog {
-  const { dashboard, operations, features } = session
+  const { dashboard, operations } = session
   const context: ActionCatalog['context'] = dashboard?.shown
     ? {
         surface: dashboard.editing ? 'dashboard_editor' : 'dashboard',
         view_path: dashboard.view_path,
       }
     : { surface: 'graph' }
-  const actions = workflowActions(operations, features)
+  const actions = workflowActions(operations)
   const catalog: ActionCatalog = {
     version: 1,
     coverage: operations?.length === 0 ? 'partial' : 'complete',

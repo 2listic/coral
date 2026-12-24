@@ -13,7 +13,6 @@ type State = Parameters<typeof describeDesktopActions>[0]
 const graph: State = {
   dashboard: { shown: false },
   operations,
-  features: ['import_workflow_bash'],
   configurable: true,
   canNavigate: true,
   canEdit: true,
@@ -67,7 +66,6 @@ async function connect(mode: string) {
     header: {
       id: 'test',
       operations,
-      features: ['import_workflow_bash'],
       configuration: { privateValue: 'never include this' },
       configuration_schema: {
         properties: { Example: { description: 'An example section' } },
@@ -193,7 +191,6 @@ it('restricts operation choices and configuration writes to the selected backend
   const { actions } = await read({
     ...graph,
     operations: ['describe', 'status', 'pause'],
-    features: [],
   })
   expect(
     actions.find(({ tool }) => tool === 'control_workflow_run')?.operations
@@ -202,7 +199,7 @@ it('restricts operation choices and configuration writes to the selected backend
   for (const name of [
     'discover_nodes',
     'inspect_discovered_nodes',
-    'import_workflow_bash',
+    'import_workflow_source',
     'export_run_bash',
     'query_execution_service',
     'write_execution_service',
@@ -225,47 +222,55 @@ it('restricts operation choices and configuration writes to the selected backend
 })
 
 it.each(['standalone', 'desktop'])(
-  'checks advertised Bash support on the unified %s server',
+  'forwards source and replay requests on the unified %s server',
   async (mode) => {
     const { byName, read, client, discover, backend } = await connect(mode)
-    const result = await client.callTool({
-      name: 'import_workflow_bash',
-      arguments: { script: 'cp "$(date)" out' },
-    })
-    expect(result.structuredContent).toMatchObject({
-      error: { code: 'unsupported_bash' },
-    })
-    expect(discover).not.toHaveBeenCalled()
-    const script =
-      "ssh hostname 'cd /work && /path/to/executable --option arg1 arg2 --option 3'"
-    const draft = await client.callTool({
-      name: 'import_workflow_bash',
-      arguments: { mode: 'propose', script },
-    })
-    expect(draft.isError).toBeFalsy()
-    expect(discover).not.toHaveBeenCalled()
-    expect(draft.structuredContent).toMatchObject({
-      edits: [
-        { path: ['Hosts', 'hostname'] },
-        { path: ['Executables', 'executable'] },
-      ],
-    })
+    const fields = {
+      language: 'cpp',
+      source: 'double f(double x) { return x * x; }',
+      options: { target: 'library' },
+    }
+    const request = { name: 'import_workflow_source', arguments: fields }
     discover.mockResolvedValueOnce({
       header: { id: 'other', operations: ['describe'] },
       registry: {},
       digests: { configuration_digest: '', registry_digest: 'registry' },
     })
-    const unsupported = await client.callTool({
-      name: 'import_workflow_bash',
-      arguments: { script: 'sort input' },
-    })
-    expect(unsupported.structuredContent).toMatchObject({
+    const call = vi.spyOn(backend, 'call')
+    expect((await client.callTool(request)).structuredContent).toMatchObject({
       error: { code: 'unsupported_operation' },
     })
     expect(discover).toHaveBeenCalledWith(true)
+    const result = {
+      document: { version: 1 },
+      configuration_digest: 'settings',
+    }
+    call.mockResolvedValueOnce({
+      version: 1,
+      operation: 'import_workflow_source',
+      result,
+    })
+    expect((await client.callTool(request)).structuredContent).toEqual(result)
+    expect(call).toHaveBeenLastCalledWith(
+      expect.anything(),
+      'import_workflow_source',
+      { ...fields, configuration_digest: 'settings' }
+    )
+    const error = {
+      code: 'unsupported_language',
+      message: 'Backend diagnostic',
+    }
+    call.mockResolvedValueOnce({
+      version: 1,
+      operation: 'import_workflow_source',
+      error,
+    })
+    expect((await client.callTool(request)).structuredContent).toMatchObject({
+      error,
+    })
     const run_id = 'run-' + 'a'.repeat(32)
     const recording = { run_id, script: 'echo recorded' }
-    const call = vi.spyOn(backend, 'call').mockResolvedValue({
+    call.mockResolvedValueOnce({
       version: 1,
       operation: 'export_run_bash',
       result: recording,
@@ -279,7 +284,7 @@ it.each(['standalone', 'desktop'])(
       run_id,
     })
     const { actions } = await read()
-    for (const name of ['import_workflow_bash', 'export_run_bash']) {
+    for (const name of ['import_workflow_source', 'export_run_bash']) {
       expect(byName.has(name)).toBe(true)
       expect(actions.some((a) => a.tool === name)).toBe(true)
     }

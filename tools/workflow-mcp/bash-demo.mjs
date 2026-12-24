@@ -89,9 +89,10 @@ try {
   await client.connect(transport)
   // Preview an SSH addition against the active profile without installing it.
   const sourceProfile = await readFile(profile, 'utf8')
-  const draft = await call('import_workflow_bash', {
-    mode: 'propose',
-    script: `count="$1"
+  const draft = await call('import_workflow_source', {
+    language: 'bash',
+    options: { mode: 'propose' },
+    source: `count="$1"
 ssh runner@compute.test "cd /work && /path/to/executable --option arg1 arg2 --option $count"`,
     arguments: ['3'],
   })
@@ -107,8 +108,9 @@ ssh runner@compute.test "cd /work && /path/to/executable --option arg1 arg2 --op
   )
   assert.equal(await readFile(profile, 'utf8'), sourceProfile)
 
-  const { document } = await call('import_workflow_bash', {
-    script: handwritten,
+  const { document } = await call('import_workflow_source', {
+    language: 'bash',
+    source: handwritten,
   })
   const workflow = join(lab, 'workflow.json')
   await writeFile(workflow, JSON.stringify(document, null, 2))

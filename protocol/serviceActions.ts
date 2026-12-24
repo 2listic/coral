@@ -17,13 +17,9 @@ export const runControls = ['cancel', 'pause', 'resume', 'replay'] as const
 /**
  * Select workflow tools from the operation names returned by discovery.
  * @param operations Advertised operations, or undefined when offline.
- * @param features Optional feature IDs returned by the same backend.
  * @returns Actions shared by the standalone and desktop servers.
  */
-export function workflowActions(
-  operations?: readonly string[],
-  features?: readonly string[]
-): Action[] {
+export function workflowActions(operations?: readonly string[]): Action[] {
   const actions = [
     'describe_service',
     'disconnect_workflow_ports',
@@ -60,8 +56,8 @@ export function workflowActions(
         ],
       })
   if (supports('export_run_bash')) actions.push(plain('export_run_bash'))
-  if (features?.includes('import_workflow_bash'))
-    actions.push(plain('import_workflow_bash'))
+  if (supports('import_workflow_source'))
+    actions.push(plain('import_workflow_source'))
   if (supports('read_parameters')) actions.push(plain('read_node_parameters'))
   if (supports('validate')) actions.push(plain('validate_workflow'))
   if (supports('submit')) actions.push(plain('submit_workflow'))

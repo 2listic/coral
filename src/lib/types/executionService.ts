@@ -165,6 +165,14 @@ export type RunStatus = {
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
   | {
+      operation: 'import_workflow_source'
+      source: string
+      language?: string
+      arguments?: string[]
+      options?: Record<string, string>
+      configuration_digest: string
+    }
+  | {
       operation: 'discover_nodes'
       scope?: string
       query?: string
@@ -269,6 +277,15 @@ export type ExecutionResults = {
   pause: RunStatus
   resume: RunStatus
   replay: RunStatus
+  import_workflow_source: {
+    document: SavedWorkflow
+    configuration_digest: string
+    registry_digest?: string
+    edits?: { action: 'add'; path: string[]; entry: ParameterTree }[]
+    notes?: string[]
+    inputs?: string[]
+    outputs?: string[]
+  }
   export_run_bash: { run_id: string; script: string }
   migrate: { network: WireWorkflow; changes: string[] }
   list_workflows: { entries: WorkflowEntry[] }

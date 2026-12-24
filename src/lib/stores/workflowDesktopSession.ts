@@ -775,7 +775,6 @@ export async function serveDesktopSession(value: unknown) {
       const dashboard = session?.state()
       return {
         result: describeDesktopActions({
-          features: workflowService.features,
           operations: workflowService.enabled
             ? workflowService.operations
             : undefined,

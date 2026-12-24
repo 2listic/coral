@@ -22,6 +22,7 @@ const NOT_FIELDS: Record<string, string> = {
   text: 'editor kind; `kind` is a free string',
   stale_configuration: 'diagnostic code',
   stale_candidate: 'diagnostic code',
+  unsupported_language: 'diagnostic code',
   artifact_changed: 'diagnostic code; codes are free strings',
   invalid_configuration: 'diagnostic code; codes are free strings',
   configure_validation: 'optional service feature ID',
