@@ -3,6 +3,8 @@ const identity = { id: 'mock', version: '1' }
 const operations = [
   'describe',
   'configure',
+  'discover_nodes',
+  'inspect_discovered_nodes',
   'validate',
   'submit',
   'status',
@@ -130,7 +132,7 @@ function executable(type, greeting, measurement = false) {
 }
 
 function definitions(configuration) {
-  return {
+  const registry = {
     bool: literal('bool', 'false', { display_name: 'Option' }),
     int: literal('int', '0'),
     double: literal('double', '0'),
@@ -218,6 +220,9 @@ function definitions(configuration) {
       },
     }),
   }
+  if (configuration.Functions?.Gain?.value === 'math::gain')
+    registry['mock::Gain'] = { ...registry['mock::Scale'], type: 'mock::Gain' }
+  return registry
 }
 
 module.exports = { definitions, identity, leaf, operations, version }

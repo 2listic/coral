@@ -116,6 +116,16 @@ async function exerciseCapabilities({
 }) {
   const supported = (op) => header.operations.includes(op)
   const scope = { configuration_digest: header.configuration_digest }
+  if (supported('discover_nodes')) {
+    const found = await result('discover_nodes',scope)
+    assert.ok(found.scopes.includes(found.scope))
+    assert.ok(found.candidates.length, 'Full fixture must provide a candidate')
+    const selection = {...scope, scope:found.scope, candidate_ids:[found.candidates[0].id]}
+    const proposal = await result('inspect_discovered_nodes', selection)
+    assert.notDeepEqual(proposal.configuration,header.configuration)
+    assert.deepEqual((await result('describe')).__backend.configuration,header.configuration)
+    await reject('inspect_discovered_nodes',{...selection,configuration_digest:'sha256:'+'0'.repeat(64)},'stale_configuration')
+  }
   if (supported('migrate')) {
     const original = fileGraph(header.id)
     const migrated = await result('migrate', { document: original })

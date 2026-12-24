@@ -47,7 +47,7 @@ IDENTITY = {"id": "orchestrator"}
 VERSION = 1
 BACKEND_VERSION = "1"
 OPERATIONS = [
-    "describe", "configure", "validate", "submit", "status", "logs", "outputs",
+    "describe", "discover_nodes", "inspect_discovered_nodes", "configure", "validate", "submit", "status", "logs", "outputs",
     "cancel", "pause", "resume", "replay", "export_run_bash", "artifact",
     "read_parameters", "write_parameters", "resolve_files",
 ]
@@ -742,7 +742,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
             "workflow_configuration": True,
-            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION],
+            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION, "import_workflow_bash"],
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():

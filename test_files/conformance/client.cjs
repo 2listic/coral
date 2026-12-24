@@ -16,6 +16,8 @@ const documentFields = [...location, 'workflow_name']
 const resource = [...config, 'target_type', 'resource_id']
 const mandatory = {
   describe: [],
+  discover_nodes: config,
+  inspect_discovered_nodes: [...config, 'scope', 'candidate_ids'],
   configure: [...config, 'configuration'],
   validate: graph,
   submit: graph,

@@ -1549,3 +1549,18 @@ test('empty instance port lists have the same meaning as omitted directions', (t
     'incompatible_port'
   )
 })
+
+test('discover a function and explicitly apply the draft before it enters the registry', (t) => {
+  const client = fixture(t)
+  const before = client.result('describe')
+  const {configuration_digest} = before.__backend
+  const {scope,candidates} = client.result('discover_nodes',{configuration_digest,query:'gain'})
+  assert.equal(candidates.length,1)
+  const selection = {scope, configuration_digest,candidate_ids:[candidates[0].id]}
+  const {configuration} = client.result('inspect_discovered_nodes',selection)
+  assert.deepEqual(client.result('describe'),before)
+  assert.equal(before['mock::Gain'],undefined)
+  const after = client.result('configure',{configuration_digest,configuration})
+  assert.equal(after['mock::Gain'].type,'mock::Gain')
+  client.rejection('inspect_discovered_nodes',selection,'stale_configuration')
+})

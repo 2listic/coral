@@ -644,6 +644,31 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
       )
         return accessParameters(profilePath, header, request)
       switch (request.operation) {
+        case 'discover_nodes':
+        case 'inspect_discovered_nodes': {
+          if (request.configuration_digest !== header.configuration_digest)
+            fail('stale_configuration', 'Refresh the mock configuration')
+          const scope = 'math'
+          if (request.scope !== undefined && request.scope !== scope)
+            fail('unknown_scope', 'Select math')
+          const functions = profile.configuration.Functions
+          const available = typeof functions?.value !== 'string' && !functions?.Gain
+          const candidate = { id: 'f17', label: 'Gain', description: 'Apply the math::gain function' }
+          if (request.operation === 'discover_nodes')
+            return {
+              scope, scopes: [scope],
+              candidates: available && candidate.label.toLowerCase().includes((request.query ?? '').toLowerCase()) ? [candidate] : [],
+            }
+          if (!available || request.candidate_ids.length !== 1 || request.candidate_ids[0] !== candidate.id)
+            fail('stale_candidate', 'Discover mock functions again')
+          const configuration = structuredClone(profile.configuration)
+          configuration.Functions ??= {}
+          configuration.Functions.Gain = leaf('math::gain')
+          return {
+            configuration,
+            instructions: 'Review Functions / Gain and apply the configuration to expose mock::Gain.',
+          }
+        }
         case 'resolve_files': {
           if (request.configuration_digest !== header.configuration_digest)
             fail(

@@ -174,6 +174,8 @@ def main():
         parser.error(str(error))
     can_configure = args.edit_demo_executable or args.edit_local_profile
     operations = OPERATIONS | {"configure"} if can_configure else OPERATIONS
+    if args.edit_local_profile:
+        operations |= {"discover_nodes", "inspect_discovered_nodes"}
     locations = []
     if restricted:
         operations = operations | RUN_OPERATIONS
@@ -311,6 +313,8 @@ def main():
                 if operation in {"describe", "configure"} and "result" in response:
                     header = response["result"]["__backend"]
                     header["operations"] = [op for op in header["operations"] if op in operations]
+                    if not args.edit_local_profile and "import_workflow_bash" in header.get("features", []):
+                        header["features"].remove("import_workflow_bash")
                     if not args.edit_local_profile and CONFIGURE_VALIDATION in header.get("features", []):
                         header["features"].remove(CONFIGURE_VALIDATION)
                     for field in (

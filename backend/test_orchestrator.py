@@ -341,6 +341,64 @@ printf 'message to stderr' >&2
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_discover_candidates_without_running_or_installing_them(self):
+        before = self.config.read_bytes()
+        digest = self.exchange("describe")["result"]["__backend"]["configuration_digest"]
+        marker = self.root / "executed"
+        for name in ("Success", "another.probe"):
+            program = self.root / name
+            program.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+            program.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(self.root)):
+            fields = {"configuration_digest": digest, "scope": "local"}
+            found = self.exchange("discover_nodes", **fields)["result"]
+            ids = {item["label"]: item["id"] for item in found["candidates"]}
+            self.assertEqual(self.exchange("discover_nodes", query="absent", **fields)["result"]["candidates"], [])
+            request = dict(fields, candidate_ids=[ids["Success"], ids["another.probe"]])
+            proposal = self.exchange("inspect_discovered_nodes", **request)["result"]
+            draft = proposal["configuration"]
+            self.assertEqual(draft["Executables"]["Success"], self.read_profile()["Executables"]["Success"])
+            self.assertIn("Success_2", draft["Executables"])
+            self.assertEqual(self.config.read_bytes(), before)
+            (self.root / "another.probe").chmod(0o600)
+            self.assertEqual(self.exchange("inspect_discovered_nodes", **request)["error"]["code"], "stale_candidate")
+            self.assertEqual(self.config.read_bytes(), before)
+            (self.root / "another.probe").chmod(0o700)
+        registry = self.exchange("configure", configuration=draft, configuration_digest=digest)["result"]
+        self.assertIn("orchestrator::another_probe", registry)
+        self.assertEqual(self.exchange("inspect_discovered_nodes", **request)["error"]["code"], "stale_configuration")
+        self.assertFalse(marker.exists())
+
+    def test_node_discovery_uses_the_selected_host(self):
+        from node_discovery import node_discovery
+        from protocol import configuration_digest
+
+        tree = self.read_profile()
+        tree["Hosts"]["cluster"] = {**self.host(self.jobs), "address": leaf("compute", "[Anything]", "")}
+        config = configuration(tree)
+        request = {"scope": "cluster", "configuration_digest": configuration_digest(config)}
+        remote = self.root / "remote path"
+        remote.mkdir()
+        program = remote / "remote-tool"
+        program.write_text("#!/bin/sh\nexit 1\n")
+        program.chmod(0o700)
+
+        def simulate_ssh(machine, argv, *, data):
+            self.assertIn("compute", machine.ssh)
+            return subprocess.run([sys.executable, *argv[1:]], input=data, capture_output=True,
+                                  env={**os.environ, "PATH": str(remote)}, check=True)
+
+        with patch.object(Machine, "call", simulate_ssh):
+            result = node_discovery(config, request)
+            self.assertEqual([item["label"] for item in result["candidates"]], ["remote-tool"])
+            request["candidate_ids"] = [result["candidates"][0]["id"]]
+            proposal = node_discovery(config, request)
+            entry = proposal["configuration"]["Executables"]["remote-tool"]
+            self.assertEqual(entry["binary"]["value"], str(program))
+            self.assertEqual(entry["target"]["value"], "cluster")
+            with self.assertRaisesRegex(Error, "no longer available"):
+                node_discovery(config, {**request, "scope": "local"})
+
     def test_partial_discovery_reports_each_omitted_target(self):
         for name in ("Slow", "Failure"):
             (self.root / name).unlink()
