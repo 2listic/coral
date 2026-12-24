@@ -1,9 +1,11 @@
 """Regression tests for structured installation profiles."""
 
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
+from executable_ports import compile_tree
 from protocol import Error, configuration, describe, leaf, plan
 
 
@@ -15,6 +17,14 @@ def tree(values):
 
 
 class HostConfigurationTest(unittest.TestCase):
+    def test_remote_setup_guide_profile(self):
+        guide = Path(__file__).resolve().parents[1] / "docs" / "remote-setup.md"
+        source = guide.read_text(encoding="utf-8").split("```json\n")[1].split("\n```")[0]
+        config = configuration(compile_tree(json.loads(source)))
+        target, = config.targets.values()
+        self.assertEqual(target.scheduler, "slurm")
+        self.assertEqual(target.ssh["port"], "2222")
+
     def test_executables_share_host_settings_and_host_owns_collections(self):
         settings = {
             "runs_directory": "/tmp/records",
