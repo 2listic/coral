@@ -109,6 +109,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 - [#401](https://github.com/2listic/coral/pull/401) In dark mode, text fields, lists and buttons that kept the browser's light background are readable, for example in Reconnect to run and in the run outputs. Scrollbars follow the theme too.
 - [#402](https://github.com/2listic/coral/pull/402) Text fields and lists have the same look in dialogs, settings, dashboards and the search boxes.
+- [#404](https://github.com/2listic/coral/pull/404) Dialogs leave room around their contents, so the outline of a selected field is no longer cut off. The node definition opens in a smaller window, the canvas search looks like the jobs table, and the run buttons of a dashboard have space around them.
 - [#370](https://github.com/2listic/coral/pull/370) Inside an open group, ports that are not exposed take the theme's handle colour, so they stay visible in dark mode. In the collapsed node palette, tiles are evenly spaced.
 
 - [#320](https://github.com/2listic/coral/pull/320) The dashboard offers unconnected primitive values and other configuration-bound inputs under Exposed inputs.
