@@ -77,29 +77,16 @@ the workflow and a second copy of its profile.
 
 ### Docker quickstart
 
-Use a disposable, unprivileged Linux container. From the repository root
-with the reviewed backend image built, run
+[Download compose.yaml](https://github.com/2listic/coral/raw/main/public/manual/examples/compose.yaml)
+and follow the [Compose and Docker instructions](../site/src/content/docs/manual/backend/profiles.md#run-the-python-backend-with-docker-compose).
+The image includes a machine profile and a fixed directory policy. It mounts
+`executables` read-only under `/opt/programs` and gives the backend read/write
+access to `work` and `runs`. Stage grants exclude `/runs/records`.
 
-```sh
-docker run --rm -p 127.0.0.1:8765:8765 \
-  --tmpfs /work:rw,nosuid,nodev,noexec,uid=65534,gid=65534 \
-  -v "$PWD/backend/examples:/examples:ro" \
-  --entrypoint /bin/sh coral-backend:preview -ec '
-    mkdir -p /work/projects
-    python backend/orchestrator compile-profile /examples/browser-directories.profile.json > /var/lib/coral/machine.json
-    exec python -u backend/demo_http.py --container \
-      --configuration /var/lib/coral/machine.json \
-      --permissions /examples/browser.permissions.json \
-      --demo-url https://2listic.github.io/coral/pr377/demo/'
-```
-
-Open the printed link, connect and use **Settings → Workflow programs**
-or import a self-contained workflow and select **Run → Activate workflow**. **Save
-to backend** writes to **Projects**. This example discards the work area on
-exit. Use a dedicated Linux volume for persistent data. Add a read-only
-mount for your programs and a matching grant such as
-`{"path": "/opt/solvers", "allow": ["read", "execute"]}`. No program names
-are needed in the machine profile.
+The HTTP bridge is intended for a trusted paired client. It handles requests
+concurrently without a concurrency limit. Each exchange can start a separate
+orchestrator process. The 180-second timeout stops that direct child.
+Descendants and already submitted jobs can continue running.
 
 ### Grant semantics and limits
 

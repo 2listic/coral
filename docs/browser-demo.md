@@ -132,38 +132,22 @@ and solving require the native plugin. The fixture is distributed under the
 
 ## Run the Python backend in Docker
 
-For a pull request preview, sign in to GitHub and open the **Backend container**
-workflow run for the reviewed commit. Under **Artifacts**, download
-`coral-backend-pr377-arm64` for Apple Silicon or Linux ARM64, or
-`coral-backend-pr377-amd64` for Intel and AMD machines. Replace `377` with the
-pull request number throughout. The archives expire after 14 days.
-
-Unzip the archive and run these commands from the extracted directory.
+Use the bundled example to generate a parameter file and count its lines.
+For your own executables, [download compose.yaml](https://github.com/2listic/coral/raw/main/public/manual/examples/compose.yaml)
+and follow the [three-directory quickstart](../site/src/content/docs/manual/backend/profiles.md#run-the-python-backend-with-docker-compose).
 
 ```sh
-docker load -i coral-backend.tar
-docker run --rm -p 127.0.0.1:8765:8765 coral-backend:pr377
+docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend:latest
 ```
 
-The image points to the live preview, which changes when new commits are
-published. Only connect to a preview whose code you trust. Stop the container
-with Ctrl+C to end the session. The container runs the Python backend. A VTK
-visualizer needs a separate service.
+The **Backend container** workflow publishes Linux amd64 and arm64 under
+`latest` on each push to `main` and under `vX.Y.Z` for stable release tags on
+that branch. A VTK visualizer needs a separate service.
 
-You can also build from the reviewed checkout and pass the exact preview URL
-including the trailing slash.
-
-```sh
-docker build -f docker/backend.Dockerfile -t coral-backend:preview .
-docker run --rm -p 127.0.0.1:8765:8765 coral-backend:preview \
-  --demo-url https://2listic.github.io/coral/pr377/demo/
-```
-
-For the production site, once `ghcr.io/2listic/coral-backend:latest` is published, start it with:
-
-```sh
-docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend
-```
+For a pull request, download the matching `coral-backend-pr<number>-<arch>`
+artifact from the reviewed workflow run. Unzip it, run `docker load -i coral-backend.tar`
+and use the printed image name in the command above. It points to the live
+preview, which changes with each push. Connect only to a preview you trust.
 
 Open the **Open demo** link printed by the container. It opens the selected
 preview or the [production demo](https://2listic.github.io/coral/demo/).
@@ -172,6 +156,12 @@ the browser asks. Select **Dashboard → Start run** or use
 **Run → Validate graph** and **Run → Run new job**. The bundled profile
 generates a parameter file and runs `wc -l` inside the container.
 
+Use current Chrome for pairing (Chrome 142+ can prompt for local network
+access). The automated tests use Chromium. Other browsers may block
+loopback requests without prompting. In that case the demo reports that
+Local Python is unreachable and keeps the mock active.
+
+Open the link in a new tab. Pairing reads the fragment only at startup.
 The link carries the session token in its fragment. The demo removes it on
 startup and sends it only to `http://127.0.0.1:8765/exchange` after you select
 **Connect**. A denied permission or an unavailable connector leaves the mock
@@ -262,6 +252,12 @@ and submit it through **Run**. The backend writes the run records under
 `/tmp/coral-browser-demo/runs`.
 
 ## Use the same backend from MCP
+
+In Electron, desktop MCP and the in-process Pi assistant use the active
+editor session. With **Browser mock** selected, both report `browser-demo`
+for the sample graphs through `describe_service`. The [desktop integration
+test](../e2e/workflow-assistant.spec.ts) switches from a local command and
+checks both replies. The browser-only demo has no embedded assistant.
 
 Start the standalone MCP over stdio with the URL printed by the connector.
 Set `CORAL_BACKEND_TOKEN` in the MCP client's environment to the connector's
