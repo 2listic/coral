@@ -73,6 +73,8 @@
     "operation": {
       "enum": [
         "describe",
+        "discover_nodes",
+        "inspect_discovered_nodes",
         "configure",
         "validate",
         "submit",
@@ -102,6 +104,15 @@
         },
         "operation": {
           "$ref": "#/$defs/operation"
+        },
+        "scope": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "query": { "type": "string", "maxLength": 512 },
+        "candidate_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
         },
         "network": {
           "anyOf": [
@@ -221,6 +232,28 @@
             }
           },
           "maxProperties": 2
+        },
+        {
+          "properties": {
+            "version": {},
+            "operation": { "const": "discover_nodes" },
+            "configuration_digest": { "$ref": "#/$defs/revision" },
+            "scope": {},
+            "query": {}
+          },
+          "required": ["configuration_digest"],
+          "additionalProperties": false
+        },
+        {
+          "properties": {
+            "version": {},
+            "operation": { "const": "inspect_discovered_nodes" },
+            "configuration_digest": { "$ref": "#/$defs/revision" },
+            "scope": {},
+            "candidate_ids": {}
+          },
+          "required": ["configuration_digest", "scope", "candidate_ids"],
+          "additionalProperties": false
         },
         {
           "properties": {
@@ -765,6 +798,55 @@
                       "required": ["operations", "registry_digest"]
                     }
                   }
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": { "const": "discover_nodes" },
+                "result": {
+                  "type": "object",
+                  "properties": {
+                    "scope": { "$ref": "#/$defs/request/properties/scope" },
+                    "scopes": {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": { "$ref": "#/$defs/request/properties/scope" }
+                    },
+                    "truncated": { "type": "boolean" },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/request/properties/candidate_ids/items"
+                          },
+                          "label": { "type": "string", "minLength": 1 },
+                          "description": { "type": "string" }
+                        },
+                        "required": ["id", "label"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["scope", "scopes", "candidates"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            {
+              "properties": {
+                "operation": { "const": "inspect_discovered_nodes" },
+                "result": {
+                  "type": "object",
+                  "properties": {
+                    "instructions": { "type": "string", "minLength": 1 },
+                    "configuration": { "$ref": "parameters.schema.json" }
+                  },
+                  "required": ["instructions", "configuration"],
+                  "additionalProperties": false
                 }
               }
             },
