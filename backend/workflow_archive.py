@@ -1,15 +1,18 @@
 """Access configured workflow collections on the orchestrator or an SSH target."""
 
 import json
+import os
 import sys
 import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from directory_permissions import POLICY_ENV
 from execution import Machine, scp_command
 from protocol import Error, WORKFLOW_OPERATIONS, check, encode
 
 # Same filesystem semantics on the orchestrator and on the configured SSH host.
+WORKFLOW_BYTES = 4 * 1024 * 1024
 ACCESS = r"""
 import fcntl
 import hashlib
@@ -22,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_. -]*\.json")
-LIMIT = 4 * 1024 * 1024
+LIMIT = """ + str(WORKFLOW_BYTES) + r"""
 
 class ArchiveError(Exception):
     pass
@@ -195,8 +198,22 @@ def access_workflows(config, request):
             raise Error("workflow_read_only", "This workflow location is read-only")
         fields["expected_revision"] = request["expected_revision"]
         fields["content"] = encode(request["network"])
+        if len(fields["content"].encode()) > WORKFLOW_BYTES:
+            # Whitespace and ASCII escaping can inflate a previously readable
+            # file beyond the storage limit on an unchanged round trip.
+            fields["content"] = json.dumps(request["network"], ensure_ascii=False,
+                                           allow_nan=False, separators=(",", ":"))
 
-    if location.target.ssh:
+    if POLICY_ENV in os.environ:
+        checks = [(location.directory, "read")]
+        if operation == "write_workflow":
+            checks.append((location.directory, "write"))
+        python = "python3" if location.target.ssh else sys.executable
+        result = Machine(location.target).call(
+            [python, "-c", ACCESS, location.directory],
+            data=encode(fields).encode(), checks=checks,
+        ).stdout
+    elif location.target.ssh:
         machine = Machine(location.target)
         if operation == "write_workflow":
             result = write_remote(location, machine, fields)

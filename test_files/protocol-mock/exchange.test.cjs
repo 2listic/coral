@@ -4,7 +4,7 @@ const { join } = require('node:path')
 const { after, test } = require('node:test')
 const { leaf } = require('./definitions.cjs')
 const { ajv, validator, schemaNames } = require('../conformance/schemas.cjs')
-const { prepare } = require('./workflow.cjs')
+const { prepare } = require('./nodeWorkflow.cjs')
 
 const {
   fixture,
@@ -1319,7 +1319,7 @@ test('describe can stream verified node batches and advertises editable section 
     process.execPath,
     [join(__dirname, 'backend.cjs'), '--configuration', profile, 'exchange'],
     {
-      env: { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' },
+      env: { ...process.env, CORAL_REGISTRY_PROGRESS: '1' },
       input: JSON.stringify({ version: 1, operation: 'describe' }),
       encoding: 'utf8',
       timeout: 5000,

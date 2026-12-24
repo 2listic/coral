@@ -6,7 +6,7 @@ set -euo pipefail
 
 # Settings preset read by the app at startup: the one given to the container, or
 # else the settings of the dealii-X tutorial stack.
-export DEALIIX_SETTINGS_PRESET="${DEALIIX_SETTINGS_PRESET:-/opt/dealiix-platform/docker/presets/immersx-tutorial-release.json}"
+export CORAL_SETTINGS_PRESET="${CORAL_SETTINGS_PRESET:-${DEALIIX_SETTINGS_PRESET:-/opt/dealiix-platform/docker/presets/immersx-tutorial-release.json}}"
 
 # The app's store folder (ELECTRON_USERDATA, set in the image), created when not mounted.
 mkdir -p "$ELECTRON_USERDATA"

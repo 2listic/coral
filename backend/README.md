@@ -47,6 +47,78 @@ one JSON argument. Use `--workflow-json "$workflow_json"` in place of the file
 path. For a child orchestrator configured under `Executables`, put
 `--workflow-json` and the JSON text in separate `argv` entries.
 
+## Run workflow programs under directory permissions
+
+Start the HTTP bridge with `--permissions FILE` to accept programs defined in
+a trusted workflow. The machine owns the execution hosts, run records,
+concurrency limit and optional workflow collections. The example machine
+has an empty `Executables` section. A workflow supplies its own executable,
+arguments, file ports and parameter templates through an embedded
+`backend_configuration`. Its target here is `local`. It can omit `Hosts` and
+`runs_directory`. If supplied they must match the machine, including SSH
+and scheduler settings. The same check applies to linked profiles. Legacy
+`portable: true` profiles still obtain executable paths from the installation.
+
+For a trusted execution account, use `--workflow-profiles` in place of
+`--permissions FILE`. A paired client can then run arbitrary programs with
+the account's normal OS permissions, including access to its credentials
+and network. This mode adds no filesystem isolation. On SSH and Slurm
+targets the remote account's permissions apply. Use a dedicated account
+or container and pair only a page you trust. Both modes leave the machine
+configuration private and accept the same v1 workflow profile envelope.
+Keep separate run directories for separate trust boundaries.
+
+Both modes expose logs, pause, resume, cancellation and replay in addition
+to submission, status and results. Pause affects scheduling. A running
+stage may finish while the job drains. Replay checks the recorded resources
+and current directory permissions before admission. Workflow files in a
+collection are limited to 4 MiB each. The HTTP envelope allows 9 MiB to fit
+the workflow and a second copy of its profile.
+
+### Docker quickstart
+
+[Download compose.yaml](https://github.com/2listic/coral/raw/main/public/manual/examples/compose.yaml)
+and follow the [Compose and Docker instructions](../site/src/content/docs/manual/backend/profiles.md#run-the-python-backend-with-docker-compose).
+The image includes a machine profile and a fixed directory policy. It mounts
+`executables` read-only under `/opt/programs` and gives the backend read/write
+access to `work` and `runs`. Stage grants exclude `/runs/records`.
+
+The HTTP bridge is intended for a trusted paired client. It handles requests
+concurrently without a concurrency limit. Each exchange can start a separate
+orchestrator process. The 180-second timeout stops that direct child.
+Descendants and already submitted jobs can continue running.
+
+### Grant semantics and limits
+
+- Use absolute paths on the execution host. Grant read and execute to
+  programs, declared scripts and plugins, read to input data and templates,
+  and read and write to stage directories. Use existing directories or exact
+  runtime files. Grants are additive. Overlapping write and execute rules
+  are rejected even through aliases. Only an explicit combined rule permits
+  both. Keep grant roots and their parents protected from changes by workflow programs.
+- The example trusts **all of /usr** in a disposable image, including shells
+  and interpreters. Narrow it to your runtime when needed. Workers also
+  need their Python interpreter, libraries, shell, file utilities and
+  `/dev/null`. Imported Python plugin names are unsupported. Use explicit
+  plugin files. Application environment settings apply inside the guard.
+- Directory rules apply to discovery, direct processes and descendants,
+  file transfers, archive operations and the Slurm batch script. Hosts
+  must share the granted paths. SSH workers need `/usr/bin/python3`.
+  [Linux Landlock](https://docs.kernel.org/userspace-api/landlock.html)
+  ABI 3 or newer on x86-64 or arm64 is required on each worker. A missing
+  grant root or unavailable kernel support blocks the operation. Prefer
+  Linux volumes when desktop bind mounts fail the access check.
+- Treat a paired page and workflows as trusted to run code within these
+  grants. An interpreter can evaluate data it can read. The guard does
+  not isolate networking, other services, metadata changes or processes
+  started independently by a scheduler or remote MPI daemon. Enforce
+  isolation on every worker, use dedicated accounts and keep credentials,
+  the policy and run records outside the grants. Use a fresh records
+  directory per trust boundary. Restart the bridge to change grants.
+- The bridge never accepts machine edits in this mode. Its workflow
+  archive exposes only machine collections allowed by the same grants.
+  Start the bridge without either flag for the fixed demo.
+
 ## Execution service protocol
 
 `orchestrator exchange` reads one request

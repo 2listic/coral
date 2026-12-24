@@ -18,7 +18,7 @@ test('verified nodes appear and can be dragged while registry discovery continue
       outputs: { self: { name: 'self', type } }, value: '0',
     })
     const nodes = { int: literal('int') }
-    if (process.env.DEALIIX_REGISTRY_PROGRESS === '1') {
+    if (process.env.CORAL_REGISTRY_PROGRESS === '1' && process.env.DEALIIX_REGISTRY_PROGRESS === '1') {
       const batch = { version, backend, completed: 0, total: 1, nodes }
       const line = 'dealiix-registry-progress ' + JSON.stringify(batch) + '\\n'
       process.stderr.write(line.slice(0, 28))

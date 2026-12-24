@@ -1,4 +1,4 @@
-const executable = require('./executable.cjs')
+const { queued, advance, terminal } = require('../../protocol/mockRun.mjs')
 const { createHash, randomUUID } = require('node:crypto')
 const {
   existsSync,
@@ -21,10 +21,9 @@ const {
   version,
 } = require('./definitions.cjs')
 const { ajv, configurationDiagnostic, validator } = require('../conformance/schemas.cjs')
-const { checkIdentity, fail, prepare } = require('./workflow.cjs')
+const { checkIdentity, fail, prepare } = require('./nodeWorkflow.cjs')
 
 const { openWorkflow } = require('../../protocol/workflow.mjs')
-const terminal = new Set(['succeeded', 'failed', 'cancelled'])
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const outputMediaType = (name) =>
   ({
@@ -41,19 +40,11 @@ const write = (path, document) => {
   renameSync(temporary, path)
 }
 
-function canonical(value) {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']'
-  if (value && typeof value === 'object')
-    return (
-      '{' +
-      Object.keys(value)
-        .sort()
-        .map((key) => JSON.stringify(key) + ':' + canonical(value[key]))
-        .join(',') +
-      '}'
-    )
-  return JSON.stringify(value)
-}
+const {
+  canonical,
+  dispatchMock,
+  mockDiagnostic,
+} = require('../../protocol/mockService.mjs')
 
 const digest = (value) =>
   'sha256:' + createHash('sha256').update(canonical(value)).digest('hex')
@@ -176,24 +167,6 @@ function describe(configuration) {
   }
 }
 
-function queued(network, registry, resource, plan, source_run_id) {
-  return {
-    network,
-    registry,
-    resource,
-    plan,
-    started: [],
-    status: {
-      run_id: 'run-' + randomUUID().replaceAll('-', ''),
-      state: 'queued',
-      revision: 1,
-      nodes: plan.nodes,
-      scheduling: { state: 'active', revision: 0 },
-      ...(source_run_id && { source_run_id }),
-    },
-  }
-}
-
 function workflowKey(network, run, authored) {
   const graph = structuredClone(network.workflow)
   const removePresentation = (workflow, prefix = '') => {
@@ -286,99 +259,6 @@ function checkConsent(plan, paths, saved, request, header, resource) {
     })
   }
   plan.work = plan.work.filter((id) => !excluded.has(id))
-}
-
-function advance(run, now) {
-  const { status, plan } = run
-  if (terminal.has(status.state)) return
-  const setState = (id, state) => {
-    status.nodes[id].state = state
-    for (const file of plan.files[id] ?? []) status.nodes[file].state = state
-  }
-  if (status.cancellation_requested) {
-    for (const [id, node] of Object.entries(status.nodes))
-      if (!terminal.has(node.state) && node.state !== 'skipped')
-        setState(id, 'cancelled')
-    status.state = 'cancelled'
-    delete status.scheduling
-    return
-  }
-  const active = plan.work.find((id) => status.nodes[id].state === 'running')
-  if (active) {
-    const configuration = plan.effective[active]
-    if (run.readyAt > now) return
-    const error = executable.failure(plan, active)
-    if (error) {
-      const { qualified_id } = error
-      status.nodes[active] = { ...status.nodes[active], state: 'failed', error }
-      status.error = error
-      const propagate = (source) => {
-        for (const child of plan.dependents[source] ?? []) {
-          const node = status.nodes[child]
-          if (terminal.has(node.state) || node.state === 'skipped') continue
-          const produced = plan.files[source]?.includes(child)
-          if (child === qualified_id && produced) {
-            Object.assign(node, { state: 'failed', error })
-          } else {
-            const outcome = produced ? 'not_produced' : 'blocked'
-            Object.assign(node, {
-              state: 'cancelled',
-              outcome,
-              error: {
-                code: produced ? 'not_produced' : 'dependency_failed',
-                message: 'Dependency ' + source + ' did not complete',
-                qualified_id: source,
-              },
-            })
-          }
-          propagate(child)
-        }
-      }
-      propagate(active)
-    } else {
-      const input = plan.transfers?.[active]
-      if (input)
-        for (const file of plan.files[active] ?? [])
-          plan.contents[file] = plan.contents[input]
-      setState(active, 'succeeded')
-      const node = status.nodes[active]
-      if (plan.executables?.[active]) {
-        node.output_value = plan.executables[active].duration
-        node.port_values = { Duration: node.output_value }
-      }
-      if (Object.hasOwn(plan.scales ?? {}, active)) {
-        const { source, factor, offset } = plan.scales[active]
-        node.input_value = status.nodes[source].output_value
-        node.output_value = factor * node.input_value + offset
-        node.port_values = { Result: node.output_value }
-      }
-      if (Object.hasOwn(plan.runtimeInputs ?? {}, active)) {
-        node.input_value = status.nodes[plan.runtimeInputs[active]].output_value
-        node.output_value = node.input_value
-      }
-      if (
-        status.source_run_id &&
-        configuration.run_policy?.value === 'if_missing'
-      )
-        status.nodes[active].reused = true
-    }
-  }
-  const next = plan.work.find((id) => status.nodes[id].state === 'queued')
-  if (!next) {
-    status.state =
-      status.error || plan.unavailable?.length ? 'failed' : 'succeeded'
-    delete status.scheduling
-  } else if (status.scheduling.state === 'draining') {
-    status.scheduling.state = 'paused'
-  } else if (status.scheduling.state !== 'paused') {
-    status.scheduling.state = 'active'
-    status.state = 'running'
-    if (!active) {
-      setState(next, 'running')
-      ;(run.started ??= []).push(next)
-      run.readyAt = now + (plan.executables?.[next]?.wait ?? 0)
-    }
-  }
 }
 
 const artifactContents = (plan, file) =>
@@ -669,7 +549,55 @@ function accessParameters(profilePath, header, request) {
   return { revision: next }
 }
 
-function dispatch(profilePath, request, useDefaults, now) {
+function dispatch(profilePath, request, useDefaults, now, demo) {
+  const runDirectory = profilePath + '.runs'
+  const saveRun = (run) => {
+    mkdirSync(runDirectory, { recursive: true })
+    write(join(runDirectory, run.status.run_id + '.json'), run)
+    return run.status
+  }
+
+  let snapshot
+  const store = {
+    idForKey: (key) => 'run-' + digest(key).slice(7, 39),
+    save: saveRun,
+    fingerprint: digest,
+    load(id) {
+      try {
+        return read(join(runDirectory, id + '.json'))
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error
+      }
+    },
+    insert(run) {
+      if (!run.fingerprint) {
+        saveRun(run)
+        return
+      }
+      mkdirSync(runDirectory, { recursive: true })
+      const temp = join(runDirectory, '.' + randomUUID())
+      write(temp, run)
+      try {
+        linkSync(temp, join(runDirectory, run.status.run_id + '.json'))
+      } catch (err) {
+        if (err.code !== 'EEXIST') throw err
+        return store.load(run.status.run_id)
+      } finally {
+        unlinkSync(temp)
+      }
+    },
+  }
+  if (demo) {
+    const { demoService } = require('../../protocol/mockDemo.mjs')
+    const files = join(__dirname, '../../src/lib/demo/board-a')
+    return demoService({
+      store,
+      now,
+      configurationDiagnostic,
+      profile: () => readFileSync(join(files, 'profile.csv'), 'latin1'),
+      map: () => readFileSync(join(files, 'map.png'), 'latin1'),
+    })(request)
+  }
   const profile =
     useDefaults && !existsSync(profilePath)
       ? { backend: identity, configuration: { Greeting: leaf('hello') } }
@@ -679,154 +607,21 @@ function dispatch(profilePath, request, useDefaults, now) {
   checkIdentity(profile.backend, identity)
   const registry = describe(profile.configuration)
   const header = registry.__backend
-  if (!header.operations.includes(request.operation))
-    fail('unsupported_operation', 'Operation not advertised by this profile')
-  if (archiveOperations.includes(request.operation))
-    return archive(profilePath, header, request)
-  if (
-    request.operation === 'read_parameters' ||
-    request.operation === 'write_parameters'
-  )
-    return accessParameters(profilePath, header, request)
   const resource = () =>
     currentParameters(profilePath + '.parameters').parameters
-  const runDirectory = profilePath + '.runs'
-  const saveRun = (run) => {
-    mkdirSync(runDirectory, { recursive: true })
-    write(join(runDirectory, run.status.run_id + '.json'), run)
-    return run.status
-  }
-
-  switch (request.operation) {
-    case 'describe':
-      return publicRegistry(registry)
-    case 'resolve_files': {
-      if (request.configuration_digest !== header.configuration_digest)
-        fail(
-          'stale_configuration',
-          'Reload settings before resolving connected files'
-        )
-      const target = registry[request.target_type]
-      if (target?.configuration_preview)
-        return {
-          inherited_configuration: {
-            log_message: target.configuration.log_message,
-          },
-          message: 'Greeting from the active mock profile',
-        }
-      const formats = target?.file_references
-      if (!formats) fail('unknown_file_target', 'Select a delegated fixture')
-      const choices = []
-      for (const side of ['inputs', 'outputs']) {
-        for (const [index, port] of (
-          request.connections['file_' + side] ?? []
-        ).entries()) {
-          const key = port.port_id ?? side.slice(0, -1) + '-file-' + (index + 1)
-          for (const peer of request.connections[side][key] ?? []) {
-            const name = port.id ?? peer.configuration?.path?.value
-            if (name)
-              choices.push({
-                token: formats[side].replace('{id}', () => name),
-                label: name,
-              })
-          }
-        }
-      }
-      return {
-        choices,
-        valid: [...new Set(choices.map((entry) => entry.token))],
-      }
-    }
-    case 'configure': {
-      if (request.validate_only)
-        fail('unsupported_operation', 'Configuration checks are unavailable')
-      if (request.configuration_digest !== header.configuration_digest)
-        fail('stale_configuration', 'Reload settings before editing')
-      const configuration = preserveDefaults(
-        profile.configuration,
-        request.configuration
-      )
-      const described = publicRegistry(describe(configuration))
-      write(profilePath, { ...profile, configuration })
-      return described
-    }
-    case 'migrate': {
-      const network = structuredClone(request.document)
-      if (!validator('network')(network))
-        fail('invalid_network', 'Unrecognized workflow document')
-      const changes = []
-      if (!network.backend) {
-        network.backend = identity
-        changes.push('Added backend identity')
-      }
-      prepare(network, registry, resource())
-      return { network, changes }
-    }
-    case 'validate':
-    case 'submit': {
-      let runFile
-      const fingerprint = digest(request)
-      if (request.operation === 'submit' && request.request_key) {
-        const runId = 'run-' + digest(request.request_key).slice(7, 39)
-        runFile = join(runDirectory, runId + '.json')
-        try {
-          const prior = read(runFile)
-          if (prior.fingerprint !== fingerprint)
-            fail('request_conflict', 'Request key has a different payload')
-          return prior.status
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error
-        }
-      }
-      if (request.configuration_digest !== header.configuration_digest)
-        fail('stale_configuration', 'Reload settings before submitting')
-      const saved = request.network
-      let paths = {}
-      if (saved.registries) {
-        const decoded = openWorkflow(saved, registry)
-        request = { ...request, network: decoded.network }
-        paths = decoded.paths
-      }
-      if (
-        !saved.registries &&
-        request.registry_digest !== header.registry_digest
-      )
-        fail('stale_registry', 'Reload the registry before submitting')
-      const snapshot = resource()
-      let plan
-      try {
-        plan = prepare(request.network, registry, snapshot)
-      } catch (error) {
-        if (paths[error.qualified_id])
-          error.node_path = paths[error.qualified_id]
-        throw error
-      }
-      checkConsent(plan, paths, saved, request, header, snapshot)
-      if (request.operation === 'submit') {
-        const run = queued(request.network, registry, snapshot, plan)
-        run.paths = paths
-        run.document = saved
-        for (const [k, v] of Object.entries(run.status.nodes))
-          if (paths[k]) v.node_path = paths[k]
-        if (!runFile) return saveRun(run)
-        mkdirSync(runDirectory, { recursive: true })
-        run.status.run_id = 'run-' + digest(request.request_key).slice(7, 39)
-        run.fingerprint = fingerprint
-        const temp = join(runDirectory, '.' + randomUUID())
-        write(temp, run)
-        try {
-          linkSync(temp, runFile)
-        } catch (err) {
-          if (err.code !== 'EEXIST') throw err
-          const prior = read(runFile)
-          if (prior.fingerprint !== fingerprint)
-            fail('request_conflict', 'Request key has a different payload')
-          return prior.status
-        } finally {
-          unlinkSync(temp)
-        }
-        return run.status
-      }
+  return dispatchMock(request, {
+    registry,
+    store,
+    native: true,
+    describe: () => publicRegistry(registry),
+    prepare(network) {
+      snapshot = resource()
+      return prepare(network, registry, snapshot)
+    },
+    consent(plan, paths, request) {
+      checkConsent(plan, paths, request.network, request, header, snapshot)
+    },
+    validation(plan, paths) {
       return {
         valid: true,
         nodes: Object.fromEntries(
@@ -838,92 +633,165 @@ function dispatch(profilePath, request, useDefaults, now) {
             ])
         ),
       }
-    }
-  }
-
-  let run
-  try {
-    run = read(join(runDirectory, request.run_id + '.json'))
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-    fail('unknown_run', 'Run does not exist')
-  }
-  if (request.operation === 'replay') {
-    if (run.status.state !== 'succeeded')
-      fail('replay_unavailable', 'Replay requires a successful run')
-    const replay = queued(
-      run.network,
-      run.registry,
-      run.resource,
-      prepare(run.network, run.registry, run.resource),
-      run.status.run_id
-    )
-    replay.paths = run.paths
-    replay.document = run.document
-    for (const [k, v] of Object.entries(replay.status.nodes))
-      if (run.paths?.[k]) v.node_path = run.paths[k]
-    return saveRun(replay)
-  }
-  if (request.operation === 'status' && request.network) {
-    if (request.network.registries) {
-      const decoded = openWorkflow(request.network, run.registry)
+    },
+    start: (network, plan) => queued(network, registry, snapshot, plan),
+    settings(request) {
+      if (archiveOperations.includes(request.operation))
+        return archive(profilePath, header, request)
       if (
-        run.document?.registries &&
-        canonical(decoded.paths) !== canonical(run.paths)
+        request.operation === 'read_parameters' ||
+        request.operation === 'write_parameters'
       )
-        fail('run_workflow_mismatch', 'Node identities differ')
-      request = { ...request, network: decoded.network }
-    }
-    const authored = authoredConfigurations(run.network.workflow)
-    if (
-      workflowKey(run.network, run, authored) !==
-      workflowKey(request.network, run, authored)
-    )
-      fail(
-        'run_workflow_mismatch',
-        "The graph differs from this run's workflow"
+        return accessParameters(profilePath, header, request)
+      switch (request.operation) {
+        case 'resolve_files': {
+          if (request.configuration_digest !== header.configuration_digest)
+            fail(
+              'stale_configuration',
+              'Reload settings before resolving connected files'
+            )
+          const target = registry[request.target_type]
+          if (target?.configuration_preview)
+            return {
+              inherited_configuration: {
+                log_message: target.configuration.log_message,
+              },
+              message: 'Greeting from the active mock profile',
+            }
+          const formats = target?.file_references
+          if (!formats)
+            fail('unknown_file_target', 'Select a delegated fixture')
+          const choices = []
+          for (const side of ['inputs', 'outputs']) {
+            for (const [index, port] of (
+              request.connections['file_' + side] ?? []
+            ).entries()) {
+              const key =
+                port.port_id ?? side.slice(0, -1) + '-file-' + (index + 1)
+              for (const peer of request.connections[side][key] ?? []) {
+                const name = port.id ?? peer.configuration?.path?.value
+                if (name)
+                  choices.push({
+                    token: formats[side].replace('{id}', () => name),
+                    label: name,
+                  })
+              }
+            }
+          }
+          return {
+            choices,
+            valid: [...new Set(choices.map((entry) => entry.token))],
+          }
+        }
+        case 'configure': {
+          if (request.validate_only)
+            fail(
+              'unsupported_operation',
+              'Configuration checks are unavailable'
+            )
+          if (request.configuration_digest !== header.configuration_digest)
+            fail('stale_configuration', 'Reload settings before editing')
+          const configuration = preserveDefaults(
+            profile.configuration,
+            request.configuration
+          )
+          const described = publicRegistry(describe(configuration))
+          write(profilePath, { ...profile, configuration })
+          return described
+        }
+        case 'migrate': {
+          const network = structuredClone(request.document)
+          if (!validator('network')(network))
+            fail('invalid_network', 'Unrecognized workflow document')
+          const changes = []
+          if (!network.backend) {
+            network.backend = identity
+            changes.push('Added backend identity')
+          }
+          prepare(network, registry, resource())
+          return { network, changes }
+        }
+      }
+    },
+    observe(run, request) {
+      if (request.operation === 'replay') {
+        if (run.status.state !== 'succeeded')
+          fail('replay_unavailable', 'Replay requires a successful run')
+        const replay = queued(
+          run.network,
+          run.registry,
+          run.resource,
+          prepare(run.network, run.registry, run.resource),
+          run.status.run_id
+        )
+        replay.paths = run.paths
+        replay.document = run.document
+        for (const [k, v] of Object.entries(replay.status.nodes))
+          if (run.paths?.[k]) v.node_path = run.paths[k]
+        return saveRun(replay)
+      }
+      if (request.operation === 'status' && request.network) {
+        if (request.network.registries) {
+          const decoded = openWorkflow(request.network, run.registry)
+          if (
+            run.document?.registries &&
+            canonical(decoded.paths) !== canonical(run.paths)
+          )
+            fail('run_workflow_mismatch', 'Node identities differ')
+          request = { ...request, network: decoded.network }
+        }
+        const authored = authoredConfigurations(run.network.workflow)
+        if (
+          workflowKey(run.network, run, authored) !==
+          workflowKey(request.network, run, authored)
+        )
+          fail(
+            'run_workflow_mismatch',
+            "The graph differs from this run's workflow"
+          )
+      }
+      if (request.node_path) {
+        const key = Object.keys(run.paths ?? {}).find(
+          (k) => canonical(run.paths[k]) === canonical(request.node_path)
+        )
+        if (key === undefined) fail('unknown_node', 'Unknown artifact producer')
+        request = { ...request, qualified_id: key }
+      }
+      const previous = canonical(run.status)
+      const result = runOperation(run, request, now)
+      if (
+        Object.keys(run.paths ?? {}).length &&
+        ['logs', 'outputs'].includes(request.operation)
       )
-  }
-  if (request.node_path) {
-    const key = Object.keys(run.paths ?? {}).find(
-      (k) => canonical(run.paths[k]) === canonical(request.node_path)
-    )
-    if (key === undefined) fail('unknown_node', 'Unknown artifact producer')
-    request = { ...request, qualified_id: key }
-  }
-  const previous = canonical(run.status)
-  const result = runOperation(run, request, now)
-  if (
-    Object.keys(run.paths ?? {}).length &&
-    ['logs', 'outputs'].includes(request.operation)
-  )
-    result.node_paths = Object.fromEntries(
-      Object.keys(result[request.operation])
-        .filter((k) => run.paths[k])
-        .map((k) => [k, run.paths[k]])
-    )
-  if (result.error?.qualified_id && run.paths?.[result.error.qualified_id])
-    result.error.node_path = run.paths[result.error.qualified_id]
-  for (const v of Object.values(result.nodes ?? {})) {
-    if (v.error && run.paths?.[v.error.qualified_id])
-      v.error.node_path = run.paths[v.error.qualified_id]
-  }
-  if (
-    ['status', 'pause', 'resume', 'cancel'].includes(request.operation) &&
-    previous !== canonical(run.status)
-  ) {
-    run.status.revision++
-    saveRun(run)
-  }
-  return result
+        result.node_paths = Object.fromEntries(
+          Object.keys(result[request.operation])
+            .filter((k) => run.paths[k])
+            .map((k) => [k, run.paths[k]])
+        )
+      if (result.error?.qualified_id && run.paths?.[result.error.qualified_id])
+        result.error.node_path = run.paths[result.error.qualified_id]
+      for (const v of Object.values(result.nodes ?? {})) {
+        if (v.error && run.paths?.[v.error.qualified_id])
+          v.error.node_path = run.paths[v.error.qualified_id]
+      }
+      if (
+        ['status', 'pause', 'resume', 'cancel'].includes(request.operation) &&
+        previous !== canonical(run.status)
+      ) {
+        run.status.revision++
+        saveRun(run)
+      }
+      return result
+    },
+  })
 }
 
-async function exchange(profilePath, { now = Date.now } = {}) {
+async function exchange(profilePath, { now = Date.now, demo = false } = {}) {
   const useDefaults = profilePath === undefined
   profilePath = useDefaults
     ? join(
         process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
-        'dealiix/mock.json'
+        demo ? 'coral/demo.json' : 'dealiix/mock.json'
       )
     : profilePath
   const requestSchema = validator('execution-service', '#/$defs/request')
@@ -948,6 +816,7 @@ async function exchange(profilePath, { now = Date.now } = {}) {
       'write_parameters',
       'submit',
       'status',
+      ...(demo ? ['outputs', 'artifact'] : []),
       'pause',
       'resume',
       'cancel',
@@ -962,16 +831,16 @@ async function exchange(profilePath, { now = Date.now } = {}) {
         retries: { retries: 50, minTimeout: 10, maxTimeout: 100 },
       })
       try {
-        response.result = dispatch(profilePath, request, useDefaults, now)
+        response.result = dispatch(profilePath, request, useDefaults, now, demo)
       } finally {
         await release()
       }
     } else {
-      response.result = dispatch(profilePath, request, useDefaults, now)
+      response.result = dispatch(profilePath, request, useDefaults, now, demo)
     }
     if (
       request.operation === 'describe' &&
-      process.env.DEALIIX_REGISTRY_PROGRESS === '1'
+      process.env.CORAL_REGISTRY_PROGRESS === '1'
     ) {
       const { __backend, ...nodes } = response.result
       const chunks = [
@@ -999,10 +868,7 @@ async function exchange(profilePath, { now = Date.now } = {}) {
     }
   } catch (error) {
     if (typeof error.code !== 'string') throw error
-    response.error = { code: error.code, message: error.message }
-    if (error.partial) response.error.partial = error.partial
-    if (error.qualified_id) response.error.qualified_id = error.qualified_id
-    if (error.node_path) response.error.node_path = error.node_path
+    response.error = mockDiagnostic(error)
   }
   if (!responseSchema(response))
     throw new Error(ajv.errorsText(responseSchema.errors))

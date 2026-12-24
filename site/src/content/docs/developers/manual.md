@@ -31,8 +31,12 @@ npm run tutorials:record
 npm run docs:snapshots -- --no-build
 CORAL_REQUIRE_MANUAL_SNAPSHOTS=1 npm run build --prefix site
 npm run docs:pdf
+VITE_CORAL_PREVIEW_PR="$CORAL_PREVIEW_PR" npx vite build --outDir site/dist/demo
 python3 site/scripts/check-publication.py
+npm run test:web
 ```
+
+Build the demo after Astro writes `site/dist/` and before checking the links from the home page. To reproduce a pull request preview, export `CORAL_PREVIEW_PR` with its number before building the site and running the tests.
 
 Preview the site for the web edition. The complete PDF and the section volumes are written to `site/dist/manual/`. The download page lists the volumes from the shared catalog.
 Review the chapter text alongside the images. The screenshots verify the captured application states. An editor still needs to check that the instructions and captions explain those states correctly.

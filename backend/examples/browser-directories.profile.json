@@ -1,0 +1,17 @@
+{
+  "runs_directory": "/runs/records",
+  "Hosts": {
+    "local": {
+      "workdir": "/work",
+      "rundir": "/runs/stages",
+      "workflow_locations": {
+        "projects": {
+          "directory": "/work/projects",
+          "label": "Projects",
+          "writable": true
+        }
+      }
+    }
+  },
+  "Executables": {}
+}

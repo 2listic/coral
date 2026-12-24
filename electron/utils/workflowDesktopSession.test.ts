@@ -3,6 +3,7 @@ import type { BrowserWindow } from 'electron/main'
 import { createWorkflowDesktop } from './workflowDesktopSession'
 import {
   backendTimeoutMs,
+  httpTimeoutMs,
   desktopTimeoutMs,
   socketTimeoutMs,
   socketClientTimeoutMs,
@@ -37,7 +38,8 @@ it('accepts slow backend replies and still bounds a stalled renderer', async () 
   await expect(stalled).resolves.toMatchObject({
     error: { code: 'desktop_unavailable' },
   })
-  expect(backendTimeoutMs).toBeLessThan(desktopTimeoutMs)
+  expect(backendTimeoutMs).toBeLessThan(httpTimeoutMs)
+  expect(httpTimeoutMs).toBeLessThan(desktopTimeoutMs)
   expect(desktopTimeoutMs).toBeLessThan(socketTimeoutMs)
   expect(socketTimeoutMs).toBeLessThan(socketClientTimeoutMs)
   expect(socketClientTimeoutMs).toBeLessThan(mcpToolTimeoutMs)

@@ -1,3 +1,4 @@
+import { connect, localPort } from './desktopMcp'
 import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
@@ -23,7 +24,7 @@ type ToolCall = { name: string; arguments: string }
 const readSettings = { name: 'describe_backend_configuration', arguments: '{}' }
 
 async function fixtureProvider(
-  registration?: ToolCall,
+  registration?: ToolCall | 'describe',
   followup: (ToolCall | undefined)[] = []
 ) {
   const digest =
@@ -95,9 +96,12 @@ async function fixtureProvider(
       authorization: request.headers.authorization,
     })
     const index = requests.length - 1
-    let call = registration
-      ? [readSettings, registration, undefined, ...followup][index]
-      : calls[index]
+    let call =
+      registration === 'describe'
+        ? [{ name: 'describe_service', arguments: '{}' }][index]
+        : registration
+          ? [readSettings, registration, undefined, ...followup][index]
+          : calls[index]
     if (call?.name === 'register_executable') {
       const output = requests[index].input.findLast(
         ({ type }) => type === 'function_call_output'
@@ -111,13 +115,16 @@ async function fixtureProvider(
         }),
       }
     }
-    const text = registration
-      ? index < 3
-        ? 'Updated the workflow backend configuration.'
-        : 'Prepared the Python node proposal.'
-      : index < 6
-        ? 'Added a stage to the proposed workflow.'
-        : 'Saved the backend configuration.'
+    const text =
+      registration === 'describe'
+        ? 'Read backend information.'
+        : registration
+          ? index < 3
+            ? 'Updated the workflow backend configuration.'
+            : 'Prepared the Python node proposal.'
+          : index < 6
+            ? 'Added a stage to the proposed workflow.'
+            : 'Saved the backend configuration.'
     const item = call
       ? {
           type: 'function_call',
@@ -954,6 +961,85 @@ await import(${JSON.stringify(pathToFileURL(cli).href)})
         panel.getByRole('button', { name: 'Start Pi' })
       ).toBeVisible()
       expect(provider.requests).toHaveLength(0)
+    } finally {
+      await app.close()
+    }
+  } finally {
+    provider.close()
+  }
+})
+
+test('desktop MCP and Pi describe the Browser mock selected in Frontend Settings', async ({}, info) => {
+  const userData = info.outputPath('userdata')
+  const profile = info.outputPath('pi-profile')
+  const port = await localPort()
+  await mkdir(userData, { recursive: true })
+  const provider = await fixtureProvider('describe')
+  try {
+    await writePiProfile(profile, provider.endpoint)
+    const app = await electron.launch({
+      args: [process.cwd(), '--no-sandbox'],
+      env: {
+        ...process.env,
+        E2E_TEST: '1',
+        ELECTRON_USERDATA: userData,
+        CORAL_BACKEND_COMMAND: JSON.stringify([
+          process.execPath,
+          resolve('test_files/protocol-mock/backend.cjs'),
+        ]),
+        OPENAI_API_KEY: '',
+        PI_CODING_AGENT_DIR: profile,
+      },
+    })
+    try {
+      const page = await app.firstWindow()
+      await page.getByTitle('Settings', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: 'Frontend Settings' })
+        .click()
+      const settings = page.locator('#frontend-settings-modal')
+      await settings
+        .getByRole('checkbox', { name: 'Enable MCP servers' })
+        .press('Space')
+      await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
+      await settings.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(
+        settings.getByText('Platform MCP', { exact: false })
+      ).toBeVisible()
+      await settings.getByLabel('Backend', { exact: true }).selectOption('mock')
+      await settings.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(
+        page.getByRole('group', { name: 'Generate samples', exact: true })
+      ).toBeVisible()
+      const token = (
+        await readFile(resolve(userData, 'mcp-token'), 'utf8')
+      ).trim()
+      const client = await connect(`http://127.0.0.1:${port}/mcp`, token)
+      try {
+        const reply = await client.callTool({
+          name: 'describe_service',
+          arguments: {},
+        })
+        expect(reply.structuredContent?.id).toBe('browser-demo')
+      } finally {
+        await client.close()
+      }
+      const assistant = page.getByTestId('workflow-assistant')
+      await assistant
+        .getByRole('button', { name: 'Toggle AI Assistant sidebar' })
+        .click()
+      await assistant
+        .getByRole('textbox', { name: 'Message' })
+        .fill('Which backend is active?')
+      await assistant.getByRole('button', { name: 'Send' }).click()
+      await expect(assistant.getByRole('log')).toContainText(
+        'Read backend information.'
+      )
+      const output = provider.requests[1].input.findLast(
+        ({ type }) => type === 'function_call_output'
+      )?.output
+      expect(JSON.parse(output ?? '{}').id).toBe('browser-demo')
     } finally {
       await app.close()
     }

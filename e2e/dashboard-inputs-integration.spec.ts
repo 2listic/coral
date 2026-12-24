@@ -34,9 +34,7 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       CORAL_CONFIGURATION: profile,
-      CORAL_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   try {

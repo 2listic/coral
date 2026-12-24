@@ -5,6 +5,7 @@ for (const name of [
   'CONFIGURATION',
   'MCP_SOCKET',
   'SETTINGS_PRESET',
+  'DEFAULT_SETTINGS_PRESET',
 ]) {
   delete process.env[`CORAL_${name}`]
   delete process.env[`DEALIIX_${name}`]

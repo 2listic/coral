@@ -22,8 +22,9 @@ const cwd = process.cwd()
 const scratch = await mkdtemp(join(tmpdir(), 'coral-catalog-manual-'))
 process.env.XDG_CONFIG_HOME = join(scratch, 'config')
 process.env.XDG_STATE_HOME = join(scratch, 'state')
-delete process.env.DEALIIX_SETTINGS_PRESET
 delete process.env.CORAL_SETTINGS_PRESET
+delete process.env.DEALIIX_SETTINGS_PRESET
+delete process.env.CORAL_DEFAULT_SETTINGS_PRESET
 
 async function useServer<T>(
   server: McpServer,
@@ -87,6 +88,10 @@ async function writePage(relative: string, lines: string[]) {
 const registryMock = new Backend(process.execPath, [
   join(cwd, 'test_files/protocol-mock/backend.cjs'),
 ])
+const demoMock = new Backend(process.execPath, [
+  join(cwd, 'test_files/protocol-mock/backend.cjs'),
+  '--demo',
+])
 const python = new Backend(join(cwd, 'backend/orchestrator'), [])
 const mark = (value: boolean) => (value ? 'Yes' : '—')
 const code = (value: string) => '`' + value + '`'
@@ -105,6 +110,7 @@ try {
       tools: await listTools(client),
     })
   )
+  const demo = await useServer(createWorkflowServer(demoMock), describeService)
   const orchestrator = await useServer(
     createWorkflowServer(python),
     describeService
@@ -267,10 +273,14 @@ try {
     '',
     'These mock capabilities support test and demo workflows. The product reference is in the [MCP manual](../../manual/extend/action-reference/).',
     '',
-    row(['Contract operation', 'Protocol mock']),
-    row(['---', '---']),
+    row(['Contract operation', 'Protocol mock', 'Browser demo mock']),
+    row(['---', '---', '---']),
     ...operations.map((id) =>
-      row([code(id), mark(registry.capabilities.operations.includes(id))])
+      row([
+        code(id),
+        mark(registry.capabilities.operations.includes(id)),
+        mark(demo.operations.includes(id)),
+      ])
     ),
     '',
   ])

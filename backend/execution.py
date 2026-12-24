@@ -15,6 +15,7 @@ from copy import deepcopy
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
+from directory_permissions import POLICY_ENV, guarded, preflight
 from file_artifacts import (
     CHECK_FILE,
     SLURM_INPUT_FAILURE,
@@ -149,7 +150,15 @@ class Machine:
             command = f"cd {shlex.quote(str(cwd))} && exec {command}"
         return [*self.ssh, command], None
 
-    def call(self, argv, cwd=None, data=None, required=True):
+    def call(self, argv, cwd=None, data=None, required=True, *, checks=()):
+        # Scheduler control uses the installation's credentials. The compute
+        # payload itself enters the guard on the allocated node.
+        if POLICY_ENV in os.environ and (not argv or argv[0] not in {
+            "sbatch", "scontrol", "squeue", "sacct", "scancel",
+        }):
+            if argv[:2] in (["python3", "-c"], [sys.executable, "-c"]):
+                argv = [argv[0], "-I", "-S", *argv[1:]]
+            argv = guarded(self.target, argv, checks)
         command, local_cwd = self.invocation(argv, cwd)
         timeout = min(45, self.deadline - time.monotonic()) if self.deadline is not None else 45
         if timeout <= 0:
@@ -177,7 +186,7 @@ class Machine:
         return result
 
     def put(self, directory, name, contents):
-        if self.ssh:
+        if self.ssh or POLICY_ENV in os.environ:
             self.call(
                 ["sh", "-c", 'cat > "$1"', "sh", name], directory, contents.encode()
             )
@@ -185,14 +194,14 @@ class Machine:
             (Path(directory) / name).write_text(contents, encoding="utf-8")
 
     def get(self, directory, name, required=True):
-        if self.ssh:
+        if self.ssh or POLICY_ENV in os.environ:
             result = self.call(["cat", "--", name], directory, required=required)
             return result.stdout if result.returncode == 0 else None
         path = Path(directory) / name
         return path.read_bytes() if (required or path.is_file()) else None
 
     def files(self, directory, subdir="."):
-        if self.ssh:
+        if self.ssh or POLICY_ENV in os.environ:
             result = self.call(
                 ["find", subdir, "-type", "f", "-print0"], directory, required=False
             )
@@ -221,6 +230,7 @@ def discover(target, initialization=None, *, deadline=None):
     machine = Machine(target, deadline=deadline)
     if deadline is not None and time.monotonic() >= deadline:
         raise Error("discovery_timeout", f"{target.name}: discovery deadline exceeded")
+    preflight(machine, target)
     if target.parameter_generator:
         return template_for(target, machine)[0]
     target = resolve_python_command(target, machine)
@@ -312,9 +322,8 @@ def materialize(stage, registry, occupied):
     commands = []
     if stage.transfer:
         source = next(iter(stage.inputs.values()))
-        if bool(source.target.ssh) != bool(stage.target.ssh) and not shutil.which(
-            "scp"
-        ):
+        if (POLICY_ENV not in os.environ and bool(source.target.ssh) != bool(stage.target.ssh)
+                and not shutil.which("scp")):
             raise Error("target_unavailable", f"{stage.qid}: scp is not available")
         for target in (stage.target, source.target):
             if target.ssh:
@@ -409,6 +418,8 @@ def stopped(run):
 def run_direct(machine, argv, directory, run, tick):
     remote = machine is not None and bool(machine.ssh)
     supervisor = ["python3" if remote else sys.executable, "-c", PROCESS_SUPERVISOR, *argv]
+    if machine is not None and POLICY_ENV in os.environ:
+        supervisor = guarded(machine.target, [supervisor[0], "-I", "-S", *supervisor[1:]])
     invocation, local_cwd = machine.invocation(supervisor, directory) if remote else (supervisor, directory)
     with (run / "transport.log").open("wb") as log:
         process = subprocess.Popen(
@@ -460,6 +471,13 @@ def scp_command(connection, path, local, *, download):
 
 
 def transfer_commands(source_path, source, destination_path, destination):
+    if POLICY_ENV in os.environ:
+        # Keep each file open inside its own host's filesystem guard.
+        reader, _ = source.invocation(guarded(source.target, ["cat", "--", source_path]))
+        writer, _ = destination.invocation(guarded(
+            destination.target, ["sh", "-c", 'cat > "$1"', "sh", destination_path]
+        ))
+        return [reader, writer]
     if source.ssh and destination.ssh:
         if source.target.ssh == destination.target.ssh:
             command, _ = destination.invocation(
@@ -570,7 +588,12 @@ def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs, *, job
         'printf "%s\\n" "$status" > .exit-code.tmp\n'
         'mv .exit-code.tmp .exit-code\nexit "$status"\n'
     )
-    machine.put(directory, "job.sh", script)
+    if POLICY_ENV in os.environ:
+        # Cover the batch input checks, redirections and status files too.
+        payload = guarded(stage.target, ["/bin/sh", "-c", script])
+        script = "#!/bin/sh\nexec " + shlex.join(payload) + "\n"
+    else:
+        machine.put(directory, "job.sh", script)
     command = [
         "sbatch",
         "--parsable",
@@ -595,7 +618,11 @@ def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs, *, job
         )
     if on_submit:
         on_submit(command, script)
-    response = machine.call([*command, "job.sh"], directory).stdout.decode().strip()
+    if POLICY_ENV in os.environ:
+        # Never submit a script that a different stage could have replaced.
+        response = machine.call(command, directory, data=script.encode()).stdout.decode().strip()
+    else:
+        response = machine.call([*command, "job.sh"], directory).stdout.decode().strip()
     job_id = response.split(";", 1)[0]
     if not re.fullmatch(r"[0-9]+", job_id):
         raise Error("slurm_error", f"Unexpected sbatch response {response!r}")

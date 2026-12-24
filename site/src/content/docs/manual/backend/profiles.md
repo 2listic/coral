@@ -28,6 +28,65 @@ printf '%s\n' '{"version":1,"operation":"describe"}' |
 
 Check that `result.__backend.id` is `orchestrator`. For a manual installation on the same host as the desktop, use the absolute paths to `.venv/bin/python` and `backend/orchestrator` in the [launch array](/manual/platform/setup/#choose-and-verify-a-workflow-service). For the CLI commands below, activate the manual environment with `. .venv/bin/activate` or replace `python backend/orchestrator` with `bin/coral-backend` when using the launcher.
 
+## Run the Python backend with Docker Compose
+
+[Download compose.yaml](/manual/examples/compose.yaml) and save it in a new directory. This example connects the [Coral web app](https://2listic.github.io/coral/demo/) to a local Python backend. It starts with an empty program registry. Use it for your own programs and workflows.
+
+Use Docker Engine with Compose v2 or later on Linux (amd64 or arm64) with [Landlock ABI 3 or later](https://docs.kernel.org/userspace-api/landlock.html). Run the following commands as a **non-root user** from the directory containing `compose.yaml`. Keep the three folders separate, without nested mounts, credentials or other sensitive files.
+
+| Host directory  | Container path  | Access | Purpose                                                                         |
+| --------------- | --------------- | ------ | ------------------------------------------------------------------------------- |
+| `./executables` | `/opt/programs` | `ro`   | Trusted Linux executables and scripts, readable and executable by stages        |
+| `./work`        | `/work`         | `rw`   | Working directory, inputs and saved workflows in `/work/projects`               |
+| `./runs`        | `/runs`         | `rw`   | Stage files under `/runs/stages` and backend-only records under `/runs/records` |
+
+### Start with Compose
+
+Create a small test program. Replace it later with your own executable for the container architecture and include any required libraries in the image.
+
+```sh
+umask 077
+mkdir executables work runs
+printf '%s\n' '#!/bin/sh' 'echo "Hello from Coral"' > executables/hello
+chmod 700 executables/hello
+export CORAL_UID=$(id -u) CORAL_GID=$(id -g)
+docker compose up
+```
+
+The two variables match the backend user to the owner of the directories. Set them in each new shell. The default UID and GID are both 65534. The image defaults to `ghcr.io/2listic/coral-backend:latest`, built from `main`. Set `CORAL_IMAGE` to a published version tag or digest to pin a release.
+
+Open the **Open demo** link printed by the backend. Treat the link and container logs as private. Check the destination `http://127.0.0.1:8765/exchange`, select **Connect**, confirm **Switch backend** and allow local access in the browser.
+
+1. In **Settings → Workflow programs**, go to **Executables → + → Executable** and add a section named `Hello`.
+2. Set `target` to `local`, `binary` to `/opt/programs/hello` and `node_id` to `Hello`. Use container paths throughout.
+3. Choose **Apply to workflow**. Add **Hello** from the palette to the empty graph and choose **Run → Run new job**.
+4. Check the stage log for `Hello from Coral`. **Save to backend → Projects** saves the workflow under `work/projects`.
+
+Press Ctrl+C to stop the service. Run `docker compose down` to remove its container and network. The three host directories persist. Use the new pairing link after each restart.
+
+### Equivalent Docker command
+
+With the same three directories and the Compose service stopped, run the following command as the same non-root user.
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" \
+  --publish 127.0.0.1:8765:8765 \
+  --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+  --mount "type=bind,src=$PWD/executables,dst=/opt/programs,readonly" \
+  --mount "type=bind,src=$PWD/work,dst=/work" \
+  --mount "type=bind,src=$PWD/runs,dst=/runs" \
+  --entrypoint /app/coral-directories \
+  "${CORAL_IMAGE:-ghcr.io/2listic/coral-backend:latest}" \
+  --demo-url https://2listic.github.io/coral/demo/
+```
+
+### Isolation and troubleshooting
+
+Both commands publish the bridge on loopback only. The image includes the machine profile and a fixed `--permissions` policy. Stages can use the tools in `/usr`, including interpreters, and write to `/work` and `/runs/stages`. Only the backend needs access to `/runs/records`. The [bind mounts](https://docs.docker.com/engine/storage/bind-mounts/) let programs change host data in the writable directories. Outbound network access is still possible. Pair only a trusted page and review workflows before running them.
+
+If the backend reports `Directory policy: Permission denied` on a shared path, check the directory ownership and execute bits. Docker Desktop on macOS can reject Landlock checks on host shares even when the container can read them. Use a Linux host with native storage or Linux volumes inside a VM. Keep the directory policy enabled. See [grant semantics and limits](/platform/reference/python-orchestrator/#grant-semantics-and-limits).
+
 ## Create a working profile
 
 The [thermal example](/manual/backend/thermal-dashboard/) provides a complete local exercise. For native C++, use the [local coral-cpp guide](/platform/guides/run-coral-local/) and install the selected plugin.

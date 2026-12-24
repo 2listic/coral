@@ -1,5 +1,20 @@
 # JavaScript protocol mock
 
+The browser demo and Node use one JavaScript backend. The modules under
+`protocol/mock*.mjs` dispatch requests, validate the graph, plan dependencies
+and advance node states. The default CLI profile includes extra fixture
+operations for exercising the contract. Select the demo profile to reproduce
+the browser's sample analysis and prepared Board A files in Node.
+
+```sh
+echo '{"version":1,"operation":"describe"}' | node test_files/protocol-mock/backend.cjs --demo exchange
+```
+
+The browser keeps runs in memory. Node stores demo runs under
+`$XDG_CONFIG_HOME/coral/demo.json.runs` (default `~/.config/coral/demo.json.runs`).
+Run `npx vitest run src/lib/demo/mockParity.test.ts` to compare the same
+saved workflow, simulated time points, scalar values, CSV and PNG in both hosts.
+
 See [Backend conformance](../conformance/README.md) for shared scenarios. Run the mock-specific tests after installing the npm dependencies.
 
 ```sh

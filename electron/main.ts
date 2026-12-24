@@ -57,7 +57,8 @@ function createWindow() {
 
   if (!app.isPackaged) app.dock?.setIcon(icon)
 
-  const developmentUrl = process.env.DEALIIX_DEV_SERVER_URL
+  const developmentUrl =
+    process.env.CORAL_DEV_SERVER_URL ?? process.env.DEALIIX_DEV_SERVER_URL
   if (
     !app.isPackaged &&
     developmentUrl &&

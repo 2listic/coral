@@ -15,7 +15,7 @@ from protocol import configuration, describe, leaf, read, write
 
 CLI = Path(__file__).with_name("orchestrator")
 PREFIX = "dealiix-registry-progress "
-EVENT_ENV = "DEALIIX_REGISTRY_PROGRESS"
+EVENT_ENV = "CORAL_REGISTRY_PROGRESS"
 
 
 class RegistryProgressTest(unittest.TestCase):

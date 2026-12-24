@@ -6,6 +6,8 @@ const { join } = require('node:path')
 const [flag, registryPath, operation, ...extra] = process.argv.slice(2)
 if (flag === 'exchange' && !registryPath) {
   require('./exchange.cjs').exchange()
+} else if (flag === '--demo' && registryPath === 'exchange' && !operation) {
+  require('./exchange.cjs').exchange(undefined, { demo: true })
 } else if (
   flag === '--configuration' &&
   registryPath &&
@@ -20,7 +22,7 @@ if (flag === 'exchange' && !registryPath) {
   extra.length
 ) {
   process.stderr.write(
-    'Use -p REGISTRY register or --configuration CONFIG_FILE exchange (the file option is optional)\n'
+    'Use -p REGISTRY register, --demo exchange or [--configuration CONFIG_FILE] exchange\n'
   )
   process.exitCode = 2
 } else {

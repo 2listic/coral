@@ -12,6 +12,7 @@ import type {
   RegistryProgress,
 } from './lib/types/executionService'
 import type {
+  BackendConnection,
   DesktopMcpStatus,
   FrontendSettingsSave,
   FrontendSettingsSnapshot,
@@ -45,7 +46,10 @@ export interface ElectronAPI {
     mcpStatus(): Promise<DesktopMcpStatus>
     copyMcpConfiguration(): Promise<void>
     importConfiguration(): Promise<FrontendPreferences | null>
-    save(configuration: ParameterTree): Promise<FrontendSettingsSave>
+    save(
+      configuration: ParameterTree,
+      connection?: BackendConnection
+    ): Promise<FrontendSettingsSave>
     setTheme(theme: FrontendTheme): Promise<FrontendSettingsSave>
   }
   workflow: {
