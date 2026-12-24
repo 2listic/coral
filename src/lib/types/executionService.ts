@@ -27,6 +27,7 @@ export type SavedWorkflow = {
   version: 1
   registry: string
   registries: Record<string, unknown>
+  extensions?: Network['extensions']
   workflow: { nodes: Record<string, unknown>; edges: Record<string, unknown> }
 }
 export type WireWorkflow = WorkflowDocument | SavedWorkflow
@@ -207,7 +208,13 @@ export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'status'; run_id: string; network?: WireWorkflow }
   | { operation: 'logs'; run_id: string; cursor?: string; limit?: number }
   | {
-      operation: 'outputs' | 'cancel' | 'pause' | 'resume' | 'replay'
+      operation:
+        | 'outputs'
+        | 'cancel'
+        | 'pause'
+        | 'resume'
+        | 'replay'
+        | 'export_run_bash'
       run_id: string
     }
 )
@@ -250,6 +257,7 @@ export type ExecutionResults = {
   pause: RunStatus
   resume: RunStatus
   replay: RunStatus
+  export_run_bash: { run_id: string; script: string }
   migrate: { network: WireWorkflow; changes: string[] }
   list_workflows: { entries: WorkflowEntry[] }
   read_workflow: WorkflowEntry & { network: WireWorkflow }

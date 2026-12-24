@@ -22,6 +22,7 @@ from executable_ports import compile_tree
 from file_artifacts import resolve_references
 from file_ports import instance_file_ports
 from protocol import FILE_TYPES, Error, FileBinding, Stage, configuration, describe, leaf, plan, read, write
+from run_bash import export_run_bash, record_stage, start_recording
 from workflow_archive import access_workflows
 
 CLI = Path(__file__).with_name("orchestrator")
@@ -2492,6 +2493,51 @@ printf 'message to stderr' >&2
         self.assertEqual(result["nodes"]["3"]["state"], "failed")
         self.assertEqual(result["nodes"]["3"]["error"]["qualified_id"], "3")
 
+    def test_export_recorded_slurm_payload_with_ssh_and_materialized_inputs(self):
+        # The two local shims exercise both quoting boundaries without a cluster.
+        run = self.runs / ("run-" + "7" * 32)
+        run.mkdir(parents=True)
+        write(run / "state.json", {"state": "succeeded"})
+        target = configuration(self.read_profile()).targets["orchestrator::Success"]
+        stage = Stage("0", "0", target, {"type": "orchestrator::Success"}, {}, (True, 4, 1, "", "00:01:00"))
+        write(run / "plan.json", {"stages": {"0": {"qid": "0", "outputs": {}}}, "parents": {"0": []}})
+        directory = self.root / "Ada's files" / run.name / "0"
+        directory.mkdir(parents=True)
+        machine = Machine(target)
+        remote = self.root / "fake ssh"
+        remote.write_text('#!/bin/sh\nexec "$@"\n')
+        remote.chmod(0o700)
+        scheduler = self.root / "sbatch"
+        scheduler.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > flags\nexec sh job.sh\n')
+        scheduler.chmod(0o700)
+        payload = "$(exit 1) '$HOME' \nEOF\n" + str(directory)
+        argv = ["sh", "-c", 'cat "$1" > observed', "sh", str(directory / "deck.txt")]
+        start_recording(run)
+
+        def capture(command, script):
+            record_stage(run, stage, SimpleNamespace(ssh=[str(remote)]), str(directory),
+                         "slurm", {"job.sh": script, "deck.txt": payload}, argv=argv, sbatch=command)
+
+        with patch.object(machine, "call", return_value=SimpleNamespace(stdout=b"42\n")), \
+                patch.object(machine, "put"):
+            submit_slurm(stage, machine, str(directory), argv, ["31"], {},
+                         job_name="original", on_submit=capture)
+        script = export_run_bash(run)["script"]
+        subprocess.run(["bash"], input=script, text=True, capture_output=True, check=True,
+                       env={**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}"})
+        result, = directory.parent.parent.glob("replay-*/0")
+        self.assertEqual((result / "observed").read_text(), payload.replace(str(directory), str(result)))
+        flags = (result / "flags").read_text()
+        self.assertIn("--wait", flags)
+        self.assertIn("--ntasks=4", flags)
+        self.assertNotIn("--hold", flags)
+        self.assertNotIn("--dependency=", flags)
+        self.assertNotIn("original", flags)
+        self.assertFalse((directory / "observed").exists())
+        (run / "inputs/0/deck.txt").write_text("changed")
+        with self.assertRaises(Error):
+            export_run_bash(run)
+
     def test_slurm_job_attributes_a_missing_input_found_after_queuing(self):
         class LocalSlurm(Machine):
             def call(self, argv, *args, **kwargs):
@@ -2646,6 +2692,9 @@ printf 'message to stderr' >&2
             self.invoke("outputs", second["run_id"])["outputs"], {"0": [str(final)]}
         )
         self.assertTrue(second["nodes"]["0"]["reused"])
+        cached = export_run_bash(self.runs / second["run_id"])["script"]
+        self.assertIn("Cache hit", cached)
+        self.assertNotIn("Produce", cached)
         self.assertEqual(second["nodes"]["1"]["state"], "succeeded")
 
         self.write_target(
@@ -2832,6 +2881,10 @@ printf 'message to stderr' >&2
         copied = Path(result["nodes"]["1"]["declared_outputs"]["out/copy.dat"])
         self.assertEqual(copied.read_bytes(), contents)
         self.assertEqual(result["nodes"]["1"]["commands"][0][0], "cp")
+        script = export_run_bash(self.runs / result["run_id"])["script"]
+        subprocess.run(["bash"], input=script, capture_output=True, check=True, text=True)
+        replayed, = file_folder.glob("replay-*/1/out/copy.dat")
+        self.assertEqual(replayed.read_bytes(), contents)
 
     def test_stream_copy_reports_failure_on_either_side(self):
         directory = self.root / "stage"

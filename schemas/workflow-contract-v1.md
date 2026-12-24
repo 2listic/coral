@@ -423,6 +423,12 @@ inputs or execution context, it reports replay unavailable. Replayed
 producers supply their new outputs to consumers. Random choices can yield
 different outputs when the saved inputs leave them unconstrained.
 
+When advertised, `export_run_bash` accepts a successful run's `run_id` and
+returns the same `run_id` and a nonempty Bash `script`. Export leaves the
+run unchanged and starts no work. If the recording is unavailable, the
+backend returns a diagnostic. Clients must treat the script as untrusted
+executable content and leave execution to the user.
+
 ## Results and editing
 
 A reported output identifies its run, producing node and artifact. Within one run and producer, each artifact name identifies exactly one result. Different producers can publish the same name. The backend resolves the reference. The frontend can choose an available viewer

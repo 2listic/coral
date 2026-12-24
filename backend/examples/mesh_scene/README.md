@@ -1,48 +1,90 @@
 # Mesh, field and ParaView scene
 
-| Producer                      | Output                                               | Consumer            | Input                                   |
-| ----------------------------- | ---------------------------------------------------- | ------------------- | --------------------------------------- |
-| CORAL with the deal.II plugin | `mesh.vtk`, an unstructured grid                     | Populate field      | Grid geometry and connectivity          |
-| Populate field                | `field.vtk`, the same grid with point field `sample` | Save ParaView scene | Dataset and `sample` point array        |
-| Save ParaView scene           | `scene.pvsm`, a ParaView state                       | ParaView            | State and the corresponding `field.vtk` |
+Use the Python orchestrator to create a unit disk, add a scalar field and open
+the result in Coral Visualizer. The dashboard controls the number of global
+refinements inside the delegated coral-cpp graph.
 
-The CORAL submodule's `test_files/graph-no-name.json` uses
-`GridOut::write_vtk<2>` and supplies its filename through a string literal
-connected to `std::ofstream`. The workflow binds that literal to the delegated stage's named File output
-`mesh`. The two executable profiles declare their own named File inputs and
-outputs. Each downstream stage consumes the file from the same run.
+| Stage                   | Operation                                                                 | File output |
+| ----------------------- | ------------------------------------------------------------------------- | ----------- |
+| Create mesh (coral-cpp) | The deal.II plugin generates and refines a disk with `hyper_ball`.        | `mesh.vtk`  |
+| Populate field (Python) | A Python script reads that mesh and adds `sample = x + 2y` at each point. | `field.vtu` |
 
-## Generate and run
+The first file node passes the mesh from the current run to Python. The
+second exposes the populated grid as a result. The Python stage runs
+[populate_field.py](populate_field.py) with the interpreter you specify.
 
-Activate the orchestrator Python environment. The field step needs a Python
-interpreter with the VTK modules. The scene and its verification need
-ParaView's `pvpython`.
+## Generate the workflow
+
+From the repository root, activate the [orchestrator environment](../../README.md#run-from-a-checkout).
+Initialize the coral-cpp submodule and use a coral-cpp installation with
+the deal.II plugin. Set the paths below to your local installations. The
+field interpreter needs the VTK Python modules.
 
 ```sh
 example=backend/examples/mesh_scene
 workspace=$(mktemp -d)
-python "$example/prepare.py" --output "$workspace" \
-  --coral /path/to/coral --plugin /path/to/libcoral_backend_dealii.so \
-  --mesh-graph coral/test_files/graph-no-name.json \
-  --python /path/to/python-with-vtk --pvpython /path/to/pvpython
+vtk_python=/path/to/python-with-vtk
+coral=/path/to/coral-cpp/bin/coral
+plugin=/path/to/libcoral_backend_dealii.so
+python "$example/prepare.py" --output "$workspace" --disk \
+  --coral "$coral" --plugin "$plugin" \
+  --mesh-graph coral-cpp/test_files/graph-no-name.json \
+  --python "$vtk_python" --viewer-url http://127.0.0.1:8123
+echo "$workspace/network.json"
+```
+
+The generated `network.json` embeds the local backend profile. The CLI
+can also read the same profile from `backend.config.json`. Both files
+contain absolute paths. Regenerate them in a fresh directory when moving
+to another machine. Omit `--disk` to keep the fixture's square mesh.
+
+## Run from the dashboard
+
+Start Coral Visualizer with its own Python environment and the same runs
+directory as the orchestrator. Keep this process running.
+
+```sh
+mkdir -p "$workspace/runs"
+/path/to/visualizer-python coral-visualizer/app.py --server \
+  --host 127.0.0.1 --port 8123 --data-directory "$workspace/runs"
+```
+
+1. In Coral Desktop, select the local `backend/orchestrator` in Frontend
+   Settings and import the generated `network.json` with its embedded profile.
+2. Open **Dashboard**, choose **N refinements** and select **Start run**.
+3. Once the run succeeds, select **Open field in Visualizer**. Choose
+   **sample** in **Color by** to see the point field.
+
+The slider edits the `value` of the `unsigned int` node inside **Create mesh**.
+The fixture feeds the filename to `std::ofstream` for `GridOut::write_vtk<2>`.
+The generator binds that filename to the delegated stage's `mesh` output.
+
+## Verify from the command line
+
+In the shell used to generate the workflow, run the following commands
+to check the point coordinates, cell types, connectivity and scalar values.
+This check only needs VTK and runs independently of the visualizer.
+
+```sh
 backend/orchestrator --configuration "$workspace/backend.config.json" \
   validate "$workspace/network.json"
 backend/orchestrator --configuration "$workspace/backend.config.json" \
   run "$workspace/network.json" > "$workspace/run.json"
+run_id=$(python -c 'import json, sys; print(json.load(sys.stdin)["run_id"])' < "$workspace/run.json")
+"$vtk_python" "$example/verify_scene.py" --vtu "$workspace/runs/$run_id"
 ```
 
-The preparation script writes a canonical v1 document in `network.json`.
-The run result reports the paths of `mesh.vtk`, `field.vtk` and `scene.pvsm`.
-Copy the three files to a new directory and move the original run directory
-out of the way. Run `pvpython "$example/verify_scene.py" /path/to/new-directory`
-to check the geometry, cell connectivity, point values and restored coloring.
-ParaView uses the new directory to resolve the scene's dataset.
+## Save a ParaView scene
 
-For the desktop example, point the visualizer at `$workspace/runs` and set
-its URL in Frontend Settings. Open `network.json` through the Python service
-and run it or reconnect using the CLI run ID. In **View latest outputs**,
-open `field.vtk` as a dataset or restore `scene.pvsm` as a scene. This uses
-the visualizer's single-dataset PVSM importer.
+To add a third stage, repeat the generation command in a fresh workspace
+with `--pvpython /path/to/pvpython`. Python writes `field.vtk` and ParaView
+saves `scene.pvsm` with coloring by `sample`. Run the workflow and open
+either file in **View latest outputs**.
+
+For the relocation check, copy `mesh.vtk`, `field.vtk` and `scene.pvsm`
+from the run into one new directory. Run
+`pvpython "$example/verify_scene.py" /path/to/new-directory` to check the
+mesh, field, restored coloring and path of the dataset loaded by the scene.
 
 ## Virtual Human acceptance case
 

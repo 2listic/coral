@@ -1,3 +1,4 @@
+import { backendTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -69,7 +70,8 @@ const linkedEditorOperations = new Set([
   'write_parameters',
 ])
 
-export type BackendLaunch = { command: string[]; configuration?: string }
+import type { BackendLaunch } from '../../src/lib/types/frontendSettings.js'
+export type { BackendLaunch } from '../../src/lib/types/frontendSettings.js'
 
 type BackendSession = {
   launch: BackendLaunch
@@ -140,6 +142,7 @@ function requireSettingsTarget(target: SettingsTarget, active: SettingsTarget) {
 
 type BackendControl = {
   importSettings(document: unknown): SettingsDraft
+  workflowPickerDirectory(): string | undefined
   switchBackend(
     backend: BackendLaunch | undefined,
     persist: () => void
@@ -431,7 +434,7 @@ export function registerWorkflowService(
           'exchange',
         ],
         {
-          timeout: 180_000,
+          timeout: backendTimeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           env: onProgress
             ? { ...process.env, DEALIIX_REGISTRY_PROGRESS: '1' }
@@ -934,6 +937,7 @@ export function registerWorkflowService(
   )
   return {
     importSettings,
+    workflowPickerDirectory,
     async switchBackend(backend, persist) {
       if (switching || pendingMutations)
         throw new Error('Wait for the current backend operation to finish')

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a local profile and canonical CORAL mesh and ParaView workflow."""
+"""Generate a local profile and canonical CORAL mesh and Python field workflow."""
 
 import argparse
 import sys
@@ -60,7 +60,10 @@ def file_signature(inputs=(), outputs=()):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("output", "coral", "plugin", "mesh-graph", "python", "pvpython"):
+    parser.add_argument("--pvpython", type=Path, help="Also save a ParaView scene for the legacy VTK dataset")
+    parser.add_argument("--viewer-url", help="Base URL of Coral Visualizer serving OUTPUT/runs")
+    parser.add_argument("--disk", action="store_true", help="Generate a unit disk instead of a square")
+    for name in ("output", "coral", "plugin", "mesh-graph", "python"):
         parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
     output = args.output.resolve()
@@ -71,49 +74,61 @@ def main():
 
     child = read(args.mesh_graph)
     nodes = child["workflow"]["nodes"]
-    filename = nodes.get("9", {})
-    if filename.get("type") != "std::string" or filename.get("value") != "grid-1.vtk":
+    expected = {"1": "std::string", "2": "std::string", "6": "unsigned int", "9": "std::string"}
+    if (any(nodes.get(key, {}).get("type") != kind for key, kind in expected.items())
+            or nodes["9"].get("value") != "grid-1.vtk" or "value" not in nodes["6"]):
         parser.error("--mesh-graph must be CORAL's test_files/graph-no-name.json")
-    filename["value"] = "{output:mesh}"
+    nodes["9"]["value"] = "{output:mesh}"
+    if args.disk:
+        nodes["1"]["value"] = "hyper_ball"
+        nodes["2"]["value"] = "0,0 : 1 : false"
     child_signatures, child_workflow = fixture_scope(child["workflow"])
-    write(output / "backend.config.json", {
+    refinement = child_workflow["nodes"]["6"]
+    refinement.update(name="N refinements", configuration={"value": refinement["value"]})
+    dataset = "field.vtk" if args.pvpython else "field.vtu"
+    executables = {
+        "Mesh": {
+            "target": "local", "node_id": "Mesh", "binary": args.coral.absolute(),
+            "plugin": args.plugin.absolute(), "plugin_id": "dealii",
+            "display_name": "Create mesh",
+        },
+        "Field": executable(args.python.absolute(), "Field", HERE / "populate_field.py",
+                            "mesh", "field", dataset),
+    }
+    if args.pvpython:
+        executables["Scene"] = executable(args.pvpython.absolute(), "Scene", HERE / "save_scene.py",
+                                          "field", "scene", "scene.pvsm")
+    profile = {
         "backend": IDENTITY,
         "configuration": parameters({
             "runs_directory": output / "records",
             "Hosts": {"local": {
                 "workdir": output / "work", "rundir": output / "runs",
                 "visualizer_root": output / "runs",
+                **({"visualizer_url": args.viewer_url} if args.viewer_url else {}),
             }},
-            "Executables": {
-                "Mesh": {
-                    "target": "local", "node_id": "Mesh", "binary": args.coral.absolute(),
-                    "plugin": args.plugin.absolute(), "plugin_id": "dealii",
-                    "display_name": "Create mesh",
-                },
-                "Field": executable(args.python.absolute(), "Field", HERE / "populate_field.py",
-                                    "mesh", "field", "field.vtk"),
-                "Scene": executable(args.pvpython.absolute(), "Scene", HERE / "save_scene.py",
-                                    "field", "scene", "scene.pvsm"),
-            },
+            "Executables": executables,
         }),
-    })
+    }
 
     def file(name, consumed):
         return {
             "kind": "registered", "type": "orchestrator::LocalFile", "name": name,
             "configuration": {
-                "path": name, "location": "rundir", "output_file": True, "input_file": consumed,
+                "path": name, "location": "rundir", "output_file": "true", "input_file": str(consumed).lower(),
             },
         }
 
     links = [
         ("0", "mesh", "1", "Produced by"), ("1", "Read by", "2", "mesh"),
-        ("2", "field", "3", "Produced by"), ("3", "Read by", "4", "field"),
-        ("4", "scene", "5", "Produced by"),
+        ("2", "field", "3", "Produced by"),
     ]
+    if args.pvpython:
+        links.extend([("3", "Read by", "4", "field"), ("4", "scene", "5", "Produced by")])
     workflow = {
         "version": 1,
         "registry": "root",
+        "backend_configuration": profile,
         "registries": {"root": {
             "orchestrator::Mesh": {**file_signature(), "dynamic_ports": {
                 "inputs": {"type": FILE_PORT, "label": "Input file", "binding": "alias"},
@@ -121,17 +136,15 @@ def main():
             }},
             "orchestrator::LocalFile": file_signature(["Produced by"], ["Read by"]),
             "orchestrator::Field": file_signature(["mesh"], ["field"]),
-            "orchestrator::Scene": file_signature(["field"], ["scene"]),
         }, "coral-dealii": child_signatures},
         "workflow": {
             "nodes": {
                 "0": {"kind": "delegated", "type": "orchestrator::Mesh", "registry": "coral-dealii",
-                      "workflow": child_workflow, "file_outputs": [{"id": "mesh", "port_id": "mesh"}]},
+                      "name": "Create mesh (coral-cpp)", "workflow": child_workflow,
+                      "file_outputs": [{"id": "mesh", "port_id": "mesh"}]},
                 "1": file("mesh.vtk", True),
-                "2": {"kind": "registered", "type": "orchestrator::Field", "name": "Populate field"},
-                "3": file("field.vtk", True),
-                "4": {"kind": "registered", "type": "orchestrator::Scene", "name": "Save ParaView scene"},
-                "5": file("scene.pvsm", False),
+                "2": {"kind": "registered", "type": "orchestrator::Field", "name": "Populate field (Python)"},
+                "3": file(dataset, bool(args.pvpython)),
             },
             "edges": {
                 str(i): {"source": {"node": source, "port": out}, "target": {"node": target, "port": into}}
@@ -139,7 +152,32 @@ def main():
             },
         },
     }
+    graph = workflow["workflow"]
+    if args.pvpython:
+        workflow["registries"]["root"]["orchestrator::Scene"] = file_signature(["field"], ["scene"])
+        graph["nodes"]["4"] = {"kind": "registered", "type": "orchestrator::Scene", "name": "Save ParaView scene"}
+        graph["nodes"]["5"] = file("scene.pvsm", False)
+    for index, node in enumerate(graph["nodes"].values()):
+        node["position"] = {"x": 500 * index, "y": 0}
+    dashboard = {
+        "version": 1, "default_view": "mesh",
+        "views": {"mesh": {"name": "Mesh and field", "panels": [{
+            "id": "field", "label": "Point field · sample = x + 2y",
+            "grid": {"x": 0, "y": 0, "w": 8, "h": 8},
+            "items": [
+                {"id": "refine", "kind": "slider", "label": "N refinements", "start": 0, "end": 6,
+                 "destination": {"node_path": ["0", "6"], "configuration_path": ["value"]}},
+                {"id": "run", "kind": "run_controls"},
+                {"id": "status", "kind": "run_status"},
+                {"id": "open", "kind": "open_artifact", "label": "Open field in Visualizer",
+                 "source": {"node_path": ["2"], "name": dataset}},
+            ],
+        }]}},
+    }
+    check("dashboard-v1", dashboard, "invalid_dashboard")
+    workflow["extensions"] = {"dealiix.dashboard.v1": dashboard}
     check("workflow-v1", workflow, "invalid_network")
+    write(output / "backend.config.json", profile)
     write(output / "network.json", workflow)
 
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick, type Snippet } from 'svelte'
-  import { SvelteSet } from 'svelte/reactivity'
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -53,6 +53,7 @@
     WorkflowRequestError,
     type DashboardInputFile,
     type DashboardInputFileStatus,
+    type ExecutionDiagnostic,
     type RunArtifact,
     type RunStatus,
     type WorkflowDocument,
@@ -60,7 +61,12 @@
   import { getNodeData, isNodeInRegistry } from '../stores/registryStore.svelte'
   import { historyShortcut } from '../shortcuts'
   import { frontendSettingsState } from '../stores/frontendSettings.svelte'
-  import { workflowService } from '../stores/workflowService.svelte'
+  import {
+    workflowService,
+    type PreparedDashboardRun,
+  } from '../stores/workflowService.svelte'
+  import type { DashboardState } from '../dashboard/desktopSession'
+  import { asLinkedDocument } from '../../../protocol/linkedWorkflows'
   import { toastState } from '../stores/toastsStore.svelte'
   import {
     recordHistory,
@@ -70,6 +76,7 @@
   } from '../stores/history'
   import {
     dashboardFields,
+    subnetworkInputFields,
     validSliderRange,
     type DashboardField,
   } from '../parameters/dashboardFields'
@@ -108,7 +115,11 @@
     onopencsv: (_name: string, _content: string) => void
     onvisibilitychange: (_visible: boolean) => void
     beforerun: () => Promise<boolean>
-    submitrun: (_draft: WorkflowDocument) => Promise<RunStatus>
+    submitrun: (
+      _draft: WorkflowDocument,
+      _request: PreparedDashboardRun,
+      _consent?: string
+    ) => Promise<RunStatus>
     onsave: (
       _dashboard: DashboardDocument,
       _before: DashboardDocument,
@@ -123,6 +134,7 @@
   } = $props()
 
   let dialog: HTMLDialogElement
+  let boardForm: HTMLFormElement
   let gridElement: HTMLDivElement
   let canvas = $state<HTMLDivElement>()
   let canvasHeight = $state(0)
@@ -215,6 +227,7 @@
   let runIds = $state<string[]>([])
   let saving = $state(false)
   let pending = $state(false)
+  let runPhase = $state<'validating' | 'submitting'>()
   let error = $state('')
   let fileOverrides = $state<Record<string, string>>({})
   let fileStatuses = $state<Record<string, DashboardInputFileStatus>>({})
@@ -252,6 +265,7 @@
       )
       const groups = [
         ...dashboardFields(workflow, undefined, findDefinition),
+        ...subnetworkInputFields(workflow, findDefinition),
         ...dashboardFields(
           workflow,
           [...explicit, ...controls.map(({ destination }) => destination)],
@@ -500,27 +514,53 @@
 
   async function chooseInputFile(path: string[]) {
     const file = inputFile(path)
-    if (!file) return false
+    if (!file) return null
     const selected = await window.electron.workflow.chooseInputFile(file)
-    if (selected === null) return false
+    if (selected === null) return null
     fileOverrides[JSON.stringify(path)] = selected
-    return true
+    return selected
   }
 
-  async function manageInputFile(path: string[], action: 'open' | 'choose') {
-    if (fileBusy) return
+  export async function manageInputFile(
+    path: string[],
+    action: 'open' | 'choose'
+  ) {
+    if (pending || fileBusy)
+      throw new Error('Wait for the current dashboard action to finish.')
     fileBusy = true
     error = ''
     try {
       const file = inputFile(path)
-      if (!file) return
-      if (action === 'open') await window.electron.workflow.openInputFile(file)
-      else await chooseInputFile(path)
-    } catch (reason) {
-      error = reason instanceof Error ? reason.message : String(reason)
+      if (!file) throw new Error('The node is not a dashboard file input.')
+      if (action === 'choose') return await chooseInputFile(path)
+      await window.electron.workflow.openInputFile(file)
+      return null
     } finally {
       fileBusy = false
     }
+  }
+
+  export async function chooseDashboardInput(path: string[]) {
+    const key = JSON.stringify(path)
+    const displayed = view?.panels.some((panel) =>
+      panel.items.some(
+        (item) =>
+          item.kind === 'file_input' &&
+          JSON.stringify(item.source.node_path) === key
+      )
+    )
+    if (!displayed)
+      throw new Error('The active dashboard does not display this file input.')
+    return manageInputFile(path, 'choose')
+  }
+
+  function reportInputFileError(reason: unknown) {
+    error =
+      reason instanceof WorkflowRequestError
+        ? reason.diagnostic.message
+        : reason instanceof Error
+          ? reason.message
+          : String(reason)
   }
 
   /** Open the authoring view or player using the saved default dashboard. */
@@ -544,6 +584,8 @@
     sourceGraph = JSON.stringify(source.workflow)
     fileOverrides = {}
     fileStatuses = {}
+    retainedRunDraft = undefined
+    desktopFingerprint = undefined
     if (selectedRun) selectRun(selectedRun)
     title = label
     editing = configure
@@ -611,6 +653,97 @@
           path.every((id, index) => node_path[index] === id)
         )
     )
+  }
+
+  let desktopFingerprint: string | undefined
+  let desktopRevision: string | undefined
+  let layoutHistoryVersion = 0
+
+  export function desktopState(): DashboardState {
+    if (!shown) return { shown: false }
+    const items = view?.panels.flatMap(({ items }) => items) ?? []
+    const fields = new SvelteMap<string, DashboardField>()
+    const files = new SvelteMap<
+      string,
+      {
+        node_path: string[]
+        label: string
+        path: string
+        optional: boolean
+        status: DashboardInputFileStatus | 'checking'
+        needs_selection: boolean
+      }
+    >()
+    for (const item of items) {
+      if (item.kind === 'inputs')
+        for (const { fields: inputs } of displayedInputFields(item.fields))
+          for (const field of inputs)
+            fields.set(dashboardInputKey(field.source), field)
+      if (isDashboardInputControl(item)) {
+        const key = dashboardInputKey(item.destination)
+        const entry = destinations.get(key)
+        if (entry) fields.set(key, entry.field)
+      }
+      if (item.kind === 'file_input') {
+        const node_path = [...item.source.node_path]
+        const key = JSON.stringify(node_path)
+        const file = inputFile(node_path)
+        if (!file) continue
+        const status = fileStatuses[key] ?? 'checking'
+        const optional =
+          inputFiles.find(({ nodePath }) => JSON.stringify(nodePath) === key)
+            ?.optional ?? false
+        files.set(key, {
+          node_path,
+          label: file.label,
+          path: file.path,
+          optional,
+          status,
+          needs_selection: status === 'missing' && !optional,
+        })
+      }
+    }
+    const state = {
+      shown,
+      editing,
+      draft: $state.snapshot(config),
+      view_path: [...viewTrail],
+      run_id: runId || undefined,
+      can_undo: editing && history.past.length > 0,
+      can_redo: editing && history.future.length > 0,
+    }
+    const fingerprint = JSON.stringify([
+      layoutHistoryVersion,
+      state,
+      workflow?.workflow,
+      fileOverrides,
+    ])
+    if (fingerprint !== desktopFingerprint) {
+      desktopRevision = crypto.randomUUID()
+      desktopFingerprint = fingerprint
+    }
+    return {
+      ...state,
+      revision: desktopRevision,
+      inputs: [...fields.values()].map(({ source, label, leaf }) => ({
+        node_path: [...source.node_path],
+        configuration_path: [...source.configuration_path],
+        label,
+        value: leaf.value,
+      })),
+      files: [...files.values()],
+    }
+  }
+
+  function displayedInputFields(fields?: DashboardInputSource[]) {
+    return (
+      workflow ? dashboardFields(workflow, fields, findDefinition) : []
+    ).flatMap((group) => {
+      const available = group.fields.filter(
+        ({ source }) => !reservedInputs.has(dashboardInputKey(source))
+      )
+      return available.length ? [{ ...group, fields: available }] : []
+    })
   }
 
   export function draftOpen() {
@@ -724,6 +857,7 @@
     getModal(confirmationModalId)?.close()
     destroyGrid()
     shown = false
+    desktopFingerprint = undefined
     onvisibilitychange(false)
   }
 
@@ -765,6 +899,7 @@
     if (serialized === savedLayout) return
     savedLayout = serialized
     history = { past: [], future: [] }
+    layoutHistoryVersion++
   }
 
   function layoutEntry(): LayoutEntry {
@@ -777,6 +912,7 @@
     change()
     if (JSON.stringify(before.layout) === JSON.stringify(config)) return
     history = recordHistory(history, before)
+    layoutHistoryVersion++
     error = ''
   }
 
@@ -784,21 +920,23 @@
     return editGrid(() => recordEdit(change))
   }
 
-  function restoreLayout(direction: HistoryDirection) {
+  export async function restoreLayout(direction: HistoryDirection) {
     if (!editing || saving || placement || editDraft || nameDraft !== undefined)
-      return
+      return false
     const step = stepHistory(history, direction, () => {
       capturePositions()
       return layoutEntry()
     })
-    if (!step) return
-    void editGrid(() => {
+    if (!step) return false
+    await editGrid(() => {
       history = step.history
+      layoutHistoryVersion++
       config = step.entry.layout
       viewTrail = step.entry.trail
       viewId = viewTrail[viewTrail.length - 1]
       error = ''
     })
+    return true
   }
 
   function handleDashboardKeydown(event: KeyboardEvent) {
@@ -814,7 +952,7 @@
     const action = historyShortcut(event, frontendSettingsState.shortcuts)
     if (!action) return
     event.preventDefault()
-    restoreLayout(action)
+    void restoreLayout(action)
   }
 
   const toggleMode = () =>
@@ -1462,6 +1600,167 @@
     if (!runIds.includes(id)) runIds = [id, ...runIds]
   }
 
+  type RunDraft = {
+    id: string
+    revision: string
+    document: WorkflowDocument
+    request: PreparedDashboardRun
+    validation?: Awaited<
+      ReturnType<typeof workflowService.validateDashboardRun>
+    >
+    offer?: ExecutionDiagnostic
+    submitted?: RunStatus
+  }
+
+  let retainedRunDraft: RunDraft | undefined
+
+  function checkRunRevision(revision: string) {
+    if (!shown || editing || desktopState().revision !== revision)
+      throw new WorkflowRequestError({
+        code: 'dashboard_conflict',
+        message: 'Read the active dashboard and prepare its run again.',
+      })
+  }
+
+  function runDocument() {
+    if (!workflow) throw new Error('Open a dashboard before preparing a run.')
+    const draft = { ...workflow, workflow: structuredClone(workflow.workflow) }
+    for (const [path, value] of Object.entries(fileOverrides)) {
+      const node = dashboardNodeAtPath(draft, JSON.parse(path) as string[])
+      const leaf =
+        node?.configuration && parameterAtPath(node.configuration, ['path'])
+      if (!leaf)
+        throw new Error('Reopen the dashboard to select the input again.')
+      leaf.value = value
+    }
+    return draft
+  }
+
+  async function prepareRun(revision: string): Promise<RunDraft> {
+    checkRunRevision(revision)
+    for (const { nodePath, optional } of inputFiles) {
+      const file = inputFile(nodePath)
+      if (optional || !file) continue
+      const status = await window.electron?.workflow.inputFileStatus(file)
+      if (status === 'missing')
+        throw new WorkflowRequestError({
+          code: 'missing_input',
+          message: file.label + ' · Select a file before running',
+          node_path: nodePath,
+        })
+    }
+    checkRunRevision(revision)
+    const document = runDocument()
+    const request = await workflowService.prepareDashboardRun(document)
+    const draft: RunDraft = {
+      id: crypto.randomUUID(),
+      revision,
+      request,
+      document,
+    }
+    try {
+      draft.validation = await workflowService.validateDashboardRun(request)
+    } catch (reason) {
+      if (
+        !(reason instanceof WorkflowRequestError) ||
+        !reason.diagnostic.partial
+      )
+        throw reason
+      draft.offer = reason.diagnostic
+    }
+    checkRunRevision(revision)
+    return draft
+  }
+
+  async function sendPreparedRun(draft: RunDraft, consent?: string) {
+    checkRunRevision(draft.revision)
+    if (draft.offer && (!consent || draft.offer.partial?.token !== consent))
+      throw new WorkflowRequestError(draft.offer)
+    const current = await workflowService.prepareDashboardRun(runDocument())
+    checkRunRevision(draft.revision)
+    const fingerprint = ({ args, backend }: PreparedDashboardRun) => {
+      const { network: saved, ...digests } = args
+      const network = asLinkedDocument(saved)
+      return JSON.stringify([
+        backend,
+        digests,
+        network.workflow,
+        network.backend_configuration,
+        network.extensions?.linked_workflow_revisions,
+        network.extensions?.linked_workflow_profiles,
+      ])
+    }
+    if (fingerprint(current) !== fingerprint(draft.request))
+      throw new WorkflowRequestError({
+        code: 'workflow_conflict',
+        message: 'The workflow changed. Prepare the dashboard run again.',
+      })
+    runPhase = 'submitting'
+    try {
+      const result = await submitrun(draft.document, draft.request, consent)
+      draft.submitted = result
+      if (shown && desktopState().revision === draft.revision)
+        selectRun(result.run_id)
+      return result
+    } catch (reason) {
+      if (reason instanceof WorkflowRequestError && reason.diagnostic.partial)
+        draft.offer = reason.diagnostic
+      throw reason
+    }
+  }
+
+  function startDashboardAction(phase: 'validating' | 'submitting') {
+    if (pending || fileBusy)
+      throw new Error('Wait for the current dashboard action to finish.')
+    pending = true
+    runPhase = phase
+    error = ''
+  }
+
+  function finishDashboardAction() {
+    pending = false
+    runPhase = undefined
+  }
+
+  export async function prepareDashboardRun(revision: string) {
+    checkRunRevision(revision)
+    if (boardForm && !boardForm.checkValidity())
+      throw new WorkflowRequestError({
+        code: 'invalid_dashboard_input',
+        message: 'Complete the required fields in the active dashboard.',
+      })
+    startDashboardAction('validating')
+    try {
+      const draft = await prepareRun(revision)
+      retainedRunDraft = draft
+      return {
+        draft_id: draft.id,
+        revision: draft.revision,
+        validation: draft.validation,
+        partial: draft.offer?.partial,
+      }
+    } finally {
+      finishDashboardAction()
+    }
+  }
+
+  export async function submitDashboardRun(draftId: string, consent?: string) {
+    const draft = retainedRunDraft
+    if (!draft || draft.id !== draftId)
+      throw new WorkflowRequestError({
+        code: 'dashboard_conflict',
+        message: 'Prepare a run for the active dashboard first.',
+      })
+    if (draft.submitted) return draft.submitted
+    checkRunRevision(draft.revision)
+    startDashboardAction('submitting')
+    try {
+      return await sendPreparedRun(draft, consent)
+    } finally {
+      finishDashboardAction()
+    }
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault()
     if (
@@ -1472,45 +1771,44 @@
       !workflowService.operations.includes('submit')
     )
       return
-    pending = true
-    error = ''
+    startDashboardAction('validating')
     try {
       if (!(await beforerun()) || !shown) return
-      for (const { nodePath, optional } of inputFiles) {
-        const file = inputFile(nodePath)
-        if (optional || !file) continue
-        const status = await window.electron.workflow.inputFileStatus(file)
-        if (
-          status !== 'unavailable' &&
-          (!file.path || status === 'missing') &&
-          !(await chooseInputFile(nodePath))
-        ) {
-          error = file.label + ' · Select a file before running'
-          return
-        }
-      }
       const retried = new SvelteSet<string>()
       while (shown) {
         try {
-          const draft = {
-            ...workflow,
-            workflow: structuredClone(workflow.workflow),
+          runPhase = 'validating'
+          const draft = await prepareRun(desktopState().revision!)
+          let consent: string | undefined
+          for (;;) {
+            if (draft.offer && draft.offer.partial?.token !== consent) {
+              const { token, unavailable } = draft.offer.partial!
+              if (
+                !(await confirmAction({
+                  title: 'Run available nodes?',
+                  message: [
+                    draft.offer.message,
+                    ...unavailable.map((path) => path.join(' / ')),
+                  ].join('\n'),
+                  confirmText: 'Proceed',
+                  cancelText: 'Abort',
+                }))
+              )
+                return
+              consent = token
+            }
+            try {
+              await sendPreparedRun(draft, consent)
+              return
+            } catch (reason) {
+              if (
+                !(reason instanceof WorkflowRequestError) ||
+                !reason.diagnostic.partial ||
+                reason.diagnostic.partial.token === consent
+              )
+                throw reason
+            }
           }
-          for (const [path, value] of Object.entries(fileOverrides)) {
-            const node = dashboardNodeAtPath(
-              draft,
-              JSON.parse(path) as string[]
-            )
-            const leaf =
-              node?.configuration &&
-              parameterAtPath(node.configuration, ['path'])
-            if (!leaf)
-              throw new Error('Reopen the dashboard to select the input again.')
-            leaf.value = value
-          }
-          const result = await submitrun(draft)
-          selectRun(result.run_id)
-          break
         } catch (reason) {
           if (
             !(reason instanceof WorkflowRequestError) ||
@@ -1527,14 +1825,22 @@
           )
             throw reason
           const key = JSON.stringify(path)
-          if (retried.has(key) || !(await chooseInputFile(path))) throw reason
+          const file = inputFile(path)
+          if (
+            !file ||
+            retried.has(key) ||
+            (await window.electron?.workflow.inputFileStatus(file)) ===
+              'unavailable' ||
+            !(await chooseInputFile(path))
+          )
+            throw reason
           retried.add(key)
         }
       }
     } catch (reason) {
-      error = reason instanceof Error ? reason.message : String(reason)
+      reportInputFileError(reason)
     } finally {
-      pending = false
+      finishDashboardAction()
     }
   }
 
@@ -2070,7 +2376,7 @@
 {/snippet}
 
 {#snippet board()}
-  <form class="board" onsubmit={submit}>
+  <form class="board" bind:this={boardForm} onsubmit={submit}>
     {#if !editing && !view?.panels.length}<p>
         This dashboard has no panels.
       </p>{/if}
@@ -2166,8 +2472,10 @@
                         <Button
                           disabled={pending || fileBusy}
                           onclick={() =>
-                            manageInputFile(item.source.node_path, 'open')}
-                          >Open file</Button
+                            manageInputFile(
+                              item.source.node_path,
+                              'open'
+                            ).catch(reportInputFileError)}>Open file</Button
                         >
                       {/if}
                       <Button
@@ -2175,7 +2483,10 @@
                           fileBusy ||
                           status === 'unavailable'}
                         onclick={() =>
-                          manageInputFile(item.source.node_path, 'choose')}
+                          manageInputFile(
+                            item.source.node_path,
+                            'choose'
+                          ).catch(reportInputFileError)}
                       >
                         {status === 'available'
                           ? 'Replace file'
@@ -2203,7 +2514,13 @@
                           variant="action"
                           fullWidth={!editing}
                           disabled={pending}
-                          >{pending ? 'Working…' : 'Start run'}</Button
+                          >{runPhase === 'validating'
+                            ? 'Validating…'
+                            : runPhase === 'submitting'
+                              ? 'Submitting…'
+                              : pending
+                                ? 'Working…'
+                                : 'Start run'}</Button
                         >
                       {/if}
                       {#if active && run?.scheduling && workflowService.operations.includes(schedulingOperation)}
@@ -2355,14 +2672,7 @@
 {/snippet}
 
 {#snippet inputFields(fields?: DashboardInputSource[])}
-  {@const groups = (
-    workflow ? dashboardFields(workflow, fields, findDefinition) : []
-  ).flatMap((group) => {
-    const available = group.fields.filter(
-      ({ source }) => !reservedInputs.has(dashboardInputKey(source))
-    )
-    return available.length ? [{ ...group, fields: available }] : []
-  })}
+  {@const groups = displayedInputFields(fields)}
   {#key workflow}
     {#each groups as group (group.key)}
       <fieldset disabled={pending}>

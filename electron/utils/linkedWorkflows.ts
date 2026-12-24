@@ -10,6 +10,7 @@ import {
   asLinkedDocument,
   compactWorkflow,
   linkInstances,
+  linkedInterfaceKey,
   relativeWorkflowPath,
   type LinkedDocument,
   type LinkedWorkflowFile,
@@ -26,7 +27,7 @@ const directions = ['inputs', 'outputs'] as const
 const same = isDeepStrictEqual
 
 function interfaceFor(document: LinkedDocument) {
-  const name = document.extensions?.['dealiix.linked_interface.v1']
+  const name = document.extensions?.[linkedInterfaceKey]
   if (name !== undefined) {
     const node = typeof name === 'string' && document.workflow.nodes[name]
     if (!node || node.kind !== 'group' || !node.workflow)
@@ -277,9 +278,14 @@ export async function createWorkflowLink(
       'The linked workflow must be on the same filesystem volume.'
     )
   // Embedding rebases nested references through the selected document before detaching them.
-  const key = String(
-    Math.max(-1, ...Object.keys(parent.workflow.nodes).map(Number)) + 1
-  )
+  // A new wrapper has no explicit ID, so its key must be free both as
+  // a storage key and as an endpoint ID (including IDs assigned by MCP).
+  const occupied = new Set(Object.keys(parent.workflow.nodes))
+  for (const node of Object.values(parent.workflow.nodes))
+    if (node.id !== undefined) occupied.add(node.id)
+  let index = 0
+  while (occupied.has(String(index))) index++
+  const key = String(index)
   parent.workflow.nodes[key] = {
     kind: 'group',
     name: source.fileName.replace(/(\.network)?\.json$/i, ''),

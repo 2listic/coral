@@ -21,6 +21,7 @@
   import { canvasRunState } from './lib/stores/canvasRun.svelte'
   import NodeParametersView from './lib/components/NodeParametersView.svelte'
   import { parameterNodeEditorState } from './lib/stores/parameterNodeEditor.svelte'
+  import { serveDesktopSession } from './lib/stores/workflowDesktopSession'
   import { workflowService } from './lib/stores/workflowService.svelte'
 
   const canvasSearchScope = $derived(
@@ -36,6 +37,7 @@
   )
 
   onMount(() => {
+    const stopDesktop = window.electron?.workflow?.serveDesktopSession?.(serveDesktopSession)
     let closed = false
     let unsubscribe: (() => void) | undefined
     void workflowService.initialize().then((dispose) => {
@@ -45,6 +47,7 @@
     return () => {
       closed = true
       unsubscribe?.()
+      stopDesktop?.()
     }
   })
 

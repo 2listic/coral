@@ -796,8 +796,9 @@ test('named stage inputs keep their bindings when reopened without a backend', a
 })
 
 test('the editor draws each stage input as a typed argument after the registry inputs', async (t) => {
-  const { editorDefinitions, openWorkflow } =
-    await import('../../protocol/workflow.mjs')
+  const { editorDefinitions, openWorkflow } = await import(
+    '../../protocol/workflow.mjs'
+  )
   const registry = fixture(t).result('describe')
   const greeting = { node: 'settings', port: handle('input', 'Greeting') }
   const document = savedWorkflow(
@@ -1026,6 +1027,10 @@ test('recovers the same submission across processes and rejects reuse for change
   )
 })
 
+// The mock simulates stages without dispatching commands. The Python
+// conformance scenario exercises successful export from a recorded run.
+const unsupportedRunOperations = ['export_run_bash']
+
 test('runs a workflow with Selection, file and transfer ports, pause/resume, logs and chunked artifacts', (t) => {
   const client = fixture(t)
   const rev = revision(client.result('describe'))
@@ -1052,6 +1057,8 @@ test('runs a workflow with Selection, file and transfer ports, pause/resume, log
   const finished = complete(client, run_id)
   assert.equal(finished.state, 'succeeded')
   assert.equal(finished.nodes[5].state, 'succeeded')
+  for (const operation of unsupportedRunOperations)
+    client.rejection(operation, { run_id }, 'unsupported_operation')
   assert.equal(client.result('logs', { run_id }).logs[2], 'goodbye')
   const files = client.result('outputs', { run_id }).outputs
   assert.deepEqual(
@@ -1228,7 +1235,7 @@ after(() => {
     join(__dirname, '../../schemas/execution-service.schema.json')
   )
   assert.deepEqual(
-    [...success].sort(),
+    [...success, ...unsupportedRunOperations].sort(),
     [...service.$defs.operation.enum].sort()
   )
 })

@@ -50,6 +50,7 @@ from protocol import (
     read,
     write,
 )
+from run_bash import record_stage
 from scheduling import admission_lock, scheduling_request
 
 POLL_INTERVAL = 0.5
@@ -526,7 +527,7 @@ def stream_copy(commands, stage_run):
                     process.wait()
 
 
-def run_transfer(stage, stage_run, run_id, available, record):
+def run_transfer(stage, stage_run, run_id, available, record, machine):
     source = next(iter(stage.inputs.values()))
     destination = next(iter(stage.outputs.values()))
     source_path = source.input_path(run_id, stage.target.directory)
@@ -535,6 +536,7 @@ def run_transfer(stage, stage_run, run_id, available, record):
     )
     record.update(source_file=source_path, destination_file=destination_path)
     if source.qid not in available:
+        record_stage(stage_run.parent, stage, machine, record["directory"], "transfer", commands=[])
         return 0  # Only an optional input can be absent here. Output validation still applies.
     commands = transfer_commands(
         source_path, Machine(source.target), destination_path, Machine(stage.target)
@@ -543,12 +545,13 @@ def run_transfer(stage, stage_run, run_id, available, record):
     write(stage_run / "state.json", record)
     if stopped(stage_run.parent):
         return 1
+    record_stage(stage_run.parent, stage, machine, record["directory"], "transfer", commands=commands)
     if len(commands) == 2:
         return stream_copy(commands, stage_run)
     return run_direct(None, commands[0], stage_run, stage_run, lambda: None)
 
 
-def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs, *, job_name=None):
+def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs, *, job_name=None, on_submit=None):
     mpi, ranks, nodes, partition, limit = stage.resources
     # Inputs may disappear while a job waits in the Slurm queue.
     checks = []
@@ -590,6 +593,8 @@ def submit_slurm(stage, machine, directory, argv, dependency_ids, inputs, *, job
                 "--dependency=afterok:" + ":".join(dependency_ids),
             ]
         )
+    if on_submit:
+        on_submit(command, script)
     response = machine.call([*command, "job.sh"], directory).stdout.decode().strip()
     job_id = response.split(";", 1)[0]
     if not re.fullmatch(r"[0-9]+", job_id):
@@ -828,6 +833,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                 for key in ("directory", "declared_outputs", "output_hashes", "collection_digest"):
                     record[key] = previous[key]
                 record.update(reused=True)
+                record_stage(run, stage, machine, record["directory"], "cached")
                 code = 0
                 return "succeeded"
             make_collection_directory(stage, machine, directory)
@@ -848,6 +854,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                         raise Error("artifact_changed", f"{stage.qid}: cached output changed during copy: {name}",
                                     qualified_id=stage.outputs[name].qid)
             record.update(declared_outputs=outputs, output_hashes=hashes, output_snapshots=sorted(outputs), reused=True)
+            record_stage(run, stage, machine, directory, "cached")
             code = 0
             return "succeeded"
         for name in stage.outputs:
@@ -865,6 +872,8 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
         )
         if stopped(run):
             return "cancelled"
+        if stage.json_reader or stage.scalar_source:
+            record_stage(run, stage, machine, directory, "internal")
         if stage.json_reader:
             binding = next(iter(stage.inputs.values()))
             path = input_paths(stage, run.name)[binding.path]
@@ -889,8 +898,9 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             )
             code = 0
         elif stage.transfer:
-            code = run_transfer(stage, stage_run, run.name, available, record)
+            code = run_transfer(stage, stage_run, run.name, available, record, machine)
         elif target.parameter_generator:
+            record_stage(run, stage, machine, directory, "materialize", artifacts)
             code = 0
         elif target.scheduler == "slurm":
             import hashlib
@@ -908,6 +918,10 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                 predecessors,
                 paths,
                 job_name=record["slurm_job_name"],
+                on_submit=lambda command, script: record_stage(
+                    run, stage, machine, directory, "slurm", {**artifacts, "job.sh": script},
+                    argv=argv, sbatch=command,
+                ),
             )
             record.update(
                 job_id=job_id, state="queued", dependency_job_ids=predecessors
@@ -930,6 +944,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                 queue.forget(job_id)
             cancelled = code is None
         else:
+            record_stage(run, stage, machine, directory, "execute", artifacts, argv=argv)
             code = run_direct(machine, argv, directory, stage_run, tick)
         tick()
         if code == 0 and not stopped(run) and scalar_outputs:

@@ -23,6 +23,7 @@ from pathlib import Path
 
 try:
     from canonical_workflow import locate, resolve, with_unavailable
+    from run_bash import export_run_bash, start_recording
     from execution import Machine, cancel_slurm_admission, discover, execute, materialize, stage_argv, stopped
     from file_artifacts import (
         RESERVED,
@@ -176,7 +177,7 @@ def parser():
         source.add_argument("--workflow-json", metavar="JSON", help="workflow document as JSON text")
         if operation != "validate":
             command.add_argument("--touch-dir", type=Path)
-    for operation in ("status", "cancel", "pause", "resume", "outputs", "logs", "replay"):
+    for operation in ("status", "cancel", "pause", "resume", "outputs", "logs", "replay", "export-run-bash"):
         command = commands.add_parser(operation)
         command.add_argument("run_id")
         if operation == "logs":
@@ -535,6 +536,7 @@ def execute_run(run):
         touches = [run / "status"]
         if snapshot["touch"] is not None:
             touches.append(Path(snapshot["touch"]))
+        start_recording(run)
         results = execute(
             stages, snapshot["parents"], artifacts, run, touches,
             snapshot.get("expected_fingerprints", {}),
@@ -1118,6 +1120,8 @@ def dispatch(request, path, registry_progress=None, profile=None):
             raise
     if operation == "outputs":
         return describe_outputs(find_run(config, request["run_id"]))
+    if operation == "export_run_bash":
+        return export_run_bash(find_run(config, request["run_id"]))
     if operation == "replay":
         source = find_run(config, request["run_id"])
         try:
@@ -1270,6 +1274,9 @@ def main():
         if args.configuration is None:
             raise Error("invalid_arguments", "--configuration is required")
         config = profile_configuration(read(args.configuration))
+        if args.operation == "export-run-bash":
+            sys.stdout.write(export_run_bash(find_run(config, args.run_id))["script"])
+            return 0
         if args.operation == "replay":
             result = enqueue(new_replay(find_run(config, args.run_id)))
         elif args.operation in {"status", "cancel", "pause", "resume", "logs", "outputs"}:

@@ -44,6 +44,34 @@ export type LinkedDocument = SavedWorkflow & {
 export const asLinkedDocument = (document: SavedWorkflow) =>
   document as LinkedDocument
 
+export const linkedInterfaceKey = 'dealiix.linked_interface.v1'
+
+/** Resolve an editor ID to the storage key required by the linked file format. */
+export function linkedInterfaceSelection(
+  document: SavedWorkflow,
+  id?: string | null
+) {
+  const stored = document.extensions?.[linkedInterfaceKey]
+  if (id === null || (id === undefined && stored === undefined)) return null
+  const entry = Object.entries(asLinkedDocument(document).workflow.nodes).find(
+    ([key, node]) =>
+      id === undefined ? key === stored : (node.id ?? key) === id
+  )
+  if (entry) {
+    const [key, node] = entry
+    if (
+      node.kind === 'group' &&
+      node.workflow &&
+      !node.link &&
+      !node.metadata?.linked_workflow
+    )
+      return { id: node.id ?? key, key }
+  }
+  throw new Error(
+    'Choose an embedded top-level subnetwork or clear the linked interface before saving.'
+  )
+}
+
 export const relativeWorkflowPath = (path: unknown): path is string =>
   typeof path === 'string' && /^(?![/\\]|[A-Za-z]:)[^\\\0]+$/.test(path)
 

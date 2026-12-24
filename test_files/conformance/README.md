@@ -50,11 +50,13 @@ npm run test:conformance:adapters
 ```
 
 This command repeats the shared service scenarios on each configured profile.
-Three additional [scope cases](adapters.cjs) per profile exercise the delegated
-registry itself. The first builds a workflow from discovered signatures,
-validates it, submits it, reconnects by run ID and checks logical paths and
-terminal states. The other two require both validation and submission to reject
-incompatible types in the child scope.
+Four additional [scope cases](adapters.cjs) per profile exercise the delegated
+registry. SCOPE-01 builds a workflow from discovered signatures, validates it,
+submits it, reconnects by run ID and checks logical paths and terminal states.
+SCOPE-02 checks that both validation and submission reject incompatible child
+types. SCOPE-03 checks that a primitive in the child registry exposes a typed
+`value` input bound to `["value"]` and a matching `self` output. It uses
+`unsigned int` for coral-cpp and `int` for coral-python.
 
 | Scope        | Accepted connection                               | Rejected connection     |
 | ------------ | ------------------------------------------------- | ----------------------- |

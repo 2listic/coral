@@ -42,14 +42,14 @@ export function explicitParameters(
   tree: ParameterTree,
   defaults: ParameterTree,
   original: ParameterTree,
-  exposed: string[][] = []
+  explicitPaths: string[][] = []
 ): ParameterTree {
   const result: ParameterTree = {}
   for (const [key, value] of Object.entries(tree)) {
     const base = defaults[key]
     if (isParameterLeaf(value)) {
       if (
-        exposed.some((path) => path.length === 1 && path[0] === key) ||
+        explicitPaths.some((path) => path.length === 1 && path[0] === key) ||
         key in original ||
         !isParameterLeaf(base) ||
         value.value !== base.value
@@ -61,7 +61,9 @@ export function explicitParameters(
         value,
         isParameterTree(base) ? base : {},
         isParameterTree(before) ? before : {},
-        exposed.filter((path) => path[0] === key).map((path) => path.slice(1))
+        explicitPaths
+          .filter((path) => path[0] === key)
+          .map((path) => path.slice(1))
       )
       if (key in original || Object.keys(nested).length) result[key] = nested
     } else if (value !== base || key in original) {

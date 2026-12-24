@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 test('the Run menu uses the root backend operations and their diagnostics', async ({}, info) => {
@@ -32,7 +32,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     switch (operation) {
       case 'describe':
         result = { __backend: { id: 'independent', version: 'test', configuration_digest, registry_digest,
-          operations: profile.operations ?? ['describe', 'validate', 'submit', 'outputs', 'status', 'replay', 'cancel', 'pause', 'resume'] } }
+          operations: profile.operations ?? ['describe', 'validate', 'submit', 'outputs', 'status', 'export_run_bash', 'replay', 'cancel', 'pause', 'resume'] } }
         break
       case 'validate':
       case 'submit':
@@ -48,6 +48,10 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
           { name: 'results/flow.vtu', media_type: 'application/vnd.vtk', view_path: 'run/dataset.vtu' },
           { name: 'result.pvsm', media_type: 'application/vnd.paraview.state+xml', view_path: 'run/scene.pvsm' },
         ] } }
+        break
+      case 'export_run_bash':
+        if (request.run_id !== source) throw Error('Expected the successful source run')
+        result = { run_id: source, script: 'echo recorded' }
         break
       case 'replay':
         if (request.run_id !== source) throw Error('Expected the successful source run')
@@ -113,6 +117,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     const action = (name: string) =>
       page.getByRole('button', { name, exact: true })
     await expect(action('View latest outputs')).toBeDisabled()
+    await expect(action('Export replay script')).toBeDisabled()
     await expect(action('Replay latest run')).toBeDisabled()
     await expect(action('Cancel latest run')).toBeDisabled()
     await expect(action('Pause latest run')).toBeDisabled()
@@ -141,6 +146,17 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await action('Restore ParaView scene').click()
     await expect(opened).toHaveCount(2)
     await action('Close').click()
+    await run.click()
+    const destination = info.outputPath('replay.sh')
+    await app.evaluate(({ session }, path) => {
+      session.defaultSession.once('will-download', (_, item) => {
+        item.setSavePath(path)
+      })
+    }, destination)
+    await action('Export replay script').click()
+    await expect
+      .poll(() => readFile(destination, 'utf8').catch(() => ''))
+      .toBe('echo recorded')
     await run.click()
     await action('Replay latest run').click()
     await expect(page.getByRole('cell', { name: 'running' })).toBeVisible()

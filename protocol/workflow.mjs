@@ -478,8 +478,12 @@ function consumeGroupPort(uses, key, direction, position, limit) {
   uses.set(address, count)
 }
 
+export function groupPortId(endpoint) {
+  return JSON.stringify([endpoint.node, endpoint.port])
+}
+
 function groupPortIds(bindings) {
-  return bindings.map((ep) => JSON.stringify([ep.node, ep.port]))
+  return bindings.map(groupPortId)
 }
 
 // Compact the editor's positional interface without changing the saved
@@ -585,9 +589,27 @@ export function flattenGroups(workflow, registry) {
 export const editorSource = Symbol('saved workflow')
 export const editorScopes = Symbol('editor registry scopes')
 
-function savedDefinition(type, signature) {
+function savedDefinition(node, signature) {
+  const { type } = node
+  // A saved signature omits node_type. Recover a scalar constructor only
+  // when its stored literal and its sole self output agree with the type.
+  const literal =
+    node.kind === 'registered' &&
+    !node.parameter_resource &&
+    !node.choices &&
+    ['int', 'unsigned int', 'double', 'bool', 'std::string'].includes(type) &&
+    node.value != null &&
+    String(node.configuration?.value) === String(node.value) &&
+    Object.keys(signature.outputs).length === 1 &&
+    signature.outputs.self?.type === type &&
+    Object.keys(signature.inputs).every((port) => port === 'value')
   return canvasRegistry({
-    [type]: { type, node_type: 'void_function', hidden: true, ...signature },
+    [type]: {
+      type,
+      node_type: literal ? 'elementary_constructor' : 'void_function',
+      hidden: true,
+      ...signature,
+    },
   })[type]
 }
 
@@ -608,7 +630,7 @@ export function editorDefinitions(document, registry) {
         if (!has(signatures, node.type))
           error('Missing saved signature: ' + node.type)
         const definition =
-          result[node.type] ?? savedDefinition(node.type, signatures[node.type])
+          result[node.type] ?? savedDefinition(node, signatures[node.type])
         if (node.choices && !live?.[node.type])
           definition.selection_source = true
         if (node.kind === 'delegated') {

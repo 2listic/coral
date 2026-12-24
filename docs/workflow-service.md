@@ -44,8 +44,10 @@ the same menu.
   review the unavailable nodes before choosing **Proceed** or **Abort**.
 - To revisit a run, reopen its workflow at the graph root and choose
   **Run → Reconnect to run** with its run ID. **View latest outputs** lists
-  artifacts for the selected run. **Replay** uses the saved graph from the
-  original run. The job table shows state, logs and per-node status.
+  artifacts for the selected run. **Replay latest run** starts a new job
+  from the saved graph. **Export replay script** downloads the recorded
+  commands after the latest run succeeds. Review the [Bash replay limits](../backend/README.md#export-a-bash-replay)
+  before executing the script. The job table shows state, logs and per-node status.
   The menu offers each action when the active backend supports it.
 - Use a node's gear to edit or expose a configuration entry. Inside a CORAL
   subnetwork, a string can select a File connected to the parent stage.

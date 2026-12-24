@@ -10,6 +10,8 @@ import {
 } from '../types/nodeTypes'
 import { parameterHandle, portName } from '../graph/handleIds'
 import { parameterAtPath, parameterPathLabel } from './parameterPorts'
+import { embeddedRegistry } from '../registry/registryValidator'
+import { elementaryValueConfiguration } from './primitiveConfiguration'
 import {
   isBooleanParameter,
   isSelectionParameter,
@@ -31,6 +33,20 @@ export type DashboardInputSection = {
 export type FindInputDefinition = (
   type: string
 ) => StandardNodeDefinition | undefined
+
+// Transparent groups share their parent's registry. A delegated stage owns
+// its child types, even when a type with the same name exists at the root.
+function childLookup(
+  definition: StandardNodeDefinition | undefined,
+  parent?: FindInputDefinition
+): FindInputDefinition | undefined {
+  const registry = definition && embeddedRegistry(definition)
+  if (!registry) return parent
+  return (type) =>
+    Object.hasOwn(registry, type)
+      ? (registry[type] as StandardNodeDefinition)
+      : undefined
+}
 
 /**
  * Collect unwired configuration inputs for the dashboard's private graph copy.
@@ -78,9 +94,10 @@ export function dashboardInputSections(
   function visit(
     graph: Graph,
     path: DashboardInputSection['path'],
+    lookup: FindInputDefinition | undefined,
     blocked?: GroupBindings['inputs']
   ) {
-    const groups = collectFields(graph, path, findDefinition, undefined, {
+    const groups = collectFields(graph, path, lookup, undefined, {
       blocked,
     })
     if (groups.length) sections.push({ path, groups })
@@ -89,11 +106,12 @@ export function dashboardInputSections(
       visit(
         node.value.workflow,
         [...path, { key: node.stable_id ?? key, name: node.name || node.type }],
+        childLookup(lookup?.(node.type), lookup),
         node.group_bindings?.inputs
       )
     }
   }
-  visit(network.workflow, [])
+  visit(network.workflow, [], findDefinition)
   return sections
 }
 
@@ -159,6 +177,7 @@ function collectFields(
     ]
 
     if (isSubGraphNodeDefinition(node)) {
+      const child = childLookup(findDefinition?.(node.type), findDefinition)
       const inputs = node.group_bindings?.inputs ?? []
       const portAt = (index: number) => node.group_ports?.inputs[index]
       if (requested || includeNested) {
@@ -169,7 +188,7 @@ function collectFields(
         return collectFields(
           node.value.workflow,
           path,
-          findDefinition,
+          child,
           descendants,
           {
             includeOccupied: boundary?.includeOccupied,
@@ -185,16 +204,17 @@ function collectFields(
           visible(portAt(index)) && !connectedTo(portAt(index))
       )
       return open.length
-        ? collectFields(node.value.workflow, path, findDefinition, undefined, {
+        ? collectFields(node.value.workflow, path, child, undefined, {
             exposed: open,
           })
         : []
     }
 
     const nodePath = path.map((part) => part.key)
+    const definition = findDefinition?.(node.type)
     const fields = editableFields(
       node,
-      findDefinition?.(node.type),
+      definition,
       nodePath,
       (port) => visible(port) && !connectedTo(port),
       requested?.filter((field) => field.node_path.length === path.length)
@@ -218,9 +238,22 @@ function editableFields(
   isAvailable: (port: string) => boolean,
   selected?: DashboardInputSource[]
 ) {
-  const tree = node.configuration
+  const literal =
+    definition &&
+    !isSubGraphNodeDefinition(node) &&
+    !definition.selection_source &&
+    !definition.parameter_resource
+      ? elementaryValueConfiguration({ ...definition, ...node })
+      : undefined
+  const tree = node.configuration ?? literal?.configuration
   if (!tree) return []
   const candidates = new Map<string, InputCandidate>()
+  if (literal)
+    candidates.set(JSON.stringify(['value']), {
+      port: 'value',
+      path: ['value'],
+      type: literal.type,
+    })
   for (const exposure of node.configuration_exposures?.exposures ?? []) {
     if (!exposure.input) continue
     const handle = parameterHandle('input', exposure.path)
@@ -252,8 +285,22 @@ function editableFields(
     )
     if (selected && !match) return []
 
-    const leaf = parameterAtPath(tree, candidate.path)
-    if (!leaf) return []
+    const parameter = parameterAtPath(tree, candidate.path)
+    if (!parameter) return []
+    // Some native constructors store only a scalar. Keep inspection read-only
+    // and direct edits to the dashboard's private copy of that scalar.
+    const leaf =
+      literal && !node.configuration && !isSubGraphNodeDefinition(node)
+        ? {
+            ...parameter,
+            get value() {
+              return node.value ?? parameter.value
+            },
+            set value(text: string) {
+              node.value = text
+            },
+          }
+        : parameter
     const kind = fieldKind(leaf, candidate.type)
     const choices =
       kind === 'selection'

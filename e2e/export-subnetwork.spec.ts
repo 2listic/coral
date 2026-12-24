@@ -8,6 +8,7 @@ test('exports a reusable group with scalar and file ports and only links it on r
   const parent = info.outputPath('parent.json')
   const copy = info.outputPath('parts', 'copy.json')
   const child = info.outputPath('parts', 'solver.network.json')
+  const standalone = info.outputPath('standalone.json')
   const profile = info.outputPath('backend.json')
   await mkdir(dirname(child), { recursive: true })
   const original = await read(
@@ -64,6 +65,7 @@ test('exports a reusable group with scalar and file ports and only links it on r
     },
   }
   await writeFile(parent, JSON.stringify(original))
+  await writeFile(standalone, JSON.stringify(original))
   await writeFile(
     info.outputPath('dependency.json'),
     JSON.stringify({
@@ -111,8 +113,8 @@ test('exports a reusable group with scalar and file ports and only links it on r
         .click()
     }
     await app.evaluate(
-      ({ dialog }, { parent, child, copy }) => {
-        const open = [parent, child, parent]
+      ({ dialog }, { parent, child, copy, standalone }) => {
+        const open = [parent, child, parent, standalone, standalone]
         const save = ['', parent, copy, child]
         dialog.showOpenDialog = async () => ({
           canceled: false,
@@ -123,7 +125,7 @@ test('exports a reusable group with scalar and file ports and only links it on r
           return { canceled: !filePath, filePath }
         }
       },
-      { parent, child, copy }
+      { parent, child, copy, standalone }
     )
     await expect
       .poll(() =>
@@ -199,6 +201,24 @@ test('exports a reusable group with scalar and file ports and only links it on r
     await menu('Import Graph')
     await expect(selected).toHaveAttribute('title', link)
     await expect(page.locator('.svelte-flow__edge')).toHaveCount(2)
+
+    await menu('Import Graph')
+    await expect(selected).not.toHaveAttribute('title', link)
+    await selected.locator('.node-name').click()
+    await menu('Save with selected subnetwork as linked interface')
+    const selector = 'dealiix.linked_interface.v1'
+    await expect
+      .poll(async () => (await read(standalone)).extensions?.[selector])
+      .toBe('1')
+    const complete = await read(standalone)
+    expect(Object.keys(complete.workflow.nodes)).toEqual(['0', '1', '2'])
+    expect(complete.workflow.edges).toEqual(original.workflow.edges)
+    await menu('Import Graph')
+    await expect(selected).toBeVisible()
+    await menu('Clear linked interface and save')
+    await expect
+      .poll(async () => (await read(standalone)).extensions?.[selector])
+      .toBeUndefined()
   } finally {
     await app.close()
   }

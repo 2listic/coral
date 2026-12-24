@@ -162,6 +162,13 @@ export function rememberWorkflowMetadata(graph: Network | QualifiedNetwork) {
   importedGeneration = graphStackState.generation
 }
 
+export function hasWorkflowExtension(key: string) {
+  return (
+    importedGeneration === graphStackState.generation &&
+    importedMetadata.extensions?.[key] !== undefined
+  )
+}
+
 export function snapshotCanvasWorkflow() {
   return {
     ...parseGraphWithQualifiedIds(getNodesSnapshot(), getEdgesSnapshot()),

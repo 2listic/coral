@@ -70,6 +70,7 @@ type ConfigurationDocument = ParameterDocument & {
   preview?: {
     inherited: ParameterTree
     original: ParameterTree
+    editedPaths: string[][]
     message: string
     loading: boolean
   }
@@ -239,6 +240,7 @@ export const parameterNodeEditorState = {
       view.preview = {
         inherited: {},
         original: structuredClone(parameters),
+        editedPaths: [],
         message: '',
         loading: true,
       }
@@ -266,6 +268,10 @@ export const parameterNodeEditorState = {
     document.parameters = parameters
     document.resetPaths ??= []
     document.resetPaths.push(path)
+    if (document.preview)
+      document.preview.editedPaths = document.preview.editedPaths.filter(
+        (edited) => !path.every((key, index) => edited[index] === key)
+      )
     document.edited = true
   },
   updateExposures(
@@ -394,8 +400,20 @@ export const parameterNodeEditorState = {
     document.parameters = parameters
     document.edited = true
   },
-  markEdited(): void {
-    if (document) document.edited = true
+  markEdited(path?: string[]): void {
+    if (!document) return
+    document.edited = true
+    if (path && document.kind === 'configuration' && document.preview) {
+      // A deliberately entered value stays explicit even if the current
+      // template happens to supply the same value.
+      const paths = document.preview.editedPaths
+      if (
+        !paths.some(
+          (p) => p.length === path.length && p.every((k, i) => k === path[i])
+        )
+      )
+        paths.push(path)
+    }
   },
   async save(): Promise<void> {
     if (!document) return
@@ -446,7 +464,10 @@ export const parameterNodeEditorState = {
                 edited,
                 defaults ?? {},
                 withoutParameterOverrides(original, resets),
-                document.exposures.map((e) => e.path)
+                [
+                  ...document.exposures.map((e) => e.path),
+                  ...(document.preview?.editedPaths ?? []),
+                ]
               )
             : edited
         let effective = inheritedParameters(
@@ -486,7 +507,10 @@ export const parameterNodeEditorState = {
             : undefined,
           condition
         )
-        if (document.preview) document.preview.original = configuration
+        if (document.preview) {
+          document.preview.original = configuration
+          document.preview.editedPaths = []
+        }
         document.resetPaths = undefined
         document.pendingExposures = false
       }

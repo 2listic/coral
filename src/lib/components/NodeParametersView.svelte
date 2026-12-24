@@ -385,7 +385,7 @@
             ? undefined
             : changeExposures}
           onChange={(next) => parameterNodeEditorState.replaceParameters(next)}
-          onEdit={() => parameterNodeEditorState.markEdited()}
+          onEdit={parameterNodeEditorState.markEdited}
         />
       {/if}
     </div>
