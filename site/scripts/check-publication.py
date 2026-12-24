@@ -18,9 +18,12 @@ origin = "https://2listic.github.io"
 # Keep project credits and paths from the dealii-X tutorial stack. Check
 # links and metadata too, including pages imported from repository READMEs.
 # Variable names and file paths that the code still uses are not branding.
-allowed_names = re.compile(r"DEALIIX_[A-Z0-9_]+|dealiix/orchestrator\.json")
+allowed_names = re.compile(
+    r"\bDEALIIX_(?:BACKEND_COMMAND|CONFIGURATION|MCP_SOCKET|SETTINGS_PRESET|"
+    r"MPI_ENABLED|MPI_PROCESSES|MPI_LAUNCHER|TAG)\b|\bdealiix/orchestrator\.json\b"
+)
 retired_names = re.compile(
-    r"deal\.?ii[-_ ]?x[-_ ]+platform|(?<!/opt/)dealiix(?!-tutorial\b|_tag\b)",
+    r"deal\.?ii[-_ ]?x[-_ ]+platform|(?<!/opt/)dealiix(?!-tutorial\b)",
     re.IGNORECASE,
 )
 

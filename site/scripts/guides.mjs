@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, readFile, readdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderMermaidSVG } from 'beautiful-mermaid'
 import { visit } from 'unist-util-visit'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
@@ -40,20 +41,29 @@ const sources = new Map(
   [...guides].map(([source, route]) => [path.join(content, route + '.md'), source]),
 )
 
+// GitHub renders Mermaid and the text diagrams. The site uses static SVG
+// and Playwright figures, with no browser-side diagram renderer or web fonts.
+function guideMarkdown(source) {
+  return source
+    .replaceAll('\r\n', '\n')
+    .replace(/^<!-- github-only -->\n[\s\S]*?^<!-- \/github-only -->$/gm, '')
+    .replace(
+      /^<!-- figure: ([a-z0-9-]+) \| (.+?) -->$/gm,
+      (_, id, caption) => `![${caption}](snapshot:${id})`,
+    )
+    .replace(/^<!-- diagram: (.+?) -->\n```mermaid\n([\s\S]+?)\n```$/gm, (_, alt, code) => {
+      const svg = renderMermaidSVG(code, { font: 'Arial' }).replace(/@import url\([^)]+\);/g, '')
+      return `![${alt}](data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')})`
+    })
+}
+
 export function syncGuides() {
   return {
     name: 'platform-guides',
     hooks: {
       'astro:config:setup': async () => {
         for (const [destination, source] of sources) {
-          // `<!-- figure: id | caption -->` is invisible on GitHub. The site
-          // renders it as the captured manual figure with that ID.
-          const markdown = (
-            await readFile(path.join(repository, source), 'utf8')
-          ).replace(
-            /^<!-- figure: ([a-z0-9-]+) \| (.+?) -->$/gm,
-            (_, id, caption) => `![${caption}](snapshot:${id})`,
-          )
+          const markdown = guideMarkdown(await readFile(path.join(repository, source), 'utf8'))
           const heading = markdown.match(/^# (.+)\r?\n/)
           if (!heading) throw new Error(`Expected a top-level heading in ${source}`)
           const page = [
