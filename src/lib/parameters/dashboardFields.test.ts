@@ -307,3 +307,51 @@ it("offers an unconnected primitive's value port, without an exposure", () => {
     })
   ).toEqual([['0']])
 })
+
+it('uses the child registry for scalar-only literals and skips wired values', () => {
+  const type = 'unsigned int'
+  const ports = { inputs: {}, outputs: { self: { name: 'self', type } } }
+  const registry = canvasRegistry({
+    __backend: { id: 'test' },
+    [type]: { type, node_type: NodeType.FUNCTION, ...ports },
+    Stage: {
+      type: 'Stage',
+      inputs: {},
+      outputs: {},
+      value: {
+        registry: {
+          [type]: {
+            type,
+            node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
+            ...ports,
+          },
+        },
+      },
+    },
+  }) as Record<string, StandardNodeDefinition>
+  const first = { type, value: '2' }
+  const child = group(
+    'Disk',
+    { 7: first, 8: { type, value: '4' } },
+    {},
+    { 0: { source: 7, target: 8, target_handle: 'value' } }
+  )
+  child.type = 'Stage'
+  const network = {
+    workflow: { nodes: { 0: { type, value: '1' }, 1: child }, edges: {} },
+  }
+  const lookup = (t: string) => registry[t]
+  const sections = dashboardInputSections(network, lookup)
+  expect(sections).toHaveLength(1)
+  expect(sections[0].groups).toHaveLength(1)
+  const field = sections[0].groups[0].fields[0]
+  expect(field.source).toEqual({
+    node_path: ['1', '7'],
+    configuration_path: ['value'],
+  })
+  expect(first).toEqual({ type, value: '2' })
+  const selected = dashboardFields(network, [field.source], lookup)
+  selected[0].fields[0].leaf.value = '3'
+  expect(first.value).toBe('3')
+  expect(field.leaf.value).toBe('3')
+})

@@ -1,3 +1,4 @@
+import { PRIMITIVE_NODE_TYPES } from '../../../protocol/registry.mjs'
 import { describeDesktopActions } from './desktopActionCatalog'
 import {
   asLinkedDocument,
@@ -484,6 +485,17 @@ async function desktopInstance(
   const effective = inheritedParameters(template, data.configuration ?? {})
   if (command.action === 'edit_parameter_exposure') {
     const path = command.edit.configuration_path
+    if (
+      !resource &&
+      path.length === 1 &&
+      path[0] === 'value' &&
+      PRIMITIVE_NODE_TYPES.includes(definition.node_type)
+    )
+      throw new InstanceConfigurationError(
+        'declared_input',
+        'This literal already has a value input. For a dashboard, use inspect_workflow_dashboard and bind its free value directly with edit_workflow_dashboard.',
+        path
+      )
     if (
       !entry ||
       !entryKey ||

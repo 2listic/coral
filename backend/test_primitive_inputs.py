@@ -52,6 +52,19 @@ class PrimitiveValuePortTest(unittest.TestCase):
             "value": {"name": "value", "type": "int", "configuration_path": ["value"]},
         })
 
+    def test_delegated_discovery_publishes_child_only_primitive(self):
+        registry = deepcopy(REGISTRY)
+        child = registry["Stage"]["value"]["registry"]
+        child["unsigned int"] = {**PRIMITIVE, "type": "unsigned int", "value": "0"}
+        published = public_registry(registry)
+        self.assertNotIn("unsigned int", published)
+        literal = published["Stage"]["value"]["registry"]["unsigned int"]
+        self.assertEqual(literal["inputs"]["value"], {
+            "name": "value", "type": "unsigned int", "configuration_path": ["value"],
+        })
+        self.assertEqual(literal["outputs"]["self"]["type"], "unsigned int")
+        self.assertEqual(child["unsigned int"]["inputs"], [])
+
     def test_a_connection_to_the_value_port_binds_the_configuration_leaf(self):
         network, _ = resolve(document({"0": literal(4), "1": literal(2)}, {"0": edge("0", "1", "value")}), REGISTRY)
         workflow = network["workflow"]

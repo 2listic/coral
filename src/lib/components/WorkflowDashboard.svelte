@@ -76,6 +76,7 @@
   } from '../stores/history'
   import {
     dashboardFields,
+    subnetworkInputFields,
     validSliderRange,
     type DashboardField,
   } from '../parameters/dashboardFields'
@@ -264,6 +265,7 @@
       )
       const groups = [
         ...dashboardFields(workflow, undefined, findDefinition),
+        ...subnetworkInputFields(workflow, findDefinition),
         ...dashboardFields(
           workflow,
           [...explicit, ...controls.map(({ destination }) => destination)],

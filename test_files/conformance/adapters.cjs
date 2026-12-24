@@ -116,6 +116,24 @@ for (const runtime of ['coral-cpp', 'coral-python']) {
           }
         }
       )
+      scenario(
+        'SCOPE-03 delegated primitive value ports',
+        [],
+        ({ registry }) => {
+          const child = registry[stage]?.value?.registry
+          assert.ok(
+            child,
+            JSON.stringify(registry.__backend.unavailable_targets)
+          )
+          validates('registry', child)
+          const type = runtime === 'coral-cpp' ? 'unsigned int' : 'int'
+          const literal = child[type]
+          assert.ok(literal, stage + ' did not publish ' + type)
+          assert.equal(literal.outputs.self?.type, type)
+          assert.equal(literal.inputs.value?.type, type)
+          assert.deepEqual(literal.inputs.value.configuration_path, ['value'])
+        }
+      )
       for (const op of ['validate', 'submit']) {
         scenario(
           'SCOPE-02 ' + op + ' rejects incompatible child types',

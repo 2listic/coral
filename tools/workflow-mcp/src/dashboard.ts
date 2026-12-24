@@ -1,3 +1,4 @@
+import { PRIMITIVE_NODE_TYPES } from '../../../protocol/registry.mjs'
 import { readFile } from 'node:fs/promises'
 import * as z from 'zod/v4'
 import type { McpServer } from '@modelcontextprotocol/server'
@@ -47,6 +48,7 @@ import {
   checkWorkflow,
   dashboardSchemaUrl,
   DiagnosticError,
+  registryAt,
   fail,
 } from './backend.ts'
 import type { Backend, JsonObject } from './backend.ts'
@@ -345,7 +347,7 @@ export function registerDashboardTools(
     'inspect_workflow_dashboard',
     {
       description:
-        'Read the dashboard, editable run inputs and declared file paths. Pass a run ID to discover the actual output artifacts, including VTU viewer URLs.',
+        'Read the dashboard, editable run inputs and declared file paths. Bind free literal values directly by node_path and configuration_path, including values inside delegated stages. Pass a run ID to discover the actual output artifacts, including VTU viewer URLs.',
       inputSchema: z.object({ document: object, run_id: id.optional() }),
       annotations: { ...pure, openWorldHint: true },
     },
@@ -601,7 +603,7 @@ export function registerDashboardTools(
     'expose_dashboard_input',
     {
       description:
-        'Expose an existing node configuration value as a dashboard input. Use its stable node path and add that reference to an inputs widget.',
+        'Expose a configurable parameter as a dashboard input. For free literal values, use the binding from inspect_workflow_dashboard directly.',
       inputSchema: z.object({
         document: object,
         node_path: z.array(id).min(1),
@@ -612,10 +614,48 @@ export function registerDashboardTools(
       annotations: pure,
     },
     ({ document, node_path, parameter_path, type, choices }) =>
-      tool(() => {
+      tool(async () => {
         const updated = structuredClone(checkWorkflow(document)) as Workflow
-        const { graph } = graphAt(updated, node_path.slice(0, -1))
+        const { graph, delegated } = graphAt(updated, node_path.slice(0, -1))
         const target = locateNode(graph, node_path.at(-1)!)
+        if (
+          parameter_path.length === 1 &&
+          parameter_path[0] === 'value' &&
+          target.type &&
+          !unresolvedLinks(updated.workflow).length
+        ) {
+          const { definitions, sections } = await dashboardContext(
+            updated,
+            backend
+          )
+          const definition = registryAt(definitions, delegated)[target.type] as
+            | StandardNodeDefinition
+            | undefined
+          if (
+            definition &&
+            PRIMITIVE_NODE_TYPES.includes(definition.node_type) &&
+            !definition.parameter_resource
+          ) {
+            const key = dashboardInputKey({
+              node_path,
+              configuration_path: parameter_path,
+            })
+            if (
+              sections.some((section) =>
+                section.inputs.some(
+                  (entry) =>
+                    entry.kind === 'inputs' &&
+                    dashboardInputKey(entry.field.source) === key
+                )
+              )
+            )
+              return { document: updated }
+            fail(
+              'unavailable_dashboard_input',
+              'The literal value is not a free dashboard input. Inspect the dashboard inputs and incoming connections.'
+            )
+          }
+        }
         let value = target.configuration
         for (const key of parameter_path) {
           if (!value || typeof value !== 'object' || !Object.hasOwn(value, key))
