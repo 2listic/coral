@@ -140,6 +140,17 @@ test('one MCP client discovers, checks and publishes a node through the editable
         document: { registry: 'orchestrator' },
         configuration_digest,
       })
+      const preview = await call('preview_backend_configuration', {
+        configuration_digest,
+        edits: translated.edits,
+      })
+      expect(
+        await call('check_backend_configuration', {
+          configuration_digest,
+          configuration: preview.configuration,
+          validate_only: true,
+        })
+      ).toMatchObject({ valid: true, problems: [] })
       const { scope, candidates } = await call('discover_nodes', {
         query: 'echo',
         configuration_digest,

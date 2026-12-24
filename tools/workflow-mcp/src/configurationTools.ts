@@ -5,6 +5,7 @@ import * as z from 'zod/v4'
 import { fail } from './backend.ts'
 import { tool } from './tool.ts'
 import type { Backend, Discovery, JsonObject, Registry } from './backend.ts'
+import type { ExecutionResults } from '../../../src/lib/types/executionService.js'
 import {
   configurationEditorFields,
   editConfiguration,
@@ -132,6 +133,16 @@ export function registerConfigurationTools(
       )
     return context
   }
+  async function candidateDiscovery(digest: string) {
+    const discovery = await backend.describe()
+    if (digest !== discovery.digests.configuration_digest)
+      fail(
+        'stale_configuration',
+        'The selected configuration changed. Discover nodes again.'
+      )
+    return discovery
+  }
+
   server.registerTool(
     'discover_nodes',
     {
@@ -146,9 +157,21 @@ export function registerConfigurationTools(
     },
     (fields) =>
       tool(async () => {
-        const discovery = await backend.describe()
+        const discovery = await candidateDiscovery(fields.configuration_digest)
         const reply = await backend.call(discovery, 'discover_nodes', fields)
-        return 'error' in reply ? reply : reply.result
+        if ('error' in reply) return reply
+        const { scope, scopes, candidates } =
+          reply.result as ExecutionResults['discover_nodes']
+        if (
+          !scopes.includes(scope) ||
+          (fields.scope !== undefined && scope !== fields.scope) ||
+          new Set(candidates.map(({ id }) => id)).size !== candidates.length
+        )
+          fail(
+            'invalid_backend_response',
+            'The backend returned an inconsistent scope or duplicate candidate IDs'
+          )
+        return reply.result
       })
   )
   server.registerTool(
@@ -165,7 +188,7 @@ export function registerConfigurationTools(
     },
     (fields) =>
       tool(async () => {
-        const discovery = await backend.describe()
+        const discovery = await candidateDiscovery(fields.configuration_digest)
         const context = await configurationContext(discovery)
         const reply = await backend.call(
           discovery,
@@ -173,6 +196,8 @@ export function registerConfigurationTools(
           fields
         )
         if ('error' in reply) return reply
+        if (context.configuration_revision !== undefined)
+          await configurationContext(discovery, context.configuration_revision)
         validateConfiguration(
           discovery,
           reply.result.configuration as JsonObject

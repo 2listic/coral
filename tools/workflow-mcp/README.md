@@ -115,7 +115,7 @@ The result contains a workflow `document` and two proposed profile additions in 
 - Use one command per line and absolute program paths. Write `ssh [user@]host 'cd /work && /path/to/program args'` without SSH options. Supply an absolute `options.remote_home` for relative or omitted remote directories and `options.local_workdir` for local commands.
 - The importer links successive commands through `Completed` and `After`. A failure stops the sequence. Review file dependencies, transfers and published outputs separately. The importer treats arguments as text. It never evaluates shell expressions or reads environment variables.
 - The backend normally starts each stage in its run directory. The proposed profile uses `/usr/bin/env -C` to start the program in the requested work directory. Check support for `-C` and write access to `.coral-runs` there. Review paths and arguments before running. Programs can modify existing files.
-- Review up to 100 additions against the selected profile. Reuse matching entries and resolve name conflicts before saving. Discovery of an active profile can contact hosts and run plugin registration. Use `describe_service` for the current digest, then pass `edits`, `configuration_digest` and any desktop `configuration_revision` to `preview_backend_configuration`. Apply the reviewed configuration with `apply_backend_configuration` only when ready. Validate the document against that profile before submission.
+- The backend chooses unused names for up to 100 additions and checks the combined configuration without saving it. Review the proposed names and paths. If the profile changed, import again with the current profile. Discovery of an active profile can contact hosts and run plugin registration. Pass the returned `edits` and `configuration_digest` to `preview_backend_configuration`, along with any `configuration_revision` from the original desktop configuration read. Apply the reviewed configuration with `apply_backend_configuration` only when ready. Validate the document against that profile before submission.
 
 ### Translate registered local file pipelines
 
@@ -156,6 +156,8 @@ The importer translates file dependencies and command arguments for a flat graph
 ## Connect to a live desktop session
 
 Open **Settings → Frontend Settings**. **Enable MCP** defaults to on. The desktop starts one Streamable HTTP endpoint at `http://127.0.0.1:38123/mcp`. Use **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same URL and Authorization header. Keep the token private. Authenticated clients can edit profiles and submit workflows with your backend permissions.
+
+The listener reads `mcp-token` from Electron’s user data directory on each start. On macOS and Linux, the file must belong to your account and have no group or other permissions. If a token was exposed, close Coral, remove the old token file, restart Coral and copy the new client configuration. A symbolic link or invalid token keeps the listener off.
 
 Select another backend in the editor and read `describe_service` and `coral://actions/v1` again on the same connection. No MCP command, descriptor or restart is required. Clear **Enable MCP** and save to stop the HTTP listener. Coral preserves an explicit opt-out from **Enable MCP servers**. If the saved settings cannot be loaded, the listener stays off until you correct and save the settings.
 

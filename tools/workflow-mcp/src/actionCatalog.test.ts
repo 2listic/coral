@@ -8,6 +8,7 @@ import schema from '../../../schemas/execution-service.schema.json'
 import { describeDesktopActions } from '../../../src/lib/stores/desktopActionCatalog.ts'
 import { Backend, type JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
+const settingsDigest = 'sha256:' + 'a'.repeat(64)
 const operations = schema.$defs.operation.enum
 type State = Parameters<typeof describeDesktopActions>[0]
 const graph: State = {
@@ -54,7 +55,7 @@ const editor: State = {
 
 async function connect(mode: string) {
   let state = graph
-  const desktop = vi.fn(async ({ action }: JsonObject) => {
+  const desktop = vi.fn(async ({ action }: JsonObject): Promise<unknown> => {
     expect(action).toBe('action_catalog')
     return describeDesktopActions({
       ...state,
@@ -72,7 +73,7 @@ async function connect(mode: string) {
       },
     },
     registry: {},
-    digests: { configuration_digest: 'settings', registry_digest: 'nodes' },
+    digests: { configuration_digest: settingsDigest, registry_digest: 'nodes' },
   })
   const server = createWorkflowServer(
     backend,
@@ -95,7 +96,7 @@ async function connect(mode: string) {
     if (!('text' in resource)) throw new Error('Expected catalog JSON')
     return actionCatalogSchema.parse(JSON.parse(resource.text))
   }
-  return { read, byName, discover, client, backend, transport }
+  return { read, byName, discover, client, backend, transport, desktop }
 }
 
 it.each(['standalone', 'desktop'])(
@@ -243,7 +244,7 @@ it.each(['standalone', 'desktop'])(
     expect(discover).toHaveBeenCalledWith(true)
     const result = {
       document: { version: 1 },
-      configuration_digest: 'settings',
+      configuration_digest: settingsDigest,
     }
     call.mockResolvedValueOnce({
       version: 1,
@@ -254,7 +255,7 @@ it.each(['standalone', 'desktop'])(
     expect(call).toHaveBeenLastCalledWith(
       expect.anything(),
       'import_workflow_source',
-      { ...fields, configuration_digest: 'settings' }
+      { ...fields, configuration_digest: settingsDigest }
     )
     const error = {
       code: 'unsupported_language',
@@ -317,4 +318,75 @@ it('publishes the selected backend guide without profile values', async () => {
     text: expect.stringContaining('An example section'),
   })
   expect(JSON.stringify(contents)).not.toContain('never include this')
+})
+
+it('keeps discovery scoped to the current profile and rejects ambiguous candidates', async () => {
+  const { client, transport } = await connect('standalone')
+  const name = 'discover_nodes'
+  const args = { configuration_digest: settingsDigest, scope: 'geometry' }
+  const candidate = { id: 'opaque-id', label: 'Area' }
+  const valid = {
+    scope: 'geometry',
+    scopes: ['geometry'],
+    candidates: [candidate],
+  }
+  const stale = await client.callTool({
+    name,
+    arguments: { ...args, configuration_digest: 'sha256:' + 'b'.repeat(64) },
+  })
+  expect(stale.structuredContent).toMatchObject({
+    error: { code: 'stale_configuration' },
+  })
+  expect(transport).not.toHaveBeenCalled()
+  for (const result of [
+    { ...valid, scope: 'other', scopes: ['other'] },
+    { ...valid, scopes: ['other'] },
+    { ...valid, candidates: [candidate, candidate] },
+  ]) {
+    transport.mockResolvedValueOnce({ version: 1, operation: name, result })
+    const reply = await client.callTool({ name, arguments: args })
+    expect(reply.structuredContent).toMatchObject({
+      error: { code: 'invalid_backend_response' },
+    })
+  }
+  transport.mockResolvedValueOnce({
+    version: 1,
+    operation: name,
+    result: valid,
+  })
+  expect(
+    (await client.callTool({ name, arguments: args })).structuredContent
+  ).toEqual(valid)
+})
+
+it('discards an inspection draft if the desktop changes during the exchange', async () => {
+  const { client, desktop, transport } = await connect('desktop')
+  for (const revision of ['first', 'second'])
+    desktop.mockResolvedValueOnce({
+      backend: 'test',
+      configuration_digest: settingsDigest,
+      configuration_revision: revision,
+      destination: 'active_workflow',
+      save_required: true,
+      using_configuration_file: false,
+    })
+  const name = 'inspect_discovered_nodes'
+  transport.mockResolvedValueOnce({
+    version: 1,
+    operation: name,
+    result: { instructions: 'Review the draft', configuration: {} },
+  })
+  const reply = await client.callTool({
+    name,
+    arguments: {
+      scope: 'geometry',
+      candidate_ids: ['opaque-id'],
+      configuration_digest: settingsDigest,
+    },
+  })
+  expect(reply.structuredContent).toMatchObject({
+    error: { code: 'stale_configuration' },
+  })
+  expect(reply.structuredContent).not.toHaveProperty('configuration')
+  expect(transport).toHaveBeenCalledTimes(1)
 })

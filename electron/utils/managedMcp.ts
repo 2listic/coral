@@ -1,6 +1,5 @@
 import { mcpToolTimeoutMs } from '../../protocol/workflowTimeouts.js'
-import { randomBytes } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { desktopMcpCredential } from './mcpCredential.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, ipcMain } from 'electron/main'
@@ -27,22 +26,6 @@ export function desktopMcpSettings(preferences: FrontendPreferences) {
   )
     throw new Error('MCP port must be an integer from 1 to 65535.')
   return { enabled, port }
-}
-
-function credential(directory: string) {
-  const file = join(directory, 'mcp-token')
-  try {
-    writeFileSync(file, randomBytes(32).toString('hex') + '\n', {
-      mode: 0o600,
-      flag: 'wx',
-    })
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-  }
-  const token = readFileSync(file, 'utf8').trim()
-  if (!/^[a-f0-9]{64}$/.test(token))
-    throw new Error('Invalid desktop MCP credential file')
-  return token
 }
 
 export function registerManagedMcp(
@@ -88,7 +71,7 @@ export function registerManagedMcp(
         }
         if (!settings.enabled) return
         if (!active) {
-          token ??= credential(app.getPath('userData'))
+          token = desktopMcpCredential(app.getPath('userData'))
           const bundle = join(
             appPath,
             'dist-electron/tools/workflow-mcp/managed.mjs'
