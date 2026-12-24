@@ -77,6 +77,69 @@ A client calls only operations it implements and the service advertises. Discove
 
 When streaming discovery, the backend reports cumulative `completed` and `total` in the same units. A single discovery step may publish several nodes. The count cannot decrease or exceed `total`. The final reply is authoritative.
 
+### Discover nodes to add to a backend
+
+`describe` answers “What can I use now?” Two optional operations answer “What could I add?” and “How would I enable it?” A backend can offer a C++ function, a remote service, a workflow or a command. Only the backend knows how to find and configure these candidates. A client must never interpret a candidate ID as a program or probe the client's own machine.
+
+1. Read `__backend.operations` and `configuration_digest` from `describe`. A backend offering candidate discovery advertises `discover_nodes`, `inspect_discovered_nodes` and `configure` together. Existing services can omit both new operations.
+2. Call `discover_nodes` with that digest. Optional `scope` selects a backend-defined context such as a host or a plugin collection. Optional `query` narrows the search. The backend chooses a default context and returns its `scope`, available `scopes` and `candidates`. Each has an opaque `id`, a `label` and optional `description`. An empty list is valid. When `truncated` is true, narrow the query.
+3. Pass the returned `scope`, the original digest and one or more distinct `candidate_ids` to `inspect_discovered_nodes`. The backend rechecks availability and returns readable `instructions` and **one complete proposed configuration tree** for the selection. Preserve unrelated settings. Fail the whole request if a candidate is missing or ambiguous. Neither operation saves settings, executes a workflow or changes the active registry.
+4. Review the diff against the original configuration. Use the existing configuration schema and optional `validate_only` check. Only an explicit `configure` with the original digest applies the draft. Use its returned registry to decide what can be placed on the canvas. Candidate IDs never become workflow node IDs by implication.
+
+For example, a backend can offer the C++ function `geometry::area` from a library. The following requests and result fragments use `D` as shorthand for the actual configuration digest.
+
+```json
+{
+  "version": 1,
+  "operation": "discover_nodes",
+  "configuration_digest": "D",
+  "query": "area"
+}
+```
+
+```json
+{
+  "scope": "geometry",
+  "scopes": ["geometry"],
+  "candidates": [
+    {
+      "id": "f17",
+      "label": "Area",
+      "description": "Compute the area of a mesh"
+    }
+  ]
+}
+```
+
+```json
+{
+  "version": 1,
+  "operation": "inspect_discovered_nodes",
+  "configuration_digest": "D",
+  "scope": "geometry",
+  "candidate_ids": ["f17"]
+}
+```
+
+```json
+{
+  "instructions": "Enable the area function in the geometry library.",
+  "configuration": {
+    "Functions": {
+      "Area": {
+        "value": "geometry::area",
+        "default_value": "",
+        "documentation": "Function to expose",
+        "pattern": "[Anything]",
+        "pattern_description": "[Anything]"
+      }
+    }
+  }
+}
+```
+
+The Python orchestrator can instead resolve a command in the selected host's environment and propose a host and executable definition. The client follows exactly the same steps. A candidate is scoped to the backend and configuration that offered it. A changed configuration returns `stale_configuration`. A missing candidate returns `stale_candidate`. Rediscover before retrying. An unchanged profile does not guarantee an unchanged execution environment.
+
 ### Launching the backend
 
 The first subprocess discovery uses `backend exchange` with no configuration option. When that reply's `__backend` declares `configuration_file`, a client with a selected file discovers and uses that installation through `backend --configuration CONFIG_FILE exchange`. Otherwise it uses `backend exchange` for all operations. Discovery with the file keeps the same `__backend.id` and still declares `configuration_file`; a client refuses a reply that does not.
