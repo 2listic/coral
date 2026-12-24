@@ -1,4 +1,4 @@
-name: Desktop packages
+name: Coral packages
 
 on:
   pull_request:
@@ -73,13 +73,45 @@ jobs:
           retention-days: 14
           overwrite: true
 
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package the Python backend with its matching schemas
+        run: |
+          git archive --prefix=coral-backend/ -o coral-backend.tar.gz HEAD \
+            LICENSE backend/orchestrator backend/requirements.txt backend/configuration.schema.json \
+            ':(glob)backend/*.py' ':(exclude,glob)backend/test_*.py' ':(glob)schemas/*.schema.json'
+      - name: Check discovery outside the checkout
+        run: |
+          tar xzf coral-backend.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/coral-backend"
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r backend/requirements.txt
+          echo '{"version":1,"operation":"describe"}' | .venv/bin/python backend/orchestrator exchange > reply.json
+          .venv/bin/python -c 'import json; assert json.load(open("reply.json"))["result"]["__backend"]["id"] == "orchestrator"'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coral-backend.tar.gz
+          path: coral-backend.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
   publish:
-    needs: package
+    needs: [package, backend]
     if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-    concurrency: desktop-release-${{ github.ref }}
+    concurrency: coral-release-${{ github.ref }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -87,7 +119,7 @@ jobs:
           path: installers
           merge-multiple: true
           skip-decompress: true
-      - name: Attach the three installers to this release
+      - name: Attach the installers and standalone backend to this release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -95,7 +127,7 @@ jobs:
         working-directory: installers
         shell: bash
         run: |
-          files=(coral-linux-x64.deb coral-macos-arm64.dmg coral-windows-x64.exe)
+          files=(coral-linux-x64.deb coral-macos-arm64.dmg coral-windows-x64.exe coral-backend.tar.gz)
           for file in "${files[@]}"; do test -s "$file"; done
 
           # A tag push and a manually published release can refer to the same tag.
