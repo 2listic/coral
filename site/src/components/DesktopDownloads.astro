@@ -57,13 +57,20 @@ const packages = [
 <style>
   .downloads {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin-block: 1.25rem;
   }
 
+  @media (max-width: 40rem) {
+    .downloads {
+      grid-template-columns: 1fr;
+    }
+  }
+
   a {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     gap: 0.3rem;
     padding: 1.25rem;
     border: 1px solid var(--sl-color-gray-5);
@@ -86,7 +93,8 @@ const packages = [
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 0.65rem;
+    margin-top: auto;
+    padding-top: 0.65rem;
     font-weight: 600;
   }
 

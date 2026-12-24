@@ -6,6 +6,9 @@ const sections = [
   { title: 'Developers', href: base + 'developers/' },
   { title: 'About', href: base + 'about/' },
 ]
+// Keep About last when other sections are present.
+const download = { title: 'Download', href: base + 'download/' }
+sections.splice(-1, 0, download)
 ---
 
 <div class="brand-nav">
@@ -18,7 +21,7 @@ const sections = [
       sections.map(({ title, href }) => (
         <a
           href={href}
-          class:list={{ active: Astro.url.pathname.startsWith(href) }}
+          class:list={{ download: href === download.href, active: Astro.url.pathname.startsWith(href) }}
           aria-current={Astro.url.pathname === href ? 'page' : undefined}
         >{title}</a>
       ))
@@ -64,7 +67,7 @@ const sections = [
   }
 
   @media (max-width: 70rem) {
-    nav {
+    nav a:not(.download) {
       display: none;
     }
   }
