@@ -53,6 +53,7 @@
 
 {#if status}
   <section aria-label="MCP connection" class="mcp-connection">
+    <h3>MCP connection</h3>
     {#if status.error}
       <p role="alert">{status.error}</p>
     {:else if status.platform}
@@ -79,8 +80,17 @@
 {/if}
 
 <style>
+  /* The same card as the settings fields in ParametersView. */
   .mcp-connection {
-    margin: 0.75rem 0;
+    margin: 1rem 0 0;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--surface-color);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+  }
+  h3 {
+    margin: 0.25rem 0 0.5rem;
+    font-size: 1rem;
   }
   p {
     margin: 0.4rem 0;

@@ -28,9 +28,15 @@ import type {
   LinkedDocument,
   WorkflowNode,
 } from '../protocol/linkedWorkflows'
+import type {
+  NativePiAPI,
+  WorkflowAssistantAPI,
+} from './lib/types/workflowAssistant'
 
 // Electron API types exposed over the context bridge
 export interface ElectronAPI {
+  assistant?: WorkflowAssistantAPI
+  nativePi?: NativePiAPI
   importSettingsFile(): Promise<
     (SettingsDraft & { scope: 'frontend' | 'backend' }) | null
   >
@@ -43,7 +49,9 @@ export interface ElectronAPI {
     setTheme(theme: FrontendTheme): Promise<FrontendSettingsSave>
   }
   workflow: {
-    serveDesktopSession?(handler: (command: unknown) => Promise<unknown>): () => void
+    serveDesktopSession?(
+      handler: (command: unknown) => Promise<unknown>
+    ): () => void
     enabled(): Promise<boolean>
     downloadArtifact(
       request: Extract<ExecutionRequest, { operation: 'artifact' }>

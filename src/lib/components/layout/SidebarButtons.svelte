@@ -1815,7 +1815,6 @@
     border-radius: 10px;
     cursor: pointer;
     margin: 0.5rem 0.2rem;
-    /* stroke="currentColor" icons (PlusIcon/UploadIcon) inherit this */
     color: var(--ternary-color);
   }
 
