@@ -1,0 +1,49 @@
+import DesktopDownloads from './DesktopDownloads.astro'
+
+## Download Coral
+
+Choose a desktop installer from the [latest GitHub release](https://github.com/2listic/coral/releases/latest).
+
+<DesktopDownloads />
+
+The desktop installers include the editor. Install the backend separately on the machine that runs your workflows.
+
+### Python backend only
+
+On Linux or macOS with Python 3.10 or later, look for <a data-backend href="https://github.com/2listic/coral/releases/latest">coral-backend.tar.gz</a> in the release assets. The archive contains the orchestrator and its matching schemas. You can run it without Node.js or Electron.
+
+<details>
+<summary>Install and check the backend</summary>
+
+Extract the archive in a new directory.
+
+```bash
+tar -xzf coral-backend.tar.gz
+```
+
+If the release has no backend archive, use Git instead to get the backend and schemas from the development branch.
+
+```bash
+git clone --depth 1 --filter=blob:none --no-checkout https://github.com/2listic/coral.git coral-backend
+git -C coral-backend sparse-checkout set --no-cone '/backend/' '/schemas/'
+git -C coral-backend checkout
+```
+
+With either download, create an isolated environment and request the list of available nodes.
+
+```bash
+cd coral-backend
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+echo '{"version":1,"operation":"describe"}' | .venv/bin/python backend/orchestrator exchange
+```
+
+Look for `"id": "orchestrator"` in the reply. To connect a desktop editor on the same machine, copy the JSON array printed by this command into **Frontend Settings → Backend command**.
+
+```bash
+.venv/bin/python -c 'import json, sys, pathlib; print(json.dumps([sys.executable, str(pathlib.Path("backend/orchestrator").resolve())]))'
+```
+
+[Configure execution targets](platform/reference/python-orchestrator/) · [Connect the desktop editor](platform/guides/workflow-service/)
+
+</details>

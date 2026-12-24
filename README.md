@@ -284,7 +284,7 @@ The GitHub Actions workflows are defined in the [.github/workflows](.github/work
 
 - **[ci.yml](.github/workflows/ci.yml)**: runs on every push and pull request to `main` — Svelte type check (`npm run check`), Electron type check (`npm run check:electron`), unit tests (`npm run test`), and Tier 1 E2E tests (`npm run test:e2e`). No Docker required.
 - **[e2e-remote.yml](.github/workflows/e2e-remote.yml)**: runs on every push and pull request to `main` — checks out the `coral-remote-server` submodule using a read-only SSH deploy key (stored as the `CORAL_REMOTE_SERVER_DEPLOY_KEY` repository secret), builds its Docker image, starts the container, and runs Tier 2 E2E tests (`npm run test:e2e:remote`) covering auth and project-management flows.
-- [Coral packages](.github/workflows/packages.yml) builds a Debian package for Linux x64, a DMG for Apple silicon and a Windows x64 setup executable. A separate `coral-backend.tar.gz` contains the Python orchestrator and its schemas. Open the [workflow run](https://github.com/2listic/coral/actions/workflows/packages.yml) and download the installer under **Artifacts**. Pull requests, pushes to `main` and manual runs provide these downloads for 14 days.
+- [Coral packages](.github/workflows/packages.yml) builds a Debian package for Linux x64, a DMG for Apple silicon and a Windows x64 setup executable. A separate `coral-backend.tar.gz` contains the Python orchestrator and its schemas. Open the [workflow run](https://github.com/2listic/coral/actions/workflows/packages.yml) and download the installer under **Artifacts**. Pull requests, pushes to `main` and manual runs provide these downloads until the repository’s artifact retention limit expires (currently one day).
 
 ### Creating a Release
 

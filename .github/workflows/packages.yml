@@ -22,21 +22,22 @@ jobs:
             target: deb
             installer: deb/x64/*.deb
             asset: coral-linux-x64.deb
-          - runner: macos-15
+          - runner: macos-26
             target: dmg
             installer: "*.dmg"
             asset: coral-macos-arm64.dmg
-          - runner: windows-2025
+          # The locked Electron node-gyp supports Visual Studio 2022 (17.x).
+          - runner: windows-2022
             target: exe
             installer: squirrel.windows/x64/*.exe
             asset: coral-windows-x64.exe
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
@@ -70,17 +71,16 @@ jobs:
           path: installers/${{ matrix.asset }}
           archive: false
           if-no-files-found: error
-          retention-days: 14
           overwrite: true
 
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Package the Python backend with its matching schemas
@@ -102,7 +102,6 @@ jobs:
           path: coral-backend.tar.gz
           archive: false
           if-no-files-found: error
-          retention-days: 14
           overwrite: true
 
   publish:
