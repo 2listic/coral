@@ -9,7 +9,9 @@ RUN python -m pip install --no-cache-dir --only-binary=:all: -r backend/requirem
 
 COPY schemas/*.schema.json schemas/
 COPY backend/*.py backend/orchestrator backend/configuration.schema.json backend/
-COPY backend/examples/browser-demo.profile.json backend/examples/
+COPY backend/examples/browser*.json backend/examples/
+COPY --chmod=755 docker/coral-directories /app/coral-directories
+RUN python backend/orchestrator compile-profile backend/examples/browser-directories.profile.json > machine.json
 RUN mkdir -p /var/lib/coral \
     && python backend/orchestrator compile-profile backend/examples/browser-demo.profile.json > /var/lib/coral/demo.config.json \
     && chown -R 65534:65534 /var/lib/coral

@@ -2,6 +2,8 @@
   "permissions": [
     { "path": "/usr", "allow": ["read", "execute"] },
     { "path": "/dev/null", "allow": ["read", "write"] },
+    { "path": "/opt/programs", "allow": ["read", "execute"] },
+    { "path": "/runs/stages", "allow": ["read", "write"] },
     { "path": "/work", "allow": ["read", "write"] }
   ]
 }

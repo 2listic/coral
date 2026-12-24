@@ -1,0 +1,32 @@
+services:
+  backend:
+    image: ${CORAL_IMAGE:-ghcr.io/2listic/coral-backend:latest}
+    entrypoint: /app/coral-directories
+    command: ["--demo-url", "https://2listic.github.io/coral/demo/"]
+    user: "${CORAL_UID:-65534}:${CORAL_GID:-65534}"
+    ports:
+      - "127.0.0.1:8765:8765"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+    volumes:
+      - type: bind
+        source: ./executables
+        target: /opt/programs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./work
+        target: /work
+        read_only: false
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./runs
+        target: /runs
+        read_only: false
+        bind:
+          create_host_path: false

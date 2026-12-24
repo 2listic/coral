@@ -10,20 +10,14 @@ on:
       - backend/orchestrator
       - backend/configuration.schema.json
       - backend/requirements.txt
-      - backend/examples/browser-demo.profile.json
+      - backend/examples/browser*.json
+      - docker/coral-directories
+      - docker/test-backend-compose.sh
+      - public/manual/examples/compose.yaml
       - schemas/*.schema.json
   push:
     branches: [main]
-    paths:
-      - .github/workflows/backend-image.yml
-      - docker/backend.Dockerfile*
-      - backend/*.py
-      - '!backend/test_*.py'
-      - backend/orchestrator
-      - backend/configuration.schema.json
-      - backend/requirements.txt
-      - backend/examples/browser-demo.profile.json
-      - schemas/*.schema.json
+    tags: ['v[0-9]*']
   workflow_dispatch:
 
 permissions:
@@ -32,6 +26,9 @@ permissions:
 concurrency:
   group: backend-container-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  TAG: ${{ github.event_name == 'pull_request' && format('pr{0}', github.event.number) || github.ref_type == 'tag' && github.ref_name || 'latest' }}
 
 jobs:
   build:
@@ -44,10 +41,18 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+      - name: Validate the stable Git tag
+        if: github.ref_type == 'tag'
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
       - uses: docker/setup-buildx-action@v3
       - name: Build the Python backend image
         uses: docker/build-push-action@v6
@@ -56,22 +61,26 @@ jobs:
           file: docker/backend.Dockerfile
           platforms: linux/${{ matrix.arch }}
           load: true
-          push: false
           tags: coral-backend:ci
-      - name: Check the bridge entrypoint
-        run: docker run --rm coral-backend:ci --help
-      - name: Package the backend paired with this Pages preview
-        if: github.event_name == 'pull_request'
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Check the downloadable Compose file and directory grants
+        run: bash docker/test-backend-compose.sh
+      - name: Test and save the image for this demo
         run: |
-          image="coral-backend:pr$PR_NUMBER"
-          url="https://2listic.github.io/coral/pr$PR_NUMBER/demo/"
-          # Use the local image store rather than pulling from a registry.
-          docker build --builder default -t "$image" - <<DOCKERFILE
+          image="coral-backend:ci-$ARCH"
+          url="https://2listic.github.io/coral/demo/"
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            image="coral-backend:$TAG"
+            url="https://2listic.github.io/coral/$TAG/demo/"
+            docker build --builder default --platform "linux/$ARCH" -t "$image" - <<DOCKERFILE
           FROM coral-backend:ci
           CMD ["--demo-url", "$url"]
           DOCKERFILE
+          else
+            docker tag coral-backend:ci "$image"
+          fi
+          docker run --rm "$image" --help
           container=$(docker run --rm -d "$image")
           trap 'docker stop "$container" >/dev/null' EXIT
           for i in {1..30}; do
@@ -81,12 +90,46 @@ jobs:
             fi
             sleep 1
           done
-          echo "The backend did not print the expected preview link."
+          echo "The backend did not print the expected demo link."
           exit 1
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request'
         with:
-          name: coral-backend-pr${{ github.event.pull_request.number }}-${{ matrix.arch }}
+          name: coral-backend-${{ env.TAG }}-${{ matrix.arch }}
           path: coral-backend.tar
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.repository_id == '961805042' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    env:
+      IMAGE: ghcr.io/2listic/coral-backend
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coral-backend-${{ env.TAG }}-*
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the tested images as one multi-platform tag
+        run: |
+          prefix="$IMAGE:run-$GITHUB_RUN_ID"
+          for arch in amd64 arm64; do
+            docker load -i "coral-backend-$TAG-$arch/coral-backend.tar"
+            docker tag "coral-backend:ci-$arch" "$prefix-$arch"
+            docker push "$prefix-$arch"
+          done
+          docker buildx imagetools create -t "$IMAGE:$TAG" "$prefix-amd64" "$prefix-arm64"
+          docker buildx imagetools inspect --raw "$IMAGE:$TAG" |
+            jq -e '[.manifests[].platform | select(.os=="linux") | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          echo "Published \`$IMAGE:$TAG\` for linux/amd64 and linux/arm64." >> "$GITHUB_STEP_SUMMARY"
+          anonymous=$(mktemp -d)
+          if ! DOCKER_CONFIG="$anonymous" docker manifest inspect "$IMAGE:$TAG" >/dev/null; then
+            echo "::warning::Could not confirm anonymous pull. Check the coral-backend package visibility on GHCR."
+          fi
