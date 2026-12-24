@@ -179,14 +179,25 @@
 
 <style>
   dialog {
+    /* As wide as the medium Modal. */
+    --width: max(50vw, min(24rem, 90vw));
+    --height: max(65vh, min(14rem, 90vh));
     /* Anchor the upper left corner so dragging the grip never shifts it. */
-    --left: clamp(1rem, var(--node-x) - 43vw, 14vw - 1rem);
-    --top: clamp(1rem, var(--node-y) - 41vh, 18vh - 1rem);
+    --left: clamp(
+      1rem,
+      var(--node-x) - var(--width) / 2,
+      100vw - var(--width) - 1rem
+    );
+    --top: clamp(
+      1rem,
+      var(--node-y) - var(--height) / 2,
+      100vh - var(--height) - 1rem
+    );
     margin: 0;
     left: var(--left);
     top: var(--top);
-    width: 86vw;
-    height: 82vh;
+    width: var(--width);
+    height: var(--height);
     max-width: calc(100vw - var(--left) - 1rem);
     max-height: calc(100vh - var(--top) - 1rem);
     min-width: min(24rem, 90vw);
