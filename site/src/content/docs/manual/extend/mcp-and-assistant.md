@@ -117,6 +117,8 @@ Watch the [desktop MCP setup](/platform/tutorials/?scope=all#connect-desktop-mcp
 
 ## Proposed single desktop endpoint
 
+<!-- Remove this section when #400 merges, or update it to match the merged behavior. -->
+
 [PR #400](https://github.com/2listic/coral/pull/400) proposes the following
 change. Use the [current settings](#desktop-settings) for this edition.
 

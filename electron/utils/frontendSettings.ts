@@ -12,6 +12,7 @@ import type { ParameterLeaf } from '../../src/lib/types/parameterTypes.js'
 import { readShortcuts, shortcutConflict } from '../../src/lib/shortcuts.js'
 import store from './storage.js'
 import { frontendDefaults } from './frontendDefaults.js'
+import { launchSetting } from './launchEnv.js'
 import { desktopMcpSettings } from './managedMcp.js'
 import { pickSettingsFile } from './settingsFiles.js'
 import {
@@ -65,10 +66,8 @@ export function registerFrontendSettings(
   const preset = store.get('settings')
   const previousTheme = store.get('colorMode')
   const defaults = frontendDefaults({
-    backendCommand:
-      process.env.CORAL_BACKEND_COMMAND ?? process.env.DEALIIX_BACKEND_COMMAND,
-    configurationFile:
-      process.env.CORAL_CONFIGURATION ?? process.env.DEALIIX_CONFIGURATION,
+    backendCommand: launchSetting('BACKEND_COMMAND'),
+    configurationFile: launchSetting('CONFIGURATION'),
     previousTheme,
     visualizerUrl: preset?.urlVisualizer,
     projectServerUrl: preset?.urlRemoteServer,

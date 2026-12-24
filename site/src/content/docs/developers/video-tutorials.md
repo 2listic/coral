@@ -98,3 +98,9 @@ Set `CORAL_TUTORIAL_VISUALIZER_URL` to a test Visualizer and `CORAL_TUTORIAL_VTK
 ### Generate an artifact on GitHub
 
 Run **Video tutorial preview** from the Actions tab. Leave the tutorial ID blank to record the full catalog, or enter one ID to review a specific change. The workflow uploads the built documentation with the generated recordings.
+
+## Know what a recording shares with the regression test
+
+A tutorial is a regular end-to-end test with `clip.*` calls. In ordinary runs those calls do nothing. While recording (`clip.enabled`), some tests also change the layout so the clip is readable, for example a different node position or a larger window. The recorded flow is therefore close to the tested flow but not identical. Keep every assertion outside a `clip.enabled` branch, and keep the fixture shared by several tests free of layout changes that only a clip needs.
+
+`./start_recording.sh` uses Playwright's private recorder method `_enableRecorder`. A unit test (`site/scripts/start-recording.test.ts`) fails when a Playwright upgrade removes it. If it fails, update `site/scripts/start-recording.mjs` before the upgrade lands.

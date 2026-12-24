@@ -72,10 +72,9 @@ policy. Those stages carry `reused: true`. Stages with work still pending and
 absent optional files are omitted. The runner checks the cache again before
 using it.
 
-Without a file argument, initial discovery uses the default user profile
-under `$XDG_CONFIG_HOME` (normally `~/.config`). If the file is absent,
-discovery starts with empty installation settings. See `dispatch` in the
-[orchestrator](orchestrator) for the exact path. Python advertises
+The initial discovery can run without a file argument. It uses
+`${XDG_CONFIG_HOME:-$HOME/.config}/dealiix/orchestrator.json` or empty
+installation settings if that file does not exist. Python advertises
 `configuration_file: true` and also accepts `--configuration CONFIG_FILE`.
 Its `configure` operation checks the current digest and saves through the
 backend before publishing the refreshed registry.
@@ -380,11 +379,10 @@ strings. Omit fixed `argv` for this target.
 
 Slurm allocation settings come from the host. With host
 `mpi.coral_mode=application`, the backend allocates the selected Slurm tasks
-and runs CORAL once with its MPI support disabled. The application owns
-the MPI launch and interprets the launcher's options.
-The environment set by [`stage_argv`](execution.py) supplies the enabled flag (`true` or
-`false`), the selected rank count (`1` when disabled) and the configured
-launcher command.
+and runs CORAL once with its MPI support disabled. The application receives
+`DEALIIX_MPI_ENABLED` (`true` or `false`), `DEALIIX_MPI_PROCESSES` (the selected
+rank count, or `1` when disabled) and `DEALIIX_MPI_LAUNCHER` (the configured
+command). It owns the MPI launch and interprets the launcher's options.
 With `dependency_ports` enabled, an edge from **Completed** to **After**
 requires a successful predecessor. Independent stages can run concurrently. When both
 stages use the same Slurm connection, the orchestrator can submit them together

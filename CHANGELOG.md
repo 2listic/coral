@@ -6,7 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Workflows and integrations
 
-- [#310](https://github.com/2listic/coral/pull/310) The manual documents desktop and backend settings, profile destinations, MCP connections and the AI Assistant. The web edition includes recorded tutorials and the PDF includes the generated settings and action references.
+- [#310](https://github.com/2listic/coral/pull/310) The manual documents desktop and backend settings, profile destinations, MCP connections and the AI Assistant. The web edition includes recorded tutorials and the PDF includes the generated settings and action references. The desktop reads `CORAL_BACKEND_COMMAND`, `CORAL_CONFIGURATION`, `CORAL_MCP_SOCKET` and `CORAL_SETTINGS_PRESET`, and still accepts the earlier `DEALIIX_` names.
 - [#376](https://github.com/2listic/coral/pull/376) The desktop assistant reads the actions available to Pi for each request. You can also open a native Pi terminal.
 - [#396](https://github.com/2listic/coral/pull/396) A Pi profile without a model shows "No model configured" and the assistant's configuration hint. Assistant errors appear after the messages that led to them, and the MCP connection, Pi profile and shortcuts in Frontend Settings appear as cards after the settings fields.
 - [#375](https://github.com/2listic/coral/pull/375) Coral MCP clients can inspect and edit workflows, discover available tools and their prerequisites through `coral://actions/v1`, and see a confirmation after a canvas edit.
@@ -72,9 +72,9 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 ### Documentation
 
 - Publish the Coral documentation site with GitHub Pages.
-- [#264](https://github.com/2listic/coral/pull/264) The ImmersX guide, now `docs/run-dealiix-tutorial-stack.md`, runs on the dealii-X tutorial stack instead of the earlier ImmersX tutorial branch: the platform in the browser, or the desktop app on the stack's backend, next to this repository's stack if needed. It lists the backend's other plugins, including Coral's deal.II backend, and how to run other versions of the stack's images, published or built locally from a branch. The ImmersX presets use the ImmersX image's own plugin path.
+- [#264](https://github.com/2listic/coral/pull/264) The ImmersX guide, now `docs/run-dealiix-tutorial-stack.md`, runs on the dealii-X tutorial stack instead of the ImmersX `dealiix-tutorial` branch: the platform in the browser, or the desktop app on the stack's backend, next to this repository's stack if needed. It lists the backend's other plugins, including Coral's deal.II backend, and how to run other versions of the stack's images, published or built locally from a branch. The ImmersX presets use the ImmersX image's own plugin path.
 - [#258](https://github.com/2listic/coral/pull/258) New developer note `docs/developer/unified-node.md` on the canvas node: its name and buttons, the status and actions of overload families, its port rows, and how families narrow to one variant.
-- [#239](https://github.com/2listic/coral/pull/239) New guide `docs/run-dealiix-tutorial-stack.md` for running graphs with parameter files end to end: the platform connects to the prebuilt Coral + ImmersX images from the earlier ImmersX tutorial branch, with Slurm and SSH, in place of this repository's Slurm and visualizer containers. Two ready-made ImmersX graphs in `examples/graphs/`, one with a parameter file and one with two chained files, go with it.
+- [#239](https://github.com/2listic/coral/pull/239) New guide `docs/run-dealiix-tutorial-stack.md` for running graphs with parameter files end to end: the platform connects to the prebuilt Coral + ImmersX images from the ImmersX `dealiix-tutorial` branch, with Slurm and SSH, in place of this repository's Slurm and visualizer containers. Two ready-made ImmersX graphs in `examples/graphs/`, one with a parameter file and one with two chained files, go with it.
 
 ### Pipelines
 
@@ -99,7 +99,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 - Configuration validation now identifies the affected fields, explains their accepted values, and links to documentation when provided by the schema.
 
-- [#261](https://github.com/2listic/coral/pull/261) A fresh install now starts with an empty remote target and no visualizer or remote server URL, instead of the values of the development Docker stack. A setting follows the selected preset file until you change it. Your changes survive later launches, even when the preset changes. Development runs (`npm run dev`, `npm start`) load the development stack's preset; the remote executable and ImmersX guides have their own. Settings already saved are kept.
+- [#261](https://github.com/2listic/coral/pull/261) A fresh install now starts with an empty remote target and no visualizer or remote server URL, instead of the values of the development Docker stack. Settings can be preset from a file named by `DEALIIX_SETTINGS_PRESET`: a setting follows the preset until you change it, and your changes survive later launches, also when the preset changes. Development runs (`npm run dev`, `npm start`) load the development stack's preset; the remote executable and ImmersX guides have their own. Settings already saved are kept.
 
 ### Docker
 

@@ -46,7 +46,14 @@ export function syncGuides() {
     hooks: {
       'astro:config:setup': async () => {
         for (const [destination, source] of sources) {
-          const markdown = await readFile(path.join(repository, source), 'utf8')
+          // `<!-- figure: id | caption -->` is invisible on GitHub. The site
+          // renders it as the captured manual figure with that ID.
+          const markdown = (
+            await readFile(path.join(repository, source), 'utf8')
+          ).replace(
+            /^<!-- figure: ([a-z0-9-]+) \| (.+?) -->$/gm,
+            (_, id, caption) => `![${caption}](snapshot:${id})`,
+          )
           const heading = markdown.match(/^# (.+)\r?\n/)
           if (!heading) throw new Error(`Expected a top-level heading in ${source}`)
           const page = [

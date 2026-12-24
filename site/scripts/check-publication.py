@@ -17,6 +17,8 @@ origin = "https://2listic.github.io"
 
 # Keep project credits and paths from the dealii-X tutorial stack. Check
 # links and metadata too, including pages imported from repository READMEs.
+# Variable names and file paths that the code still uses are not branding.
+allowed_names = re.compile(r"DEALIIX_[A-Z0-9_]+|dealiix/orchestrator\.json")
 retired_names = re.compile(
     r"deal\.?ii[-_ ]?x[-_ ]+platform|(?<!/opt/)dealiix(?!-tutorial\b|_tag\b)",
     re.IGNORECASE,
@@ -28,7 +30,7 @@ class Page(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.anchors = set()
         self.links = set()
-        self.old_names = set(retired_names.findall(content))
+        self.old_names = set(retired_names.findall(allowed_names.sub('', content)))
         self.feed(content)
 
     def handle_starttag(self, tag, attrs):

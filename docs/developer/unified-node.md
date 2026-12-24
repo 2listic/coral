@@ -2,7 +2,22 @@
 
 [UnifiedNode.svelte](../../src/lib/components/nodes/UnifiedNode.svelte) draws every node of the graph canvas except pipeline stages: concrete registry entries, literals, parameter-file nodes, subnetworks and overload families. Its border colour comes from the node type (`nodeColors` in [nodeTypes.ts](../../src/lib/types/nodeTypes.ts)), or `PARAMETER_FILE_COLOR` for a parameter-file node.
 
-![A Triangulation node with the variant count and Choose variant selector beneath its header.](snapshot:unified-node-overload)
+```
+┌──────────────────────────────────────────────┐
+│ ID 13        Weak term          [✎][ⓘ][🗑]   │  header: name, buttons
+│        (5 variants) [Choose variant ▾]       │  status row, families only
+├──────────────────────────────────────────────┤
+●  rhs / trial_gradient / trial                │  port grid: one row per port,
+│  Function<2>                                 │  inputs left, outputs right
+│  Observable<2,2,Scalar,gradient>             │
+│                                   output    ●│
+│                             KnownTerm<2,2,…> │
+├──────────────────────────────────────────────┤
+│  [ value ]                                   │  literals only
+└──────────────────────────────────────────────┘
+```
+
+<!-- figure: unified-node-overload | A Triangulation node with the variant count and Choose variant selector beneath its header. -->
 
 ## Build a group from the inside
 
@@ -27,7 +42,17 @@ in the linked file through the usual linked workflow save operation.
 
 ### Name
 
-[returnNodeName](../../src/lib/graph/canvasNodeUtils.ts) gives precedence to an explicit name. An unnamed subnetwork uses **Subnetwork**, an overload family uses its display name, and a concrete node uses the registry name.
+The title is [returnNodeName](../../src/lib/graph/canvasNodeUtils.ts):
+
+```mermaid
+flowchart TD
+  A{data.name set?} -- yes --> N1["formatSuggestedNodeName(name)"]
+  A -- no --> C{subnetwork?}
+  C -- yes --> N3["Subnetwork"]
+  C -- no --> B{family?}
+  B -- yes --> N2["formatSuggestedNodeName(display_name)"]
+  B -- no --> N4["formatSuggestedNodeName(nodeOwnerDisplayName(entry))<br/>Class -> member"]
+```
 
 - A node dropped from the sidebar stores no `name`, so its title follows the registry until the user renames it with **Edit name**. A node created from a dragged edge stores the name picked in the connected-node list.
 - [nodeOwnerDisplayName](../../src/lib/registry/nodePalette.ts) prefixes `nodePaletteDisplayName` with the class (`Class -> member`), except for constructors (including functions with `method_name: "create"`) and entries without `class_name`.
@@ -56,6 +81,22 @@ A family is a frontend-only node (`node_type: overload`) that stands for two or 
 ### Status
 
 The variants a family can still be are computed from the graph, never stored. All family nodes read one resolution of the whole canvas, [overloadResolution.svelte.ts](../../src/lib/stores/overloadResolution.svelte.ts), through `getOverloadCandidates(id)`. It reruns `resolveOverloadGraph` only when a node's `data` or the connections change; a drag or a selection keeps the previous result.
+
+```mermaid
+stateDiagram-v2
+  [*] --> unresolved: dropped
+  unresolved --> partially_constrained: an edge rules out some variants
+  partially_constrained --> resolved: one variant left
+  unresolved --> resolved: one variant left
+  resolved --> partially_constrained: edge removed
+  resolved --> unresolved: edge removed
+  resolved --> finalized: Finalize
+  unresolved --> finalized: Choose variant
+  partially_constrained --> finalized: Choose variant
+  finalized --> unresolved: Show variants
+  finalized --> partially_constrained: Show variants
+  finalized --> resolved: Show variants
+```
 
 - [overloadStatus](../../src/lib/registry/overloadResolution.ts) names the state from the number of remaining variants; `finalized` is the node's own flag. **Show variants** leads to whichever state the edges give.
 - `invalid` (no variant left) is a status `overloadStatus` can return, but [isValidConnection](../../src/lib/graph/connectionsValidation.ts) resolves the graph with the proposed edge added and refuses an edge that would leave a family without variants, so the canvas does not reach it.
@@ -88,9 +129,26 @@ It throws `UnresolvedOverloadError` when a family has more or fewer than one var
 
 `buildArgumentPortRows` gives each port a grid row: inputs in order; a passthrough output reuses its input's row; other outputs take the next rows.
 
-![The resolved Grid generator node shows the triangulation input and output on the same row, joined by the passthrough guide.](snapshot:unified-node-passthrough)
+```
+Initialize parameters                  Weak term
+  row 0: parameter_1 ⇄ parameter_1       row 0: rhs / trial_gradient / trial   (input 0)
+  row 1: parameter_bindings                  row 1: test / test_gradient          (input 1)
+                                         row 2:                     output    (SELF)
+```
 
-The grid has an input column, a guide column, and an output column. Each outer column uses `minmax(min-content, 1fr)`. The port rows extend 17 px beyond the content on each side so their centred handles meet the node border.
+<!-- figure: unified-node-passthrough | The resolved Grid generator node shows the triangulation input and output on the same row, joined by the passthrough guide. -->
+
+The port grid has three columns, and each handle lives inside its row:
+
+```
+ [ inputs: minmax(min-content,1fr) | guide: auto | outputs: minmax(min-content,1fr) ]
+
+ ┌─17px─┬──────────────────┬─────────────────────────┬──────────────────┬─17px─┐
+ ●      │ parameter_1      │ ---( ↔ passthrough )--- │      parameter_1 │      ●
+ │      │ dealii::Param…   │                         │   dealii::Param… │      │
+ └──────┴──────────────────┴─────────────────────────┴──────────────────┴──────┘
+   the row reaches over padding + border (-17px); the handle (top: 50%) is centred on it
+```
 
 - Each `<Handle>` sits in its `.port-label`, placed by `grid-row`. Rows stretch to the grid row, so a passthrough pair stays level. The guide column is 0 wide on a node without passthrough rows.
 - Canvas handles use the published port ID. For example, `refine_global` forwards `triangulation` on both sides, while its second input is `n_refinements`. Exposure marks and locks include the direction so the two sides can be edited independently.
@@ -105,9 +163,14 @@ The grid has an input column, a guide column, and an output column. Each outer c
 
 [resolveOverloadGraph](../../src/lib/registry/overloadResolution.ts) narrows every family on the canvas to the variants its edges allow:
 
-1. Start with the possible variants of each family, or its pinned variant when finalized. Other nodes each have one fixed definition.
-2. For each edge, find the compatible pairs of source and target definitions. Intersect each family’s next set with the variants that participate in a compatible pair.
-3. Repeat with the narrowed sets until they stop changing. Return the final candidates and report edges that have no fitting pair.
+```mermaid
+flowchart TD
+  S["states: family → its variants (the finalized one only)<br/>other node → itself"] --> P["next = copy of states"]
+  P --> E["for each edge:<br/>pairs = compatibleCandidatePairs(edge, states)<br/>family ends: next ∩= pairs"]
+  E --> Q{"next ≠ states?"}
+  Q -- yes --> U["states = next"] --> P
+  Q -- no --> R["edgeIssues: edges with no fitting pair<br/>candidatesByNodeId: families only"]
+```
 
 - A pair fits when one of the source handle's output types is compatible (`isTypeCompatible`) with the target handle's input type. A passthrough output adds the types arriving at its input, followed upstream; a cycle stops at a handle already on the path.
 - Every edge of a pass reads the previous pass's sets, so the result does not depend on edge order. A narrowed family narrows its neighbours in the next pass, so one edge can resolve a chain of families. Sets only shrink, so the passes stop.

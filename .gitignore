@@ -58,6 +58,7 @@ playwright-report/
 
 # step-70 executable example — track source files, ignore build output
 /examples/executables/step-70/build/
+
 # Generated documentation tutorial media
 /public/tutorial-media/
 

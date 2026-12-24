@@ -15,7 +15,9 @@ description: See which settings apply and where edits are saved.
 
 The desktop starts with the saved FE settings. On a fresh profile,
 `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION` seed the launch
-fields. Importing a settings file opens a draft. Use an isolated
+fields. `CORAL_MCP_SOCKET` and `CORAL_SETTINGS_PRESET` name the desktop MCP
+socket and a settings preset file. The earlier `DEALIIX_` names still work
+when the `CORAL_` variable is not set. Importing a settings file opens a draft. Use an isolated
 `ELECTRON_USERDATA` directory to try a different installation.
 
 ## Choose a save destination

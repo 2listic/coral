@@ -1,6 +1,7 @@
 import { app, BrowserWindow, screen } from 'electron/main'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { launchSetting } from './utils/launchEnv.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
@@ -100,7 +101,7 @@ app.whenReady().then(async () => {
   registerNativePi(() => mainWindow, piProfile)
   createWindow()
 
-  const socket = process.env.CORAL_MCP_SOCKET ?? process.env.DEALIIX_MCP_SOCKET
+  const socket = launchSetting('MCP_SOCKET')
   if (socket) {
     try {
       const session = serveWorkflowDesktop(socket, app.getAppPath(), dispatch)
