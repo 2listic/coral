@@ -1,0 +1,92 @@
+---
+import { Icon } from '@astrojs/starlight/components'
+
+const packages = [
+  { os: 'Linux', detail: 'Debian / Ubuntu · x64', file: 'coral-linux-x64.deb' },
+  { os: 'macOS', detail: 'Apple silicon', file: 'coral-macos-arm64.dmg' },
+  { os: 'Windows', detail: 'x64', file: 'coral-windows-x64.exe' },
+]
+---
+
+<div class="downloads not-content">
+  {packages.map(({ os, detail, file }) => (
+    <a href="https://github.com/2listic/coral/releases/latest" data-installer={file}>
+      <strong>{os}</strong>
+      <span>{detail}</span>
+      <span class="format">
+        <Icon name="download" /> {file.slice(-3).toUpperCase()}
+      </span>
+    </a>
+  ))}
+</div>
+
+<script>
+  // Older releases use versioned filenames and may lack a platform.
+  // Leave the release page accessible when metadata is unavailable.
+  async function linkInstallers() {
+    const response = await fetch('https://api.github.com/repos/2listic/coral/releases/latest', {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    })
+    if (!response.ok) return
+    const { assets }: { assets: { name: string; state: string }[] } = await response.json()
+    const files = assets.filter((asset) => asset.state === 'uploaded').map((asset) => asset.name)
+    const legacy: Record<string, RegExp> = {
+      'coral-linux-x64.deb': /^dealiix-platform_[\d.]+_amd64\.deb$/,
+      'coral-macos-arm64.dmg': /^dealiix-platform-[\d.]+-arm64\.dmg$/,
+    }
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-installer]')) {
+      const file = link.dataset.installer!
+      const name = files.includes(file) ? file : files.find((name) => legacy[file]?.test(name))
+      if (name) {
+        link.href += '/download/' + encodeURIComponent(name)
+      } else {
+        link.querySelector('.format')!.textContent = 'Unavailable in this release'
+        link.removeAttribute('href')
+      }
+    }
+  }
+
+  linkInstallers().catch(() => {})
+</script>
+
+<style>
+  .downloads {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 1rem;
+    margin-block: 1.25rem;
+  }
+
+  a {
+    display: grid;
+    gap: 0.3rem;
+    padding: 1.25rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.7rem;
+    text-decoration: none;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+  }
+
+  a[href]:is(:hover, :focus-visible) {
+    border-color: var(--sl-color-accent);
+  }
+
+  strong {
+    color: var(--sl-color-white);
+    font: 600 1.25rem var(--font-display);
+  }
+
+  .format {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+    font-weight: 600;
+  }
+
+  a[href] .format {
+    color: var(--sl-color-text-accent);
+  }
+</style>
