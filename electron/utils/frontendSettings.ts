@@ -95,10 +95,7 @@ function backendLaunch(
 /** Loads the private desktop preferences before the root backend and window start. */
 export function registerFrontendSettings(
   appPath: string,
-  configureMcp: (
-    preferences: FrontendPreferences,
-    launch?: BackendLaunch
-  ) => Promise<void>
+  configureMcp: (preferences: FrontendPreferences) => Promise<void>
 ) {
   const path = join(app.getPath('userData'), 'frontend.config.json')
   const preset = store.get('settings')
@@ -171,10 +168,16 @@ export function registerFrontendSettings(
     startup = validate(supplied)
     preferences = { ...defaults, ...(supplied as FrontendPreferences) }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      // An unreadable profile may contain an explicit opt-out.
+      preferences = {
+        ...defaults,
+        'Enable MCP': { ...defaults['Enable MCP'], value: 'false' },
+      }
       warning = `Could not load frontend.config.json: ${error instanceof Error ? error.message : String(error)}`
+    }
     try {
-      startup = validate(defaults)
+      startup = validate(preferences)
     } catch (error) {
       warning ??= error instanceof Error ? error.message : String(error)
     }
@@ -189,7 +192,7 @@ export function registerFrontendSettings(
     nativeTheme.themeSource = theme === 'auto' ? 'system' : theme
   }
   applyTheme()
-  void configureMcp(preferences, startup)
+  void configureMcp(preferences)
   let active: WorkflowLaunch | undefined = startup
   const snapshot = (): FrontendSettingsSnapshot => ({
     configuration: preferences,
@@ -247,10 +250,7 @@ export function registerFrontendSettings(
     preferences = updated
     warning = undefined
     applyTheme()
-    await configureMcp(
-      preferences,
-      active && 'command' in active ? active : undefined
-    )
+    await configureMcp(preferences)
     return { ...snapshot(), registry, backendChanged }
   }
 

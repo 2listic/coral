@@ -850,6 +850,9 @@ export const workflowService = {
       (state === 'queued' || state === 'running')
     )
   },
+  get features() {
+    return registry?.__backend.features ?? []
+  },
   get operations() {
     if (this.inspectingWorkflow) return []
     return registry?.__backend.operations ?? []

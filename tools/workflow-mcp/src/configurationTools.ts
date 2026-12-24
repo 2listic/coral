@@ -1,5 +1,3 @@
-import { actionCatalogUri } from '../../../protocol/actionCatalog.ts'
-import { registerActionCatalog } from './actionCatalog.ts'
 import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { McpServer } from '@modelcontextprotocol/server'
@@ -14,9 +12,31 @@ import {
   validateConfiguration,
   writeConfigurationEntry,
 } from './configuration.ts'
-import { discoverExecutables, inspectExecutable } from './executables.ts'
 
 const documentationUri = 'dealiix://backend/documentation'
+
+// Use only the selected backend's published metadata. Never resolve a
+// filename or fetch a URL supplied by an execution service.
+function backendGuide({ header }: Discovery) {
+  const schema = header.configuration_schema
+  const lines = [
+    '# ' + header.id,
+    'Operations: ' + (header.operations ?? []).join(', '),
+    'Features: ' + (header.features ?? []).join(', '),
+  ]
+  if (typeof schema === 'object' && schema) {
+    if (typeof schema.title === 'string') lines.push('## ' + schema.title)
+    if (typeof schema.description === 'string') lines.push(schema.description)
+    if (schema.properties && typeof schema.properties === 'object') {
+      for (const [name, field] of Object.entries(schema.properties)) {
+        if (typeof field?.description === 'string')
+          lines.push('**' + name + '** — ' + field.description)
+      }
+    }
+  }
+  return lines.join('\n\n')
+}
+
 const object = z.record(z.string(), z.unknown())
 const identifier = z.string().min(1)
 const sectionPath = z
@@ -53,98 +73,32 @@ const entryEdit = z.discriminatedUnion('action', [
   }),
 ])
 
-export function createAdministrationServer(
-  backend: Backend,
-  documentationFile?: string,
-  desktopContext?: ReadConfigurationContext,
-  desktop?: (request: JsonObject) => Promise<unknown>,
-  registerExtraTools?: (server: McpServer, backend: Backend) => string[]
-) {
-  const server = new McpServer(
-    { name: 'dealiix-orchestrator-admin', version: '0.1.0' },
-    {
-      instructions: [
-        'Use the simplest solution that satisfies the request. Check the registry and backend configuration for an equivalent entry. Reuse existing executables, scripts, and node types when they can do the job. Prefer direct arguments and declared ports to wrapper scripts and intermediary files.',
-        `Read current action availability and prerequisites at ${actionCatalogUri}.`,
-        'Use describe_service for backend capabilities and revisions. To register an executable, use the backend documentation and inspect it with the requested help flag when needed. To update an existing executable, read its definition and preserve its identity. Send the full v1 parameter tree entry and the current configuration digest.',
-      ].join(' '),
-    }
-  )
-  registerConfigurationTools(
-    server,
-    backend,
-    'describe_service',
-    documentationFile,
-    desktopContext
-  )
-
-  if (documentationFile) {
-    server.registerResource(
-      'backend-documentation',
-      documentationUri,
-      {
-        description: 'Documentation for the selected execution service',
-        mimeType: 'text/markdown',
-      },
-      async (uri) => ({
-        contents: [
-          {
-            uri: uri.href,
-            mimeType: 'text/markdown',
-            text: await readFile(documentationFile, 'utf8'),
-          },
-        ],
-      })
-    )
-  }
-
-  const executableInput = identifier.describe(
-    'Command name on the MCP host PATH, or an absolute local path'
-  )
-  server.registerTool(
-    'discover_executables',
-    {
-      description:
-        'Find local executable paths in PATH order without launching them.',
-      inputSchema: z.object({ executable: executableInput }),
-      annotations,
-    },
-    ({ executable }) =>
-      tool(async () => ({ paths: await discoverExecutables(executable) }))
-  )
-
-  server.registerTool(
-    'inspect_executable',
-    {
-      description:
-        'Run a local executable with only the requested help flag. A name resolves to the first PATH match. Read stdout and stderr to construct the documented interface.',
-      inputSchema: z.object({
-        executable: executableInput,
-        help_flag: z.enum(['-h', '--help']),
-      }),
-      annotations: { readOnlyHint: false, openWorldHint: true },
-    },
-    ({ executable, help_flag }) =>
-      tool(() => inspectExecutable(executable, help_flag))
-  )
-
-  registerActionCatalog(
-    server,
-    backend,
-    desktop,
-    'administration',
-    registerExtraTools?.(server, backend)
-  )
-  return server
-}
-
 export function registerConfigurationTools(
   server: McpServer,
   backend: Backend,
-  describeName: string,
-  documentationFile?: string,
-  desktopContext?: ReadConfigurationContext
+  desktopContext?: ReadConfigurationContext,
+  documentationFile?: string
 ) {
+  server.registerResource(
+    'backend-documentation',
+    documentationUri,
+    {
+      description: 'Guide to the current backend and its configuration',
+      mimeType: 'text/markdown',
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'text/markdown',
+          text: documentationFile
+            ? await readFile(documentationFile, 'utf8')
+            : backendGuide(await backend.describe(true)),
+        },
+      ],
+    })
+  )
+
   const writeRevision = desktopContext
     ? configurationRevision.unwrap()
     : configurationRevision
@@ -179,7 +133,59 @@ export function registerConfigurationTools(
     return context
   }
   server.registerTool(
-    describeName,
+    'discover_nodes',
+    {
+      description:
+        'Find candidate nodes in a backend scope. Use search_nodes for registered types. Narrow a truncated list with query.',
+      inputSchema: z.object({
+        query: z.string().max(512).optional(),
+        scope: identifier.max(256).optional(),
+        configuration_digest: z.string(),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    (fields) =>
+      tool(async () => {
+        const discovery = await backend.describe()
+        const reply = await backend.call(discovery, 'discover_nodes', fields)
+        return 'error' in reply ? reply : reply.result
+      })
+  )
+  server.registerTool(
+    'inspect_discovered_nodes',
+    {
+      description:
+        'Prepare an editable configuration draft for candidate IDs from discover_nodes. Review the changes before calling apply_backend_configuration. This tool never saves.',
+      inputSchema: z.object({
+        scope: identifier.max(256),
+        candidate_ids: z.array(identifier.max(1024)).min(1).max(32),
+        configuration_digest: z.string(),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    (fields) =>
+      tool(async () => {
+        const discovery = await backend.describe()
+        const context = await configurationContext(discovery)
+        const reply = await backend.call(
+          discovery,
+          'inspect_discovered_nodes',
+          fields
+        )
+        if ('error' in reply) return reply
+        validateConfiguration(
+          discovery,
+          reply.result.configuration as JsonObject
+        )
+        return {
+          ...reply.result,
+          configuration_digest: fields.configuration_digest,
+          ...context,
+        }
+      })
+  )
+  server.registerTool(
+    'describe_backend_configuration',
     {
       description:
         'Read backend capabilities and revisions. Request configuration_path to read an editable section such as ["Executables"] or ["Hosts"].',
@@ -217,8 +223,8 @@ export function registerConfigurationTools(
           type_matching,
           unavailable_targets,
           ...digests,
+          backend_documentation: documentationUri,
           ...(await configurationContext(discovery)),
-          ...(documentationFile && { backend_documentation: documentationUri }),
           ...(configuration_path !== undefined && {
             configuration: readConfiguration(
               discovery,
@@ -352,15 +358,15 @@ export function registerConfigurationTools(
       })
   )
 
-  for (const action of ['register', 'update'] as const) {
-    const replacing = action === 'update'
+  for (const action of ['add', 'replace'] as const) {
+    const replacing = action === 'replace'
     const purpose = replacing
-      ? 'Replace an existing executable configuration entry. Supply its full definition and preserve its registered identity.'
+      ? 'Replace an existing configuration entry. Supply its full definition and preserve its registered identity.'
       : 'Add a new entry to an existing backend configuration section.'
     server.registerTool(
-      `${action}_executable`,
+      `${action}_configuration_entry`,
       {
-        description: `${purpose} Pass the configuration digest and any desktop revision from ${describeName}. This updates the active configuration and refreshes the registry. A result with save_required means the active workflow must be saved.`,
+        description: `${purpose} Pass the configuration digest and any desktop revision from describe_backend_configuration. This updates the active configuration and refreshes the registry. A result with save_required means the active workflow must be saved.`,
         inputSchema: z.object({
           section_path: sectionPath,
           entry: identifier.describe(
@@ -369,7 +375,7 @@ export function registerConfigurationTools(
               : 'New key to add to that section'
           ),
           definition: object.describe(
-            'The full v1 parameter subtree for this executable in the format documented by the selected backend'
+            'The full v1 parameter subtree for this entry in the format documented by the selected backend'
           ),
           configuration_digest: identifier,
           configuration_revision: writeRevision,
@@ -398,7 +404,7 @@ export function registerConfigurationTools(
           if (configuration_digest !== discovery.digests.configuration_digest)
             fail(
               'stale_configuration',
-              `Refresh the backend configuration before you ${action} an executable`
+              `Refresh the backend configuration before you ${action} an entry`
             )
           const configuration = writeConfigurationEntry(
             discovery,

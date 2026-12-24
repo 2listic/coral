@@ -17,9 +17,13 @@ export const runControls = ['cancel', 'pause', 'resume', 'replay'] as const
 /**
  * Select workflow tools from the operation names returned by discovery.
  * @param operations Advertised operations, or undefined when offline.
+ * @param features Optional feature IDs returned by the same backend.
  * @returns Actions shared by the standalone and desktop servers.
  */
-export function workflowActions(operations?: readonly string[]): Action[] {
+export function workflowActions(
+  operations?: readonly string[],
+  features?: readonly string[]
+): Action[] {
   const actions = [
     'describe_service',
     'disconnect_workflow_ports',
@@ -44,6 +48,20 @@ export function workflowActions(operations?: readonly string[]): Action[] {
     ].map(plain)
   )
   const supports = (op: string) => operations.includes(op)
+  for (const name of ['discover_nodes', 'inspect_discovered_nodes'])
+    if (supports(name))
+      actions.push({
+        tool: name,
+        prerequisites: [
+          {
+            argument: 'configuration_digest',
+            from: { tool: 'describe_service', path: ['configuration_digest'] },
+          },
+        ],
+      })
+  if (supports('export_run_bash')) actions.push(plain('export_run_bash'))
+  if (features?.includes('import_workflow_bash'))
+    actions.push(plain('import_workflow_bash'))
   if (supports('read_parameters')) actions.push(plain('read_node_parameters'))
   if (supports('validate')) actions.push(plain('validate_workflow'))
   if (supports('submit')) actions.push(plain('submit_workflow'))
@@ -63,23 +81,18 @@ export function workflowActions(operations?: readonly string[]): Action[] {
 
 /**
  * Describe configuration tools using the discovery tool of the current endpoint.
- * @param endpoint The server that registered the configuration tools.
  * @param editable Whether discovery exposes an editable configuration.
  * @param desktop Whether writes require a desktop configuration revision.
  * @param writable Whether the active profile permits writes in this editor state.
  * @returns The available configuration and administration actions.
  */
 export function configurationActions(
-  endpoint: 'assistant' | 'administration',
   editable: boolean,
   desktop: boolean,
   writable = true
 ): Action[] {
-  const admin = endpoint === 'administration'
-  const source = admin ? 'describe_service' : 'describe_backend_configuration'
+  const source = 'describe_backend_configuration'
   const actions = [plain(source)]
-  if (admin)
-    actions.push(plain('discover_executables'), plain('inspect_executable'))
   if (!editable) return actions
   const requireField = (argument: string) => ({
     argument,
@@ -95,8 +108,8 @@ export function configurationActions(
     if (desktop) prerequisites.push(requireField('configuration_revision'))
     for (const tool of [
       'apply_backend_configuration',
-      'register_executable',
-      'update_executable',
+      'add_configuration_entry',
+      'replace_configuration_entry',
     ])
       actions.push({ tool, prerequisites })
   }

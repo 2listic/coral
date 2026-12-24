@@ -8,7 +8,7 @@ import type { TestInfo } from '@playwright/test'
 export async function startPythonBridge(
   info: TestInfo,
   origin: string,
-  editable: boolean | 'workflow' = false
+  editable: boolean | 'profile' | 'workflow' = false
 ) {
   const host = '127.0.0.1'
   const listener = createServer()
@@ -42,11 +42,13 @@ export async function startPythonBridge(
     'python3',
     [
       'backend/demo_http.py',
-      ...(editable === 'workflow'
-        ? ['--workflow-profiles']
-        : editable
-          ? ['--edit-demo-executable']
-          : []),
+      ...(editable === 'profile'
+        ? ['--edit-local-profile']
+        : editable === 'workflow'
+          ? ['--workflow-profiles']
+          : editable
+            ? ['--edit-demo-executable']
+            : []),
       '--origin',
       origin,
       '--published-port',

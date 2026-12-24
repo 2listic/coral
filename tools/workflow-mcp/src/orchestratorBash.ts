@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import * as z from 'zod/v4'
-import type { Backend } from './backend.ts'
+import { fail, type Backend } from './backend.ts'
 import { maxScriptLength, parseBash } from './bashWords.ts'
 import { importCommands } from './bashWorkflow.ts'
 import { proposeCommands } from './bashProposal.ts'
@@ -46,7 +46,7 @@ export function registerOrchestratorBash(server: McpServer, backend: Backend) {
           .enum(['registered', 'propose'])
           .default('registered')
           .describe(
-            'Registered mode discovers local file pipelines from the active profile. Propose mode returns a document and add-only edits for new local or SSH commands without discovery, execution or writes. Review with preview_backend_configuration. SSH syntax: ssh host "cd /work && /absolute/program args".'
+            'Registered mode requires import_workflow_bash in the backend features. Propose mode returns a Python orchestrator document and add-only edits for new local or SSH commands without discovery, execution or writes. Review with preview_backend_configuration. SSH syntax: ssh host "cd /work && /absolute/program args".'
           ),
         remote_home: z
           .string()
@@ -74,7 +74,13 @@ export function registerOrchestratorBash(server: McpServer, backend: Backend) {
         const commands = parseBash(script, args)
         if (mode === 'propose')
           return proposeCommands(commands, remote_home, local_workdir)
-        return importCommands(commands, await backend.describe(true))
+        const discovery = await backend.describe(true)
+        if (!discovery.header.features?.includes('import_workflow_bash'))
+          fail(
+            'unsupported_operation',
+            'This service does not advertise import_workflow_bash'
+          )
+        return importCommands(commands, discovery)
       })
   )
 

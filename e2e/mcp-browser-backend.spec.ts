@@ -6,27 +6,27 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expect, test } from '@playwright/test'
 import { exchangeOverHttp } from '../protocol/workflowHttp'
 
+const origin = 'http://127.0.0.1:4173'
+const connect = async (endpoint: string, token: string) => {
+  const client = new Client({ name: 'browser-exchange-test', version: '1' })
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: [
+        resolve('dist-electron/tools/workflow-mcp/server.mjs'),
+        '--backend-url',
+        endpoint,
+        '--backend-origin',
+        origin,
+      ],
+      env: { ...process.env, CORAL_BACKEND_TOKEN: token },
+    })
+  )
+  return client
+}
 test('standalone MCP uses the browser connector’s authenticated v1 exchange', async ({}, info) => {
-  const origin = 'http://127.0.0.1:4173'
   const bridge = await startPythonBridge(info, origin)
   const { endpoint, ready } = bridge
-  const connect = async (token: string) => {
-    const client = new Client({ name: 'browser-exchange-test', version: '1' })
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [
-          resolve('dist-electron/tools/workflow-mcp/server.mjs'),
-          '--backend-url',
-          endpoint,
-          '--backend-origin',
-          origin,
-        ],
-        env: { ...process.env, CORAL_BACKEND_TOKEN: token },
-      })
-    )
-    return client
-  }
   try {
     const token = await ready
     const asBrowser = await exchangeOverHttp(
@@ -41,8 +41,8 @@ test('standalone MCP uses the browser connector’s authenticated v1 exchange', 
     expect(asBrowser.ok).toBe(true)
     const { operations, configuration_digest } = (await asBrowser.json()).result
       .__backend
-    const accepted = await connect(token)
-    const rejected = await connect('invalid-test-token')
+    const accepted = await connect(endpoint, token)
+    const rejected = await connect(endpoint, 'invalid-test-token')
     try {
       const discovery = await accepted.callTool({
         name: 'describe_service',
@@ -52,6 +52,14 @@ test('standalone MCP uses the browser connector’s authenticated v1 exchange', 
         id: 'orchestrator',
         operations,
         configuration_digest,
+      })
+      expect(operations).not.toContain('discover_nodes')
+      const denied = await accepted.callTool({
+        name: 'discover_nodes',
+        arguments: { configuration_digest },
+      })
+      expect(denied.structuredContent).toMatchObject({
+        error: { code: 'unsupported_operation' },
       })
       const names = (await accepted.listTools()).tools.map(({ name }) => name)
       expect(names).toContain('validate_workflow')
@@ -91,6 +99,65 @@ test('standalone MCP uses the browser connector’s authenticated v1 exchange', 
       })
     } finally {
       await Promise.all([accepted.close(), rejected.close()])
+    }
+  } finally {
+    await bridge.close()
+  }
+})
+
+test('one MCP client discovers, checks and publishes a node through the editable bridge', async ({}, info) => {
+  const bridge = await startPythonBridge(info, origin, 'profile')
+  try {
+    const client = await connect(bridge.endpoint, await bridge.ready)
+    try {
+      const call = async (name: string, args: Record<string, unknown> = {}) => {
+        const reply = await client.callTool({ name, arguments: args })
+        expect(
+          reply.isError,
+          JSON.stringify(reply.structuredContent)
+        ).toBeFalsy()
+        return reply.structuredContent!
+      }
+      const { configuration_digest } = await call('describe_service')
+      const { scope, candidates } = await call('discover_nodes', {
+        query: 'echo',
+        configuration_digest,
+      })
+      const echo = (candidates as { label: string; id: string }[]).find(
+        (item) => item.label === 'echo'
+      )
+      expect(echo).toBeDefined()
+      const { configuration } = await call('inspect_discovered_nodes', {
+        scope,
+        candidate_ids: [echo!.id],
+        configuration_digest,
+      })
+      const draft = { configuration, configuration_digest }
+      expect(
+        await call('check_backend_configuration', {
+          ...draft,
+          validate_only: true,
+        })
+      ).toMatchObject({ valid: true })
+      expect(await call('describe_service')).toMatchObject({
+        configuration_digest,
+      })
+      expect(
+        await call('search_nodes', { query: 'orchestrator::echo' })
+      ).toMatchObject({ nodes: [] })
+      await call('apply_backend_configuration', draft)
+      expect(
+        await call('search_nodes', { query: 'orchestrator::echo' })
+      ).toMatchObject({ nodes: [{ type: 'orchestrator::echo' }] })
+      const stale = await client.callTool({
+        name: 'apply_backend_configuration',
+        arguments: draft,
+      })
+      expect(stale.structuredContent).toMatchObject({
+        error: { code: 'stale_configuration' },
+      })
+    } finally {
+      await client.close()
     }
   } finally {
     await bridge.close()

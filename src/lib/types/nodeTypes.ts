@@ -304,6 +304,8 @@ export type BackendOperation =
   | 'list_workflows'
   | 'read_workflow'
   | 'write_workflow'
+  | 'discover_nodes'
+  | 'inspect_discovered_nodes'
   | 'resolve_files'
   | 'read_parameters'
   | 'write_parameters'

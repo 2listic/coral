@@ -53,7 +53,7 @@ async function fixtureProvider(
       }),
     },
     {
-      name: 'update_executable',
+      name: 'replace_configuration_entry',
       arguments: JSON.stringify({
         section_path: ['Executables'],
         entry: 'Stage',
@@ -66,7 +66,7 @@ async function fixtureProvider(
     undefined,
     readSettings,
     {
-      name: 'register_executable',
+      name: 'add_configuration_entry',
       arguments: JSON.stringify({
         section_path: [],
         entry: 'Assistant executable',
@@ -102,7 +102,7 @@ async function fixtureProvider(
         : registration
           ? [readSettings, registration, undefined, ...followup][index]
           : calls[index]
-    if (call?.name === 'register_executable') {
+    if (call?.name === 'add_configuration_entry') {
       const output = requests[index].input.findLast(
         ({ type }) => type === 'function_call_output'
       )?.output
@@ -421,7 +421,7 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
           'edit_workflow_graph',
           'edit_workflow_dashboard',
           'propose_workflow',
-          'register_executable',
+          'add_configuration_entry',
         ])
       )
       for (const action of [
@@ -671,7 +671,7 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
   ]
   const provider = await fixtureProvider(
     {
-      name: 'register_executable',
+      name: 'add_configuration_entry',
       arguments: JSON.stringify({
         section_path: ['Executables'],
         entry: 'RunPythonScript',
@@ -999,13 +999,13 @@ test('desktop MCP and Pi describe the Browser mock selected in Frontend Settings
         .getByRole('button', { name: 'Frontend Settings' })
         .click()
       const settings = page.locator('#frontend-settings-modal')
-      await settings
-        .getByRole('checkbox', { name: 'Enable MCP servers' })
-        .press('Space')
+      await expect(
+        settings.getByRole('checkbox', { name: 'Enable MCP' })
+      ).toBeChecked()
       await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
       await settings.getByRole('button', { name: 'Save', exact: true }).click()
       await expect(
-        settings.getByText('Platform MCP', { exact: false })
+        settings.getByText(`http://127.0.0.1:${port}/mcp`, { exact: true })
       ).toBeVisible()
       await settings.getByLabel('Backend', { exact: true }).selectOption('mock')
       await settings.getByRole('button', { name: 'Save', exact: true }).click()

@@ -18,11 +18,7 @@
       try {
         const next = await bridge.mcpStatus()
         if (live) {
-          if (
-            next.platform !== status?.platform ||
-            next.backend.url !== status?.backend.url
-          )
-            copied = false
+          if (next.platform !== status?.platform) copied = false
           status = next
         }
       } catch (cause) {
@@ -57,23 +53,12 @@
     {#if status.error}
       <p role="alert">{status.error}</p>
     {:else if status.platform}
-      <p>Platform MCP <code>{status.platform}</code></p>
-      {#if status.backend.state === 'ready'}
-        <p>Backend MCP <code>{status.backend.url}</code></p>
-      {:else if status.backend.state === 'searching'}
-        <p role="status">Looking for the backend MCP server…</p>
-      {:else if status.backend.state === 'error'}
-        <p role="alert">
-          Backend MCP could not start. {status.backend.message}
-        </p>
-      {:else if status.backend.state === 'unavailable'}
-        <p>{status.backend.message}.</p>
-      {/if}
+      <p>Coral MCP <code>{status.platform}</code></p>
       <Button onclick={copy}>Copy Codex configuration</Button>
       <p>Paste into Codex’s <code>config.toml</code> to connect locally.</p>
       {#if copied}<p role="status">Configuration copied.</p>{/if}
     {:else}
-      <p>Enable MCP servers and save to start the local connection.</p>
+      <p>Enable MCP and save to start the local connection.</p>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}
   </section>

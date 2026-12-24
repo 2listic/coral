@@ -1,31 +1,22 @@
 import { mcpToolTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import { randomBytes } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, ipcMain } from 'electron/main'
 import { clipboard } from 'electron'
 import type {
-  BackendLaunch,
   DesktopMcpStatus,
   FrontendPreferences,
 } from '../../src/lib/types/frontendSettings.js'
 
 type ManagedMcp = {
   platform: string
-  backendStatus(): DesktopMcpStatus['backend']
-  setBackend(
-    launch: BackendLaunch | undefined,
-    enabled: boolean,
-    override?: string[]
-  ): Promise<void>
   close(): void
 }
 
 export function desktopMcpSettings(preferences: FrontendPreferences) {
-  const enabled = preferences['Enable MCP servers']?.value === 'true'
-  const autoBackend =
-    preferences['Start backend MCP automatically']?.value !== 'false'
+  const enabled = preferences['Enable MCP']?.value !== 'false'
   const portValue = preferences['MCP port']?.value ?? '38123'
   const port = Number(portValue)
   if (
@@ -35,31 +26,7 @@ export function desktopMcpSettings(preferences: FrontendPreferences) {
     port > 65535
   )
     throw new Error('MCP port must be an integer from 1 to 65535.')
-  const raw = preferences['Backend MCP command']?.value.trim()
-  let override: string[] | undefined
-  if (raw) {
-    let candidate: unknown
-    try {
-      candidate = JSON.parse(raw)
-    } catch {
-      throw new Error(
-        'Backend MCP command must be a JSON array of executable and arguments.'
-      )
-    }
-    if (
-      !Array.isArray(candidate) ||
-      !candidate.every(
-        (arg) => typeof arg === 'string' && !arg.includes('\0')
-      ) ||
-      !candidate.length ||
-      !isAbsolute(candidate[0])
-    )
-      throw new Error(
-        'Backend MCP command must start with an absolute executable path.'
-      )
-    override = candidate
-  }
-  return { enabled, autoBackend, port, override }
+  return { enabled, port }
 }
 
 function credential(directory: string) {
@@ -84,7 +51,6 @@ export function registerManagedMcp(
 ) {
   let active: ManagedMcp | undefined
   let activePort: number | undefined
-  let companion: string | undefined
   let token: string | undefined
   let error: string | undefined
   let queue = Promise.resolve()
@@ -93,26 +59,14 @@ export function registerManagedMcp(
   const status = (): DesktopMcpStatus => ({
     platform: active?.platform,
     error,
-    backend: active?.backendStatus() ?? { state: 'disabled' },
   })
 
   ipcMain.handle('frontend-settings:mcp-status', status)
   ipcMain.handle('frontend-settings:mcp-copy', () => {
     if (!active || !token)
-      throw new Error('Enable MCP servers and save the settings first.')
-    const { platform, backend } = status()
-    const sections = [
-      ['dealiix-workflow', platform],
-      ['dealiix-backend', backend.url],
-    ]
+      throw new Error('Enable MCP and save the settings first.')
     clipboard.writeText(
-      sections
-        .filter(([, url]) => url)
-        .map(
-          ([name, url]) =>
-            `[mcp_servers.${name}]\nurl = "${url}"\ntool_timeout_sec = ${mcpToolTimeoutMs / 1000}\nhttp_headers = { Authorization = "Bearer ${token}" }\n`
-        )
-        .join('\n')
+      `[mcp_servers.dealiix-workflow]\nurl = "${active.platform}"\ntool_timeout_sec = ${mcpToolTimeoutMs / 1000}\nhttp_headers = { Authorization = "Bearer ${token}" }\n`
     )
   })
 
@@ -121,7 +75,7 @@ export function registerManagedMcp(
     active?.close()
   })
 
-  return (preferences: FrontendPreferences, launch?: BackendLaunch) => {
+  return (preferences: FrontendPreferences) => {
     const settings = desktopMcpSettings(preferences)
     queue = queue
       .then(async () => {
@@ -131,7 +85,6 @@ export function registerManagedMcp(
           active?.close()
           active = undefined
           activePort = undefined
-          companion = undefined
         }
         if (!settings.enabled) return
         if (!active) {
@@ -152,19 +105,6 @@ export function registerManagedMcp(
             return
           }
           activePort = settings.port
-        }
-        const latest = JSON.stringify([
-          launch,
-          settings.autoBackend,
-          settings.override,
-        ])
-        if (companion !== latest) {
-          companion = latest
-          void active.setBackend(
-            launch,
-            settings.autoBackend,
-            settings.override
-          )
         }
       })
       .catch((cause) => {

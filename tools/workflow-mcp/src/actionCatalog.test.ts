@@ -8,14 +8,12 @@ import schema from '../../../schemas/execution-service.schema.json'
 import { describeDesktopActions } from '../../../src/lib/stores/desktopActionCatalog.ts'
 import { Backend, type JsonObject } from './backend.ts'
 import { createWorkflowServer } from './workflowServer.ts'
-import { registerOrchestratorBash } from './orchestratorBash.ts'
-import { createAdministrationServer } from './administrationServer.ts'
-
 const operations = schema.$defs.operation.enum
 type State = Parameters<typeof describeDesktopActions>[0]
 const graph: State = {
   dashboard: { shown: false },
   operations,
+  features: ['import_workflow_bash'],
   configurable: true,
   canNavigate: true,
   canEdit: true,
@@ -55,45 +53,33 @@ const editor: State = {
   },
 }
 
-async function connect(mode: string, bash = false) {
+async function connect(mode: string) {
   let state = graph
-  const desktop = vi.fn(async ({ action, endpoint }: JsonObject) => {
+  const desktop = vi.fn(async ({ action }: JsonObject) => {
     expect(action).toBe('action_catalog')
     return describeDesktopActions({
       ...state,
-      endpoint: endpoint as State['endpoint'],
     })
   })
-  const backend = new Backend('', [])
+  const transport = vi.fn()
+  const backend = new Backend('', [], undefined, transport)
   const discover = vi.spyOn(backend, 'describe').mockResolvedValue({
-    header: { id: 'test', operations, configuration: {} },
+    header: {
+      id: 'test',
+      operations,
+      features: ['import_workflow_bash'],
+      configuration: { privateValue: 'never include this' },
+      configuration_schema: {
+        properties: { Example: { description: 'An example section' } },
+      },
+    },
     registry: {},
     digests: { configuration_digest: 'settings', registry_digest: 'nodes' },
   })
-  const context = async () => ({})
-  const extra = bash ? registerOrchestratorBash : undefined
-  const server =
-    mode === 'administration'
-      ? createAdministrationServer(
-          backend,
-          undefined,
-          undefined,
-          undefined,
-          extra
-        )
-      : mode === 'desktop administration'
-        ? createAdministrationServer(
-            backend,
-            undefined,
-            context,
-            desktop,
-            extra
-          )
-        : createWorkflowServer(
-            backend,
-            mode === 'standalone' ? undefined : desktop,
-            mode === 'assistant' ? context : undefined
-          )
+  const server = createWorkflowServer(
+    backend,
+    mode === 'standalone' ? undefined : desktop
+  )
   const client = new Client({ name: 'catalog-test', version: '1' })
   const [local, remote] = InMemoryTransport.createLinkedPair()
   await server.connect(remote)
@@ -111,21 +97,15 @@ async function connect(mode: string, bash = false) {
     if (!('text' in resource)) throw new Error('Expected catalog JSON')
     return actionCatalogSchema.parse(JSON.parse(resource.text))
   }
-  return { read, byName, discover, client, backend }
+  return { read, byName, discover, client, backend, transport }
 }
 
-it.each([
-  'standalone',
-  'desktop',
-  'assistant',
-  'administration',
-  'desktop administration',
-])(
+it.each(['standalone', 'desktop'])(
   'covers exactly the tools registered for %s across editor states',
   async (mode) => {
     const { read, byName, discover } = await connect(mode)
     const covered = new Set<string>()
-    const external = mode === 'standalone' || mode === 'administration'
+    const external = mode === 'standalone'
     for (const state of external ? [graph] : [graph, page, editor]) {
       const { coverage, actions } = await read(state)
       expect(coverage).toBe('complete')
@@ -209,26 +189,31 @@ it('changes prerequisites and available tools as the editor changes', async () =
 })
 
 it('restricts operation choices and configuration writes to the selected backend', async () => {
-  const { read } = await connect('assistant')
+  const { read } = await connect('desktop')
   const { actions } = await read({
     ...graph,
     operations: ['describe', 'status', 'pause'],
+    features: [],
   })
   expect(
     actions.find(({ tool }) => tool === 'control_workflow_run')?.operations
   ).toEqual(['pause'])
   const names = actions.map(({ tool }) => tool)
   for (const name of [
+    'discover_nodes',
+    'inspect_discovered_nodes',
+    'import_workflow_bash',
+    'export_run_bash',
     'query_execution_service',
     'write_execution_service',
     'preview_workflow_artifact',
     'submit_workflow',
-    'register_executable',
+    'add_configuration_entry',
   ])
     expect(names).not.toContain(name)
   const restricted = await read({ ...graph, canConfigure: false })
   expect(
-    restricted.actions.some(({ tool }) => tool === 'register_executable')
+    restricted.actions.some(({ tool }) => tool === 'add_configuration_entry')
   ).toBe(false)
   const offline = await read({ ...graph, operations: undefined })
   expect(
@@ -239,29 +224,10 @@ it('restricts operation choices and configuration writes to the selected backend
   )
 })
 
-it.each([
-  'standalone',
-  'desktop',
-  'assistant',
-  'administration',
-  'desktop administration',
-])(
-  'keeps orchestrator Bash translation off the generic %s endpoint',
+it.each(['standalone', 'desktop'])(
+  'checks advertised Bash support on the unified %s server',
   async (mode) => {
-    const { byName, read } = await connect(mode)
-    for (const { tool } of (await read()).actions)
-      expect(tool).not.toMatch(/_bash$/)
-    expect([...byName.keys()].some((n) => n.endsWith('_bash'))).toBe(false)
-  }
-)
-
-it.each(['administration', 'desktop administration'])(
-  'publishes the Python companion tools on %s and rejects shell expressions before discovery',
-  async (mode) => {
-    const { byName, read, client, discover, backend } = await connect(
-      mode,
-      true
-    )
+    const { byName, read, client, discover, backend } = await connect(mode)
     const result = await client.callTool({
       name: 'import_workflow_bash',
       arguments: { script: 'cp "$(date)" out' },
@@ -269,6 +235,7 @@ it.each(['administration', 'desktop administration'])(
     expect(result.structuredContent).toMatchObject({
       error: { code: 'unsupported_bash' },
     })
+    expect(discover).not.toHaveBeenCalled()
     const script =
       "ssh hostname 'cd /work && /path/to/executable --option arg1 arg2 --option 3'"
     const draft = await client.callTool({
@@ -277,6 +244,25 @@ it.each(['administration', 'desktop administration'])(
     })
     expect(draft.isError).toBeFalsy()
     expect(discover).not.toHaveBeenCalled()
+    expect(draft.structuredContent).toMatchObject({
+      edits: [
+        { path: ['Hosts', 'hostname'] },
+        { path: ['Executables', 'executable'] },
+      ],
+    })
+    discover.mockResolvedValueOnce({
+      header: { id: 'other', operations: ['describe'] },
+      registry: {},
+      digests: { configuration_digest: '', registry_digest: 'registry' },
+    })
+    const unsupported = await client.callTool({
+      name: 'import_workflow_bash',
+      arguments: { script: 'sort input' },
+    })
+    expect(unsupported.structuredContent).toMatchObject({
+      error: { code: 'unsupported_operation' },
+    })
+    expect(discover).toHaveBeenCalledWith(true)
     const run_id = 'run-' + 'a'.repeat(32)
     const recording = { run_id, script: 'echo recorded' }
     const call = vi.spyOn(backend, 'call').mockResolvedValue({
@@ -299,3 +285,31 @@ it.each(['administration', 'desktop administration'])(
     }
   }
 )
+
+it('rejects configuration checks before exchange if a service lacks configure_validation', async () => {
+  const { client, transport } = await connect('standalone')
+  const reply = await client.callTool({
+    name: 'check_backend_configuration',
+    arguments: { configuration: {}, validate_only: true },
+  })
+  expect(reply.structuredContent).toMatchObject({
+    error: { code: 'unsupported_operation' },
+  })
+  expect(transport).not.toHaveBeenCalled()
+})
+
+it('publishes the selected backend guide without profile values', async () => {
+  const { client } = await connect('standalone')
+  const description = await client.callTool({
+    name: 'describe_backend_configuration',
+    arguments: {},
+  })
+  const uri = (description.structuredContent as JsonObject)
+    .backend_documentation
+  expect(uri).toBe('dealiix://backend/documentation')
+  const { contents } = await client.readResource({ uri: String(uri) })
+  expect(contents[0]).toMatchObject({
+    text: expect.stringContaining('An example section'),
+  })
+  expect(JSON.stringify(contents)).not.toContain('never include this')
+})

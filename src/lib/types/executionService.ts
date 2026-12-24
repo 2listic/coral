@@ -165,6 +165,18 @@ export type RunStatus = {
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
   | {
+      operation: 'discover_nodes'
+      scope?: string
+      query?: string
+      configuration_digest: string
+    }
+  | {
+      operation: 'inspect_discovered_nodes'
+      scope: string
+      candidate_ids: string[]
+      configuration_digest: string
+    }
+  | {
       operation: 'resolve_files'
       target_type: string
       configuration_digest: string
@@ -262,6 +274,16 @@ export type ExecutionResults = {
   list_workflows: { entries: WorkflowEntry[] }
   read_workflow: WorkflowEntry & { network: WireWorkflow }
   write_workflow: WorkflowEntry
+  discover_nodes: {
+    scope: string
+    scopes: string[]
+    candidates: { id: string; label: string; description?: string }[]
+    truncated?: boolean
+  }
+  inspect_discovered_nodes: {
+    configuration: ParameterTree
+    instructions: string
+  }
   resolve_files: ResolvedFiles
   read_parameters: ParameterRevision & { parameters: ParameterTree }
   write_parameters: ParameterRevision

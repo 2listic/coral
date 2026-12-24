@@ -9,9 +9,8 @@ import { connect, localPort } from './desktopMcp'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-test('frontend settings start, expose, restore and stop desktop MCP servers', async ({}, info) => {
+test('one MCP endpoint starts by default, serves graph and backend tools and remembers opt-out', async ({}, info) => {
   const backend = info.outputPath('backend.cjs')
-  const companion = info.outputPath('backend-mcp.cjs')
   const profile = info.outputPath('backend-profile.json')
   const userData = info.outputPath('userdata')
   const workflowDirectory = info.outputPath('workflows')
@@ -38,23 +37,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       },
     })
   )
-  await writeFile(backend + '.mcp.json', '{"kind":"configuration-admin"}')
-  await writeFile(
-    companion,
-    `
-    const { createInterface } = require('node:readline')
-    createInterface({ input: process.stdin }).on('line', line => {
-      const { id, method } = JSON.parse(line)
-      if (id === undefined) return
-      const result = {
-        initialize: { protocolVersion: '2025-11-25', serverInfo: { name: 'backend-fixture', version: '1' }, capabilities: { tools: {} } },
-        'tools/list': { tools: [{ name: 'profile', inputSchema: { type: 'object' } }] },
-        'tools/call': { content: [{ type: 'text', text: process.env.CORAL_BACKEND_COMMAND }] }
-      }[method]
-      console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(result ? { result } : { error: { code: -32601, message: 'Unknown method' } }) }))
-    })
-  `
-  )
+  // Legacy companion descriptors must not be loaded.
+  await writeFile(backend + '.mcp.json', 'invalid')
   const launch = () =>
     electron.launch({
       args: [process.cwd(), '--no-sandbox'],
@@ -89,24 +73,19 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       }
     )
     await expect(
-      settings.getByRole('checkbox', { name: 'Enable MCP servers' })
-    ).not.toBeChecked()
-    await settings
-      .getByRole('checkbox', { name: 'Enable MCP servers' })
-      .press('Space')
+      settings.getByRole('checkbox', { name: 'Enable MCP' })
+    ).toBeChecked()
     await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
     await settings
       .getByLabel('Workflow directory', { exact: true })
       .fill(workflowDirectory)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(
-      settings.getByText('Platform MCP', { exact: false })
+      settings.getByText(url + '/mcp', { exact: true })
     ).toBeVisible()
     await expect(
-      settings
-        .getByText('Backend MCP', { exact: false })
-        .filter({ hasText: '/backend/mcp' })
-    ).toBeVisible()
+      settings.getByRole('textbox', { name: 'Backend MCP command' })
+    ).toHaveCount(0)
 
     await app.evaluate(({ clipboard }) => {
       clipboard.writeText = (text) => {
@@ -135,17 +114,21 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
     const token = (await readFile(join(userData, 'mcp-token'), 'utf8')).trim()
     expect(copied.includes('Bearer ' + token)).toBe(true)
     expect(copied).toContain('[mcp_servers.dealiix-workflow]')
-    expect(copied.match(/tool_timeout_sec = 240/g)).toHaveLength(2)
-    expect(copied).toContain('[mcp_servers.dealiix-backend]')
+    expect(copied.match(/tool_timeout_sec = 240/g)).toHaveLength(1)
+    expect(copied).not.toContain('[mcp_servers.dealiix-backend]')
     expect((await fetch(url + '/mcp')).status).toBe(401)
     const platform = await connect(url + '/mcp', token)
-    const admin = await connect(url + '/backend/mcp', token)
     try {
       expect(
         (await platform.listTools()).tools.map((tool) => tool.name)
       ).toContain('get_active_workflow')
-      expect((await admin.listTools()).tools.map((tool) => tool.name)).toEqual(
-        expect.arrayContaining(['register_executable', 'update_executable'])
+      expect(
+        (await platform.listTools()).tools.map((tool) => tool.name)
+      ).toEqual(
+        expect.arrayContaining([
+          'add_configuration_entry',
+          'replace_configuration_entry',
+        ])
       )
       const result = await platform.callTool({
         name: 'describe_service',
@@ -153,8 +136,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       })
       expect(result.structuredContent?.id).toBe('mock')
       const readSettings = () =>
-        admin.callTool({
-          name: 'describe_service',
+        platform.callTool({
+          name: 'describe_backend_configuration',
           arguments: { configuration_path: [] },
         })
       const initialSettings = (await readSettings()).structuredContent
@@ -164,25 +147,57 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         using_configuration_file: true,
         save_required: false,
       })
-      const reply = await admin.readResource({ uri: actionCatalogUri })
+      const reply = await platform.readResource({ uri: actionCatalogUri })
       const resource = reply.contents[0]
-      if (!('text' in resource)) throw new Error('Expected the admin catalog')
-      const adminCatalog = actionCatalogSchema.parse(JSON.parse(resource.text))
-      expect(adminCatalog.coverage).toBe('complete')
-      expect(adminCatalog.actions.map(({ tool }) => tool)).not.toContain(
+      if (!('text' in resource)) throw new Error('Expected the unified catalog')
+      const catalog = actionCatalogSchema.parse(JSON.parse(resource.text))
+      expect(catalog.coverage).toBe('complete')
+      expect(catalog.actions.map(({ tool }) => tool)).toContain(
         'get_active_workflow'
       )
       expect(
-        adminCatalog.actions.find(({ tool }) => tool === 'register_executable')
+        catalog.actions.find(({ tool }) => tool === 'add_configuration_entry')
           ?.prerequisites
       ).toEqual(
         ['configuration_digest', 'configuration_revision'].map((argument) => ({
           argument,
-          from: { tool: 'describe_service', path: [argument] },
+          from: { tool: 'describe_backend_configuration', path: [argument] },
         }))
       )
-      const registration = await admin.callTool({
-        name: 'register_executable',
+      const digest = initialSettings?.configuration_digest
+      const discovered = await platform.callTool({
+        name: 'discover_nodes',
+        arguments: { query: 'gain', configuration_digest: digest },
+      })
+      expect(discovered.structuredContent?.scope).toBe('math')
+      const candidateDraft = await platform.callTool({
+        name: 'inspect_discovered_nodes',
+        arguments: {
+          configuration_digest: digest,
+          scope: 'math',
+          candidate_ids: ['f17'],
+        },
+      })
+      expect(candidateDraft.structuredContent?.configuration).toMatchObject({
+        Functions: { Gain: { value: 'math::gain' } },
+      })
+      const check = await platform.callTool({
+        name: 'check_backend_configuration',
+        arguments: {
+          configuration: candidateDraft.structuredContent?.configuration,
+          configuration_digest: digest,
+          validate_only: true,
+        },
+      })
+      expect(check.structuredContent).toMatchObject({
+        valid: true,
+        problems: [],
+      })
+      expect(
+        (await readSettings()).structuredContent?.configuration_digest
+      ).toBe(digest)
+      const registration = await platform.callTool({
+        name: 'add_configuration_entry',
         arguments: {
           section_path: [],
           entry: 'Desktop registration',
@@ -205,8 +220,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         result.structuredContent?.configuration_digest
       )
       const afterRegistration = (await readSettings()).structuredContent
-      const staleSession = await admin.callTool({
-        name: 'update_executable',
+      const staleSession = await platform.callTool({
+        name: 'replace_configuration_entry',
         arguments: {
           section_path: [],
           entry: 'Desktop registration',
@@ -232,8 +247,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         configuration_digest: refreshed.structuredContent?.configuration_digest,
         configuration_revision: afterRegistration?.configuration_revision,
       }
-      const stale = await admin.callTool({
-        name: 'update_executable',
+      const stale = await platform.callTool({
+        name: 'replace_configuration_entry',
         arguments: {
           ...update,
           configuration_digest: result.structuredContent?.configuration_digest,
@@ -242,15 +257,15 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       expect(stale.structuredContent?.error).toMatchObject({
         code: 'stale_configuration',
       })
-      const missing = await admin.callTool({
-        name: 'update_executable',
+      const missing = await platform.callTool({
+        name: 'replace_configuration_entry',
         arguments: { ...update, entry: 'Missing registration' },
       })
       expect(missing.structuredContent?.error).toMatchObject({
         code: 'configuration_entry_not_found',
       })
-      const saved = await admin.callTool({
-        name: 'update_executable',
+      const saved = await platform.callTool({
+        name: 'replace_configuration_entry',
         arguments: update,
       })
       expect(saved.structuredContent?.result).toMatchObject({
@@ -260,8 +275,8 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         updated_types: [],
         removed_types: [],
       })
-      const configuration = await admin.callTool({
-        name: 'describe_service',
+      const configuration = await platform.callTool({
+        name: 'describe_backend_configuration',
         arguments: { configuration_path: [] },
       })
       expect(configuration.structuredContent?.configuration).toMatchObject({
@@ -777,7 +792,7 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
       })
       await expect(page.locator('.svelte-flow__edge')).toHaveCount(0)
     } finally {
-      await Promise.all([platform.close(), admin.close()])
+      await platform.close()
     }
 
     await app.close()
@@ -786,70 +801,9 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
     await expect(
       settings.getByText(url + '/mcp', { exact: true })
     ).toBeVisible()
-    await expect(
-      settings.getByText(url + '/backend/mcp', { exact: true })
-    ).toBeVisible()
     expect(
       (await readFile(join(userData, 'mcp-token'), 'utf8')).trim() === token
     ).toBe(true)
-    await settings
-      .getByRole('textbox', { name: 'Backend MCP command' })
-      .fill(JSON.stringify([process.execPath, companion]))
-    await settings.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect
-      .poll(async () => {
-        let current: Client | undefined
-        try {
-          current = await connect(url + '/backend/mcp', token)
-          return (await current.listTools()).tools[0]?.name
-        } catch {
-          // The old companion can close between connecting and listing tools.
-          return ''
-        } finally {
-          await current?.close().catch(() => undefined)
-        }
-      })
-      .toBe('profile')
-    const native = await connect(url + '/backend/mcp', token)
-    try {
-      const answer = await native.callTool({ name: 'profile', arguments: {} })
-      expect(answer.content).toEqual([
-        { type: 'text', text: JSON.stringify([process.execPath, backend]) },
-      ])
-    } finally {
-      await native.close()
-    }
-
-    await settings
-      .getByRole('textbox', { name: 'Backend MCP command' })
-      .fill('')
-    await settings
-      .getByRole('textbox', { name: 'Backend command', exact: true })
-      .fill(
-        JSON.stringify([
-          process.execPath,
-          join(process.cwd(), 'test_files/protocol-mock/backend.cjs'),
-        ])
-      )
-    await settings.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(
-      settings.getByText('The selected backend has no MCP descriptor.')
-    ).toBeVisible()
-    await expect(
-      settings.getByText(url + '/mcp', { exact: true })
-    ).toBeVisible()
-
-    const automatic = settings.getByRole('checkbox', {
-      name: 'Start backend MCP automatically',
-    })
-    await expect(automatic).toBeEnabled()
-    await expect(automatic).toBeChecked()
-    await automatic.press('Space')
-    await expect(automatic).not.toBeChecked()
-    await settings.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(
-      settings.getByText(url + '/backend/mcp', { exact: true })
-    ).toBeHidden()
     expect(
       (
         await fetch(url + '/backend/mcp', {
@@ -859,7 +813,7 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
     ).toBe(404)
 
     const enabled = settings.getByRole('checkbox', {
-      name: 'Enable MCP servers',
+      name: 'Enable MCP',
     })
     await expect(enabled).toBeEnabled()
     await expect(enabled).toBeChecked()
@@ -876,6 +830,39 @@ test('frontend settings start, expose, restore and stop desktop MCP servers', as
         return response === null
       })
       .toBe(true)
+    await app.close()
+    const file = join(userData, 'frontend.config.json')
+    const legacy = JSON.parse(await readFile(file, 'utf8'))
+    legacy['Enable MCP servers'] = legacy['Enable MCP']
+    delete legacy['Enable MCP']
+    legacy['Backend MCP command'] = {
+      ...legacy['Backend command'],
+      value: 'invalid ignored command',
+    }
+    await writeFile(file, JSON.stringify(legacy))
+    app = await launch()
+    settings = await openSettings()
+    await expect(
+      settings.getByRole('checkbox', { name: 'Enable MCP' })
+    ).not.toBeChecked()
+    await expect(
+      settings.getByRole('button', { name: 'Copy Codex configuration' })
+    ).toBeHidden()
+    for (const key of ['Enable MCP servers', 'Enable MCP']) {
+      await app.close()
+      const invalid = { ...legacy, [key]: legacy['Enable MCP servers'] }
+      if (key === 'Enable MCP') delete invalid['Enable MCP servers']
+      invalid['Project server URL'].value = 'invalid'
+      await writeFile(file, JSON.stringify(invalid))
+      app = await launch()
+      settings = await openSettings()
+      await expect(
+        settings.getByRole('checkbox', { name: 'Enable MCP' })
+      ).not.toBeChecked()
+      await expect(
+        settings.getByRole('button', { name: 'Copy Codex configuration' })
+      ).toBeHidden()
+    }
   } finally {
     await app.close()
   }

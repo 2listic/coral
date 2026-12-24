@@ -20,6 +20,9 @@ import {
 
 const operations = new Set([
   'describe',
+  'discover_nodes',
+  'inspect_discovered_nodes',
+  'configure',
   'validate',
   'submit',
   'status',
@@ -290,9 +293,11 @@ export function serveWorkflowDesktop(
         command?.action === 'configuration_context' ||
         (command?.action === 'exchange' &&
           operations.has(command.request?.operation) &&
-          (command.configuration_revision === undefined ||
-            (command.request?.operation === 'configure' &&
-              typeof command.configuration_revision === 'string')))
+          (command.request.operation === 'configure'
+            ? typeof command.configuration_revision === 'string' ||
+              (command.request.validate_only === true &&
+                command.configuration_revision === undefined)
+            : command.configuration_revision === undefined))
       if (!valid)
         return error('invalid_request', 'Unsupported desktop session request')
       void dispatch(command).then(send, () =>

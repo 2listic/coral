@@ -62,7 +62,7 @@ const client = new Client({ name: 'coral-bash-demo', version: '1' })
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [
-    join(root, 'dist-electron/tools/workflow-mcp/orchestrator-admin.mjs'),
+    join(root, 'dist-electron/tools/workflow-mcp/server.mjs'),
     '--backend',
     python,
     '--backend-arg',
