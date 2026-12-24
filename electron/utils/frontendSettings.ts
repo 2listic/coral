@@ -119,6 +119,17 @@ export function registerFrontendSettings(
       throw new Error(
         `Invalid frontend settings: ${ajv.errorsText(valid.errors)}`
       )
+    // The unified endpoint grants configuration access. Never infer consent
+    // from either switch used by the retired two-server setup.
+    for (const key of [
+      'Enable MCP servers',
+      'Start backend MCP automatically',
+      'Backend MCP command',
+    ])
+      if (Object.hasOwn(document, key))
+        throw new Error(
+          `Unsupported setting "${key}". Remove the old MCP settings and set "Enable MCP" explicitly.`
+        )
     const conflict = shortcutConflict(readShortcuts(document))
     if (conflict) throw new Error(conflict)
     for (const name of ['VTK visualizer URL', 'Project server URL'] as const) {
@@ -199,6 +210,14 @@ export function registerFrontendSettings(
     connection,
     warning,
   })
+  // The new-install default must not re-enable a disabled listener on import.
+  const completePreferences = (
+    document: FrontendPreferences
+  ): FrontendPreferences => ({
+    ...defaults,
+    'Enable MCP': preferences['Enable MCP'],
+    ...document,
+  })
   const save = async (
     input: unknown,
     selected?: BackendConnection
@@ -225,7 +244,7 @@ export function registerFrontendSettings(
           choice: connection,
           launch: connection.kind === 'command' ? command : active,
         }
-    const updated = { ...defaults, ...(document as FrontendPreferences) }
+    const updated = completePreferences(document as FrontendPreferences)
     const backendChanged =
       choice.kind !== connection.kind ||
       JSON.stringify(launch) !== JSON.stringify(active)
@@ -265,7 +284,7 @@ export function registerFrontendSettings(
     const document = migrateNotificationDurations(selected.document)
     if (valid(document)) {
       validate(document)
-      return { scope: 'frontend', parameters: { ...defaults, ...document } }
+      return { scope: 'frontend', parameters: completePreferences(document) }
     }
     return { scope: 'backend', ...service.importSettings(selected.document) }
   })
@@ -278,7 +297,7 @@ export function registerFrontendSettings(
     if (!selected) return null
     const document = migrateNotificationDurations(selected.document)
     validate(document)
-    return { ...defaults, ...(document as FrontendPreferences) }
+    return completePreferences(document as FrontendPreferences)
   })
   ipcMain.handle(
     'frontend-settings:save',

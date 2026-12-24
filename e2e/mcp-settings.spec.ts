@@ -9,6 +9,18 @@ import { connect, localPort } from './desktopMcp'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+async function expectListenerOff(port: number) {
+  await expect
+    .poll(async () => {
+      const response = await fetch(`http://127.0.0.1:${port}/mcp`).catch(
+        () => null
+      )
+      await response?.body?.cancel()
+      return response === null
+    })
+    .toBe(true)
+}
+
 test('one MCP endpoint starts by default, serves graph and backend tools and remembers opt-out', async ({}, info) => {
   const backend = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend-profile.json')
@@ -844,47 +856,140 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     await expect(
       settings.getByRole('button', { name: 'Copy Codex configuration' })
     ).toBeHidden()
-    await expect
-      .poll(async () => {
-        const response = await fetch(url + '/mcp').catch(() => null)
-        await response?.body?.cancel()
-        return response === null
-      })
-      .toBe(true)
-    await app.close()
+    await expectListenerOff(port)
     const file = join(userData, 'frontend.config.json')
-    const legacy = JSON.parse(await readFile(file, 'utf8'))
-    legacy['Enable MCP servers'] = legacy['Enable MCP']
-    delete legacy['Enable MCP']
-    legacy['Backend MCP command'] = {
-      ...legacy['Backend command'],
-      value: 'invalid ignored command',
-    }
-    await writeFile(file, JSON.stringify(legacy))
-    app = await launch()
-    settings = await openSettings()
-    await expect(
-      settings.getByRole('checkbox', { name: 'Enable MCP' })
-    ).not.toBeChecked()
-    await expect(
-      settings.getByRole('button', { name: 'Copy Codex configuration' })
-    ).toBeHidden()
-    for (const key of ['Enable MCP servers', 'Enable MCP']) {
+    const saved = JSON.parse(await readFile(file, 'utf8'))
+    const { 'Enable MCP': disabled, ...other } = saved
+    const enabledFlag = { ...disabled, value: 'true' }
+    for (const invalid of [
+      { ...other, 'Enable MCP servers': disabled },
+      {
+        ...other,
+        'Enable MCP servers': enabledFlag,
+        'Start backend MCP automatically': disabled,
+      },
+      { ...other, 'Start backend MCP automatically': disabled },
+      {
+        ...saved,
+        'Enable MCP': enabledFlag,
+        'Backend MCP command': saved['Backend command'],
+      },
+      {
+        ...saved,
+        'Project server URL': {
+          ...saved['Project server URL'],
+          value: 'invalid',
+        },
+      },
+    ]) {
       await app.close()
-      const invalid = { ...legacy, [key]: legacy['Enable MCP servers'] }
-      if (key === 'Enable MCP') delete invalid['Enable MCP servers']
-      invalid['Project server URL'].value = 'invalid'
       await writeFile(file, JSON.stringify(invalid))
       app = await launch()
       settings = await openSettings()
+      const current = await (
+        await app.firstWindow()
+      ).evaluate(() => window.electron.frontendSettings.get())
+      expect(current.warning).toContain('Could not load frontend.config.json')
       await expect(
         settings.getByRole('checkbox', { name: 'Enable MCP' })
       ).not.toBeChecked()
       await expect(
         settings.getByRole('button', { name: 'Copy Codex configuration' })
       ).toBeHidden()
+      await expectListenerOff(port)
+      expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(invalid)
     }
   } finally {
     await app.close()
   }
 })
+
+for (const fromMenu of [true, false]) {
+  const entry = fromMenu ? 'Settings menu' : 'Frontend Settings dialog'
+  test(`${entry} preserves MCP opt-out on import unless explicitly enabled`, async ({}, info) => {
+    const userData = info.outputPath('userdata')
+    const imported = info.outputPath('import.json')
+    const saved = join(userData, 'frontend.config.json')
+    const port = await localPort()
+    const field = (value: string, pattern = '[Anything]') => ({
+      value,
+      default_value: value,
+      documentation: '',
+      pattern,
+      pattern_description: pattern,
+    })
+    const profile = {
+      'Backend command': field(''),
+      'Backend configuration file': field(''),
+      'VTK visualizer URL': field(''),
+      'Project server URL': field(''),
+      'MCP port': field(String(port)),
+      Theme: field('light', '[Selection auto|light|dark ]'),
+    }
+    await mkdir(userData, { recursive: true })
+    await writeFile(
+      saved,
+      JSON.stringify({ ...profile, 'Enable MCP': field('false', '[Bool]') })
+    )
+    const app = await electron.launch({
+      args: [process.cwd(), '--no-sandbox'],
+      env: { ...process.env, E2E_TEST: '1', ELECTRON_USERDATA: userData },
+    })
+    try {
+      await app.evaluate(({ dialog }, path) => {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [path],
+        })
+      }, imported)
+      const page = await app.firstWindow()
+      const settings = page.locator('#frontend-settings-modal')
+      for (const enabled of [false, true]) {
+        const theme = enabled ? 'light' : 'dark'
+        await writeFile(
+          imported,
+          JSON.stringify({
+            ...profile,
+            Theme: { ...profile.Theme, value: theme },
+            ...(enabled && { 'Enable MCP': field('true', '[Bool]') }),
+          })
+        )
+        await page.getByTitle('Settings', { exact: true }).click()
+        await page
+          .getByRole('menu')
+          .getByRole('button', {
+            name: fromMenu ? 'Import settings from file' : 'Frontend Settings',
+            exact: true,
+          })
+          .click()
+        if (!fromMenu)
+          await settings
+            .getByRole('button', { name: 'Import from file', exact: true })
+            .click()
+        await expect(
+          settings.getByRole('combobox', { name: 'Theme' })
+        ).toHaveValue(theme)
+        await expect(
+          settings.getByRole('checkbox', { name: 'Enable MCP' })
+        ).toBeChecked({ checked: enabled })
+        await expectListenerOff(port)
+        await settings
+          .getByRole('button', { name: 'Save', exact: true })
+          .click()
+        if (enabled)
+          await expect(
+            settings.getByRole('button', { name: 'Copy Codex configuration' })
+          ).toBeVisible()
+        else await expect(settings).toBeHidden()
+        expect(
+          JSON.parse(await readFile(saved, 'utf8'))['Enable MCP'].value
+        ).toBe(String(enabled))
+        if (enabled)
+          expect((await fetch(`http://127.0.0.1:${port}/mcp`)).status).toBe(401)
+        else await expectListenerOff(port)
+      }
+    } finally {
+      await app.close()
+    }
+  })
+}

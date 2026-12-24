@@ -159,7 +159,9 @@ Open **Settings → Frontend Settings**. **Enable MCP** defaults to on. The desk
 
 The listener reads `mcp-token` from Electron’s user data directory on each start. On macOS and Linux, the file must belong to your account and have no group or other permissions. If a token was exposed, close Coral, remove the old token file, restart Coral and copy the new client configuration. A symbolic link or invalid token keeps the listener off.
 
-Select another backend in the editor and read `describe_service` and `coral://actions/v1` again on the same connection. No MCP command, descriptor or restart is required. Clear **Enable MCP** and save to stop the HTTP listener. Coral preserves an explicit opt-out from **Enable MCP servers**. If the saved settings cannot be loaded, the listener stays off until you correct and save the settings.
+Select another backend in the editor and read `describe_service` and `coral://actions/v1` again on the same connection. No MCP command, descriptor or restart is required. Clear **Enable MCP** and save to stop the HTTP listener. Importing a file that omits **Enable MCP** keeps the saved choice. An explicit value takes effect when you save.
+
+Coral rejects files containing **Enable MCP servers**, **Start backend MCP automatically** or **Backend MCP command**. The unified endpoint also allows changes to backend settings. Remove all three obsolete keys and choose **Enable MCP** explicitly. If startup cannot load the saved settings, the listener stays off and the original file remains untouched until you save.
 
 The built-in Pi assistant uses the server in process with a restricted set of tools. For an explicit desktop socket, launch Electron with `DEALIIX_MCP_SOCKET` set and pass that path to `server.mjs --desktop-socket PATH`. Both paths work independently of the HTTP listener.
 
@@ -220,7 +222,7 @@ For a single direct write, use `add_configuration_entry` or `replace_configurati
 - Use `describe_backend_configuration` for the old administration server's `describe_service` configuration reads. Use `add_configuration_entry` and `replace_configuration_entry` in place of `register_executable` and `update_executable`.
 - Replace `discover_executables` and `inspect_executable` with the [optional v1 discovery operations](../../schemas/workflow-contract-v1.md#discover-nodes-to-add-to-a-backend). MCP no longer probes the client's PATH or executes a candidate's help command. Backends provide the scope, candidates and registration instructions.
 - Read `dealiix://backend/documentation` for a guide built from the current backend's operations, features and configuration schema annotations. Supply `--backend-docs FILE` to the standalone server for a full local Markdown guide. Desktop clients previously reading a README through a descriptor now receive the generated guide.
-- Coral ignores legacy `*.mcp.json` files and backend MCP commands. Connect third-party stdio servers directly in the MCP client if you need their custom tools, resources or prompts. The Coral endpoint exposes supported v1 capabilities. A new arbitrary operation name in `describe` alone supplies no tool schema or implementation.
+- Coral ignores legacy `*.mcp.json` files. Remove backend MCP commands from desktop settings. Connect third-party stdio servers directly in the MCP client if you need their custom tools, resources or prompts. The Coral endpoint exposes supported v1 capabilities. A new arbitrary operation name in `describe` alone supplies no tool schema or implementation.
 
 ## Reproduce the mesh preflight
 
