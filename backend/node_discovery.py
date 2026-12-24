@@ -96,7 +96,7 @@ def node_discovery(config, request):
         used.add(name)
         draft["Executables"][name] = compile_tree({
             "target": scope, "binary": path, "node_id": name,
-            "instance_argv": True, "instance_file_ports": True,
+            "argv": {}, "instance_file_ports": True,
         })
         additions.append(name)
     configuration(draft)
@@ -104,7 +104,7 @@ def node_discovery(config, request):
         "configuration": draft,
         "instructions": (
             f"Review {', '.join(additions)} under Executables and the directories for {scope} under Hosts. "
-            "Choose arguments and file ports for each instance. Apply the profile to publish the nodes."
+            "Set fixed arguments under argv and review the file ports. Apply the profile to publish the nodes."
         ),
     }
 
