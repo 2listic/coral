@@ -15,7 +15,7 @@ import { protocolErrors } from '../testing/protocolSchemas'
 import type { SavedWorkflow } from '../types/executionService'
 import type { StandardNodeDefinition } from '../types/nodeTypes'
 import { browserMock } from './browserMock'
-import type { BrowserMockExample } from './browserMockExamples'
+import type { BrowserMockExample } from './browserMockLabels'
 
 async function fixture(name: BrowserMockExample) {
   const { exchange, example } = browserMock(name)

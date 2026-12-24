@@ -8,10 +8,8 @@ import type {
   SavedWorkflow,
   WorkflowDocument,
 } from '../types/executionService'
-import {
-  browserMockFixture,
-  type BrowserMockExample,
-} from './browserMockExamples'
+import { browserMockFixture } from './browserMockExamples'
+import type { BrowserMockExample } from './browserMockLabels'
 import type { BrowserExchange } from './browserTransport'
 import mapUrl from './board-a/map.png?inline'
 import profile from './board-a/profile.csv?raw'

@@ -19,7 +19,7 @@
   import { workflowService } from '../stores/workflowService.svelte'
   import type { Network } from '../types/nodeTypes'
   import type { browserMock } from '../demo/browserMock'
-  import { type BrowserMockExample } from '../demo/browserMockExamples'
+  import type { BrowserMockExample } from '../demo/browserMockLabels'
   import {
     defaultLocalPythonPort,
     isLocalPythonPort,

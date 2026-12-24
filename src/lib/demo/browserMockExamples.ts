@@ -3,12 +3,10 @@ import { dashboardKey } from '../dashboard/layout'
 import type { DashboardDocument } from '../dashboard/model'
 import type { SavedWorkflow } from '../types/executionService'
 import poisson from './immersxCoupledPoisson.json'
-
 import {
   browserMockExamples,
   type BrowserMockExample,
 } from './browserMockLabels'
-export type { BrowserMockExample } from './browserMockLabels'
 
 const endpoint = (node: string, port: string) => ({ node, port })
 const edge = (
