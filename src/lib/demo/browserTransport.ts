@@ -3,6 +3,7 @@ import {
   remotePythonUrl,
   localPythonUrl,
 } from '../../../protocol/workflowHttp'
+import { httpTimeoutMs } from '../../../protocol/workflowTimeouts'
 import network from '../../../backend/examples/network.json'
 import type {
   ExecutionReply,
@@ -88,10 +89,12 @@ function pythonBackend(endpoint: string, token: string, pagesPairing = false) {
       profile ? { request, backend_profile: profile } : request,
       pagesPairing ? { targetAddressSpace: 'loopback' } : undefined
     ).catch((cause) => {
-      if (
-        pagesPairing &&
-        (cause instanceof TypeError || cause?.name === 'TimeoutError')
-      )
+      if (cause?.name === 'TimeoutError')
+        throw new DOMException(
+          `Python backend request "${request.operation}" timed out after ${httpTimeoutMs / 1000} seconds.`,
+          'TimeoutError'
+        )
+      if (pagesPairing && cause instanceof TypeError)
         throw new TypeError(
           'Could not reach Local Python. Check the connector’s port and allow loopback access in your browser’s site settings.'
         )

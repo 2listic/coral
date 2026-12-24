@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ExecutionRequest } from '../types/executionService'
-import { isPagesDemo, remotePython } from './browserTransport'
+import { httpTimeoutMs } from '../../../protocol/workflowTimeouts'
+import { isPagesDemo, localPython, remotePython } from './browserTransport'
 
 const accepts = (path: string, origin = 'https://2listic.github.io') =>
   isPagesDemo(new URL(path, origin))
@@ -28,6 +29,28 @@ it('only pairs a preview at its own Pages path', () => {
 const describe = { version: 1, operation: 'describe' } as const
 const run_id = 'run-' + '1'.repeat(32)
 const endpoint = 'https://bridge.example/exchange'
+
+it('distinguishes a Pages timeout from a loopback connection failure', async () => {
+  vi.stubEnv('VITE_CORAL_PREVIEW_PR', '377')
+  vi.stubGlobal('window', {
+    location: new URL('https://2listic.github.io/coral/pr377/demo/'),
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  )
+  const { exchange } = localPython('test-token', 8765, true)
+  await expect(exchange(describe)).rejects.toMatchObject({
+    name: 'TimeoutError',
+    message: expect.stringContaining(
+      `timed out after ${httpTimeoutMs / 1000} seconds`
+    ),
+  })
+  await expect(exchange(describe)).rejects.toThrow('allow loopback access')
+})
 
 async function requestWith(
   reply: unknown,
