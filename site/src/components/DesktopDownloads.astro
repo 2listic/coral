@@ -31,6 +31,10 @@ const packages = [
     if (!response.ok) return
     const { assets }: { assets: { name: string; state: string }[] } = await response.json()
     const files = assets.filter((asset) => asset.state === 'uploaded').map((asset) => asset.name)
+    const backend = document.querySelector<HTMLAnchorElement>('[data-backend]')
+    if (backend && files.includes('coral-backend.tar.gz')) {
+      backend.href += '/download/coral-backend.tar.gz'
+    }
     const legacy: Record<string, RegExp> = {
       'coral-linux-x64.deb': /^dealiix-platform_[\d.]+_amd64\.deb$/,
       'coral-macos-arm64.dmg': /^dealiix-platform-[\d.]+-arm64\.dmg$/,
