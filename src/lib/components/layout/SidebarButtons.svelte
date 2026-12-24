@@ -68,6 +68,7 @@
   import { WorkflowRequestError } from '../../types/executionService'
   import { chooseAction, confirmAction } from '../../stores/confirmation.svelte'
   import ExecuteIcon from '../icons/ExecuteIcon.svelte'
+  import Button from './Button.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
   import EditorActions from './EditorActions.svelte'
   import EditorBreadcrumb from './EditorBreadcrumb.svelte'
@@ -1864,9 +1865,12 @@
     <h2>Reconnect to run</h2>
     <label for="reconnect-run-id">Run ID</label>
     <input id="reconnect-run-id" bind:value={reconnectRunId} required />
-    <button type="submit" disabled={runActionPending || !reconnectRunId.trim()}>
-      Reconnect
-    </button>
+    <Button
+      type="submit"
+      variant="action"
+      size="small"
+      disabled={runActionPending || !reconnectRunId.trim()}>Reconnect</Button
+    >
   </form>
 </Modal>
 
@@ -1880,16 +1884,18 @@
         <li>
           <span>{artifact.name}</span>
           {#if label}
-            <button
+            <Button
+              size="small"
               onclick={() =>
                 accessOutput(artifact, outputsRunId, {
                   name: artifact.name,
                   ...(path ? { node_path: path } : { qualified_id: key }),
-                })}>{label}</button
+                })}>{label}</Button
             >
           {/if}
           {#if workflowService.operations.includes('artifact')}
-            <button
+            <Button
+              size="small"
               onclick={() =>
                 runAction(async () => {
                   await workflowService.downloadArtifact(
@@ -1900,7 +1906,7 @@
                     },
                     artifact.artifact_revision
                   )
-                })}>Download</button
+                })}>Download</Button
             >
           {/if}
         </li>
@@ -1909,7 +1915,9 @@
   {:else}
     <p>No outputs reported.</p>
   {/each}
-  <button onclick={() => getModal(outputsModalId)?.close()}>Close</button>
+  <Button size="small" onclick={() => getModal(outputsModalId)?.close()}
+    >Close</Button
+  >
 </Modal>
 
 <ArtifactPreview bind:this={artifactPreview} />
@@ -1941,7 +1949,7 @@
     margin-bottom: 0.6rem;
   }
 
-  .run-outputs button {
+  .run-outputs :global(button) {
     margin-inline-start: 0.5rem;
   }
 
