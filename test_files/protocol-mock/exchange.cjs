@@ -163,7 +163,7 @@ function describe(configuration) {
       }),
       configuration,
       configuration_schema: configurationSchema,
-      features: ['configure_validation'],
+      features: ['configure_validation', 'source_language:mock'],
       configuration_file: true,
     },
     ...nodes,
@@ -647,6 +647,38 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
       )
         return accessParameters(profilePath, header, request)
       switch (request.operation) {
+        case 'import_workflow_source': {
+          if (request.configuration_digest !== header.configuration_digest)
+            fail('stale_configuration', 'Refresh the mock configuration')
+          if (request.language !== undefined && request.language !== 'mock')
+            fail('unsupported_language', 'Select the mock language')
+          // One instruction per line. The mock language has no shell semantics.
+          const nodes = {}
+          const lines = request.source.trim().split(/\r?\n/)
+          if (lines.length > 256 || Object.keys(request.options ?? {}).length)
+            fail('unsupported_source', 'Use up to 256 value instructions without options')
+          for (const [index, line] of lines.entries()) {
+            const match = /^value\s+(-?[0-9]+|@[0-9]+)$/.exec(line.trim())
+            const word = match?.[1]
+            const raw = word?.startsWith('@') ? request.arguments?.[Number(word.slice(1))] : word
+            if (!/^-?[0-9]+$/.test(raw) || Number(raw) < -2147483648 || Number(raw) > 2147483647)
+              fail('unsupported_source', 'Expected value INTEGER or value @INDEX')
+            nodes[index] = {
+              kind: 'registered', id: String(index), type: 'int', value: Number(raw),
+              position: { x: 0, y: index * 160 },
+            }
+          }
+          const { inputs, outputs } = publicRegistry(registry).int
+          return {
+            configuration_digest: header.configuration_digest,
+            registry_digest: header.registry_digest,
+            document: {
+              version: 1, registry: 'mock',
+              registries: { mock: { int: { inputs, outputs } } },
+              workflow: { nodes, edges: {} },
+            },
+          }
+        }
         case 'discover_nodes':
         case 'inspect_discovered_nodes': {
           if (request.configuration_digest !== header.configuration_digest)

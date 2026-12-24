@@ -9,6 +9,13 @@ those controls like any other declared parameter.
 
 Saved workflows, execution requests, replies and registry progress messages carry the JSON number `1` in `version`. Backend and plugin versions in identity records are implementation-defined strings.
 
+The frontend and MCP are editors and protocol clients. For execution, they
+send requests to the selected backend and report its replies. Only that
+backend resolves programs or functions, chooses hosts, and runs commands.
+An unsupported operation or failed exchange never authorizes a client-side
+fallback. The same workflow can resolve differently with another backend
+configuration or environment.
+
 ## Discovery
 
 ### Operations and configuration
@@ -139,6 +146,24 @@ For example, a backend can offer the C++ function `geometry::area` from a librar
 ```
 
 The Python orchestrator can instead resolve a command in the selected host's environment and propose a host and executable definition. The client follows exactly the same steps. A candidate is scoped to the backend and configuration that offered it. A changed configuration returns `stale_configuration`. A missing candidate returns `stale_candidate`. Rediscover before retrying. An unchanged profile does not guarantee an unchanged execution environment.
+
+### Import workflow source
+
+A backend may advertise `import_workflow_source` in `operations` and identify
+its supported languages with feature IDs such as `source_language:mock`.
+Send the original `source` text and the active `configuration_digest`.
+The optional `language` selects a backend-defined language. Omit it to use
+the backend default. Optional `arguments` are ordered strings and `options`
+maps backend-specific option names to strings.
+
+The backend translates the source into a saved v1 workflow in `document`
+and returns the original configuration digest. It may include a registry
+digest, input and output filenames, notes, and proposed configuration
+additions in `edits`. Each addition has action `add`, a path of section
+and entry names, and the proposed parameter subtree in `entry`.
+Review those additions before applying them. Import never executes the supplied code,
+saves settings or submits the workflow. The client must forward the text
+unchanged and propagate diagnostics, including `unsupported_language`.
 
 ### Launching the backend
 

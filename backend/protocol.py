@@ -48,7 +48,7 @@ VERSION = 1
 BACKEND_VERSION = "1"
 OPERATIONS = [
     "describe", "discover_nodes", "inspect_discovered_nodes", "configure", "validate", "submit", "status", "logs", "outputs",
-    "cancel", "pause", "resume", "replay", "export_run_bash", "artifact",
+    "cancel", "pause", "resume", "replay", "import_workflow_source", "export_run_bash", "artifact",
     "read_parameters", "write_parameters", "resolve_files",
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
@@ -742,7 +742,8 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
             "workflow_configuration": True,
-            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION, "import_workflow_bash"],
+            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION, "source_language:bash",
+                         *(["source_language:python"] if any(t.python_plugins for t in config.targets.values()) else [])],
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():

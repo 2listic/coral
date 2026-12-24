@@ -567,3 +567,23 @@ test('candidate requests and drafts are separate from discovery and writes', () 
   partial.result.__backend.operations.push('inspect_discovered_nodes')
   assert.ok(valid(partial),ajv.errorsText(valid.errors))
 })
+
+test('source import accepts opaque languages and only returns saved workflow drafts', () => {
+  const valid = ajv.getSchema(require('../../schemas/execution-service.schema.json').$id)
+  const request = {
+    version: 1, operation: 'import_workflow_source', configuration_digest: digest,
+    language: 'cpp', source: 'int f(int x) { return x + 1; }',
+  }
+  const reply = {
+    version: 1, operation: request.operation,
+    result: { configuration_digest: digest, document: example('portable-workflow') },
+  }
+  for (const message of [request, reply]) assert.ok(valid(message), ajv.errorsText(valid.errors))
+  for (const message of [
+    { ...request, source: '' }, { ...request, language: '' },
+    { ...request, options: { target: 3 } }, { ...request, arguments: [false] },
+    { ...request, validate_only: true }, { ...request, operation: 'describe' },
+    { ...reply, result: { ...reply.result, document: {} } },
+    { ...reply, result: { ...reply.result, edits: [{ action: 'remove', path: ['X'] }] } },
+  ]) assert.equal(valid(message), false, JSON.stringify(message))
+})

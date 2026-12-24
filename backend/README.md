@@ -207,6 +207,23 @@ For SSH hosts the search runs with Python 3 on the SSH host, in its command envi
 
 Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Only the trusted native loopback mode `--edit-local-profile` exposes discovery through the demo HTTP bridge. The restricted demo and read-only modes omit it.
 
+### Translate source into a workflow
+
+The optional [source import operation](../schemas/workflow-contract-v1.md#import-workflow-source) takes the current configuration digest and source text. The Python orchestrator advertises `source_language:bash` and, with a configured coral-python stage, `source_language:python`. The current profile determines the available commands and functions. Registry discovery may contact configured hosts and register plugins. The translator never executes the supplied code. Inspect and validate the returned graph before submitting it.
+
+With [coral-python and the math plugin](#run-a-coral-python-workflow), send the following source using `language: "python"`. If multiple Python targets exist, select one with `options.target` set to its registered type ID.
+
+```python
+import math
+a = math.sqrt(36)
+b = multiply(a, 7)
+print_number(b)
+```
+
+The translator reads Python syntax and resolves calls against the selected child registry. An import names a registered namespace. It never loads a module from the source. Use literal values, assignments, nested function calls and positional or named arguments. A reused value feeds all its consumers. A call whose result is used must have one output. Data dependencies determine execution order. Unsupported syntax, unknown functions, incompatible port types and ambiguous targets produce diagnostics. Loops, arbitrary expressions, function definitions and control flow are outside this subset.
+
+For `language: "bash"`, see the [registered pipeline and SSH proposal examples](../tools/workflow-mcp/README.md#bash-on-the-python-orchestrator).
+
 ## Configuration and documents
 
 The CLI validates the full registry and saved graph, parameter trees and

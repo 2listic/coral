@@ -1004,6 +1004,21 @@ printf 'message to stderr' >&2
         self.assertEqual(child["int"]["outputs"]["self"]["type"], "int")
         self.assertEqual(child["print_number"]["inputs"]["value"]["type"], "float")
 
+        header = registry["__backend"]
+        self.assertIn("source_language:python", header["features"])
+        before = self.config.read_bytes()
+        fields = {"configuration_digest": header["configuration_digest"], "language": "python"}
+        source = "import math\na = math.sqrt(36)\nb = multiply(a, 7)\nprint_number(b)"
+        draft = self.exchange("import_workflow_source", **fields, source=source)["result"]
+        self.assertEqual(self.config.read_bytes(), before)
+        graph = draft["document"]
+        self.assertEqual(len(graph["workflow"]["nodes"]["0"]["workflow"]["nodes"]), 5)
+        self.assertTrue(self.exchange("validate", network=graph, registry_digest=draft["registry_digest"],
+                                      configuration_digest=draft["configuration_digest"])["result"]["valid"])
+        write(self.network, graph)
+        result = self.invoke("run", self.network)
+        self.assertIn("Print: 42", (Path(result["nodes"]["0"]["directory"]) / "run.log").read_text())
+
         # Use the same CLI by name on the execution host, including for replay fingerprints.
         target["binary"]["value"] = binary.name
         target["environment"] = {"PATH": leaf(f"{binary.parent}:{os.environ['PATH']}", "[Anything]", "")}

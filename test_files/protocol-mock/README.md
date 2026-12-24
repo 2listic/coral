@@ -54,6 +54,10 @@ Use the [single MCP client](../../tools/workflow-mcp/README.md#discover-and-regi
 
 The mock advertises `configure_validation`. Check the draft with `validate_only: true` to obtain diagnostics without writing a profile or creating a lock. Apply the reviewed draft to publish `mock::Gain` in the registry.
 
+## Translate mock source
+
+Call `import_workflow_source` with `language: "mock"`, `source: "value @0"` and `arguments: ["42"]`. The result is a saved workflow with an integer literal. The mock accepts one `value INTEGER` or `value @INDEX` instruction per line. Indices start at zero. Other languages return `unsupported_language`. Importing source never submits the workflow.
+
 ## Mock executable
 
 Open [example-workflow.json](example-workflow.json) with this mock as the workflow service.

@@ -5,6 +5,7 @@ const operations = [
   'configure',
   'discover_nodes',
   'inspect_discovered_nodes',
+  'import_workflow_source',
   'validate',
   'submit',
   'status',

@@ -1563,3 +1563,20 @@ test('discover a function and explicitly apply the draft before it enters the re
   assert.equal(after['mock::Gain'].type,'mock::Gain')
   client.rejection('inspect_discovered_nodes',selection,'stale_configuration')
 })
+
+test('imports mock instructions without Bash or profile changes', (t) => {
+  const client = fixture(t)
+  const before = read(client.profile)
+  const rev = revision(client.result('describe'))
+  const source = {
+    configuration_digest: rev.configuration_digest,
+    source: 'value 7\nvalue @0',
+    arguments: ['42'],
+  }
+  const { document } = client.result('import_workflow_source', source)
+  assert.equal(document.workflow.nodes[1].value, 42)
+  assert.equal(client.result('validate', { ...rev, network: document }).valid, true)
+  client.rejection('import_workflow_source', { ...source, language: 'bash' }, 'unsupported_language')
+  client.rejection('import_workflow_source', { ...source, source: 'echo 1' }, 'unsupported_source')
+  assert.deepEqual(read(client.profile), before)
+})

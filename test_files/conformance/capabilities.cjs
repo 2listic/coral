@@ -116,6 +116,16 @@ async function exerciseCapabilities({
 }) {
   const supported = (op) => header.operations.includes(op)
   const scope = { configuration_digest: header.configuration_digest }
+  if (supported('import_workflow_source')) {
+    const sample = header.features?.includes('source_language:mock')
+      ? {language:'mock',source:'value 42'}
+      : {language:'bash',source:'/bin/echo hello',options:{mode:'propose',local_workdir:'/work'}}
+    const draft = await result('import_workflow_source',{...scope,...sample})
+    assert.equal(draft.configuration_digest,scope.configuration_digest)
+    validates('workflow-v1',draft.document)
+    await reject('import_workflow_source',{...scope, ...sample,language:'unknown'},'unsupported_language')
+    await reject('import_workflow_source',{...sample,configuration_digest:'sha256:'+'0'.repeat(64)},'stale_configuration')
+  }
   if (supported('discover_nodes')) {
     const found = await result('discover_nodes',scope)
     assert.ok(found.scopes.includes(found.scope))
