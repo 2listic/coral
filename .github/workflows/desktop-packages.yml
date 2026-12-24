@@ -1,0 +1,115 @@
+name: Desktop packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: deb
+            installer: deb/x64/*.deb
+            asset: coral-linux-x64.deb
+          - runner: macos-15
+            target: dmg
+            installer: "*.dmg"
+            asset: coral-macos-arm64.dmg
+          - runner: windows-2025
+            target: exe
+            installer: squirrel.windows/x64/*.exe
+            asset: coral-windows-x64.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Debian packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot dpkg-dev rpm
+      - run: npm ci
+
+      # PRs and main already run these checks in ci.yml.
+      - name: Check the release source
+        if: runner.os == 'Linux' && github.ref_type == 'tag'
+        run: |
+          npm run check
+          npm run check:electron
+          npm test
+
+      - run: npm run make:${{ matrix.target }}
+      - name: Stage one installer with a stable download name
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(out/make/${{ matrix.installer }})
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
+          mkdir installers
+          cp "${files[0]}" "installers/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: installers/${{ matrix.asset }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  publish:
+    needs: package
+    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: desktop-release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coral-*
+          path: installers
+          merge-multiple: true
+          skip-decompress: true
+      - name: Attach the three installers to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        working-directory: installers
+        shell: bash
+        run: |
+          files=(coral-linux-x64.deb coral-macos-arm64.dmg coral-windows-x64.exe)
+          for file in "${files[@]}"; do test -s "$file"; done
+
+          # A tag push and a manually published release can refer to the same tag.
+          # Keep previously published assets intact on duplicate events and reruns.
+          if names=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            missing=()
+            for file in "${files[@]}"; do
+              grep -Fxq "$file" <<< "$names" || missing+=("$file")
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload "$TAG" "${missing[@]}"
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh release create "$TAG" --verify-tag --generate-notes "${files[@]}"
+          else
+            exit 1
+          fi

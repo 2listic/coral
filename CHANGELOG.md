@@ -13,7 +13,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Documentation and installation
 
-- [#399](https://github.com/2listic/coral/pull/399) The Linux and macOS packaging commands rebuild the desktop app before creating installers. Packages exclude local environment files, run outputs and unrelated project folders.
+- [#399](https://github.com/2listic/coral/pull/399) Download Debian, macOS and Windows installers from GitHub Actions or the release page. Each packaging command rebuilds the desktop app first. Packages exclude local environment files, run outputs and unrelated project folders.
 
 - [#312](https://github.com/2listic/coral/pull/312) The C++ backend defaults now use the `coral-cpp` checkout and executable, including the tutorial container launchers.
 

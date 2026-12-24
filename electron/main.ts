@@ -1,4 +1,5 @@
 import { app, BrowserWindow, screen } from 'electron/main'
+import squirrelStartup from 'electron-squirrel-startup'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { launchSetting } from './utils/launchEnv.js'
@@ -71,6 +72,9 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  // Squirrel handles shortcut changes and quits after its helper exits.
+  if (squirrelStartup) return
+
   const { applyStartupSettings } = await import('./utils/startupSettings.js')
   applyStartupSettings()
   const { registerIpcHandlers } = await import('./ipcHandlers.js')

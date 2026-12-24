@@ -245,7 +245,7 @@ A test checks that every field of every file in `docker/presets/` is a valid set
 
 # Packaging
 
-Compile Electron Typescript + build the frontend with `npm run build` and then run the following commands to package the app.
+After `npm ci`, run the command for your operating system. Each command builds the desktop app before packaging it.
 
 ### Linux (Debian / Ubuntu)
 
@@ -272,6 +272,10 @@ sudo apt remove dealiix-platform
 Only works on macOS systems  
 `npm run make:dmg`
 
+### Windows
+
+Run `npm run make:exe` on Windows. The Squirrel installer is the setup executable under `out/make/squirrel.windows/x64/`.
+
 # CI/CD
 
 ### GitHub Actions
@@ -280,11 +284,11 @@ The GitHub Actions workflows are defined in the [.github/workflows](.github/work
 
 - **[ci.yml](.github/workflows/ci.yml)**: runs on every push and pull request to `main` — Svelte type check (`npm run check`), Electron type check (`npm run check:electron`), unit tests (`npm run test`), and Tier 1 E2E tests (`npm run test:e2e`). No Docker required.
 - **[e2e-remote.yml](.github/workflows/e2e-remote.yml)**: runs on every push and pull request to `main` — checks out the `coral-remote-server` submodule using a read-only SSH deploy key (stored as the `CORAL_REMOTE_SERVER_DEPLOY_KEY` repository secret), builds its Docker image, starts the container, and runs Tier 2 E2E tests (`npm run test:e2e:remote`) covering auth and project-management flows.
-- **[release-linux.yml](.github/workflows/release-linux.yml)** / **[release-macos.yml](.github/workflows/release-macos.yml)**: triggered on version tags (`v*`) or manually — runs the full check/test/build pipeline and uploads artifacts to the GitHub Release.
+- [Desktop packages](.github/workflows/desktop-packages.yml) builds a Debian package for Linux x64, a DMG for Apple silicon and a Windows x64 setup executable. Open the [workflow run](https://github.com/2listic/coral/actions/workflows/desktop-packages.yml) and download the installer under **Artifacts**. Pull requests, pushes to `main` and manual runs provide these downloads for 14 days.
 
 ### Creating a Release
 
-To create a new release by triggering the GitHub Actions workflows, tag the commit on `main` and push it:
+Publish a release on GitHub or push a version tag as shown below. The workflow builds from the tag and attaches all three installers to the [release](https://github.com/2listic/coral/releases/latest). A tag push creates the release if needed. Reruns fill in missing installers and preserve existing assets. Use a new version tag for a new build.
 
 ```bash
 git tag -a v1.0.0 -m "Release v1.0.0: brief description of changes"
