@@ -61,6 +61,7 @@
   import ProjectIcon from '../icons/ProjectIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
   import CubeIcon from '../icons/CubeIcon.svelte'
+  import BookIcon from '../icons/BookIcon.svelte'
   import { frontendSettingsState } from '../../stores/frontendSettings.svelte'
   import { currentProjectState } from '../../stores/currentProjectStore.svelte'
   import { updateProject } from '../../requests/projects'
@@ -1505,7 +1506,7 @@
     {#if !desktop}
       <SidebarGroupButton title="Examples" {disabled}>
         {#snippet icon()}
-          <CubeIcon width="30px" height="30px" />
+          <BookIcon width="24px" height="24px" />
         {/snippet}
         {#snippet items()}
           {#each Object.keys(browserMockExamples) as example (example)}
