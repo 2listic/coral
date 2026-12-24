@@ -4,6 +4,16 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses')
 module.exports = {
   packagerConfig: {
     asar: { unpack: '**/node-pty/**/{spawn-helper,*.dll,*.exe}' },
+    // Packager visits parent directories first. Regexes retain its built-in
+    // exclusions and production dependency pruning.
+    ignore: [
+      /^\/(?!package\.json$|(?:dist|dist-electron|node_modules|schemas|electron)(?:\/|$))/,
+      /^\/electron\/(?!assets$|assets\/coral-orange\.png$)/,
+      /^\/schemas\/(?!desktop$|(?:desktop\/)?[^/]+\.schema\.json$)/,
+      /^\/dist-electron\/.*(?:\.test\.js|\.map)$/,
+      /^\/node_modules\/\./,
+      /\/\.env(?:\.|$)/,
+    ],
     ...(process.platform === 'darwin' && {
       icon: './electron/assets/coral.icns',
     }),
