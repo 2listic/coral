@@ -48,6 +48,12 @@ A saved `mock::Child` stage forwards the child inputs it binds in `inputs`.
 The original `backend.cjs -p REGISTRY register` mode copies the registry to
 `node_types.json` for the legacy CORAL probe exercised by the editor tests.
 
+## Try function discovery
+
+Use the [single MCP client](../../tools/workflow-mcp/README.md#discover-and-register-nodes) with a disposable profile. Search for `Gain` in scope `math` using `discover_nodes`. Pass its opaque ID to `inspect_discovered_nodes` to prepare a `Functions.Gain` entry for `math::gain`. The mock implements this function internally.
+
+The mock advertises `configure_validation`. Check the draft with `validate_only: true` to obtain diagnostics without writing a profile or creating a lock. Apply the reviewed draft to publish `mock::Gain` in the registry.
+
 ## Mock executable
 
 Open [example-workflow.json](example-workflow.json) with this mock as the workflow service.

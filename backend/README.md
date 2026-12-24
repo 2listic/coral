@@ -199,6 +199,14 @@ For canonical runs, pass the producer’s `node_path` from the output listing to
 `artifact` with the run ID, name and byte offset. Native runs use `qualified_id`.
 The backend reads base64 chunks from the execution target.
 
+### Discover commands on a host
+
+Use [candidate discovery](../schemas/workflow-contract-v1.md#discover-nodes-to-add-to-a-backend) to draft standalone executable entries. The scope is a configured host name. The default is the first local host, then the first configured host. An empty profile starts with a proposed local host. The backend searches absolute PATH entries for executable files, filtering names by a case-insensitive substring. It returns up to 100 matches. Request at most 32 distinct IDs per inspection.
+
+For SSH hosts the search runs with Python 3 on the SSH host, in its command environment. A Slurm job can have a different PATH or filesystem. Inspection rechecks the chosen paths without launching the commands. An ID identifies a host and path. Replacing the binary at the same path can change what runs.
+
+Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Only the trusted native loopback mode `--edit-local-profile` exposes discovery through the demo HTTP bridge. The restricted demo and read-only modes omit it.
+
 ## Configuration and documents
 
 The CLI validates the full registry and saved graph, parameter trees and
