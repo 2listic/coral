@@ -932,16 +932,20 @@ for (const fromMenu of [true, false]) {
       JSON.stringify({ ...profile, 'Enable MCP': field('false', '[Bool]') })
     )
     const app = await electron.launch({
-      args: [process.cwd(), '--no-sandbox'],
-      env: { ...process.env, E2E_TEST: '1', ELECTRON_USERDATA: userData },
+      args: [
+        '-r',
+        join(process.cwd(), 'e2e/fixtures/open-file.cjs'),
+        process.cwd(),
+        '--no-sandbox',
+      ],
+      env: {
+        ...process.env,
+        E2E_TEST: '1',
+        ELECTRON_USERDATA: userData,
+        E2E_OPEN_FILE: imported,
+      },
     })
     try {
-      await app.evaluate(({ dialog }, path) => {
-        dialog.showOpenDialog = async () => ({
-          canceled: false,
-          filePaths: [path],
-        })
-      }, imported)
       const page = await app.firstWindow()
       const settings = page.locator('#frontend-settings-modal')
       for (const enabled of [false, true]) {
