@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 
+from demo_http import BACKEND_TIMEOUT
 from executable_ports import compile_tree
 from protocol import check
 from workflow_archive import WORKFLOW_BYTES
@@ -38,24 +39,8 @@ class BrowserWorkflows(unittest.TestCase):
                 "Echo": {"target": "local", "node_id": "Echo", "binary": "/bin/echo", "argv": ["coral"]},
             }}),
         }
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            self.port = sock.getsockname()[1]
-        origin = "https://2listic.github.io"
-        server = subprocess.Popen([
-            sys.executable, str(Path(__file__).with_name("demo_http.py")), "--workflow-profiles",
-            "--configuration", str(machine), "--origin", origin, "--published-port", str(self.port),
-        ], stdout=subprocess.PIPE, text=True)
-        self.addCleanup(server.stdout.close)
-        self.addCleanup(server.wait, timeout=10)
-        self.addCleanup(server.terminate)
-        for line in server.stdout:
-            if line.startswith("Session token: "):
-                self.headers = {"Origin": origin, "Authorization": "Bearer " + line.split()[-1],
-                                "Content-Type": "application/json"}
-                break
-        else:
-            self.fail("Bridge exited before pairing")
+        self.machine = machine
+        self.start_bridge("demo_http.py")
         registry = self.send("describe")["result"]
         self.header = registry["__backend"]
         name = "orchestrator::Echo"
@@ -66,6 +51,26 @@ class BrowserWorkflows(unittest.TestCase):
             "workflow": {"nodes": {"0": {"kind": "registered", "type": name}}, "edges": {}},
             "backend_configuration": self.profile,
         }
+
+    def start_bridge(self, *program):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        origin = "https://2listic.github.io"
+        server = subprocess.Popen([
+            sys.executable, *program, "--workflow-profiles",
+            "--configuration", str(self.machine), "--origin", origin, "--published-port", str(self.port),
+        ], stdout=subprocess.PIPE, text=True, cwd=Path(__file__).parent)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait, timeout=10)
+        self.addCleanup(server.terminate)
+        for line in server.stdout:
+            if line.startswith("Session token: "):
+                self.headers = {"Origin": origin, "Authorization": "Bearer " + line.split()[-1],
+                                "Content-Type": "application/json"}
+                break
+        else:
+            self.fail("Bridge exited before pairing")
 
     def send(self, operation, status=200, **fields):
         request = {"version": 1, "operation": operation, **fields}
@@ -87,6 +92,14 @@ class BrowserWorkflows(unittest.TestCase):
                 return
             time.sleep(0.1)
         self.fail("Run did not finish")
+
+    def test_time_limit(self):
+        limits = (Path(__file__).parent.parent / "protocol" / "workflowTimeouts.ts").read_text()
+        self.assertIn(f"backendTimeoutMs = {BACKEND_TIMEOUT}_000\n", limits)
+        self.start_bridge("-c", "import demo_http; demo_http.BACKEND_TIMEOUT = 0.001; demo_http.main()")
+        error = self.send("describe")["error"]
+        self.assertEqual(error["code"], "backend_unavailable")
+        self.assertIn("did not answer within 0.001 seconds", error["message"])
 
     def test_program_and_run_controls(self):
         self.assertNotIn("configuration", self.header)

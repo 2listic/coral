@@ -1,4 +1,4 @@
-import { backendTimeoutMs } from './workflowTimeouts.js'
+import { httpTimeoutMs } from './workflowTimeouts.js'
 /** Shared wire transport for a Coral v1 HTTP exchange endpoint. */
 export async function exchangeOverHttp(
   endpoint: string,
@@ -18,7 +18,7 @@ export async function exchangeOverHttp(
     redirect: 'error',
     cache: 'no-store',
     referrerPolicy: 'no-referrer',
-    signal: AbortSignal.timeout(backendTimeoutMs),
+    signal: AbortSignal.timeout(httpTimeoutMs),
     ...(options.targetAddressSpace && {
       targetAddressSpace: options.targetAddressSpace,
     }),

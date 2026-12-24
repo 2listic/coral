@@ -29,6 +29,8 @@ RUN_OPERATIONS = {"logs", "cancel", "pause", "resume", "replay"}
 # A profiled request may send the profile twice (inside the workflow and
 # in the envelope), plus metadata. The archive still limits each document.
 MAX_BODY = 2 * WORKFLOW_BYTES + 1024 * 1024
+# The same as backendTimeoutMs in protocol/workflowTimeouts.ts; HTTP clients wait longer.
+BACKEND_TIMEOUT = 180
 LOOPBACK_NAMES = {"127.0.0.1", "localhost", "::1"}
 COUNT_FLAGS = ("-l", "-w", "-c")
 COUNT_PATH = ("Executables", "CountLines", "argv", "0")
@@ -302,7 +304,8 @@ def main():
                         message["configuration_digest"] = configuration_digest(candidate if wrapped else machine)
                         body = json.dumps(request).encode()
                 completed = subprocess.run(
-                    command, input=body, env=environment, stdout=subprocess.PIPE, check=True, timeout=75,
+                    command, input=body, env=environment, stdout=subprocess.PIPE, check=True,
+                    timeout=BACKEND_TIMEOUT,
                 )
                 response = json.loads(completed.stdout)
                 if operation in {"describe", "configure"} and "result" in response:
@@ -340,9 +343,12 @@ def main():
                 }
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 print(f"Coral exchange failed: {error}", file=sys.stderr)
+                message = "Local orchestrator exchange failed"
+                if isinstance(error, subprocess.TimeoutExpired):
+                    message = f"The local orchestrator did not answer within {BACKEND_TIMEOUT} seconds"
                 response = {
                     "version": 1,
-                    "error": {"code": "backend_unavailable", "message": "Local orchestrator exchange failed"},
+                    "error": {"code": "backend_unavailable", "message": message},
                 }
             self.reply(200, response)
 
