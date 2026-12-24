@@ -14,6 +14,7 @@ from workflow_source import import_source, python_graph
 
 class SourceTest(unittest.TestCase):
     def setUp(self):
+        self.profile = configuration(compile_tree(dict(runs_directory="/records", Hosts={}, Executables={})))
         self.target = "orchestrator::Python"
         number = {"name": "self", "type": "int"}
         arg = {"name": "x", "type": "float"}
@@ -59,7 +60,7 @@ class SourceTest(unittest.TestCase):
         source = ('count="$1"\nssh a@host "cd case && /bin/tool --n $count"\n'
                   "ssh a@host 'cd case && /bin/pwd'\nssh b@host 'cd case && /bin/pwd'\n"
                   "ssh a@host 'cd /work && /bin/pwd'\n/usr/bin/sort 'a b'")
-        result = propose(parse(source, ["3"]), {"remote_home": "/home dir", "local_workdir": "/work"})
+        result = propose(parse(source, ["3"]), {"remote_home": "/home dir", "local_workdir": "/work"}, self.profile)
         edits = result["edits"]
         check("workflow-v1", result["document"], "invalid_workflow")
         self.assertEqual([e["path"][1] for e in edits if e["path"][0] == "Hosts"],
@@ -77,7 +78,7 @@ class SourceTest(unittest.TestCase):
                        "ssh host 'cd /work && /bin/pwd | sort'", "ssh host 'cd /work && relative'",
                        "ssh host 'cd /work && /bin/pwd\n/bin/pwd'", "/bin/pwd"]:
             with self.subTest(source=source), self.assertRaises(Error):
-                propose(parse(source), {})
+                propose(parse(source), {}, self.profile)
 
     def pipeline(self, source, argument="Ada's notes.txt", duplicate=False, remote=False):
         copy = dict(target="local", node_id="Copy", binary="/bin/filter", instance_file_ports=True,

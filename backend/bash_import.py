@@ -4,7 +4,7 @@ import posixpath
 import re
 
 from executable_ports import compile_tree
-from protocol import Error
+from protocol import Error, configuration, reserved_executable_names
 from workflow_source import Graph
 
 
@@ -126,8 +126,9 @@ def allocate(name, used):
     return key
 
 
-def propose(commands, options):
-    hosts, host_names, names = {}, set(), set()
+def propose(commands, options, profile):
+    hosts, host_names = {}, set(profile.hosts)
+    names = reserved_executable_names(profile)
     edits, registry = [], {}
     graph = Graph(registry)
     previous = None
@@ -165,6 +166,13 @@ def propose(commands, options):
         if previous is not None:
             graph.connect(previous, "Completed", node, "After")
         previous = node
+    # Check the combined draft without registering plugins or touching the profile.
+    draft = {**profile.tree, "Hosts": dict(profile.tree["Hosts"]),
+             "Executables": dict(profile.tree["Executables"])}
+    for edit in edits:
+        section, key = edit["path"]
+        draft[section][key] = edit["entry"]
+    configuration(draft)
     return {"document": graph.document(), "edits": edits, "notes": [
         "Review names and paths before applying these additions. Each host needs /usr/bin/env -C and writable .coral-runs.",
         "Commands run in sequence. Review file dependencies, transfers and publication separately.",
@@ -268,7 +276,7 @@ def registered(commands, config, registry):
 def translate(source, args, options, config, discover):
     commands = parse(source, args)
     if options.get("mode") == "propose" and options.keys() <= {"mode", "remote_home", "local_workdir"}:
-        return propose(commands, options)
+        return propose(commands, options, config)
     if options.get("mode", "registered") == "registered" and options.keys() <= {"mode"}:
         return registered(commands, config, discover())
     unsupported("Choose registered or propose mode and supply only supported options.")

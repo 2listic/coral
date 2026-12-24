@@ -39,10 +39,7 @@ def node_discovery(config, request):
     from copy import deepcopy
     from execution import Machine
     from executable_ports import compile_tree
-    from protocol import (
-        FILE_TYPES, JSON_READERS, SELECTION_TYPE, TRANSFER_TYPE, Error,
-        configuration, require_configuration,
-    )
+    from protocol import Error, configuration, require_configuration, reserved_executable_names
 
     require_configuration(request, config)
     scopes = list(config.hosts) or ["local"]
@@ -79,9 +76,7 @@ def node_discovery(config, request):
             "workdir": str(config.runs_directory.parent / "work"),
             "rundir": str(config.runs_directory / "stages"),
         })
-    used = set(draft["Executables"]) | {target.name for target in config.targets.values()}
-    used.update(key.removeprefix("orchestrator::") for key in config.targets)
-    used.update(key.removeprefix("orchestrator::") for key in (*FILE_TYPES, *JSON_READERS, SELECTION_TYPE, TRANSFER_TYPE))
+    used = reserved_executable_names(config)
     additions = []
     for key in selected:
         path = paths[key]

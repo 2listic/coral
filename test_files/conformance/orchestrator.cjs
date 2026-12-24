@@ -110,7 +110,13 @@ function orchestrator(t, profileName, target) {
       resource_id: 'controls.json',
     },
     preview: 'orchestrator::Parameters',
-    requiredFeatures: ['configure_validation'],
+    requiredFeatures: ['configure_validation', 'source_language:bash'],
+    sourceSample: {
+      language: 'bash',
+      source: '/bin/echo hello',
+      options: { mode: 'propose', local_workdir: home },
+    },
+    candidateQuery: 'stage',
     invalidDraft(configuration) {
       configuration.runs_directory.value = ''
       return ['runs_directory']
@@ -129,6 +135,7 @@ function orchestrator(t, profileName, target) {
       {
         ...process.env,
         HOME: home,
+        PATH: home + ':' + process.env.PATH,
         XDG_CONFIG_HOME: home,
         XDG_STATE_HOME: home,
       }

@@ -455,6 +455,13 @@ def profile_configuration(document, machine=None):
     return configuration(tree)
 
 
+def reserved_executable_names(config):
+    """Keep proposed entry keys, node types and file target identities distinct."""
+    kinds = (*config.targets, *FILE_TYPES, *JSON_READERS, SELECTION_TYPE, TRANSFER_TYPE)
+    return (set(config.tree["Executables"]) | {target.name for target in config.targets.values()}
+            | {key.removeprefix("orchestrator::") for key in kinds})
+
+
 def require_configuration(request, config):
     if request["configuration_digest"] != configuration_digest(config):
         raise Error("stale_configuration", "Refresh the active backend configuration")

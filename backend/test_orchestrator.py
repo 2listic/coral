@@ -369,6 +369,37 @@ printf 'message to stderr' >&2
         self.assertEqual(self.exchange("inspect_discovered_nodes", **request)["error"]["code"], "stale_configuration")
         self.assertFalse(marker.exists())
 
+    def test_source_proposal_preserves_existing_names_and_reserved_types(self):
+        tree = self.read_profile()
+        tree["Executables"]["Success"]["file_target_id"] = leaf("Custom", "[Anything]", "")
+        self.write_profile(tree)
+        before = self.config.read_bytes()
+        digest = self.exchange("describe")["result"]["__backend"]["configuration_digest"]
+        result = self.exchange(
+            "import_workflow_source", configuration_digest=digest, language="bash",
+            source="/bin/Success\n/bin/Custom\n/bin/LocalFile\n/bin/Success",
+            options={"mode": "propose", "local_workdir": str(self.jobs)},
+        )["result"]
+        for edit in result["edits"]:
+            section, name = edit["path"]
+            self.assertNotIn(name, tree[section])
+            tree[section][name] = edit["entry"]
+        self.assertIn("local_2", tree["Hosts"])
+        for index, name in enumerate(("Success_2", "Custom_2", "LocalFile_2", "Success_3")):
+            entry = tree["Executables"][name]
+            self.assertEqual(entry["target"]["value"], "local_2")
+            self.assertEqual(result["document"]["workflow"]["nodes"][str(index)]["type"],
+                             "orchestrator::" + entry["node_id"]["value"])
+        self.assertEqual(self.exchange("configure", validate_only=True, configuration=tree,
+                                       configuration_digest=digest)["result"], {"valid": True, "problems": []})
+        overlay = {"backend": {"id": "orchestrator"}, "configuration": tree}
+        header = self.exchange("describe", backend_profile=overlay)["result"]["__backend"]
+        checked = self.exchange("validate", backend_profile=overlay, network=result["document"],
+                                configuration_digest=header["configuration_digest"],
+                                registry_digest=header["registry_digest"])
+        self.assertTrue(checked["result"]["valid"], checked)
+        self.assertEqual(self.config.read_bytes(), before)
+
     def test_node_discovery_uses_the_selected_host(self):
         from node_discovery import node_discovery
         from protocol import configuration_digest

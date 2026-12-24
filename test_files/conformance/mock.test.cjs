@@ -12,7 +12,9 @@ registerConformance(test, 'Node mock', (t, profileName) => {
   return {
     resource: { target_type: 'mock::Child', resource_id: 'demo-controls' },
     preview: 'mock::Executable',
-    requiredFeatures: ['configure_validation'],
+    requiredFeatures: ['configure_validation', 'source_language:mock'],
+    sourceSample: { language: 'mock', source: 'value 42' },
+    candidateQuery: 'gain',
     invalidDraft(configuration) {
       configuration.Archive = leaf('sometimes')
       return ['Archive']

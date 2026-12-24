@@ -1564,6 +1564,22 @@ test('discover a function and explicitly apply the draft before it enters the re
   client.rejection('inspect_discovered_nodes',selection,'stale_configuration')
 })
 
+test('discovery leaves a user-defined Functions leaf intact', (t) => {
+  const client = fixture(t)
+  const original = read(client.profile)
+  original.configuration.Functions = leaf('custom')
+  write(client.profile, original)
+  const { configuration_digest } = client.result('describe').__backend
+  const { scope, candidates } = client.result('discover_nodes', { configuration_digest })
+  assert.deepEqual(candidates, [])
+  client.rejection(
+    'inspect_discovered_nodes',
+    { scope, configuration_digest, candidate_ids: ['f17'] },
+    'stale_candidate'
+  )
+  assert.deepEqual(read(client.profile), original)
+})
+
 test('imports mock instructions without Bash or profile changes', (t) => {
   const client = fixture(t)
   const before = read(client.profile)
