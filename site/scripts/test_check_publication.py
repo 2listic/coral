@@ -97,7 +97,9 @@ class CheckPublicationTests(unittest.TestCase):
     def test_accepts_known_compatibility_names(self):
         self.write("site/dist/index.html", r'''
 <p>DEALIIX_BACKEND_COMMAND /opt/dealiix dealiix/orchestrator.json</p>
-<script>const installers = [/^dealiix-platform_[\d.]+_amd64\.deb$/, /^dealiix-platform-[\d.]+-arm64\.dmg$/];</script>
+<a href="https://github.com/2listic/coral/releases/latest/download/coral-linux-x64.deb">Linux</a>
+<a href="https://github.com/2listic/coral/releases/latest/download/coral-macos-arm64.dmg">macOS</a>
+<a href="https://github.com/2listic/coral/releases/latest/download/coral-windows-x64.exe">Windows</a>
 ''')
         result = self.run_checker()
         self.assertEqual(result.returncode, 0, result.stderr)
