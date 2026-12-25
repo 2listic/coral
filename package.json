@@ -1,5 +1,6 @@
 {
-  "name": "dealiix-platform",
+  "name": "coral",
+  "productName": "dealiix-platform",
   "private": true,
   "version": "1.4.0",
   "type": "module",

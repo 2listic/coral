@@ -1,7 +1,8 @@
 import { createRequire } from 'node:module'
 import { expect, test } from 'vitest'
 
-const { packagerConfig } = createRequire(import.meta.url)('../forge.config.cjs')
+const require = createRequire(import.meta.url)
+const { makers, packagerConfig } = require('../forge.config.cjs')
 const ignored = (path: string) =>
   packagerConfig.ignore.some((rule: RegExp) => rule.test(path))
 
@@ -44,4 +45,25 @@ test('Forge ignores local files, lookalike directories and development artifacts
   ]) {
     expect(ignored(path), path).toBe(true)
   }
+})
+
+test('keeps installed app identities separate from the npm package name', () => {
+  const pkg = require('../package.json')
+  const lock = require('../package-lock.json')
+  const makerConfig = (name: string) =>
+    makers.find((maker: { name: string }) => maker.name === name).config
+
+  expect(pkg.name).toBe('coral')
+  expect(lock.name).toBe(pkg.name)
+  expect(lock.packages[''].name).toBe(pkg.name)
+  expect(pkg.productName).toBe('dealiix-platform')
+  for (const kind of ['deb', 'rpm']) {
+    expect(makerConfig('@electron-forge/maker-' + kind).options).toMatchObject({
+      name: pkg.productName,
+      bin: pkg.productName,
+    })
+  }
+  expect(makerConfig('@electron-forge/maker-squirrel').name).toBe(
+    'dealiix_platform'
+  )
 })

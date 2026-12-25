@@ -1,5 +1,9 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses')
 const { FuseV1Options, FuseVersion } = require('@electron/fuses')
+const { productName: installedAppName } = require('./package.json')
+
+// Keep existing installed package IDs and executable names independent of npm.
+const linuxPackage = { name: installedAppName, bin: installedAppName }
 
 module.exports = {
   packagerConfig: {
@@ -22,7 +26,7 @@ module.exports = {
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: {},
+      config: { name: installedAppName.replace(/-/g, '_') },
     },
     {
       name: '@electron-forge/maker-zip',
@@ -32,13 +36,14 @@ module.exports = {
       name: '@electron-forge/maker-deb',
       config: {
         options: {
+          ...linuxPackage,
           icon: './electron/assets/coral-orange.png',
         },
       },
     },
     {
       name: '@electron-forge/maker-rpm',
-      config: {},
+      config: { options: linuxPackage },
     },
     {
       name: '@electron-forge/maker-dmg',
