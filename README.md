@@ -257,13 +257,13 @@ npm run make:deb    # package into a .deb distributable
 Double-click the `.deb` file to open it in the App Center, or install from the terminal:
 
 ```bash
-sudo dpkg -i out/make/deb/x64/dealiix-platform_<version>_amd64.deb
+sudo dpkg -i out/make/deb/x64/coral_*_amd64.deb
 ```
 
 #### Uninstall
 
 ```bash
-sudo apt remove dealiix-platform
+sudo apt remove coral
 ```
 
 ### MacOS
@@ -278,6 +278,11 @@ Run `npm run make:exe` on Windows. The Squirrel installer is the setup executabl
 # CI/CD
 
 ### GitHub Actions
+
+The [desktop container workflow](.github/workflows/docker-publish.yml) publishes
+`ghcr.io/2listic/coral:main` for Linux amd64 and arm64. It runs the Electron
+app through noVNC on port 6080. Mount desktop preferences at `/var/lib/coral`.
+The C++ runtime has its own image at `ghcr.io/2listic/coral-cpp:main`.
 
 The GitHub Actions workflows are defined in the [.github/workflows](.github/workflows) directory:
 

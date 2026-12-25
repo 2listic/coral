@@ -28,22 +28,12 @@ retired_names = re.compile(
 )
 
 
-# Astro can inline the two installer filename patterns from DesktopDownloads.
-# Keep checking the page copy, metadata and links for retired names.
-installer_patterns = (
-    r'/^dealiix-platform_[\d.]+_amd64\.deb$/',
-    r'/^dealiix-platform-[\d.]+-arm64\.dmg$/',
-)
-
-
 class Page(HTMLParser):
     def __init__(self, content):
         super().__init__(convert_charrefs=True)
         self.anchors = set()
         self.links = set()
         checked = allowed_names.sub('', content)
-        for pattern in installer_patterns:
-            checked = checked.replace(pattern, '')
         self.old_names = set(retired_names.findall(checked))
         self.feed(content)
 
