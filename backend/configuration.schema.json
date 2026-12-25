@@ -372,26 +372,32 @@
           }
         },
         "display_name": {
+          "x-coral-group": "Palette",
           "description": "Name shown for this executable in the palette.",
           "$ref": "#/$defs/leaf"
         },
         "palette_section": {
+          "x-coral-group": "Palette",
           "description": "Top-level palette section for this node.",
           "$ref": "#/$defs/leaf"
         },
         "palette_subsection": {
+          "x-coral-group": "Palette",
           "description": "Palette subgroup, overriding the host label used by default.",
           "$ref": "#/$defs/leaf"
         },
         "class_name": {
+          "x-coral-group": "Palette",
           "description": "Class used to organize this executable in the registry and palette.",
           "$ref": "#/$defs/leaf"
         },
         "overload_group": {
+          "x-coral-group": "Palette",
           "description": "Name of the overload family containing this implementation.",
           "$ref": "#/$defs/leaf"
         },
         "variant_name": {
+          "x-coral-group": "Palette",
           "description": "Label shown for this implementation within its overload family.",
           "$ref": "#/$defs/leaf"
         },
@@ -410,10 +416,12 @@
           }
         },
         "mpi_enabled": {
+          "x-coral-group": "MPI",
           "description": "Enable MPI by default for new instances of this executable.",
           "$ref": "#/$defs/boolean"
         },
         "mpi_processes": {
+          "x-coral-group": "MPI",
           "description": "Default number of MPI ranks requested for this executable.",
           "$ref": "#/$defs/positiveInteger"
         },
@@ -422,14 +430,17 @@
           "$ref": "#/$defs/boolean"
         },
         "dependency_ports": {
+          "x-coral-group": "Ports",
           "description": "Publish After and Completed ports to express ordering without passing data.",
           "$ref": "#/$defs/boolean"
         },
         "script_directory": {
+          "x-coral-group": "Arguments and environment",
           "description": "Absolute directory on the target containing scripts that this executable can run.",
           "$ref": "#/$defs/optionalPath"
         },
         "argv": {
+          "x-coral-group": "Arguments and environment",
           "title": "Command arguments",
           "description": "Ordered arguments numbered consecutively from zero, one string per argument.",
           "type": "object",
@@ -440,6 +451,7 @@
           "additionalProperties": false
         },
         "environment": {
+          "x-coral-group": "Arguments and environment",
           "description": "Environment variables passed to the executable and its MPI launcher.",
           "title": "Environment variables",
           "type": "object",
@@ -450,14 +462,17 @@
           "additionalProperties": false
         },
         "instance_file_ports": {
+          "x-coral-group": "Ports",
           "description": "Allow each instance to declare its own file inputs and outputs.",
           "$ref": "#/$defs/boolean"
         },
         "instance_argv": {
+          "x-coral-group": "Arguments and environment",
           "description": "Allow each instance to replace the entire default argument list.",
           "$ref": "#/$defs/boolean"
         },
         "inputs": {
+          "x-coral-group": "Ports",
           "description": "Typed file and scalar inputs declared by this executable.",
           "$ref": "#/$defs/ports",
           "patternProperties": {
@@ -467,6 +482,7 @@
           }
         },
         "outputs": {
+          "x-coral-group": "Ports",
           "description": "Typed file and scalar results reported by this executable.",
           "$ref": "#/$defs/ports",
           "patternProperties": {

@@ -36,6 +36,10 @@ appears when the service advertises `configure_validation`. It validates the
 draft without saving and reports problems at the relevant fields. Review the
 available save actions before changing a shared installation.
 
+Optional fields appear inside their section, with a description and a **+**.
+Select a row to add its default draft value. Use the section's **+** menu for
+entries you must name, such as a host, executable, or environment variable.
+
 - **Save to backend settings** writes the profile selected in Frontend
   Settings. This can affect other workflows using the same profile.
 - **Save to workflow** embeds the configuration with the open workflow. It

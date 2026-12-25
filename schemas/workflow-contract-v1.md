@@ -70,6 +70,14 @@ same document.
 
 Editors show a configuration schema's annotations as help for the entry they describe: the entry's `title` names it, its `description` says what it is for, and its `value` schema's `description` and first string in `examples` give the form of the value and an example. A leaf's own `documentation` takes precedence over the entry's `description`. Annotations of the general parameter-tree schema describe the tree format, not the entry, and are not shown as help.
 
+An optional fixed-name property can use `x-coral-group`, a string label for
+its group in the settings editor. Editors list absent properties allowed by
+the current draft in place, with their descriptions. Groups and fields follow
+their first occurrence in schema property order, with ungrouped fields last.
+Selecting a field inserts the usual schema-seeded draft entry. Entries with
+user-defined names still use the add menu. This annotation does not affect
+validation or the configuration format.
+
 When a discovery reply is structurally valid but its root configuration
 fails its published schema, the client must reject the reply and report a
 diagnostic identifying the invalid configuration. When a node template

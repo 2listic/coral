@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import SelectionFields from './SelectionFields.svelte'
   import TrashIcon from './icons/TrashIcon.svelte'
   import RefreshIcon from './icons/RefreshIcon.svelte'
@@ -82,6 +83,8 @@
     typedAdditions?: boolean
     configurationSchema?: ConfigurationSchema
     declaredSettingsOnly?: boolean
+    /** Show absent schema-declared settings in place, rather than in the add menu. */
+    inlineSettings?: boolean
     inherited?: ParameterTree
     onReset?: (_parameters: ParameterTree, _path: string[]) => void
     /** Paths of registry sections that accept new entries. */
@@ -117,6 +120,7 @@
     typedAdditions = false,
     configurationSchema,
     declaredSettingsOnly = false,
+    inlineSettings = false,
     inherited,
     onReset,
     openSections = [],
@@ -204,6 +208,9 @@
   )
 
   const setParameters = (next: ParameterTree) => onChange(next)
+  const entryId = (path: string[]) =>
+    `${editorId}-entry-${encodeURIComponent(JSON.stringify(path))}`
+  const rootOptionalGroups = $derived(optionalSettingGroups(parameters, []))
 
   const hasLeaf = (tree: ParameterTree): boolean =>
     Object.entries(tree).some(
@@ -479,19 +486,27 @@
 
   function settingChoices(
     tree: ParameterTree,
-    path: string[]
+    path: string[],
+    kind: 'all' | 'named' | 'free' = 'all'
   ): SettingChoice[] {
     if (declaredSettingsOnly && path.length) return []
     const root = configurationSchema
     if (root === undefined) return genericChoices
     const snapshot = $state.snapshot(parameters) as ParameterTree
     const choices: Record<string, SettingChoice> = {}
-    for (const rule of joinConfigurationEntryRules(
+    rules: for (const rule of joinConfigurationEntryRules(
       configurationEntryRules(root, path)
     )) {
       const { name, pattern } = rule
       if (declaredSettingsOnly && !name) continue
-      if (name && name in tree) continue
+      if (kind === 'named' && !name) continue
+      if (kind === 'free' && name) continue
+      if (name && (name in tree || isHiddenEntry(path, name))) continue
+      if (
+        kind === 'named' &&
+        configurationEntryHints(root, rule.schema).hint.readOnly === true
+      )
+        continue
       const { title, description } = configurationSchemaHelp(root, rule.schema)
       // A native option holds one line: the description's first sentence.
       const summary = description?.split(/(?<=\.)\s/)[0] ?? title
@@ -517,6 +532,15 @@
             pattern,
             schema,
           }
+          if (
+            kind === 'named' &&
+            type === 'section' &&
+            name &&
+            sectionRenameRuleAt(sectionRenames, path)?.fixed_keys?.includes(
+              name
+            )
+          )
+            continue
           const key = probeName(tree, choice)
           if (key !== undefined) {
             if (key in tree) continue
@@ -547,10 +571,89 @@
           }
           const optionId = JSON.stringify([name, pattern, type])
           if (!Object.hasOwn(choices, optionId)) choices[optionId] = choice
+          if (kind === 'named') continue rules
         }
       }
     }
     return Object.values(choices)
+  }
+
+  function optionalSettingGroups(tree: ParameterTree, path: string[]) {
+    const root = configurationSchema
+    if (!inlineSettings || readOnly || root === undefined) return []
+    type OptionalSetting = {
+      name: string
+      description?: string
+      choice: SettingChoice
+    }
+    const groups: [string, OptionalSetting[]][] = []
+    const ungrouped: OptionalSetting[] = []
+    for (const choice of settingChoices(tree, path, 'named')) {
+      if (choice.schema === undefined || !choice.name) continue
+      const { hint } = configurationEntryHints(root, choice.schema)
+      const annotation = hint['x-coral-group']
+      const group = typeof annotation === 'string' ? annotation.trim() : ''
+      const { title, description } = configurationSchemaHelp(
+        root,
+        choice.schema
+      )
+      const item = {
+        name: choice.name,
+        description: description ?? title,
+        choice,
+      }
+      const entries = group
+        ? groups.find(([label]) => label === group)?.[1]
+        : ungrouped
+      if (entries) entries.push(item)
+      else groups.push([group, [item]])
+    }
+    // Keep group order by first occurrence and list the unannotated entries last.
+    if (ungrouped.length) groups.push(['', ungrouped])
+    return groups
+  }
+
+  function hasAddMenu(path: string[]) {
+    return (
+      !inlineSettings ||
+      configurationSchema === undefined ||
+      configurationEntryRules(configurationSchema, path).some(
+        ({ name }) => !name
+      )
+    )
+  }
+
+  async function addOptionalSetting(path: string[], choice: SettingChoice) {
+    if (readOnly || !choice.name) return
+    const next = $state.snapshot(parameters) as ParameterTree
+    const entry = draftEntry(choice)
+    try {
+      insertEntry(
+        next,
+        path,
+        choice.name,
+        entry,
+        choice.type === 'section',
+        choice,
+        true
+      )
+      await tick()
+      const rendered = view?.querySelector<HTMLElement>(
+        `#${CSS.escape(entryId([...path, choice.name]))}`
+      )
+      if (rendered?.matches('summary')) rendered.focus()
+      else
+        rendered
+          ?.querySelector<HTMLElement>(
+            '.param-value input, .param-value select, .param-value textarea'
+          )
+          ?.focus()
+    } catch (error) {
+      toastState.add({
+        message: error instanceof Error ? error.message : String(error),
+        type: 'error',
+      })
+    }
   }
 
   function chooseSettingType(
@@ -602,23 +705,8 @@
   }
 
   function addEntry(next: ParameterTree, name: string, section: boolean) {
-    const parent = parameterTreeAtPath(next, sectionPath)
-    if (
-      !parent ||
-      readOnly ||
-      (!typedAdditions &&
-        configurationSchema === undefined &&
-        !isOpenSection(sectionPath))
-    )
-      throw new Error('Entries cannot be added here.')
-    if (!name) throw new Error('Enter a name.')
-    if (name === '__extra' || name in parent)
-      throw new Error(`The name “${name}” is unavailable.`)
     let entry: ParameterNode
     if (section) {
-      const rule = sectionRenameRuleAt(sectionRenames, sectionPath)
-      if (rule?.fixed_keys?.includes(name))
-        throw new Error(`The name “${name}” is unavailable.`)
       entry = draftEntry(settingChoice ?? { type: 'section', label: 'Section' })
     } else if (typedAdditions || configurationSchema !== undefined) {
       entry = createSetting()
@@ -631,48 +719,70 @@
         pattern_description: '[Anything]',
       }
     }
+    insertEntry(next, sectionPath, name, entry, section, settingChoice, section)
+  }
+
+  function insertEntry(
+    next: ParameterTree,
+    path: string[],
+    name: string,
+    entry: ParameterNode,
+    section: boolean,
+    choice: SettingChoice | undefined,
+    draft: boolean
+  ) {
+    const parent = parameterTreeAtPath(next, path)
+    if (
+      !parent ||
+      readOnly ||
+      (!typedAdditions &&
+        configurationSchema === undefined &&
+        !isOpenSection(path))
+    )
+      throw new Error('Entries cannot be added here.')
+    if (!name) throw new Error('Enter a name.')
+    const rule = sectionRenameRuleAt(sectionRenames, path)
+    if (
+      name === '__extra' ||
+      name in parent ||
+      (section && rule?.fixed_keys?.includes(name))
+    )
+      throw new Error(`The name “${name}” is unavailable.`)
     if (configurationSchema !== undefined) {
-      if (settingChoice?.name && settingChoice.name !== name)
-        throw new Error(`Enter “${settingChoice.name}” for the field name.`)
-      if (
-        settingChoice?.pattern &&
-        !new RegExp(settingChoice.pattern, 'u').test(name)
-      )
-        throw new Error(`The field name must match ${settingChoice.pattern}.`)
+      if (choice?.name && choice.name !== name)
+        throw new Error(`Enter “${choice.name}” for the field name.`)
+      if (choice?.pattern && !new RegExp(choice.pattern, 'u').test(name))
+        throw new Error(`The field name must match ${choice.pattern}.`)
       if (
         !allowsConfigurationEntry(
           configurationSchema,
           next,
-          sectionPath,
+          path,
           name,
           entry,
-          section
+          draft
         )
       ) {
         delete entry.__extra
         const issue = configurationEntryIssue(
           configurationSchema,
           next,
-          sectionPath,
+          path,
           name,
           entry,
-          section,
-          settingChoice?.schema
+          draft,
+          choice?.schema
         )
         if (issue) throw issue
       }
     }
-    if (section)
-      checkSectionNamePattern(
-        sectionRenameRuleAt(sectionRenames, sectionPath),
-        name
-      )
+    if (section) checkSectionNamePattern(rule, name)
     parent[name] = entry
     if (section && completeRequiredEntries && configurationSchema !== undefined)
       completeConfigurationEntries(
         configurationSchema,
         next,
-        [...sectionPath, name],
+        [...path, name],
         (schema) =>
           requiredConfigurationLeaf(configurationSchema, parameters, schema)
       )
@@ -863,8 +973,12 @@
     {/snippet}
 
     {#snippet addSetting(tree: ParameterTree, path: string[])}
-      {#if (typedAdditions || configurationSchema !== undefined) && !readOnly}
-        {@const choices = settingChoices(tree, path)}
+      {#if (typedAdditions || configurationSchema !== undefined) && !readOnly && hasAddMenu(path)}
+        {@const choices = settingChoices(
+          tree,
+          path,
+          inlineSettings ? 'free' : 'all'
+        )}
         <select
           class="add-setting"
           disabled={!choices.length}
@@ -888,6 +1002,39 @@
           {/each}
         </select>
       {/if}
+    {/snippet}
+
+    {#snippet optionalSettings(
+      groups: ReturnType<typeof optionalSettingGroups>,
+      path: string[]
+    )}
+      {#each groups as [group, entries] (group)}
+        <div
+          class="optional-settings"
+          role="group"
+          aria-label={group || 'Optional settings'}
+        >
+          {#if group}<span class="optional-heading">{group}</span>{/if}
+          {#each entries as { name, description, choice } (name)}
+            <button
+              type="button"
+              class="optional-setting"
+              aria-label={`Add ${name}`}
+              aria-describedby={description
+                ? `${entryId([...path, name])}-description`
+                : undefined}
+              onclick={() => addOptionalSetting(path, choice)}
+            >
+              <span aria-hidden="true">+</span>
+              <span class="optional-name">{name}</span>
+              {#if description}<span
+                  id={`${entryId([...path, name])}-description`}
+                  >{description}</span
+                >{/if}
+            </button>
+          {/each}
+        </div>
+      {/each}
     {/snippet}
 
     {#snippet problemList(messages: string[], id: string)}
@@ -970,7 +1117,11 @@
             ? `${fieldId}-problems`
             : undefined}
           {@const required = requiredKeys.has(JSON.stringify([...path, key]))}
-          <div class="param-leaf" class:invalid={!!problemId}>
+          <div
+            class="param-leaf"
+            class:invalid={!!problemId}
+            id={inlineSettings ? entryId([...path, key]) : undefined}
+          >
             {#if documentation || help.form || help.example}
               <FieldHelp
                 name={key}
@@ -1162,6 +1313,7 @@
             use:setInitialOpen={depth < 1}
           >
             <summary
+              id={inlineSettings ? entryId(sectionPath) : undefined}
               class:extra={isExtraNode(val)}
               aria-describedby={problemId}
             >
@@ -1237,6 +1389,12 @@
                 [...path, key],
                 'all'
               )}
+              {#if inlineSettings}
+                {@render optionalSettings(
+                  optionalSettingGroups(val as ParameterTree, sectionPath),
+                  sectionPath
+                )}
+              {/if}
             </div>
           </details>
         {/if}
@@ -1267,10 +1425,11 @@
     {#if problemsAt([]).length}
       {@render problemList(problemsAt([]), `${editorId}-problems`)}
     {/if}
-    {#if hasRootLeaves}
+    {#if hasRootLeaves || rootOptionalGroups.length}
       <div class="card">
         {#if rootHeading}<h3 class="card-heading">{rootHeading}</h3>{/if}
         {@render renderEntries(parameters, 0, [], 'leaves')}
+        {@render optionalSettings(rootOptionalGroups, [])}
       </div>
     {/if}
     {@render addSetting(parameters, [])}
@@ -1628,6 +1787,43 @@
      the long entry labels read from the left. */
   .add-setting option:not(:first-child) {
     text-align: left;
+  }
+
+  .optional-settings {
+    display: grid;
+    gap: 0.25rem;
+    margin-block: 0.65rem;
+  }
+
+  .optional-heading {
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+
+  .optional-setting {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.55rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px dashed transparent;
+    border-radius: 0.3rem;
+    color: var(--ternary-color);
+    background: transparent;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    opacity: 0.8;
+  }
+
+  .optional-setting:hover,
+  .optional-setting:focus-visible {
+    border-color: currentColor;
+    background: var(--background-color-secondary);
+    opacity: 1;
+  }
+
+  .optional-name {
+    font-weight: 600;
   }
 
   .section-modal h2 {

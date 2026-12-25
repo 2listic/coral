@@ -418,6 +418,7 @@
               ? frontendFields
               : configurationSchema}
             typedAdditions={scope === 'backend'}
+            inlineSettings={scope === 'backend'}
             declaredSettingsOnly={scope === 'frontend'}
             onChange={(draft) => {
               check = undefined
