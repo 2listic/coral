@@ -124,7 +124,19 @@ async function fixtureProvider(
             : 'Prepared the Python node proposal.'
           : index < 6
             ? 'Added a stage to the proposed workflow.'
-            : 'Saved the backend configuration.'
+            : index === 9
+              ? [
+                  'Saved the backend configuration.',
+                  '',
+                  '| **Stage** | Result |',
+                  '| --- | --- |',
+                  '| Echo | [Guide](https://example.org/guide) |',
+                  '',
+                  '<img src=x onerror=alert(1)>',
+                  '',
+                  '![pixel](https://example.org/pixel) [invalid](javascript:void) [credentials](https://user@example.org/)',
+                ].join('\n')
+              : 'Saved the backend configuration.'
     const item = call
       ? {
           type: 'function_call',
@@ -325,6 +337,14 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
           target: settings.getByRole('region', { name: 'Pi profile' }),
         }
       )
+      const piSummary = settings
+        .getByRole('region', { name: 'Pi profile' })
+        .locator('summary')
+      await piSummary.click()
+      await expect(
+        settings.getByRole('button', { name: 'Reload Pi profile' })
+      ).toBeHidden()
+      await piSummary.click()
       await settings.getByRole('button', { name: 'Reload Pi profile' }).click()
       await expect(
         settings.getByRole('region', { name: 'Pi profile' })
@@ -335,6 +355,23 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await assistant
         .getByRole('textbox', { name: 'Message' })
         .fill('Add a stage')
+      const search = sidebar.getByTestId('sidebar-search')
+      await assistant
+        .getByRole('button', { name: 'Minimize assistant' })
+        .click()
+      await expect(
+        assistant.getByRole('textbox', { name: 'Message' })
+      ).toBeHidden()
+      await search.fill('Stage')
+      await expect(sidebar.getByTestId('sidebar-node').first()).toBeVisible()
+      await assistant.getByRole('button', { name: 'Expand assistant' }).click()
+      await expect(search).toBeHidden()
+      await expect(
+        assistant.getByRole('textbox', { name: 'Message' })
+      ).toHaveValue('Add a stage')
+      await assistant.getByRole('button', { name: 'Restore assistant' }).click()
+      await expect(search).toHaveValue('Stage')
+      await search.clear()
       await assistant.getByRole('button', { name: 'Send' }).click()
       await expect(assistant.getByRole('log')).toContainText(
         'Added a stage to the proposed workflow.'
@@ -449,6 +486,17 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
       await expect(assistant.getByRole('log')).toContainText(
         'Saved the backend configuration.'
       )
+      const log = assistant.getByRole('log')
+      await expect(log.getByRole('columnheader').locator('strong')).toHaveText(
+        'Stage'
+      )
+      await expect(log.getByRole('link')).toHaveCount(1)
+      await expect(log.getByRole('link', { name: 'Guide' })).toHaveAttribute(
+        'href',
+        'https://example.org/guide'
+      )
+      await expect(log).toContainText('<img src=x onerror=alert(1)>')
+      await expect(log.locator('img')).toHaveCount(0)
       await expect(
         assistant.getByRole('button', { name: 'Stop', exact: true })
       ).toHaveCount(0)
@@ -508,6 +556,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
         .getByRole('button', { name: 'Heart', exact: true })
         .click()
       const heartAssistant = dashboard.getByTestId('workflow-assistant')
+      await expect(
+        heartAssistant.getByRole('button', {
+          name: /Expand assistant|Minimize assistant/,
+        })
+      ).toHaveCount(0)
       const firstDashboardRequest = provider.requests.length
       await heartAssistant
         .getByRole('textbox', { name: 'Message' })

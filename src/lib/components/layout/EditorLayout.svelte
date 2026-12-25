@@ -20,24 +20,24 @@
 </script>
 
 <div class="editor-layout">
-  <ButtonToggleMenu />
-  <div
-    class="palette"
-    role="group"
-    class:pinned
-    class:expanded
-    onmouseenter={() => (pointerInside = true)}
-    onmouseleave={() => (pointerInside = false)}
-    onfocusin={() => (focusInside = true)}
-    onfocusout={(event) => {
-      if (
-        !(event.relatedTarget instanceof Node) ||
-        !event.currentTarget.contains(event.relatedTarget)
-      )
-        focusInside = false
-    }}
-  >
-    {@render palette(expanded)}
+  <div class="palette" class:pinned class:expanded>
+    <ButtonToggleMenu />
+    <div
+      class="palette-body"
+      role="group"
+      onmouseenter={() => (pointerInside = true)}
+      onmouseleave={() => (pointerInside = false)}
+      onfocusin={() => (focusInside = true)}
+      onfocusout={(event) => {
+        if (
+          !(event.relatedTarget instanceof Node) ||
+          !event.currentTarget.contains(event.relatedTarget)
+        )
+          focusInside = false
+      }}
+    >
+      {@render palette(expanded)}
+    </div>
   </div>
   {#if !pinned}<div class="palette-gutter"></div>{/if}
   {@render actions()}
@@ -57,7 +57,14 @@
     height: 100%;
     min-height: 0;
   }
+  .palette-body {
+    flex: 1;
+    min-height: 0;
+  }
   .palette {
+    display: flex;
+    flex-direction: column;
+    background: var(--background-color-secondary);
     position: absolute;
     top: 0;
     left: 0;

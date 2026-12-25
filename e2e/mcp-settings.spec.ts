@@ -126,6 +126,14 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
       settings.getByRole('textbox', { name: 'Backend MCP command' })
     ).toHaveCount(0)
 
+    const mcpSummary = settings
+      .locator('summary')
+      .filter({ hasText: 'MCP connection' })
+    await mcpSummary.click()
+    await expect(
+      settings.getByRole('button', { name: 'Copy Codex configuration' })
+    ).toBeHidden()
+    await mcpSummary.click()
     await app.evaluate(({ clipboard }) => {
       clipboard.writeText = (text) => {
         Object.assign(globalThis, { copiedMcpConfiguration: text })
