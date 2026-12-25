@@ -1,5 +1,5 @@
 import { simulateDragToCanvas } from './helpers'
-import { tutorial } from './tutorials/capture'
+import { pinNodesPanel, tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -151,7 +151,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
     await expect(page.getByLabel('Execution location')).toHaveCount(0)
     await expect(page.getByLabel('Execution mode')).toHaveCount(0)
     const sidebar = page.getByTestId('sidebar')
-    await sidebar.hover()
+    await pinNodesPanel(page)
     await expect(sidebar.getByTestId('sidebar-node-class')).toHaveText(
       'Independent Independent -> Check'
     )
@@ -414,6 +414,20 @@ test('Backend Settings validates imports and renames declared sections with thei
               binary: { properties: { value: { pattern: '^/' } } },
               node_id: { properties: { value: { minLength: 1 } } },
               timeout: typedLeaf('number'),
+              output: {
+                description: 'Choose a path or a group of settings.',
+                anyOf: [
+                  {
+                    properties: { value: { type: 'string' } },
+                    required: ['value'],
+                  },
+                  {
+                    type: 'object',
+                    properties: { nested: true },
+                    additionalProperties: false,
+                  },
+                ],
+              },
               batch_queue: { properties: { value: { type: 'string' } } },
             },
             if: {
@@ -633,46 +647,25 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(
       backendSettings.getByRole('button', { name: 'Delete parameter address' })
     ).toBeVisible()
-    await backendSettings
-      .getByRole('combobox', {
-        name: 'Add setting to Hosts / hpc',
-        exact: true,
-      })
-      .selectOption({ label: 'Limits (Section) — Limits section' })
     const add = backendSettings.getByRole('button', {
       name: 'Add',
       exact: true,
     })
     await backendSettings
-      .getByRole('textbox', { name: 'Section name', exact: true })
-      .fill('Limits')
-    await add.click()
-    await backendSettings.getByText('Limits', { exact: true }).click()
-    const limits = backendSettings.getByRole('combobox', {
-      name: 'Add setting to Hosts / hpc / Limits',
-      exact: true,
-    })
-    const parameterName = backendSettings.getByRole('textbox', {
-      name: 'Parameter name',
-      exact: true,
-    })
-    await expect(limits.locator('option')).toHaveText([
-      '+',
-      'Tolerance (Double)',
-      'Retries (Integer)',
-    ])
-    await limits.selectOption({ label: 'Tolerance (Double)' })
-    await expect(parameterName).toHaveValue('Tolerance')
-    await add.click()
+      .getByRole('button', { name: 'Add Limits', exact: true })
+      .click()
+    await backendSettings
+      .locator('summary')
+      .getByText('Limits', { exact: true })
+      .click()
+    await backendSettings.getByRole('button', { name: 'Add Tolerance' }).click()
     const tolerance = backendSettings.getByRole('spinbutton', {
       name: 'Tolerance',
     })
     await expect(tolerance).toHaveAttribute('step', 'any')
     await tolerance.fill('0.25')
     await tolerance.press('Tab')
-    await limits.selectOption({ label: 'Retries (Integer)' })
-    await expect(parameterName).toHaveValue('Retries')
-    await add.click()
+    await backendSettings.getByRole('button', { name: 'Add Retries' }).click()
     const retries = backendSettings.getByRole('spinbutton', { name: 'Retries' })
     await expect(retries).toHaveAttribute('step', '1')
     await retries.fill('3')
@@ -720,23 +713,16 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(
       executable.getByRole('button', { name: 'Delete section local_solver' })
     ).toBeVisible()
-    const additions = executable.getByRole('combobox', {
-      name: 'Add setting to Executables / local_solver',
-    })
-    await expect(additions.locator('option')).toHaveText([
-      '+',
-      'timeout (Double)',
-    ])
+    const addTimeout = executable.getByRole('button', { name: 'Add timeout' })
+    const addQueue = executable.getByRole('button', { name: 'Add batch_queue' })
+    await expect(addTimeout).toBeVisible()
+    await expect(addQueue).toHaveCount(0)
     await target.selectOption('hpc')
-    await expect(additions.locator('option')).toHaveText([
-      '+',
-      'timeout (Double)',
-      'batch_queue (Text)',
-    ])
+    await expect(addQueue).toBeVisible()
     await target.selectOption('local')
-    await additions.selectOption({ label: 'timeout (Double)' })
-    await add.click()
-    await expect(additions).toBeDisabled()
+    await expect(addQueue).toHaveCount(0)
+    await addTimeout.click()
+    await expect(addTimeout).toHaveCount(0)
     await executable
       .getByRole('button', { name: 'Delete parameter timeout' })
       .click()
@@ -747,9 +733,35 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(
       executable.getByRole('spinbutton', { name: 'timeout' })
     ).toHaveCount(0)
-    await expect(additions).toBeEnabled()
-    await additions.selectOption({ label: 'timeout (Double)' })
-    await add.click()
+    await addTimeout.click()
+    if (!clip.enabled) {
+      const output = executable.getByRole('combobox', { name: 'Add output as' })
+      await expect(output).toHaveCount(1)
+      await expect(output).toHaveAccessibleDescription(
+        'Choose a path or a group of settings.'
+      )
+      await expect(output.locator('option')).toHaveText([
+        'Add as…',
+        'Text',
+        'Section',
+      ])
+      await output.selectOption('text')
+      await expect(
+        executable.getByRole('textbox', { name: 'output', exact: true })
+      ).toBeFocused()
+      await executable
+        .getByRole('button', { name: 'Delete parameter output' })
+        .click()
+      await page
+        .locator('#confirm-action')
+        .getByRole('button', { name: 'Delete', exact: true })
+        .click()
+      await output.selectOption('section')
+      await expect(
+        executable.locator('summary').filter({ hasText: /^output/ })
+      ).toBeFocused()
+      await expect(output).toHaveCount(0)
+    }
     await save.click()
     await expect(binary).toHaveAttribute('aria-invalid', 'true')
     await binary.fill('/bin/echo')
@@ -773,6 +785,7 @@ test('Backend Settings validates imports and renames declared sections with thei
       binary: { value: '/bin/echo' },
       node_id: { value: 'LocalSolver' },
       timeout: { value: '0' },
+      ...(!clip.enabled && { output: {} }),
     })
     await clip.step(page, 'The executable configuration has been saved.')
     await clip.finish()

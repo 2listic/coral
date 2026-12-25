@@ -249,6 +249,35 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       .filter({ hasText: /^worker/ })
     await workerSummary.locator('span').first().click()
     const worker = workerSummary.locator('..')
+    await worker
+      .getByRole('button', { name: 'Add address', exact: true })
+      .click()
+    const address = worker.getByLabel('address', { exact: true })
+    await expect(address).toHaveAttribute(
+      'placeholder',
+      'e.g: cluster.example.org'
+    )
+    await address.click()
+    await expect(address).toHaveValue('')
+    await expect(address).toHaveJSProperty('selectionEnd', 0)
+    const showingHint = () =>
+      address.evaluate((field) => field.matches(':placeholder-shown'))
+    expect(await showingHint()).toBe(true)
+    const styles = await address.evaluate((field) => ({
+      hint: getComputedStyle(field, '::placeholder').color,
+      text: getComputedStyle(field).color,
+      font: getComputedStyle(field).font,
+    }))
+    expect(styles.hint).not.toBe(styles.text)
+    await address.press('t')
+    await expect(address).toHaveValue('t')
+    expect(await showingHint()).toBe(false)
+    await expect(address).toHaveCSS('color', styles.text)
+    await expect(address).toHaveCSS('font', styles.font)
+    await address.clear()
+    expect(await showingHint()).toBe(true)
+    await address.press('Tab')
+    await expect(address).toHaveValue('')
     for (const field of ['workdir', 'rundir']) {
       const directory = worker.getByLabel(field, { exact: true })
       await directory.fill(info.outputPath('worker', field))
@@ -372,7 +401,7 @@ test('explains each field from the backend schema', async ({}, info) => {
 
     await expect(
       settings.getByRole('textbox', { name: 'binary', exact: true })
-    ).toHaveAttribute('placeholder', '/usr/bin/python3')
+    ).toHaveAttribute('placeholder', 'e.g: /usr/bin/python3')
     const solverEntries = solver.locator('..')
     const palette = solverEntries.getByRole('group', { name: 'Palette' })
     await expect(palette.getByRole('button')).toHaveText([

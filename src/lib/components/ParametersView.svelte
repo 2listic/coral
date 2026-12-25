@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   import SelectionFields from './SelectionFields.svelte'
   import TrashIcon from './icons/TrashIcon.svelte'
   import RefreshIcon from './icons/RefreshIcon.svelte'
@@ -494,7 +495,7 @@
     if (root === undefined) return genericChoices
     const snapshot = $state.snapshot(parameters) as ParameterTree
     const choices: Record<string, SettingChoice> = {}
-    rules: for (const rule of joinConfigurationEntryRules(
+    for (const rule of joinConfigurationEntryRules(
       configurationEntryRules(root, path)
     )) {
       const { name, pattern } = rule
@@ -571,7 +572,6 @@
           }
           const optionId = JSON.stringify([name, pattern, type])
           if (!Object.hasOwn(choices, optionId)) choices[optionId] = choice
-          if (kind === 'named') continue rules
         }
       }
     }
@@ -584,12 +584,18 @@
     type OptionalSetting = {
       name: string
       description?: string
-      choice: SettingChoice
+      choices: SettingChoice[]
     }
+    const byName = new SvelteMap<string, OptionalSetting>()
     const groups: [string, OptionalSetting[]][] = []
     const ungrouped: OptionalSetting[] = []
     for (const choice of settingChoices(tree, path, 'named')) {
       if (choice.schema === undefined || !choice.name) continue
+      const existing = byName.get(choice.name)
+      if (existing) {
+        existing.choices.push(choice)
+        continue
+      }
       const { hint } = configurationEntryHints(root, choice.schema)
       const annotation = hint['x-coral-group']
       const group = typeof annotation === 'string' ? annotation.trim() : ''
@@ -600,8 +606,9 @@
       const item = {
         name: choice.name,
         description: description ?? title,
-        choice,
+        choices: [choice],
       }
+      byName.set(choice.name, item)
       const entries = group
         ? groups.find(([label]) => label === group)?.[1]
         : ungrouped
@@ -1015,23 +1022,50 @@
           aria-label={group || 'Optional settings'}
         >
           {#if group}<span class="optional-heading">{group}</span>{/if}
-          {#each entries as { name, description, choice } (name)}
-            <button
-              type="button"
-              class="optional-setting"
-              aria-label={`Add ${name}`}
-              aria-describedby={description
-                ? `${entryId([...path, name])}-description`
-                : undefined}
-              onclick={() => addOptionalSetting(path, choice)}
-            >
-              <span aria-hidden="true">+</span>
+          {#each entries as { name, description, choices } (name)}
+            {@const descriptionId = description
+              ? `${entryId([...path, name])}-description`
+              : undefined}
+            {#snippet fieldName()}
               <span class="optional-name">{name}</span>
-              {#if description}<span
-                  id={`${entryId([...path, name])}-description`}
-                  >{description}</span
+              {#if description}<span id={descriptionId}>{description}</span
                 >{/if}
-            </button>
+            {/snippet}
+            {#if choices.length === 1}
+              <button
+                type="button"
+                class="optional-setting"
+                aria-label={`Add ${name}`}
+                aria-describedby={descriptionId}
+                onclick={() => addOptionalSetting(path, choices[0])}
+              >
+                <span aria-hidden="true">+</span>
+                {@render fieldName()}
+              </button>
+            {:else}
+              <label class="optional-setting">
+                {@render fieldName()}
+                <select
+                  aria-label={`Add ${name} as`}
+                  aria-describedby={descriptionId}
+                  onchange={(event) => {
+                    const select = event.currentTarget
+                    const choice = choices[select.selectedIndex - 1]
+                    select.value = ''
+                    if (choice) addOptionalSetting(path, choice)
+                  }}
+                >
+                  <option value="" disabled selected>Add as…</option>
+                  {#each choices as choice (choice.type)}
+                    <option value={choice.type}
+                      >{choice.type === 'section'
+                        ? 'Section'
+                        : settingTypes[choice.type].label}</option
+                    >
+                  {/each}
+                </select>
+              </label>
+            {/if}
           {/each}
         </div>
       {/each}
@@ -1110,6 +1144,9 @@
           {#if onExposureChange && depth === 0 && key === firstLeaf}
             {@render exposureHeader()}
           {/if}
+          {@const placeholder = help.example
+            ? `e.g: ${help.example}`
+            : undefined}
           {@const toggle = inputType === 'bool'}
           {@const fieldId = `${editorId}-field-${encodeURIComponent(JSON.stringify([...path, key]))}`}
           {@const rowProblems = problemsAt([...path, key])}
@@ -1198,7 +1235,7 @@
                   aria-required={required || undefined}
                   type="number"
                   value={val.value}
-                  placeholder={help.example}
+                  {placeholder}
                   disabled={inputLocked}
                   min={val.editor?.minimum}
                   max={val.editor?.maximum}
@@ -1222,7 +1259,7 @@
                   aria-required={required || undefined}
                   rows="5"
                   value={val.value}
-                  placeholder={help.example}
+                  {placeholder}
                   disabled={inputLocked}
                   oninput={(event) => {
                     val.value = event.currentTarget.value
@@ -1237,7 +1274,7 @@
                   aria-required={required || undefined}
                   type="text"
                   value={val.value}
-                  placeholder={help.example}
+                  {placeholder}
                   disabled={inputLocked}
                   oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
@@ -1685,6 +1722,12 @@
     font-style: italic;
     opacity: 0.7;
     white-space: nowrap;
+  }
+
+  .param-value input::placeholder,
+  .param-value textarea::placeholder {
+    color: light-dark(#909090, #b6b6b6);
+    opacity: 1;
   }
 
   .param-leaf input:disabled,
