@@ -1,6 +1,6 @@
 {
   "name": "coral",
-  "productName": "dealiix-platform",
+  "productName": "Coral",
   "private": true,
   "version": "1.4.0",
   "type": "module",
@@ -8,8 +8,8 @@
   "main": "dist-electron/electron/main.js",
   "author": "Dualistic",
   "build": {
-    "appId": "com.dualistic.dealiix-platform",
-    "productName": "dealiix-platform",
+    "appId": "com.dualistic.coral",
+    "productName": "Coral",
     "linux": {
       "target": "deb",
       "category": "Utility",

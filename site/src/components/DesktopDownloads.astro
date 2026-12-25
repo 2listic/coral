@@ -35,13 +35,13 @@ const packages = [
     if (backend && files.includes('coral-backend.tar.gz')) {
       backend.href += '/download/coral-backend.tar.gz'
     }
-    const legacy: Record<string, RegExp> = {
-      'coral-linux-x64.deb': /^dealiix-platform_[\d.]+_amd64\.deb$/,
-      'coral-macos-arm64.dmg': /^dealiix-platform-[\d.]+-arm64\.dmg$/,
+    const versioned: Record<string, RegExp> = {
+      'coral-linux-x64.deb': /^[\w.-]+_[\d.]+_amd64\.deb$/,
+      'coral-macos-arm64.dmg': /^[\w.-]+-[\d.]+-arm64\.dmg$/,
     }
     for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-installer]')) {
       const file = link.dataset.installer!
-      const name = files.includes(file) ? file : files.find((name) => legacy[file]?.test(name))
+      const name = files.includes(file) ? file : files.find((name) => versioned[file]?.test(name))
       if (name) {
         link.href += '/download/' + encodeURIComponent(name)
       } else {

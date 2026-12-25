@@ -1,12 +1,13 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses')
 const { FuseV1Options, FuseVersion } = require('@electron/fuses')
-const { productName: installedAppName } = require('./package.json')
+const { name, productName, build } = require('./package.json')
 
-// Keep existing installed package IDs and executable names independent of npm.
-const linuxPackage = { name: installedAppName, bin: installedAppName }
+// Linux packages expose /usr/bin/coral and point it at the case-sensitive binary.
+const linuxPackage = { name, bin: productName }
 
 module.exports = {
   packagerConfig: {
+    appBundleId: build.appId,
     asar: { unpack: '**/node-pty/**/{spawn-helper,*.dll,*.exe}' },
     // Packager visits parent directories first. Regexes retain its built-in
     // exclusions and production dependency pruning.
@@ -26,7 +27,7 @@ module.exports = {
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: { name: installedAppName.replace(/-/g, '_') },
+      config: { name },
     },
     {
       name: '@electron-forge/maker-zip',

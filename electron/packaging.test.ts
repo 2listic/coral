@@ -47,7 +47,7 @@ test('Forge ignores local files, lookalike directories and development artifacts
   }
 })
 
-test('keeps installed app identities separate from the npm package name', () => {
+test('uses Coral for the application and coral for package IDs', () => {
   const pkg = require('../package.json')
   const lock = require('../package-lock.json')
   const makerConfig = (name: string) =>
@@ -56,14 +56,14 @@ test('keeps installed app identities separate from the npm package name', () => 
   expect(pkg.name).toBe('coral')
   expect(lock.name).toBe(pkg.name)
   expect(lock.packages[''].name).toBe(pkg.name)
-  expect(pkg.productName).toBe('dealiix-platform')
+  expect(pkg.productName).toBe('Coral')
+  expect(pkg.build.productName).toBe(pkg.productName)
+  expect(packagerConfig.appBundleId).toBe('com.dualistic.coral')
   for (const kind of ['deb', 'rpm']) {
     expect(makerConfig('@electron-forge/maker-' + kind).options).toMatchObject({
-      name: pkg.productName,
+      name: pkg.name,
       bin: pkg.productName,
     })
   }
-  expect(makerConfig('@electron-forge/maker-squirrel').name).toBe(
-    'dealiix_platform'
-  )
+  expect(makerConfig('@electron-forge/maker-squirrel').name).toBe(pkg.name)
 })
