@@ -61,8 +61,59 @@ export function configurationPortId(path, usedIds) {
 }
 
 const isConfiguration = (entry) => has(entry, 'configuration_path')
-const legacyHandle = (id) => /^parameter-(input|output)-/.test(id)
+const legacyHandle = (id) =>
+  typeof id === 'string' && /^parameter-(input|output)-/.test(id)
 const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+const migrationGuide = 'See docs/migrate-v1-ports.md.'
+const legacyFields =
+  'Replace configuration_exposures and parameter_bindings with named instance_ports. Mark file resources with parameter_resource: true. ' +
+  migrationGuide
+const legacyEdge =
+  'Replace path-based handles with the matching instance_ports port_id. ' +
+  migrationGuide
+
+// Check the public representation before decoding it to private editor metadata.
+// Only descend through workflow containers, never through arbitrary parameters.
+export function assertCurrentPortFormat(document) {
+  function check(graph, parent) {
+    for (const [key, node] of entries(graph?.nodes)) {
+      const node_path = [...parent, node?.id ?? key]
+      if (
+        has(node, 'configuration_exposures') ||
+        has(node, 'parameter_bindings')
+      )
+        error(
+          'Node ' + node_path.join(' / ') + ': ' + legacyFields,
+          'invalid_network',
+          { node_path }
+        )
+      if (node?.workflow || node?.value?.workflow) {
+        for (const direction of ['inputs', 'outputs'])
+          for (const [, endpoint] of entries(node[direction]))
+            if (legacyHandle(endpoint?.port))
+              error(
+                'Binding on ' + node_path.join(' / ') + ': ' + legacyEdge,
+                'invalid_edge',
+                { node_path }
+              )
+        check(node.workflow ?? node.value.workflow, node_path)
+      }
+    }
+    for (const [key, edge] of entries(graph?.edges)) {
+      for (const [side] of sides)
+        if (
+          legacyHandle(edge?.[side + '_handle']) ||
+          legacyHandle(edge?.[side]?.port)
+        )
+          error(
+            'Edge ' + [...parent, key].join(' / ') + ': ' + legacyEdge,
+            'invalid_edge'
+          )
+    }
+  }
+  check(document?.workflow, [])
+}
 
 function reservePort(id, used, location) {
   if (!id || legacyHandle(id) || used.has(id))
@@ -1011,11 +1062,7 @@ export function openWorkflow(document, registry, editor = false) {
         has(saved, 'configuration_exposures') ||
         has(saved, 'parameter_bindings')
       )
-        error(
-          'Use named instance_ports for configuration fields',
-          'invalid_network',
-          location
-        )
+        error(legacyFields, 'invalid_network', location)
       let fileShape =
         'file_inputs' in saved
           ? { file_inputs: saved.file_inputs }
@@ -1284,12 +1331,7 @@ export function openWorkflow(document, registry, editor = false) {
           else decoded.target_handle = port
           continue
         }
-        if (legacyHandle(port))
-          error(
-            'Use a stable named port instead of a parameter path',
-            'invalid_edge',
-            location
-          )
+        if (legacyHandle(port)) error(legacyEdge, 'invalid_edge', location)
         if (configurationEndpoint(key, direction, port)) {
           decoded[side + '_handle'] = port
           continue

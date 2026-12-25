@@ -540,6 +540,73 @@ describe('parameter-node graph persistence', () => {
     }
   })
 
+  it.each(['configuration_exposures', 'parameter_bindings'])(
+    'rejects obsolete %s inside a native subnetwork before registration',
+    async (key) => {
+      const node = {
+        type: 'consumer',
+        [key]: {
+          exposures: [
+            { path: ['Step'], input: true, output: false, type: 'double' },
+          ],
+        },
+      }
+      const graph: Network = {
+        version: 1,
+        author: 'test',
+        date_time_utc: '',
+        workflow: {
+          nodes: {
+            4: {
+              type: 'coral::Network',
+              node_type: NodeType.NETWORK,
+              name: 'Old network',
+              arguments: [],
+              inputs: [],
+              outputs: [],
+              value: {
+                version: 1,
+                author: 'test',
+                date_time_utc: '',
+                workflow: { nodes: { 3: node }, edges: {} },
+              },
+            },
+          },
+          edges: {},
+        },
+      }
+      await expect(importGraphFromProtocol(graph)).rejects.toThrow(
+        /Node 4 \/ 3: .*instance_ports.*migrate-v1-ports/
+      )
+      expect(mockStore.networkNodeDataByName).not.toHaveProperty('Old network')
+    }
+  )
+
+  it.each(['source', 'target'])(
+    'rejects a path-based %s handle before filtering invalid edges',
+    async (side) => {
+      const direction = side === 'source' ? 'output' : 'input'
+      const edge = {
+        source: 0,
+        target: 1,
+        [side + '_handle']: `parameter-${direction}-%5B%22Step%22%5D`,
+      }
+      const graph: Network = {
+        version: 1,
+        author: 'test',
+        date_time_utc: '',
+        workflow: {
+          nodes: { 0: { type: 'double' }, 1: { type: 'consumer' } },
+          edges: { 7: edge },
+        },
+      }
+      await expect(importGraphFromProtocol(graph)).rejects.toThrow(
+        /Edge 7: .*port_id.*migrate-v1-ports/
+      )
+      expect(graph.workflow.edges[7]).toEqual(edge)
+    }
+  )
+
   it('keeps literal bindings only when the exposed configuration type matches', () => {
     const enabled = ['Enabled']
     const iterations = ['Iterations']

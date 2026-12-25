@@ -19,6 +19,7 @@ import { assertConfiguration } from '../parameters/configurationSchema'
 import { inheritedParameters } from '../parameters/configurationPreview'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
+  assertCurrentPortFormat,
   editorDefinitions,
   editorScopes,
   editorSource,
@@ -217,6 +218,7 @@ export const workflowService = {
   ) {
     signal?.throwIfAborted()
     requireDocument(attempt)
+    assertCurrentPortFormat(document)
     const profile =
       'registries' in document ? document.backend_configuration : undefined
     const revision = graphHistoryState.revision
@@ -400,6 +402,7 @@ export const workflowService = {
     document: WireWorkflow,
     origin?: SavedWorkflowOrigin
   ) {
+    assertCurrentPortFormat(document)
     await linkedWorkflows.sync()
     const saved =
       'registries' in document ? document.backend_configuration : undefined
@@ -656,6 +659,7 @@ export const workflowService = {
   },
 
   openDocument(document: WireWorkflow) {
+    assertCurrentPortFormat(document)
     const { network, definitions } = decodeDocument(document, registry)
     if (definitions || openSource)
       setServiceRegistry(definitions ?? registry ?? bundledEditorRegistry())

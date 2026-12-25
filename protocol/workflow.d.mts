@@ -22,6 +22,9 @@ export type ConfigurationInstancePort = {
 }
 type ReservedIds = { inputs?: Iterable<string>; outputs?: Iterable<string> }
 type InstancePorts<T> = { inputs?: T[]; outputs?: T[] }
+export function assertCurrentPortFormat(
+  document: Pick<SavedWorkflow | WorkflowDocument, 'workflow'>
+): void
 export function configurationPortId(
   path: readonly string[],
   usedIds: Iterable<string>

@@ -276,6 +276,14 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     }[]
     expect(edge.target.port).toBe('Time step')
     expect(stage.inputs['Time step']).toEqual({ node: '0', port: timeStep })
+    const input = stage.workflow.nodes['0'].instance_ports.inputs[0]
+    expect(input).toMatchObject({
+      port_id: timeStep,
+      configuration_path: ['Time step'],
+    })
+    // A user can edit the label in the document without rewiring the stage.
+    input.name = 'Integration interval'
+    await writeFile(graph, JSON.stringify(saved))
     const loaded = page.getByText('New graph was loaded', { exact: true })
     await expect(loaded).toBeHidden()
     await fileMenu.click()
@@ -284,6 +292,46 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       .click()
     await expect(loaded).toBeVisible()
     await expect(edges).toHaveCount(1)
+    await expect(
+      page.getByText('Graph saved in', { exact: false })
+    ).toBeHidden()
+    await fileMenu.click()
+    await menu.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(
+      page.getByText('Graph saved in', { exact: false })
+    ).toBeVisible()
+    const roundTrip = JSON.parse(await readFile(graph, 'utf8'))
+    const reopened = roundTrip.workflow.nodes['1']
+    expect(reopened.workflow.nodes['0'].instance_ports.inputs[0]).toEqual(input)
+    expect(reopened.inputs).toEqual(stage.inputs)
+    expect(roundTrip.workflow.edges).toEqual(saved.workflow.edges)
+
+    // Fail before invoking the mock's migration or replacing the current graph.
+    await writeFile(
+      graph,
+      JSON.stringify({
+        version: 1,
+        backend: { id: 'mock' },
+        workflow: {
+          nodes: {
+            0: {
+              type: 'mock::Controls',
+              configuration_exposures: { exposures: [] },
+            },
+          },
+          edges: {},
+        },
+      })
+    )
+    await fileMenu.click()
+    await menu
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(
+      page.getByText(/Replace configuration_exposures.*migrate-v1-ports/)
+    ).toBeVisible()
+    await expect(edges).toHaveCount(1)
+    await expect(parentInput).toBeVisible()
     await page.getByTitle('Run', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Validate graph', exact: true })

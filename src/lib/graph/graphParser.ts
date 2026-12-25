@@ -71,6 +71,7 @@ import { primitiveConfiguration } from '../parameters/primitiveConfiguration'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
 import {
+  assertCurrentPortFormat,
   configurationExposures,
   editorSource,
   withInstanceFilePorts,
@@ -137,6 +138,8 @@ export const importGraphFromProtocol = async (
 }> => {
   if (!graph?.workflow?.nodes || !graph.workflow.edges)
     validateGraphData(graph as Network)
+  // Decoded saved workflows already carry private canvas metadata.
+  if (!graph[editorSource]) assertCurrentPortFormat(graph)
   const cleanedGraph = removeQualifiedIds(graph)
   cleanedGraph.workflow.nodes = normalizeGroups(cleanedGraph.workflow.nodes)
   const [validEdges, invalidEdges] = validateGraphData(cleanedGraph)
