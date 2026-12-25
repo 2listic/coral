@@ -3,7 +3,7 @@ import {
   actionCatalogUri,
 } from '../protocol/actionCatalog'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
@@ -284,6 +284,8 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     // A user can edit the label in the document without rewiring the stage.
     input.name = 'Integration interval'
     await writeFile(graph, JSON.stringify(saved))
+    const revision = async () => (await stat(graph, { bigint: true })).mtimeNs
+    const beforeSave = await revision()
     const loaded = page.getByText('New graph was loaded', { exact: true })
     await expect(loaded).toBeHidden()
     await fileMenu.click()
@@ -292,14 +294,10 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       .click()
     await expect(loaded).toBeVisible()
     await expect(edges).toHaveCount(1)
-    await expect(
-      page.getByText('Graph saved in', { exact: false })
-    ).toBeHidden()
     await fileMenu.click()
     await menu.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(
-      page.getByText('Graph saved in', { exact: false })
-    ).toBeVisible()
+    // The first save notification may still be visible. Wait for the new file.
+    await expect.poll(revision).not.toBe(beforeSave)
     const roundTrip = JSON.parse(await readFile(graph, 'utf8'))
     const reopened = roundTrip.workflow.nodes['1']
     expect(reopened.workflow.nodes['0'].instance_ports.inputs[0]).toEqual(input)
