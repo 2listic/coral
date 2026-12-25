@@ -280,13 +280,15 @@ the desktop session. [Coral MCP guide](../tools/workflow-mcp/README.md)
 | --- | --- | --- |
 | Standalone MCP over stdio with a local backend command | Saved workflow editing, execution and configuration through the supported backend operations | [Standalone mock demo](../tools/workflow-mcp/demo.mjs) and [configuration test](../e2e/mcp-backend-configuration.spec.ts) |
 | Standalone MCP over stdio with the browser's HTTP connector | Saved workflow editing and the subset of execution operations published by the connector | [Browser connector test](../e2e/mcp-browser-backend.spec.ts) |
-| Desktop MCP over Streamable HTTP | Live canvas, linked workflows, dashboard inputs, native file chooser and optional backend companion | [Managed MCP test](../e2e/mcp-settings.spec.ts) and [dashboard run test](../e2e/dashboard-file-input.spec.ts) |
-| Embedded AI Assistant | Reads, previews, approved workflow proposals and backend executable registration | [Pi assistant test](../e2e/workflow-assistant.spec.ts) |
+| Desktop MCP over Streamable HTTP | Live canvas, linked workflows, dashboard inputs, native file chooser and operations advertised by the selected backend | [Managed MCP test](../e2e/mcp-settings.spec.ts) and [dashboard run test](../e2e/dashboard-file-input.spec.ts) |
+| Embedded AI Assistant | Reads, previews, approved workflow proposals and backend configuration proposals | [Pi assistant test](../e2e/workflow-assistant.spec.ts) |
 
 With the demo connector, run logs and scheduling controls are available only
-if the selected endpoint advertises them. The desktop can discover a companion
-from the backend descriptor or use an explicitly configured companion command.
-The desktop settings report when a companion is unavailable.
+if the selected endpoint advertises them. The desktop MCP endpoint follows the selected
+backend. A bridge running with `--workflow-profiles` or `--permissions`
+accepts embedded profiles and keeps machine configuration, node discovery
+and source import unavailable. A trusted loopback bridge can expose those
+operations with `--edit-local-profile`.
 
 ## Executables and frontend preferences
 

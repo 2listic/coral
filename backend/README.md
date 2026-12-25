@@ -15,7 +15,7 @@ To verify discovery without the desktop, run this from the extracted directory o
 printf '%s\n' '{"version":1,"operation":"describe"}' | bin/coral-backend exchange
 ```
 
-The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The launcher, orchestrator, matching schemas and optional MCP descriptors travel together. The examples below use a full checkout.
+The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The archive includes the launcher, orchestrator and matching schemas. Coral discovers backend operations through `describe`. The examples below use a full checkout.
 
 ## Run from a checkout
 
