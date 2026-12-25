@@ -7,6 +7,7 @@ import {
 import { _electron as electron, expect, test } from '@playwright/test'
 import { connect, localPort } from './desktopMcp'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { get } from 'node:http'
 import { dirname, join } from 'node:path'
 
 async function expectListenerOff(port: number) {
@@ -75,6 +76,19 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     return page.locator('#frontend-settings-modal')
   }
   try {
+    const firstPage = await app.firstWindow()
+    await firstPage.waitForSelector('[data-testid="flow-canvas"]')
+    const notice = firstPage.getByText('MCP is listening at', { exact: false })
+    const initialStatus = await firstPage.evaluate(() =>
+      window.electron.frontendSettings.mcpStatus()
+    )
+    if (initialStatus.platform) {
+      await expect(notice).toContainText(initialStatus.platform)
+      await firstPage
+        .locator('article.info')
+        .getByRole('button', { name: 'Dismiss notification' })
+        .click()
+    }
     let settings = await openSettings()
     const clip = tutorial('connect-desktop-mcp')
     await clip.step(
@@ -95,6 +109,8 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     await expect(
       settings.getByText(url + '/mcp', { exact: true })
     ).toBeVisible()
+    if (!initialStatus.platform)
+      await expect(notice).toContainText(url + '/mcp')
     await expect(
       settings.getByRole('textbox', { name: 'Backend MCP command' })
     ).toHaveCount(0)
@@ -132,6 +148,19 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     const forbidden = await fetch(url + '/mcp', { headers: { Origin: url } })
     expect(forbidden.status).toBe(403)
     expect(await forbidden.text()).toContain(url + '/mcp')
+    const wrongHost = await new Promise<number | undefined>(
+      (resolve, reject) => {
+        get(
+          url + '/mcp',
+          { headers: { Host: `localhost:${port}` } },
+          (response) => {
+            response.resume()
+            resolve(response.statusCode)
+          }
+        ).on('error', reject)
+      }
+    )
+    expect(wrongHost).toBe(403)
     const platform = await connect(url + '/mcp', token)
     try {
       const { resources } = await platform.listResources()
@@ -858,6 +887,11 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     await expect(
       settings.getByText(url + '/mcp', { exact: true })
     ).toBeVisible()
+    await expect(
+      (await app.firstWindow()).getByText('MCP is listening at', {
+        exact: false,
+      })
+    ).toHaveCount(0)
     expect(
       (await readFile(join(userData, 'mcp-token'), 'utf8')).trim() === token
     ).toBe(true)
@@ -913,7 +947,15 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
       const current = await (
         await app.firstWindow()
       ).evaluate(() => window.electron.frontendSettings.get())
-      expect(current.warning).toContain('Could not load frontend.config.json')
+      if (invalid['Project server URL'].value === 'invalid') {
+        expect(current.warning).toContain('Could not load frontend.config.json')
+      } else {
+        expect(current.warning).toContain('Ignored obsolete MCP settings')
+        expect(current.configuration).toEqual({
+          ...other,
+          'Enable MCP': disabled,
+        })
+      }
       await expect(
         settings.getByRole('checkbox', { name: 'Enable MCP' })
       ).not.toBeChecked()

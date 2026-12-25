@@ -44,7 +44,10 @@ export function registerManagedMcp(
     error,
   })
 
-  ipcMain.handle('frontend-settings:mcp-status', status)
+  ipcMain.handle('frontend-settings:mcp-status', async () => {
+    await queue
+    return status()
+  })
   ipcMain.handle('frontend-settings:mcp-copy', () => {
     if (!active || !token)
       throw new Error('Enable MCP and save the settings first.')

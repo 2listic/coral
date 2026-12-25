@@ -83,6 +83,27 @@ function applyBrowserSettings(draft: ParameterTree) {
 }
 const shortcuts = $derived(readShortcuts(configuration ?? browserConfiguration))
 
+let mcpNoticeShown = false
+async function showMcpNotice() {
+  const bridge = globalThis.window?.electron?.frontendSettings
+  if (!bridge?.mcpStatus || mcpNoticeShown) return
+  const status = await bridge.mcpStatus().catch(() => undefined)
+  if (!status?.platform || mcpNoticeShown) return
+  mcpNoticeShown = true
+  const key = 'coral.mcp.listenerNotice'
+  try {
+    if (window.localStorage.getItem(key)) return
+    window.localStorage.setItem(key, 'shown')
+  } catch {
+    // Still show the notice once per session when storage is unavailable.
+  }
+  toastState.add({
+    type: 'info',
+    timeout: 12000,
+    message: `MCP is listening at ${status.platform}. Clients with your token can change backend settings and run workflows with your permissions. To stop it, clear Enable MCP in Frontend Settings and save.`,
+  })
+}
+
 async function load() {
   const bridge = globalThis.window?.electron?.frontendSettings
   if (!bridge) {
@@ -102,6 +123,7 @@ async function load() {
   configuration = saved.configuration
   toastState.useFrontendDurations(configuration)
   if (saved.warning) toastState.add({ message: saved.warning, type: 'error' })
+  void showMcpNotice()
 }
 
 void load()
@@ -123,6 +145,7 @@ async function applySavedSettings(saved: FrontendSettingsSave) {
   if (saved.backendChanged || saved.registry)
     workflowService.adoptBackend(saved.registry, saved.backendChanged)
   if (profileChanged) void workflowAssistant.reload()
+  void showMcpNotice()
 }
 
 export const frontendSettingsState = {

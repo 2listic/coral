@@ -114,6 +114,11 @@ export function registerFrontendSettings(
   const valid = ajv.compile<FrontendPreferences>(
     schema('desktop/frontend-settings.schema.json')
   )
+  const retiredMcpKeys = [
+    'Enable MCP servers',
+    'Start backend MCP automatically',
+    'Backend MCP command',
+  ]
   const validate = (document: unknown) => {
     if (!valid(document))
       throw new Error(
@@ -121,11 +126,7 @@ export function registerFrontendSettings(
       )
     // The unified endpoint grants configuration access. Never infer consent
     // from either switch used by the retired two-server setup.
-    for (const key of [
-      'Enable MCP servers',
-      'Start backend MCP automatically',
-      'Backend MCP command',
-    ])
+    for (const key of retiredMcpKeys)
       if (Object.hasOwn(document, key))
         throw new Error(
           `Unsupported setting "${key}". Remove the old MCP settings and set "Enable MCP" explicitly.`
@@ -176,6 +177,19 @@ export function registerFrontendSettings(
     const supplied = migrateNotificationDurations(
       JSON.parse(readFileSync(path, 'utf8'))
     )
+    if (
+      supplied &&
+      typeof supplied === 'object' &&
+      !Array.isArray(supplied) &&
+      retiredMcpKeys.some((key) => Object.hasOwn(supplied, key))
+    ) {
+      // Discard the retired switches only on startup. Never write the file here.
+      const settings = supplied as Record<string, unknown>
+      for (const key of retiredMcpKeys) delete settings[key]
+      settings['Enable MCP'] = { ...defaults['Enable MCP'], value: 'false' }
+      warning =
+        'Ignored obsolete MCP settings. MCP is off. Review Enable MCP in Frontend Settings and save to update the file.'
+    }
     startup = validate(supplied)
     preferences = { ...defaults, ...(supplied as FrontendPreferences) }
   } catch (error) {

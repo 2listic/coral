@@ -5,7 +5,13 @@
   import InfoIcon from './icons/InfoIcon.svelte'
   import SuccessIcon from './icons/SuccessIcon.svelte'
 
-  let { type = 'error', dismissible = true, dismiss, message, timeout } = $props()
+  let {
+    type = 'error',
+    dismissible = true,
+    dismiss,
+    message,
+    timeout,
+  } = $props()
   const fadeDuration = $derived(
     timeout > 0 ? Math.min(400, Math.floor(timeout / 4)) : 400
   )
@@ -27,7 +33,11 @@
   </div>
 
   {#if dismissible}
-    <button class="close" onclick={() => dismiss()}>
+    <button
+      class="close"
+      aria-label="Dismiss notification"
+      onclick={() => dismiss()}
+    >
       <CloseIcon width="0.8em" />
     </button>
   {/if}
@@ -59,7 +69,7 @@
     background: DarkOrange;
   }
   .info {
-    background: SkyBlue;
+    background: #24577d;
   }
   button {
     color: white;
