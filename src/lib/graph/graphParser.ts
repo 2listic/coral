@@ -41,6 +41,7 @@ import {
   getBaseTypes,
   isSubGraphNodeDefinition,
   type BackendIdentity,
+  type GroupPortDirection,
   isTypeCompatible,
   SELF,
   TypeField,
@@ -310,6 +311,20 @@ const validationNodeData = (
   }
 }
 
+/**
+ * Resolve ordinary editor edges by stable port ID. Native import may still
+ * supply an ordinal; never let one override a name on a mixed edge.
+ */
+function editorEdgePortIndex(
+  edge: NetworkEdge,
+  data: NodeDefinitions,
+  direction: GroupPortDirection
+) {
+  const name = direction === 'inputs' ? edge.target_handle : edge.source_handle
+  const native = direction === 'inputs' ? edge.target_input : edge.source_output
+  return name != null ? portIndex(data, direction, name) : (native ?? -1)
+}
+
 /** A group can expose a pass-through fed by a concrete type inside the group. */
 export function groupOutputTypeCandidates(
   data: NodeDefinitions,
@@ -377,21 +392,27 @@ const protocolOutputTypeCandidates = (
   if (outputIndex !== SELF) {
     const argument = data.arguments?.[outputIndex]
     if (argument?.connection_type === ConnectionType.PASSTHROUGH) {
-      const inputHandle = data.inputs?.indexOf(outputIndex) ?? -1
-      const upstream = Object.values(edges).find(
-        (edge) =>
-          String(edge.target) === String(nodeId) &&
-          edge.target_input === inputHandle
-      )
-      if (upstream?.source_output != null) {
-        upstreamTypes = protocolOutputTypeCandidates(
-          edges,
-          nodeDataById,
-          upstream.source,
-          upstream.source_output,
-          definitionFor,
-          new Set(resolving).add(key)
-        )
+      const inputIndex = data.inputs?.indexOf(outputIndex) ?? -1
+      const upstream =
+        inputIndex < 0
+          ? undefined
+          : Object.values(edges).find(
+              (edge) =>
+                String(edge.target) === String(nodeId) &&
+                editorEdgePortIndex(edge, data, 'inputs') === inputIndex
+            )
+      const producer = upstream && nodeDataById[String(upstream.source)]
+      if (upstream && producer) {
+        const source = editorEdgePortIndex(upstream, producer, 'outputs')
+        if (source >= 0)
+          upstreamTypes = protocolOutputTypeCandidates(
+            edges,
+            nodeDataById,
+            upstream.source,
+            source,
+            definitionFor,
+            new Set(resolving).add(key)
+          )
       }
     }
   }
@@ -626,19 +647,17 @@ export const validateGraphData = (
     // Their numeric indices are intentionally absent from the backend protocol.
     const sourceOutputTypes = sourceParameterExposure
       ? [parameterPortCoralType(sourceParameterExposure.type)]
-      : edge.source_output == null
-        ? []
-        : protocolOutputTypeCandidates(
-            edges,
-            nodeDataById,
-            edge.source,
-            edge.source_output,
-            definitionFor
-          )
+      : protocolOutputTypeCandidates(
+          edges,
+          nodeDataById,
+          edge.source,
+          editorEdgePortIndex(edge, sourceNodeData, 'outputs'),
+          definitionFor
+        )
     const sourceOutputType = sourceOutputTypes[0] ?? null
     if (sourceOutputType == null) {
       throw new Error(
-        `Edge ${edgeId}: Source node ${edge.source} has no output at index ${edge.source_output}`
+        `Edge ${edgeId}: Source node ${edge.source} has no output at ${edge.source_handle != null ? `port '${edge.source_handle}'` : `index ${edge.source_output}`}`
       )
     }
 
@@ -647,12 +666,13 @@ export const validateGraphData = (
       ? {
           type: parameterPortCoralType(targetParameterExposure.type),
         }
-      : edge.target_input == null
-        ? null
-        : resolveInputArgument(targetNodeData, edge.target_input)
+      : resolveInputArgument(
+          targetNodeData,
+          editorEdgePortIndex(edge, targetNodeData, 'inputs')
+        )
     if (!targetInputArg) {
       throw new Error(
-        `Edge ${edgeId}: Target node ${edge.target} has no argument at index ${edge.target_input}`
+        `Edge ${edgeId}: Target node ${edge.target} has no argument at ${edge.target_handle != null ? `port '${edge.target_handle}'` : `index ${edge.target_input}`}`
       )
     }
 
