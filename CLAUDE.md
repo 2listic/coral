@@ -250,7 +250,8 @@ Network nodes (`node_type: NodeType.NETWORK`) encapsulate entire computational g
 npm run dev          # Compile electron TS + build frontend (dev) + run Electron
 npm run dev:vite     # Run frontend only with hot-reload
 npm start            # Run Electron (requires already-built electron + frontend)
-npm start:debug      # Run Electron with Chrome DevTools debugger on port 9229
+npm run start:debug  # Run Electron with the main-process inspector on localhost:9229
+npm start -- --backend mock  # Use an isolated profile and the mock backend
 ```
 
 ### Build & Package

@@ -2,19 +2,33 @@
 
 Open **Settings → Frontend Settings → Select backend…**. Choose a [backend directory](backend-integration.md#select-a-backend-in-coral) and click **Save** to load its registry. To use the JavaScript mock in a checkout after `npm ci`, choose `test_files/protocol-mock` on Linux or macOS.
 
-## Start with an explicit command
+## Start with a selected backend
 
-Build the desktop and [prepare your backend profile](../backend/README.md).
-Launch the desktop with an absolute backend command. Set
-`CORAL_CONFIGURATION` when selecting a file for a backend that advertises
-configuration-file support.
+Run `npm run build` first, or use `npm run dev` to build and start in one command.
 
 ```sh
-export CORAL_CONFIGURATION=/absolute/path/to/backend.config.json
-export CORAL_BACKEND_COMMAND='["/absolute/path/to/python","/absolute/path/to/backend/orchestrator"]'
-npm run build
-npm start
+npm start -- --backend mock
+npm start -- --backend python --python .venv/bin/python --configuration ./backend.config.json
+npm start -- --backend none
 ```
+
+With `--backend`, the launcher uses a temporary desktop profile and removes it
+when Electron exits. Your saved desktop settings are unchanged. A named backend
+ignores inherited `CORAL_CONFIGURATION` and `DEALIIX_CONFIGURATION` values.
+Pass `--configuration` to select a file for the mock or Python backend. The Python
+launcher uses `python3` by default (`python` on Windows); see the
+[profile guide](../backend/README.md) to prepare its dependencies and settings.
+Paths passed explicitly are relative to the starting directory. An explicitly
+selected backend file is not copied: saving Backend Settings can still write
+that file.
+
+Without backend options, `npm start` uses your saved desktop settings as before.
+For a custom backend command, `CORAL_BACKEND_COMMAND` still takes a JSON array
+starting with an absolute executable path, and `CORAL_CONFIGURATION` supplies the
+default profile path. These environment values initialize a profile without
+saved settings. Pass `--configuration` with that command in the environment to
+start in a temporary profile with the specified file. A backend must advertise
+configuration-file support to use the file.
 
 Choose the active backend in **Settings → Frontend Settings**. Desktop options
 include the local command, the simulated browser mock and the [local HTTP or remote HTTPS Python bridge](browser-demo.md#connect-to-a-remote-python-backend).
@@ -22,8 +36,7 @@ include the local command, the simulated browser mock and the [local HTTP or rem
 profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
 this private document as `frontend.config.json` in its Electron user-data
 directory, using the [frontend settings schema](../schemas/desktop/frontend-settings.schema.json).
-Variables in the launch example initialize profiles that do not yet have saved
-settings. On save the desktop validates and loads the selected root backend.
+On save the desktop validates and loads the selected root backend.
 
 For a local command, the desktop first discovers the backend with `backend exchange`.
 **Backend Settings** appears only when the backend advertises `configure`.

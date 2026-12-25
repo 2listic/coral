@@ -45,8 +45,9 @@ git submodule update --init --recursive
 
 ### Run the Electron app
 
-- `npm start` to run the electron app (run `npm run build` first), or
-- `npm start:forge` then just use `rs` to [restart](https://www.electronforge.io/cli#start).
+- `npm start` runs the last Electron and renderer builds and prints their timestamps. Run `npm run build` first.
+- `npm run start:debug` uses the same launcher and enables the main-process inspector on localhost port 9229.
+- `npm start -- --backend mock` selects the checkout's mock backend without changing your regular desktop preferences. Use `python` or `none` for the Python backend or offline editing, respectively. See [launcher options](docs/workflow-service.md#start-with-a-selected-backend).
 
 A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
 
@@ -227,7 +228,7 @@ through `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
 - A setting you have not changed takes the preset's value, or the default when the preset does not name it.
 - An existing preference you previously changed keeps your value when the preset changes.
 
-`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `CORAL_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
+`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `CORAL_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. The development launcher keeps the Electron sandbox enabled; for a trusted development environment that cannot run it, pass `--no-sandbox` explicitly. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
 
 ```bash
 ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm start

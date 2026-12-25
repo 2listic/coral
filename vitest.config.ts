@@ -7,6 +7,7 @@ export default defineConfig({
     include: [
       'src/**/*.test.{js,ts}',
       'electron/**/*.test.ts',
+      'scripts/**/*.test.mjs',
       'tools/workflow-mcp/src/**/*.test.ts',
     ],
     environment: 'node',
