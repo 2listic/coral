@@ -45,6 +45,18 @@ const documents: [ProtocolSchema, string][] = [
 ]
 
 describe('protocol schemas', () => {
+  it('only links schema-validated JSON examples from the workflow contract', () => {
+    const contract = readFileSync(
+      join(ROOT, 'schemas/workflow-contract-v1.md'),
+      'utf8'
+    )
+    const examples = [...contract.matchAll(/\]\((examples\/[^)]+\.json)\)/g)]
+    const validated = documents.map(([, path]) => path)
+    expect(examples.length).toBeGreaterThan(0)
+    for (const [, path] of examples)
+      expect(validated).toContain(`schemas/${path}`)
+  })
+
   it('ships the public registry generated from the native CORAL fixture', () => {
     const native = read(nativeDefault) as Record<string, unknown>
     const registry = read(publishedDefault)
