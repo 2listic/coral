@@ -1,0 +1,60 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as wait } from 'node:timers/promises'
+
+// The multi-architecture v0.3.0 image matches the pinned Visualizer submodule.
+const image =
+  'ghcr.io/2listic/coral-visualizer@sha256:bd65531f53657c0e918f27ed7977f7f65b4c185ae38d245d40f727fd7316dc76'
+const results = fileURLToPath(
+  new URL('../../e2e/tutorials/results', import.meta.url)
+)
+
+function docker(...args) {
+  return execFileSync('docker', args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim()
+}
+
+export async function withVisualizer(record) {
+  const { CORAL_TUTORIAL_VISUALIZER_URL: url, CORAL_TUTORIAL_VTK_FILE: file } =
+    process.env
+  if (url && file) return record()
+  if (url || file)
+    throw new Error(
+      'Set both CORAL_TUTORIAL_VISUALIZER_URL and CORAL_TUTORIAL_VTK_FILE or neither.'
+    )
+
+  const container = docker(
+    'run',
+    '--detach',
+    '--rm',
+    '--publish',
+    '127.0.0.1::8080',
+    '--volume',
+    results + ':/deploy/data/results:ro',
+    image
+  )
+  try {
+    const origin = 'http://' + docker('port', container, '8080/tcp')
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const response = await fetch(origin, {
+        signal: AbortSignal.timeout(2000),
+      }).catch(() => null)
+      await response?.body?.cancel()
+      if (response?.ok)
+        return record({
+          CORAL_TUTORIAL_VISUALIZER_URL: origin,
+          CORAL_TUTORIAL_VTK_FILE: 'results/flow.vtu',
+          CORAL_TUTORIAL_FLOW_EXAMPLE: '1',
+        })
+      await wait(500)
+    }
+    throw new Error('Coral Visualizer did not start at ' + origin)
+  } catch (error) {
+    console.error(docker('logs', '--tail', '30', container))
+    throw error
+  } finally {
+    docker('stop', '--timeout', '2', container)
+  }
+}

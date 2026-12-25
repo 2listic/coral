@@ -1,6 +1,6 @@
 import { simulateDragToCanvas } from './helpers'
 import { pinNodesPanel, tutorial } from './tutorials/capture'
-import { _electron as electron, chromium, expect, test } from '@playwright/test'
+import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
@@ -8,16 +8,20 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
   const createClip = tutorial('create-connected-node')
   const runClip = tutorial('run-workflow')
   const viewerClip = tutorial('open-vtk')
+  const recordRun = runClip.enabled || viewerClip.enabled
   const helper = info.outputPath('backend.cjs')
   const profile = info.outputPath('backend.config.json')
   const preset = info.outputPath('preset.json')
-  const visualizer =
-    viewerClip.enabled && process.env.CORAL_TUTORIAL_VISUALIZER_URL
-      ? new URL(process.env.CORAL_TUTORIAL_VISUALIZER_URL).origin
-      : 'http://127.0.0.1:8008'
-  const vtkPath = viewerClip.enabled
-    ? process.env.CORAL_TUTORIAL_VTK_FILE || 'run/dataset.vtu'
-    : 'run/dataset.vtu'
+  const { CORAL_TUTORIAL_VISUALIZER_URL: url, CORAL_TUTORIAL_VTK_FILE: file } =
+    process.env
+  if (viewerClip.enabled && (!url || !file))
+    throw new Error(
+      'Use npm run tutorials:record -- open-vtk to start Coral Visualizer.'
+    )
+  const visualizer = viewerClip.enabled
+    ? new URL(url!).origin
+    : 'http://127.0.0.1:8008'
+  const vtkPath = viewerClip.enabled ? file! : 'run/dataset.vtu'
   await mkdir(dirname(profile), { recursive: true })
   await writeFile(profile, '{}')
   await writeFile(
@@ -55,7 +59,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
         }
         break
       case 'validate':
-      case 'submit':
+      case 'submit': {
         if (request.network.registry !== 'independent' || request.configuration_digest !== configuration_digest || request.registry_digest !== registry_digest)
           throw Error('Expected the root workflow and both revisions')
         const { nodes, edges } = request.network.workflow
@@ -68,6 +72,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
         else if (profile.reject) error = { code: 'invalid_network', message: 'Rejected by backend' }
         else result = { valid: true }
         break
+      }
       case 'outputs':
         if (request.run_id !== source) throw Error('Expected the latest run')
         result = { run_id: source, outputs: { '1': [
@@ -122,29 +127,30 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
   try {
     const page = await app.firstWindow()
     // Keep the run ID and log filename on one line in the collapsed jobs table.
-    if (runClip.enabled)
-      await page.setViewportSize({ width: 1600, height: 1000 })
+    if (recordRun) await page.setViewportSize({ width: 1600, height: 1000 })
     await pinNodesPanel(page)
     await page.getByTitle('Settings', { exact: true }).click()
     await expect(
       page.getByRole('button', { name: 'Backend Settings', exact: true })
     ).toHaveCount(0)
     await page.getByTitle('Settings', { exact: true }).click()
-    await app.evaluate(
-      ({ ipcMain }, { origin, vtkPath }) => {
-        const expected = [vtkPath, 'run/scene.pvsm']
-        ipcMain.removeHandler('open-external-url')
-        ipcMain.handle('open-external-url', (_event, link: string) => {
-          const url = new URL(link)
-          const success =
-            url.origin === origin &&
-            url.pathname === '/api/open' &&
-            url.searchParams.get('file') === expected.shift()
-          return { success, error: success ? undefined : link }
-        })
-      },
-      { origin: visualizer, vtkPath }
-    )
+    const checkExternalLinks = (expected: string[]) =>
+      app.evaluate(
+        ({ ipcMain }, { origin, expected }) => {
+          ipcMain.removeHandler('open-external-url')
+          ipcMain.handle('open-external-url', (_event, link: string) => {
+            const url = new URL(link)
+            const success =
+              url.origin === origin &&
+              url.pathname === '/api/open' &&
+              url.searchParams.get('file') === expected.shift()
+            return { success, error: success ? undefined : link }
+          })
+        },
+        { origin: visualizer, expected }
+      )
+    if (!viewerClip.enabled)
+      await checkExternalLinks([vtkPath, 'run/scene.pvsm'])
     const run = page.getByTitle('Run', { exact: true })
     const action = (name: string) =>
       page.getByRole('button', { name, exact: true })
@@ -191,7 +197,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await action('Horizontal').click()
     const layout = page.getByText('Horizontal graph layout updated')
     await expect(layout).toBeVisible()
-    if (runClip.enabled) await expect(layout).toBeHidden()
+    if (recordRun) await expect(layout).toBeHidden({ timeout: 10000 })
     await createClip.frameNodes(canvas, nodes.first(), nodes.last())
     await createClip.step(
       page,
@@ -222,12 +228,12 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await runClip.step(page, 'Open Run again and choose Run new job.', {
       target: action('Run new job'),
     })
-    if (runClip.enabled) await expect(valid).toBeHidden()
+    if (recordRun) await expect(valid).toBeHidden({ timeout: 10000 })
     await action('Run new job').click()
     const succeeded = page.getByRole('cell', { name: 'succeeded' })
     await expect(succeeded).toBeVisible()
     await expect(nodes.locator('[data-run-state="succeeded"]')).toHaveCount(2)
-    if (runClip.enabled) await expect(succeeded).toBeInViewport({ ratio: 0.95 })
+    if (recordRun) await expect(succeeded).toBeInViewport({ ratio: 0.95 })
     await runClip.step(page, 'Both nodes are green. The run succeeded.', {
       target: succeeded,
     })
@@ -246,53 +252,82 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await viewerClip.step(page, 'Choose Open VTK dataset next to the result.', {
       target: action('Open VTK dataset'),
     })
+    const windowOpened = viewerClip.enabled
+      ? app.waitForEvent('window')
+      : undefined
     await action('Open VTK dataset').click()
-    await expect(opened).toHaveCount(1)
-    if (
-      viewerClip.enabled &&
-      process.env.CORAL_TUTORIAL_VISUALIZER_URL &&
-      process.env.CORAL_TUTORIAL_VTK_FILE
-    ) {
-      const url = new URL('/api/open', visualizer)
-      url.searchParams.set('file', vtkPath)
+    await expect(opened).toHaveCount(1, { timeout: 15_000 })
+    if (windowOpened) {
       await viewerClip.pause()
-      const browser = await chromium.launch()
-      try {
-        const view = await browser.newPage({
-          viewport: { width: 1280, height: 772 },
-        })
-        await view.goto(url.toString(), { waitUntil: 'domcontentloaded' })
-        await expect(
-          view
-            .getByRole('listbox')
-            .getByText(vtkPath.split('/').at(-1)!, { exact: true })
-            .first()
-        ).toBeVisible({ timeout: 15_000 })
-        // The pipeline is populated before the first image arrives from VTK.
-        const renderedFrame = view.locator('canvas + img[src^="blob:"]')
-        await expect(renderedFrame).toBeVisible()
-        await renderedFrame.evaluate((image: HTMLImageElement) =>
-          image.decode()
-        )
-        await view.getByRole('button', { name: /reset camera/i }).click()
+      const view = await windowOpened
+      await view.setViewportSize({ width: 1440, height: 900 })
+      await expect(
+        view
+          .getByRole('listbox')
+          .getByText(vtkPath.split('/').at(-1)!, { exact: true })
+          .first()
+      ).toBeVisible({ timeout: 30_000 })
+      // The pipeline is populated before the first image arrives from VTK.
+      const renderedFrame = view.locator('canvas + img[src^="blob:"]')
+      await expect(renderedFrame).toBeVisible({ timeout: 15_000 })
+      const waitForFrame = (previous?: string | null) =>
+        expect
+          .poll(
+            () =>
+              renderedFrame.evaluate(
+                (image: HTMLImageElement, previous) =>
+                  image.complete &&
+                  image.naturalWidth > 0 &&
+                  image.src !== previous,
+                previous
+              ),
+            { timeout: 15_000 }
+          )
+          .toBe(true)
+      await waitForFrame()
+      const flowExample = process.env.CORAL_TUTORIAL_FLOW_EXAMPLE === '1'
+      if (flowExample) {
+        // Leave space for the scalar bar on the right of the mesh.
+        await view.locator('canvas:has(+ img[src^="blob:"])').hover()
+        await view.mouse.wheel(0, 100)
+        const color = view
+          .locator('div.v-input')
+          .filter({ has: view.getByText('Color by', { exact: true }) })
+          .first()
         await viewerClip.step(
           view,
-          'The dataset is available in the Coral Visualizer pipeline.',
-          { seconds: 3 }
+          'Open Color by to inspect the fields in flow.vtu.',
+          { target: color }
         )
-        await viewerClip.pause()
-      } finally {
-        await browser.close()
+        await color.click()
+        const speed = view.getByRole('option', {
+          name: 'Speed (Point)',
+          exact: true,
+        })
+        await expect(speed).toBeVisible()
+        await viewerClip.step(view, 'Choose Speed to color the mesh.', {
+          target: speed,
+        })
+        const previous = await renderedFrame.getAttribute('src')
+        await speed.click()
+        await expect(color).toContainText('Speed (Point)')
+        await waitForFrame(previous)
       }
-    } else {
       await viewerClip.step(
-        page,
-        'The platform hands the result to the configured viewer.'
+        view,
+        flowExample
+          ? 'Speed peaks at the throat.'
+          : 'Inspect the VTU result in Coral Visualizer.',
+        { seconds: 4 }
       )
+      await viewerClip.pause()
+      await view.close()
+      await checkExternalLinks(['run/scene.pvsm'])
+      await expect(opened).toHaveCount(0, { timeout: 10000 })
     }
     await viewerClip.finish()
     await action('Restore ParaView scene').click()
-    await expect(opened).toHaveCount(2)
+    await expect(opened).toHaveCount(viewerClip.enabled ? 1 : 2)
     await action('Close').click()
 
     // Exercise the rejection only after both tutorial recordings have stopped.

@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withVisualizer } from './tutorial-visualizer.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const output = path.join(root, 'public/tutorial-media')
@@ -74,23 +75,36 @@ if (!args.includes('--render-only')) {
     const directory = path.join(recordingRoot, id)
     const title = test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     // A recording starts from a fresh Electron profile and canvas.
-    run(
-      process.execPath,
-      [
-        'node_modules/@playwright/test/cli.js',
-        'test',
-        `e2e/${spec}.spec.ts`,
-        '--grep',
-        `${title}$`,
-        '--output',
-        directory,
-        '--timeout',
-        '180000',
-        '--retries',
-        '0',
-      ],
-      { env: { ...process.env, CORAL_TUTORIAL_DIR: directory } }
-    )
+    const clipIds = selected
+      .filter((entry) => entry.spec === spec && entry.test === test)
+      .map((entry) => entry.id)
+    const record = (extraEnv = {}) =>
+      run(
+        process.execPath,
+        [
+          'node_modules/@playwright/test/cli.js',
+          'test',
+          `e2e/${spec}.spec.ts`,
+          '--grep',
+          `${title}$`,
+          '--output',
+          directory,
+          '--timeout',
+          '180000',
+          '--retries',
+          '0',
+        ],
+        {
+          env: {
+            ...process.env,
+            ...extraEnv,
+            CORAL_TUTORIAL_DIR: directory,
+            CORAL_TUTORIAL_IDS: clipIds.join(','),
+          },
+        }
+      )
+    if (clipIds.includes('open-vtk')) await withVisualizer(record)
+    else record()
   }
 }
 
@@ -125,6 +139,8 @@ for (const { id } of selected) {
   const { directory, segments } = recording
   if (!Number.isSafeInteger(segments) || segments < 1 || segments > 2)
     throw new Error('Missing video capture for ' + id + '. Record it again.')
+  if (id === 'open-vtk' && segments !== 2)
+    throw new Error('Record open-vtk again with the Visualizer window.')
   const inputs = Array.from({ length: segments }, (_, i) => [
     '-i',
     'segment-' + i + '.webm',
