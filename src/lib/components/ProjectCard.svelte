@@ -42,10 +42,21 @@
     onDelete: (_projectId: number) => void
     onLoad: () => void
     onShare: () => void
+    onPermissionChanged: (
+      _userId: number,
+      _permission: ProjectPermission
+    ) => void
     onEdit: () => void
   }
 
-  let { project, onDelete, onLoad, onShare, onEdit }: Props = $props()
+  let {
+    project,
+    onDelete,
+    onLoad,
+    onShare,
+    onPermissionChanged,
+    onEdit,
+  }: Props = $props()
 
   let shareModalRef: ShareProjectModal
   const canManageGrants = $derived(
@@ -143,14 +154,17 @@
 
     savingGrant = user.user_id
     try {
-      await updateProjectPermission(project.id, user.user_id, permission)
+      const { user: saved } = await updateProjectPermission(
+        project.id,
+        user.user_id,
+        permission
+      )
+      onPermissionChanged(saved.user_id, saved.permission_level)
       delete permissionDrafts[user.user_id]
       toastState.add({
         message: `Updated ${user.username}'s permission`,
         type: 'success',
       })
-      // Refresh the displayed grants from the server after a successful write.
-      onShare()
     } catch (error) {
       toastState.add({
         message:
