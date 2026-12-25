@@ -316,9 +316,13 @@ for this run. An outgoing edge reads the resulting value.
 
 Allocate the ID when exposing a field. The editor derives a snake_case ID
 from the leaf name and appends `_2`, `_3` and so on to avoid collisions
-with declared or instance ports in that direction. Retain the ID when the
-leaf moves or changes name. Edges and bindings use that ID. Dashboard field
-selectors still address the field by `node_path` and `configuration_path`.
+with declared or instance ports in that direction. When moving or renaming
+a leaf, update its path and retain the ID.
+Edges and bindings use that ID. The editor preserves the ID when editing
+the path of an existing exposure. A backend schema change requires an
+explicit path migration. Coral cannot infer the new leaf from the ID.
+Dashboard selectors use `node_path` and `configuration_path` directly and
+must be updated separately when a path changes.
 Native imports use the same IDs in `source_handle` and `target_handle`.
 Saved workflows reject `configuration_exposures`, `parameter_bindings` and
 the former path-encoded handles.
