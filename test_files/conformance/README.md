@@ -29,6 +29,14 @@ responses and diagnostics against JSON Schema 2020-12 with Ajv.
 | [Graphs and runs](scenarios.cjs)        | Declared settings, validation without saving, scope, endpoint direction and capacity, missing bindings, unsupported conditions, cycles, nested paths, stale settings, consent, idempotency, connected values and status revisions. |
 | [Wire format](client.cjs)               | Required request and response members, unknown fields, mutually exclusive success and failure, and malformed variants of real exchanges.                                                                                           |
 
+## Replay provenance
+
+OPS-01 checks that a replay gets a new run ID, reports the original as its
+source, and leaves the original status and artifact unchanged. The Node mock
+returns deterministic bytes; the Python fixture deliberately emits different
+bytes with the same program and recorded inputs. The latter also rejects the
+original artifact revision when used to read the replay's output.
+
 ## Run controls
 
 The [active run scenarios](controls.cjs) use two stages connected by a dependency.

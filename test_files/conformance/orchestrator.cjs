@@ -17,9 +17,22 @@ function orchestrator(t, profileName, target) {
   }
   if (profileName === 'full') {
     const stage = join(home, 'stage')
-    writeFileSync(stage, '#!/bin/sh\nprintf "sample data" > sample.txt\n', {
-      mode: 0o700,
-    })
+    // A counterexample to assuming that replay must return the original bytes:
+    // keep the program and recorded inputs unchanged, but vary its local result.
+    writeFileSync(
+      stage,
+      [
+        '#!/bin/sh',
+        'if [ -f "$1" ]; then',
+        '  printf "replayed sample" > sample.txt',
+        'else',
+        '  printf "original sample" > sample.txt',
+        '  touch "$1"',
+        'fi',
+        '',
+      ].join('\n'),
+      { mode: 0o700 }
+    )
     writeFileSync(
       join(home, 'controls.json'),
       JSON.stringify({ 'Time step': leaf('0.001') })
@@ -35,6 +48,7 @@ function orchestrator(t, profileName, target) {
       target: leaf('local'),
       node_id: leaf('Stage'),
       binary: leaf(stage),
+      argv: { 0: leaf(join(home, 'has-produced-sample')) },
       dependency_ports: leaf('true'),
       outputs: { sample: { type: leaf('file'), path: leaf('sample.txt') } },
     }
@@ -93,6 +107,7 @@ function orchestrator(t, profileName, target) {
     JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
   )
   return {
+    replayArtifactBytes: ['original sample', 'replayed sample'],
     controlStage: 'orchestrator::Barrier',
     releaseStage: () => writeFileSync(release, ''),
     required: [
