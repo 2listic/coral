@@ -25,7 +25,7 @@
         "type": "std::string",
         "position": { "x": 220, "y": 0 },
         "value": "run/solver.prm",
-        "parameter_bindings": { "exposures": [] }
+        "parameter_resource": true
       },
       "4": {
         "type": "unsigned int",

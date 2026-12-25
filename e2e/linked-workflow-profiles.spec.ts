@@ -16,7 +16,6 @@ import { dirname, join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import type { LinkedDocument } from '../protocol/linkedWorkflows'
-import { parameterHandle } from '../src/lib/graph/handleIds'
 
 const leaf = (value: string) => ({
   value,
@@ -757,7 +756,13 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
     expect(exposed.structuredContent).toMatchObject({
       history: { can_undo: true },
       exposures: [
-        { path: configuration_path, type: 'int', input: true, output: true },
+        {
+          path: configuration_path,
+          input_port_id: 'dim',
+          type: 'int',
+          input: true,
+          output: true,
+        },
       ],
     })
     const deckGraph = (document: LinkedDocument) =>
@@ -769,7 +774,7 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
       source: { node: 'dimension', port: 'self' },
       target: {
         node: 'deck',
-        port: parameterHandle('input', configuration_path),
+        port: 'dim',
       },
     }
     deckGraph(document).edges['0'] = connectedEdge

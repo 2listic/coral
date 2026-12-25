@@ -93,15 +93,30 @@
         "required": ["port_id", "name", "type"],
         "properties": {
           "port_id": {
-            "$ref": "#/$defs/identifier"
+            "$ref": "#/$defs/endpoint/properties/port"
           },
           "name": {
             "$ref": "#/$defs/identifier"
           },
           "type": {
             "$ref": "#/$defs/identifier"
+          },
+          "configuration_path": {
+            "description": "Section names followed by the configuration leaf. Omit only for a member of a declared dynamic port family.",
+            "type": "array",
+            "items": { "$ref": "#/$defs/identifier" },
+            "minItems": 1
+          },
+          "choices": {
+            "$ref": "common.schema.json#/$defs/choices"
           }
         },
+        "if": {
+          "required": ["configuration_path"],
+          "properties": { "type": { "const": "selection" } }
+        },
+        "then": { "required": ["choices"] },
+        "else": { "not": { "required": ["choices"] } },
         "additionalProperties": false
       }
     },
@@ -270,11 +285,9 @@
           "type": "string",
           "minLength": 1
         },
-        "parameter_bindings": {
-          "$ref": "common.schema.json#/$defs/parameterBindings"
-        },
-        "configuration_exposures": {
-          "$ref": "common.schema.json#/$defs/parameterBindings"
+        "parameter_resource": {
+          "description": "The literal value identifies a parameter resource owned by the enclosing delegated stage.",
+          "const": true
         },
         "bases": {
           "type": "array",
@@ -349,12 +362,6 @@
         "id": {
           "type": "string",
           "minLength": 1
-        },
-        "parameter_bindings": {
-          "$ref": "common.schema.json#/$defs/parameterBindings"
-        },
-        "configuration_exposures": {
-          "$ref": "common.schema.json#/$defs/parameterBindings"
         },
         "bases": {
           "type": "array",
@@ -436,12 +443,6 @@
         "id": {
           "type": "string",
           "minLength": 1
-        },
-        "parameter_bindings": {
-          "$ref": "common.schema.json#/$defs/parameterBindings"
-        },
-        "configuration_exposures": {
-          "$ref": "common.schema.json#/$defs/parameterBindings"
         },
         "bases": {
           "type": "array",
@@ -538,7 +539,8 @@
         "port": {
           "type": "string",
           "minLength": 1,
-          "description": "Stable port ID in the endpoint direction."
+          "description": "Stable port ID in the endpoint direction.",
+          "not": { "pattern": "^parameter-(input|output)-" }
         }
       },
       "required": ["node", "port"],

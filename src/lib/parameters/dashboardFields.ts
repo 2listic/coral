@@ -5,13 +5,17 @@ import {
   ConnectionType,
   isSubGraphNodeDefinition,
   type GroupBindings,
-  type LeanStandardNode,
+  type LeanNodes,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { parameterHandle, portName } from '../graph/handleIds'
-import { parameterAtPath, parameterPathLabel } from './parameterPorts'
 import { embeddedRegistry } from '../registry/registryValidator'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
+import { portName } from '../graph/handleIds'
+import {
+  parameterAtPath,
+  parameterPathLabel,
+  parameterPortId,
+} from './parameterPorts'
 import {
   isBooleanParameter,
   isSelectionParameter,
@@ -176,40 +180,6 @@ function collectFields(
       { key: id, name: node.name || node.stable_id || node.type },
     ]
 
-    if (isSubGraphNodeDefinition(node)) {
-      const child = childLookup(findDefinition?.(node.type), findDefinition)
-      const inputs = node.group_bindings?.inputs ?? []
-      const portAt = (index: number) => node.group_ports?.inputs[index]
-      if (requested || includeNested) {
-        const descendants = requested?.filter(
-          (field) => field.node_path.length > path.length
-        )
-        if (descendants?.length === 0) return []
-        return collectFields(
-          node.value.workflow,
-          path,
-          child,
-          descendants,
-          {
-            includeOccupied: boundary?.includeOccupied,
-            blocked: inputs.filter((_binding, index) =>
-              connectedTo(portAt(index))
-            ),
-          },
-          includeNested
-        )
-      }
-      const open = inputs.filter(
-        (_binding, index) =>
-          visible(portAt(index)) && !connectedTo(portAt(index))
-      )
-      return open.length
-        ? collectFields(node.value.workflow, path, child, undefined, {
-            exposed: open,
-          })
-        : []
-    }
-
     const nodePath = path.map((part) => part.key)
     const definition = findDefinition?.(node.type)
     const fields = editableFields(
@@ -219,7 +189,7 @@ function collectFields(
       (port) => visible(port) && !connectedTo(port),
       requested?.filter((field) => field.node_path.length === path.length)
     )
-    return fields.length
+    const own = fields.length
       ? [
           {
             key: JSON.stringify(nodePath),
@@ -228,11 +198,38 @@ function collectFields(
           },
         ]
       : []
+    if (!isSubGraphNodeDefinition(node)) return own
+    const inputs = node.group_bindings?.inputs ?? []
+    const portAt = (index: number) => node.group_ports?.inputs[index]
+    const open = inputs.filter(
+      (_binding, index) => visible(portAt(index)) && !connectedTo(portAt(index))
+    )
+    if (!requested && !includeNested && !open.length) return own
+    const descendants = requested?.filter(
+      (field) => field.node_path.length > path.length
+    )
+    if (descendants?.length === 0) return own
+    const children = collectFields(
+      node.value.workflow,
+      path,
+      childLookup(definition, findDefinition),
+      descendants,
+      requested || includeNested
+        ? {
+            includeOccupied: boundary?.includeOccupied,
+            blocked: inputs.filter((_binding, index) =>
+              connectedTo(portAt(index))
+            ),
+          }
+        : { exposed: open },
+      includeNested
+    )
+    return [...own, ...children]
   })
 }
 
 function editableFields(
-  node: LeanStandardNode,
+  node: LeanNodes[string],
   definition: StandardNodeDefinition | undefined,
   nodePath: string[],
   isAvailable: (port: string) => boolean,
@@ -256,7 +253,7 @@ function editableFields(
     })
   for (const exposure of node.configuration_exposures?.exposures ?? []) {
     if (!exposure.input) continue
-    const handle = parameterHandle('input', exposure.path)
+    const handle = parameterPortId(exposure, 'input')
     candidates.set(JSON.stringify(exposure.path), {
       port: handle,
       path: exposure.path,

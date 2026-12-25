@@ -10,7 +10,6 @@ import {
   type NodeDefinitions,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { parameterHandle } from './handleIds'
 
 let nodes: Node<NodeDefinitions>[] = []
 let edges: Edge[] = []
@@ -91,7 +90,13 @@ const parameterFile = canvasNode('file', {
   ...literal(Type.STRING, 'solver.prm'),
   parameter_bindings: {
     exposures: [
-      { path: tolerance, type: 'double', input: true, output: false },
+      {
+        path: tolerance,
+        input_port_id: 'tolerance',
+        type: 'double',
+        input: true,
+        output: false,
+      },
     ],
   },
 })
@@ -193,15 +198,11 @@ describe('isValidConnection', () => {
   })
 
   it('rejects a family output into an exposed parameter input', () => {
-    expect(connect('family', 'file', parameterHandle('input', tolerance))).toBe(
-      false
-    )
+    expect(connect('family', 'file', 'tolerance')).toBe(false)
   })
 
   it('accepts a literal into an exposed parameter input', () => {
-    expect(
-      connect('literal', 'file', parameterHandle('input', tolerance))
-    ).toBe(true)
+    expect(connect('literal', 'file', 'tolerance')).toBe(true)
   })
 
   it('requires an exact type from a scalar literal to exposed configuration', () => {
@@ -209,6 +210,7 @@ describe('isValidConnection', () => {
     const iterations = ['Iterations']
     const integer = {
       path: iterations,
+      input_port_id: 'iterations',
       type: 'int',
       input: true,
       output: false,
@@ -220,7 +222,13 @@ describe('isValidConnection', () => {
         node_type: NodeType.VOID_FUNCTION,
         configuration_exposures: {
           exposures: [
-            { path: enabled, type: 'bool', input: true, output: false },
+            {
+              path: enabled,
+              input_port_id: 'enabled',
+              type: 'bool',
+              input: true,
+              output: false,
+            },
             integer,
           ],
         },
@@ -231,15 +239,9 @@ describe('isValidConnection', () => {
       })
     )
 
-    expect(
-      connect('option', 'configured', parameterHandle('input', enabled))
-    ).toBe(true)
-    expect(
-      connect('option', 'configured', parameterHandle('input', iterations))
-    ).toBe(false)
-    expect(
-      connect('option', 'native', parameterHandle('input', iterations))
-    ).toBe(true)
+    expect(connect('option', 'configured', 'enabled')).toBe(true)
+    expect(connect('option', 'configured', 'iterations')).toBe(false)
+    expect(connect('option', 'native', 'iterations')).toBe(true)
   })
 
   it('accepts a family output into an ordinary input of the same type', () => {

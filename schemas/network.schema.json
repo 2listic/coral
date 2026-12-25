@@ -4,8 +4,39 @@
   "title": "network",
   "description": "Native network interchange for adapters and imports. Editors save workflow-v1. The native execution form is described by network-execution.schema.json.",
   "$ref": "#/$defs/network",
+  "properties": {
+    "workflow": {
+      "properties": {
+        "nodes": {
+          "additionalProperties": {
+            "properties": {
+              "configuration_exposures": false,
+              "parameter_bindings": false,
+              "value": {
+                "if": { "type": "object" },
+                "then": { "$ref": "#" }
+              }
+            }
+          }
+        },
+        "edges": {
+          "additionalProperties": {
+            "properties": {
+              "source_handle": {
+                "$ref": "workflow-v1.schema.json#/$defs/endpoint/properties/port"
+              },
+              "target_handle": {
+                "$ref": "workflow-v1.schema.json#/$defs/endpoint/properties/port"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "$defs": {
     "network": {
+      "description": "Internal adapter form. Public native imports also apply the root constraints at every nesting level.",
       "type": "object",
       "properties": {
         "backend": {
@@ -84,6 +115,9 @@
         },
         "run_when": {
           "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/run_when"
+        },
+        "parameter_resource": {
+          "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/parameter_resource"
         },
         "instance_ports": {
           "$ref": "workflow-v1.schema.json#/$defs/registeredNode/properties/instance_ports"
@@ -233,14 +267,14 @@
           "minimum": 0
         },
         "source_handle": {
-          "description": "`parameter-output-` followed by the URI-encoded JSON array of the parameter's path.",
+          "description": "Stable configuration output port ID.",
           "type": "string",
-          "pattern": "^parameter-output-"
+          "minLength": 1
         },
         "target_handle": {
-          "description": "`parameter-input-` followed by the URI-encoded JSON array of the parameter's path. Embedded workflow inputs use the reserved path prefix [\"$workflow\", \"<relative node address>\"] on nodes with workflow_inputs enabled.",
+          "description": "Stable configuration input port ID.",
           "type": "string",
-          "pattern": "^parameter-input-"
+          "minLength": 1
         }
       },
       "required": ["source", "target"],

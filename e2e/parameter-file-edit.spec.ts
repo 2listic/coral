@@ -3,11 +3,10 @@ import {
   actionCatalogUri,
 } from '../protocol/actionCatalog'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
-import { parameterHandle } from '../src/lib/graph/handleIds'
 
 test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}, info) => {
   const profile = info.outputPath('backend.json')
@@ -57,7 +56,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
           node_type: 'elementary_constructor',
           name: 'Application request',
           value: 'demo-controls',
-          parameter_bindings: { exposures: [] },
+          parameter_resource: true,
           position: { x: 100, y: 100 },
         },
       },
@@ -136,7 +135,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     const openChild = () => parent.getByTitle('Open subnetwork').click()
     const back = () =>
       page.getByRole('button', { name: 'Back', exact: true }).click()
-    const timeStep = parameterHandle('input', ['Time step'])
+    const timeStep = 'time_step'
     const parentInput = parent
       .locator('.input-port')
       .filter({ hasText: 'Time step' })
@@ -277,6 +276,16 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     }[]
     expect(edge.target.port).toBe('Time step')
     expect(stage.inputs['Time step']).toEqual({ node: '0', port: timeStep })
+    const input = stage.workflow.nodes['0'].instance_ports.inputs[0]
+    expect(input).toMatchObject({
+      port_id: timeStep,
+      configuration_path: ['Time step'],
+    })
+    // A user can edit the label in the document without rewiring the stage.
+    input.name = 'Integration interval'
+    await writeFile(graph, JSON.stringify(saved))
+    const revision = async () => (await stat(graph, { bigint: true })).mtimeNs
+    const beforeSave = await revision()
     const loaded = page.getByText('New graph was loaded', { exact: true })
     await expect(loaded).toBeHidden()
     await fileMenu.click()
@@ -285,6 +294,42 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       .click()
     await expect(loaded).toBeVisible()
     await expect(edges).toHaveCount(1)
+    await fileMenu.click()
+    await menu.getByRole('button', { name: 'Save', exact: true }).click()
+    // The first save notification may still be visible. Wait for the new file.
+    await expect.poll(revision).not.toBe(beforeSave)
+    const roundTrip = JSON.parse(await readFile(graph, 'utf8'))
+    const reopened = roundTrip.workflow.nodes['1']
+    expect(reopened.workflow.nodes['0'].instance_ports.inputs[0]).toEqual(input)
+    expect(reopened.inputs).toEqual(stage.inputs)
+    expect(roundTrip.workflow.edges).toEqual(saved.workflow.edges)
+
+    // Fail before invoking the mock's migration or replacing the current graph.
+    await writeFile(
+      graph,
+      JSON.stringify({
+        version: 1,
+        backend: { id: 'mock' },
+        workflow: {
+          nodes: {
+            0: {
+              type: 'mock::Controls',
+              configuration_exposures: { exposures: [] },
+            },
+          },
+          edges: {},
+        },
+      })
+    )
+    await fileMenu.click()
+    await menu
+      .getByRole('button', { name: 'Import Graph', exact: true })
+      .click()
+    await expect(
+      page.getByText(/Replace configuration_exposures.*migrate-v1-ports/)
+    ).toBeVisible()
+    await expect(edges).toHaveCount(1)
+    await expect(parentInput).toBeVisible()
     await page.getByTitle('Run', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Validate graph', exact: true })

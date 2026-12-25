@@ -19,4 +19,27 @@ For JSON generated during execution, **Read JSON field** extracts a typed value 
 
 ## Open a workflow with an existing parameter binding
 
-The gear still opens a string with an explicit `parameter_bindings` resource in a saved workflow. The Python CORAL adapter applies connected values to a per-run copy. A bare string ending in `.prm` or `.json` is an ordinary filename. Use **Parameters** to author a new parameter file.
+The gear opens a string marked `parameter_resource: true` in a saved workflow. The Python CORAL adapter applies connected values to a per-run copy. A bare string ending in `.prm` or `.json` is an ordinary filename. Use **Parameters** to author a new parameter file.
+
+## Expose a field as a named port
+
+A configuration port has a stable ID and a separate path to its field. For example, exposing **Initial refinement** on a parameter file creates this input.
+
+```json
+{
+  "instance_ports": {
+    "inputs": [
+      {
+        "port_id": "initial_refinement",
+        "name": "Initial refinement",
+        "type": "string",
+        "configuration_path": ["ImmersX Coral Poisson", "Domain", "Initial refinement"]
+      }
+    ]
+  }
+}
+```
+
+Connect an edge to `initial_refinement`. If another input already uses that ID, the new port gets a suffix such as `_2`. When moving or renaming the field, update its path and retain the saved ID. Dashboard field references use paths, so update those references when the field moves. Expose a result in `instance_ports.outputs` using the same structure. A primitive already has a `value` input and a `self` output. During a run, `self` follows a connected input while the saved local value stays unchanged.
+
+This is a breaking change for saved graphs with path-encoded parameter handles. Replace the old exposure lists with named ports and update the corresponding edge endpoints together. For parameter files, mark the resource explicitly. The [single-file](../examples/graphs/immersx-poisson-2d-parameter-file.json) and [chained](../examples/graphs/immersx-poisson-2d-chained-parameter-files.json) examples show both directions.

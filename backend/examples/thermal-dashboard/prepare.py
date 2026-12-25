@@ -112,13 +112,13 @@ for key, name, defaults in [
     programs[name]["config"] = defaults
     programs[name]["argv"] += ["{config." + k + "}" for k in defaults]
     nodes[key]["configuration"] = {k: str(v).lower() for k, v in defaults.items()}
-    nodes[key]["configuration_exposures"] = {
-        "exposures": [
+    nodes[key]["instance_ports"] = {
+        "inputs": [
             dict(
-                path=[k],
+                port_id=k.lower(),
+                name=k,
+                configuration_path=[k],
                 type="bool" if isinstance(v, bool) else "int",
-                input=True,
-                output=False,
             )
             for k, v in defaults.items()
         ]

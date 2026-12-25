@@ -39,7 +39,6 @@ import {
 } from './groupExposure'
 import { createOverloadNodeDefinition } from '../registry/overloadResolution'
 import { groupPortLabels } from './groupPortLabels'
-import { parameterHandle } from './handleIds'
 
 const makeCanvasNode = (
   id: string,
@@ -129,9 +128,30 @@ describe('networkNode utilities', () => {
   })
 
   it('shows parameter group handles as field paths while retaining their IDs', () => {
-    const input = parameterHandle('input', ['parameters', 'end_s'])
-    const output = parameterHandle('output', ['results', 'pressure'])
+    const input = 'end_s'
+    const output = 'pressure_readback'
     const group = createNetworkNodeDefinition('Simulation Parameters', [], [])
+    group.value.workflow.nodes['3'] = {
+      type: 'settings',
+      configuration_exposures: {
+        exposures: [
+          {
+            path: ['parameters', 'end_s'],
+            input: true,
+            output: false,
+            type: 'double',
+            input_port_id: input,
+          },
+          {
+            path: ['results', 'pressure'],
+            output: true,
+            input: false,
+            type: 'double',
+            output_port_id: output,
+          },
+        ],
+      },
+    }
     group.group_ports = { inputs: [`3:${input}`], outputs: [`3:${output}`] }
     group.group_bindings = {
       inputs: [{ node: '3', port: input }],

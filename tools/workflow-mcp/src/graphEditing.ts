@@ -46,7 +46,7 @@ const editableKeys = [
   'value',
   'choices',
   'configuration',
-  'configuration_exposures',
+  'parameter_resource',
   'file_inputs',
   'file_outputs',
   'instance_ports',
@@ -315,7 +315,13 @@ function editGraph(
           node.configuration as JsonObject | undefined,
           edit.edits
         )
-        if (Object.keys(overrides).length || node.configuration_exposures)
+        if (
+          Object.keys(overrides).length ||
+          (!node.parameter_resource &&
+            Object.values(node.instance_ports ?? {}).some((ports) =>
+              ports.some((port) => port.configuration_path)
+            ))
+        )
           node.configuration = overrides
         else delete node.configuration
       } catch (error) {

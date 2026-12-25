@@ -5,9 +5,10 @@
     isOverloadNodeDefinition,
     type NodeDefinitions,
   } from '../../types/nodeTypes'
-  import { parameterHandle } from '../../graph/handleIds'
+
   import {
     groupExposuresBySection,
+    parameterPortId,
     nodeParameterExposures,
     parameterPathLabel,
     parameterPortCoralType,
@@ -30,19 +31,23 @@
       {#if exposure.input}
         <GroupPortHandle
           nodeId={id}
-          id={parameterHandle('input', exposure.path)}
+          id={parameterPortId(exposure, 'input')}
           type="target"
           position={Position.Left}
           className="parameter-handle"
           portType={parameterPortCoralType(exposure.type)}
         />
       {/if}
-      <span class="entry">{exposure.path.at(-1)}</span>
+      <span class="entry"
+        >{exposure.input_name ??
+          exposure.output_name ??
+          exposure.path.at(-1)}</span
+      >
       <span class="entry-type">{parameterPortCoralType(exposure.type)}</span>
       {#if exposure.output}
         <GroupPortHandle
           nodeId={id}
-          id={parameterHandle('output', exposure.path)}
+          id={parameterPortId(exposure, 'output')}
           type="source"
           position={Position.Right}
           className="parameter-handle"

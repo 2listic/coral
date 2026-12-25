@@ -17,6 +17,13 @@ type Graph = {
   nodes: Record<string, WorkflowNode>
   edges: Record<string, unknown>
 }
+type InstancePort = {
+  port_id: string
+  name: string
+  type: string
+  configuration_path?: string[]
+  choices?: string[]
+}
 type WorkflowNode = JsonObject & {
   id?: string
   type?: string
@@ -26,8 +33,7 @@ type WorkflowNode = JsonObject & {
   outputs?: Record<string, unknown>
   file_inputs?: unknown[]
   file_outputs?: unknown[]
-  instance_ports?: { inputs?: unknown[]; outputs?: unknown[] }
-  configuration_exposures?: { exposures?: unknown[] }
+  instance_ports?: { inputs?: InstancePort[]; outputs?: InstancePort[] }
   workflow?: Graph
 }
 
@@ -82,7 +88,6 @@ function estimatedSize(node: WorkflowNode, signatures: JsonObject | undefined) {
     outputs.length +
       (node.instance_ports?.outputs ?? node.file_outputs ?? []).length
   )
-  const configurationRows = node.configuration_exposures?.exposures?.length ?? 0
   const title = typeof node.name === 'string' ? node.name : (node.type ?? '')
   return {
     width: Math.max(
@@ -90,9 +95,7 @@ function estimatedSize(node: WorkflowNode, signatures: JsonObject | undefined) {
       100 + title.length * 8,
       64 + portWidth(inputs) + portWidth(outputs)
     ),
-    height:
-      DEFAULT_NODE_HEIGHT +
-      48 * (Math.max(0, argumentRows - 1) + configurationRows),
+    height: DEFAULT_NODE_HEIGHT + 48 * Math.max(0, argumentRows - 1),
   }
 }
 

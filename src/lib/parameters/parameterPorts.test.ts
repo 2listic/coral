@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Type } from '../types/nodeTypes'
+import { Type, type NodeDefinitions } from '../types/nodeTypes'
 import {
+  assignParameterPortIds,
+  configurationInputPath,
   groupExposuresBySection,
   normalizeParameterFile,
   parameterPortCoralType,
@@ -74,4 +76,50 @@ describe('groupExposuresBySection', () => {
       { section: [], exposures: [dimension] },
     ])
   })
+})
+
+it('allocates names within each direction and preserves them after a move', () => {
+  const data = {
+    inputs: [0],
+    outputs: [-1],
+    arguments: [{ port_id: 'time_step', name: 'Time' }],
+  } as NodeDefinitions
+  const fields = ['Time step', 'TimeStep', 'self'].map((key) => ({
+    path: ['Simulation', key],
+    input: true,
+    output: true,
+    type: 'int' as const,
+  }))
+  const assigned = assignParameterPortIds(data, fields)
+  expect(
+    assigned.map(({ input_port_id, output_port_id }) => [
+      input_port_id,
+      output_port_id,
+    ])
+  ).toEqual([
+    ['time_step_2', 'time_step'],
+    ['time_step_3', 'time_step_2'],
+    ['self', 'self_2'],
+  ])
+  const moved = assignParameterPortIds(data, [
+    { ...assigned[0], path: ['Solver', 'Tolerance'] },
+  ])
+  expect(moved[0]).toMatchObject({
+    input_port_id: 'time_step_2',
+    output_port_id: 'time_step',
+  })
+  expect(
+    configurationInputPath(
+      {
+        ...data,
+        configuration_exposures: { exposures: moved },
+      } as NodeDefinitions,
+      'time_step_2'
+    )
+  ).toEqual(['Solver', 'Tolerance'])
+  expect(() =>
+    assignParameterPortIds(data, [
+      { ...assigned[0], input_port_id: 'time_step' },
+    ])
+  ).toThrow('duplicate configuration port')
 })

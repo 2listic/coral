@@ -372,6 +372,31 @@ try {
   }
 
   if (values.mock) {
+    const fields = await read(
+      join(root, 'examples/workflows/dashboard-mock.json')
+    )
+    const stage = fields.workflow.nodes['0']
+    stage.configuration.extra = { Message: 'Second message' }
+    const exposeMessage = async (document) =>
+      (
+        await call('expose_dashboard_input', {
+          document,
+          node_path: [stage.id],
+          parameter_path: ['extra', 'Message'],
+          type: 'string',
+        })
+      ).document
+    const exposed = await exposeMessage(fields)
+    const inputs = exposed.workflow.nodes['0'].instance_ports.inputs
+    assert.deepEqual(inputs.at(-1), {
+      port_id: 'message_2',
+      name: 'Message',
+      configuration_path: ['extra', 'Message'],
+      type: 'string',
+    })
+    assert.deepEqual(await exposeMessage(exposed), exposed)
+    assert.equal(inputs.length, stage.instance_ports.inputs.length + 1)
+
     const group = await call('add_workflow_group', {
       document: literal.document,
       id: 'group',
@@ -413,9 +438,15 @@ try {
       type: 'std::string',
       settings: {
         value: 'demo-controls',
-        parameter_bindings: {
-          exposures: [
-            { path: ['Greeting'], type: 'string', input: true, output: false },
+        parameter_resource: true,
+        instance_ports: {
+          inputs: [
+            {
+              port_id: 'greeting',
+              name: 'Greeting',
+              configuration_path: ['Greeting'],
+              type: 'string',
+            },
           ],
         },
       },
@@ -430,9 +461,7 @@ try {
           inputs: {
             greeting: {
               node: 'settings',
-              port:
-                'parameter-input-' +
-                encodeURIComponent(JSON.stringify(['Greeting'])),
+              port: 'greeting',
             },
           },
         },

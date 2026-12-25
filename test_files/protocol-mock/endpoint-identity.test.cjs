@@ -136,3 +136,201 @@ test('the manual discovery-only example returns valid replies', () => {
     }
   }
 })
+
+test('configuration IDs survive a moved leaf, both directions, groups and named families', () => {
+  const {
+    configurationPortId,
+    editorDefinitions,
+  } = require('../../protocol/workflow.mjs')
+  const path = ['Domain', 'Initial refinement']
+  assert.equal(
+    configurationPortId(
+      path,
+      new Set(['initial_refinement', 'initial_refinement_2'])
+    ),
+    'initial_refinement_3'
+  )
+  const sig = {
+    settings: {
+      inputs: {},
+      outputs: {},
+      dynamic_ports: {
+        inputs: { type: 'double', binding: 'name', label: 'Value' },
+      },
+    },
+  }
+  const registry = canvasRegistry({
+    __backend: { id: 'independent' },
+    settings: { type: 'settings', ...sig.settings },
+  })
+  const port = { type: 'int', configuration_path: path }
+  const sensor = { port_id: 'sample', name: 'Sensor', type: 'double' }
+  const settings = {
+    kind: 'registered',
+    type: 'settings',
+    instance_ports: {
+      inputs: [sensor, { ...port, port_id: 'set', name: 'Set level' }],
+      outputs: [{ ...port, port_id: 'read', name: 'Read level' }],
+    },
+  }
+  const group = {
+    kind: 'group',
+    inputs: { level: { node: '0', port: 'set' } },
+    outputs: { current: { node: '0', port: 'read' } },
+    workflow: { nodes: { 0: settings }, edges: {} },
+  }
+  const doc = {
+    version: 1,
+    registry: 'opaque',
+    registries: { opaque: sig },
+    workflow: {
+      nodes: { 0: group, 1: settings },
+      edges: {
+        0: {
+          source: { node: '0', port: 'current' },
+          target: { node: '1', port: 'set' },
+        },
+      },
+    },
+  }
+  const { validator } = require('../conformance/schemas.cjs')
+  assert.equal(validator('workflow-v1')(doc), true)
+  const renamed = ['Solver', 'Levels']
+  for (const definitions of [
+    registry,
+    editorDefinitions(doc, { __backend: registry.__backend }),
+  ]) {
+    const edited = openWorkflow(doc, definitions, true).network
+    const node = edited.workflow.nodes[0].value.workflow.nodes[0]
+    const [leaf] = node.configuration_exposures.exposures
+    assert.deepEqual([leaf.input_port_id, leaf.output_port_id], ['set', 'read'])
+    leaf.path = renamed
+    const saved = saveWorkflow(edited, definitions)
+    assert.equal(validator('workflow-v1')(saved), true)
+    assert.deepEqual(saved.workflow.edges, doc.workflow.edges)
+    const outer = saved.workflow.nodes[0]
+    assert.deepEqual(outer.inputs, group.inputs)
+    assert.deepEqual(outer.outputs, group.outputs)
+    const { inputs, outputs } = outer.workflow.nodes[0].instance_ports
+    assert.deepEqual(inputs, [
+      sensor,
+      { ...settings.instance_ports.inputs[1], configuration_path: renamed },
+    ])
+    assert.deepEqual(outputs, [
+      { ...settings.instance_ports.outputs[0], configuration_path: renamed },
+    ])
+    const reopened = openWorkflow(saved, definitions, true).network
+    assert.deepEqual(
+      saveWorkflow(reopened, definitions).workflow,
+      saved.workflow
+    )
+    const native = openWorkflow(saved, registry).network
+    const flat = flattenGroups(native.workflow, registry)
+    assert.deepEqual(Object.values(flat.edges), [
+      {
+        source: '0_0',
+        source_handle: 'read',
+        target: '1',
+        target_handle: 'set',
+      },
+    ])
+  }
+  settings.instance_ports.inputs[1].port_id = sensor.port_id
+  assert.throws(() => openWorkflow(doc, registry), {
+    code: 'incompatible_port',
+  })
+})
+
+test('old bindings and path handles are invalid in public workflows and native imports', () => {
+  const { validator } = require('../conformance/schemas.cjs')
+  const node = { type: 'settings' }
+  const inner = { workflow: { nodes: { 0: node }, edges: {} } }
+  const outer = {
+    workflow: {
+      nodes: { 0: { type: 'network', node_type: 'network', value: inner } },
+      edges: {},
+    },
+  }
+  const doc = {
+    version: 1,
+    registry: 'r',
+    registries: { r: { settings: { inputs: {}, outputs: {} } } },
+    workflow: {
+      nodes: { 0: { kind: 'registered', type: 'settings' } },
+      edges: {},
+    },
+  }
+  const registry = canvasRegistry({
+    __backend: { id: 'r' },
+    settings: { type: 'settings', inputs: {}, outputs: {} },
+  })
+  assert.equal(validator('network')(outer), true)
+  for (const key of ['parameter_bindings', 'configuration_exposures']) {
+    node[key] = doc.workflow.nodes[0][key] = { exposures: [] }
+    assert.equal(validator('network')(outer), false)
+    assert.equal(validator('workflow-v1')(doc), false)
+    assert.throws(() => openWorkflow(doc, registry, true), {
+      code: 'invalid_network',
+    })
+    delete node[key]
+    delete doc.workflow.nodes[0][key]
+  }
+  inner.workflow.edges[0] = {
+    source: 0,
+    source_output: 0,
+    target: 0,
+    target_handle: 'parameter-input-%5B%22value%22%5D',
+  }
+  assert.equal(validator('network')(outer), false)
+})
+
+test('allocation reserves declared and explicit IDs independently per direction', () => {
+  const { configurationInstancePorts } = require('../../protocol/workflow.mjs')
+  const first = { path: ['A', 'Level'], type: 'int', input: true, output: true }
+  const second = { ...first, path: ['B', 'Level'], input_port_id: 'level_2' }
+  const reserved = { inputs: ['level'] }
+  const ids = ({ port_id }) => port_id
+  const ports = configurationInstancePorts([first, second], reserved)
+  assert.deepEqual(ports.inputs.map(ids), ['level_3', 'level_2'])
+  assert.deepEqual(ports.outputs.map(ids), ['level', 'level_2'])
+  assert.throws(
+    () => configurationInstancePorts([second], { inputs: ['level_2'] }),
+    { code: 'incompatible_port' }
+  )
+  assert.throws(() => configurationInstancePorts([second, second]), {
+    code: 'incompatible_port',
+  })
+})
+
+test('empty resource bindings retain ownership without copying registry metadata', () => {
+  const type = 'std::string'
+  const definition = {
+    type,
+    node_type: 'elementary_constructor',
+    inputs: {},
+    outputs: { self: { name: 'self', type } },
+  }
+  const registry = { __backend: { id: 'r' }, [type]: definition }
+  for (const explicit of [true, false]) {
+    if (!explicit)
+      definition.parameter_resource = { target_type: 'mock', resource_id: 'r' }
+    const node = {
+      type,
+      value: 'settings.prm',
+      parameter_resource: explicit || definition.parameter_resource,
+    }
+    const saved = saveWorkflow(
+      { workflow: { nodes: { 0: node }, edges: {} } },
+      registry
+    )
+    assert.equal(
+      saved.workflow.nodes[0].parameter_resource,
+      explicit || undefined
+    )
+    const editor = openWorkflow(saved, registry, true).network
+    assert.deepEqual(editor.workflow.nodes[0].parameter_bindings, {
+      exposures: [],
+    })
+    assert.deepEqual(saveWorkflow(editor, registry).workflow, saved.workflow)
+  }
+})

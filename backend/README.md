@@ -243,6 +243,16 @@ The orchestrator copies the value into the effective target parameters before
 launch. These connections do not introduce run-time scheduling dependencies.
 An unconnected exposure uses the instance's own value.
 
+In a saved workflow, a configuration port belongs to the placed node's
+`instance_ports.inputs` or `instance_ports.outputs` list. A port such as
+`{"port_id":"degree","name":"Degree","type":"int","configuration_path":["Mesh","Degree"]}`
+binds the ID `degree` to a configuration leaf. Edges address that ID.
+If the field moves to `["Space","Order"]`, update the path and label while
+keeping `port_id` and the edges unchanged. A field exposed in both directions
+provides its effective input value to downstream nodes. A delegated string
+literal with `parameter_resource: true` uses its value as the source file
+and resolves the paths inside that file.
+
 **Selection** supplies a value from a finite set. Drag an exposed selection input
 onto the canvas to create a connected literal with the same choices. The
 workflow instance stores the array in `choices` and the selected string in
@@ -250,10 +260,9 @@ workflow instance stores the array in `choices` and the selected string in
 by the input, even when the current value is accepted by both ports.
 
 The root palette provides **Option** (`bool`), `int`, `double` and
-`std::string`. Set `configuration.value` as the local input and expose it
-when it should receive a connection. A connected value takes precedence.
-The node evaluates `configuration.output_value` before scheduling and sends
-its typed result through its existing output. The expression defaults to
+`std::string`. Set `configuration.value` as the local input. A connection to
+the declared `value` input takes precedence. The node evaluates
+`configuration.output_value` and sends its typed result through `self`. The expression defaults to
 `{value}`. For example, `{input_node1.config.filename}_{value}.pvd` reads
 `filename` from the configuration of the directly connected producer.
 Booleans allow `|` and scalar `==`, as in

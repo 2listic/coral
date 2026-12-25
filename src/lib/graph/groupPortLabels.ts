@@ -1,4 +1,4 @@
-import { parameterHandlePath } from './handleIds'
+import { parameterExposureForHandle } from '../parameters/parameterPorts'
 import {
   isSubGraphNodeDefinition,
   type GroupPortDirection,
@@ -60,8 +60,14 @@ export function groupPortLabels(
     )
       return undefined
 
-    const handle = endpoint.port.slice(endpoint.port.lastIndexOf(':') + 1)
-    return parameterHandlePath(handle)?.path.join(' / ') || undefined
+    const source = boundStage(data, direction, index)
+    if (!source) return
+    const exposed = parameterExposureForHandle(
+      source.node,
+      source.port,
+      direction === 'inputs' ? 'input' : 'output'
+    )
+    return exposed?.path.join(' / ')
   })
   const ports = data[direction].map(
     (argument, index) =>

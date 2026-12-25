@@ -112,7 +112,7 @@ A producer with `max_connections: 2` and one internal consumer can expose one
 additional connection. Each enclosing group's internal consumers reduce the
 remaining capacity available to its parent.
 Both validate and submit reject a missing minimum connection or a `run_when` on a node that does not advertise it.
-A virtual parameter input accepts one connection. A virtual parameter output
+An instance configuration input accepts one connection. Its output
 can feed any number of inputs. A list-valued input receives one list per
 connection. To assemble independent values into one ordered list, use a stage
 which declares how its inputs are ordered.
@@ -136,7 +136,7 @@ An explicit descriptor takes precedence over native pattern hints. The backend v
 
 The editor offers a gear when the definition supplies instance port families or a `configuration` template and opens a delegated workflow using its embedded registry. The optional boolean capabilities default to false. `configuration_exposable` allows configuration ports, `workflow_inputs` allows a delegated stage to expose child inputs, `supports_run_when` offers a stage execution condition, and `hidden` hides the type from the palette. Service requests are listed only in `__backend.operations`.
 
-A backend offers only the authoring features its definitions declare, and a client offers each one only where it is declared. The following are optional: a `dynamic_ports` family with `binding: "name"` (saved as `instance_ports`), the `path` and `alias` File bindings (saved as `file_inputs` and `file_outputs`), a registry-declared `parameter_resource`, configuration previews, and the `resolve_files`, `read_parameters` and `write_parameters` operations. Each nonempty list in `instance_ports` requires a declared name family in its direction. An empty list is equivalent to an omitted direction.
+A backend offers only the authoring features its definitions declare, and a client offers each one only where it is declared. The following are optional: a `dynamic_ports` family with `binding: "name"` (saved as `instance_ports`), the `path` and `alias` File bindings (saved as `file_inputs` and `file_outputs`), a registry-declared `parameter_resource`, configuration previews, and the `resolve_files`, `read_parameters` and `write_parameters` operations. An entry in `instance_ports` without `configuration_path` requires a declared name family in its direction. An empty list is equivalent to an omitted direction.
 
 The editor derives these controls from capabilities. A backend can provide a node for managing settings under any type ID, or omit it. No type name, filename or stage parameter enables a control. Discovery templates carry editor hints and program defaults. A canonical instance stores explicit settings in `configuration`, without copying the template or inherited values. Edits to a parameter tree change `value` and preserve `default_value`.
 
@@ -176,14 +176,15 @@ and explicit parameter overrides.
 
 A primitive may declare a typed `configuration.value` and a string
 `configuration.output_value`. A connected `value` input takes precedence
-over the local value. The backend evaluates the expression
+over the local value. Its declared `self` output carries the effective result at
+runtime. Neither port needs an instance declaration. The backend evaluates the expression
 before scheduling and returns the input and result as typed JSON scalars
 in the node's `input_value` and `output_value` status fields. A client never
 presents a value for a connected input that its backend has not reported for
 the current workflow. It may identify the connected source instead. Expression references are restricted to the effective
 input and the effective configuration of the node connected to it.
 
-Discovery and parameter-resource reads expose the same editor hints for the same field. A backend may offer `read_parameters` and `write_parameters`. The client sends an opaque `resource_id`, the owning `target_type` and the configuration revision. Reading returns a JSON [parameter tree](parameters.schema.json) and an opaque revision. Writing sends the edited tree and its expected revision. A stale write fails and leaves the current resource intact. A node definition may declare `parameter_resource: {target_type, resource_id}`. Pass both fields verbatim; the visible node and the resource owner can have different types. For a saved literal explicitly marked with `parameter_bindings`, its value is the resource ID and the nearest enclosing delegated stage is its owner. Transparent groups preserve that ownership. Clients use the same node configuration entry point for inline values and declared resources. A filename extension carries no editing semantics.
+Discovery and parameter-resource reads expose the same editor hints for the same field. A backend may offer `read_parameters` and `write_parameters`. The client sends an opaque `resource_id`, the owning `target_type` and the configuration revision. Reading returns a JSON [parameter tree](parameters.schema.json) and an opaque revision. Writing sends the edited tree and its expected revision. A stale write fails and leaves the current resource intact. A node definition may declare `parameter_resource: {target_type, resource_id}`. Pass both fields verbatim; the visible node and the resource owner can have different types. For a saved literal explicitly marked with `parameter_resource: true`, even when no field is exposed, its value is the resource ID and the nearest enclosing delegated stage is its owner. Transparent groups preserve that ownership. Clients use the same node configuration entry point for inline values and declared resources. A filename extension carries no editing semantics.
 
 ## Saved workflow
 
@@ -276,11 +277,57 @@ entries as defaults. The backend interprets their binding to executable
 arguments. Optional families and defaults are also included in saved
 signatures so a client can open a workflow offline.
 
-Each nonempty direction uses one representation matching its family. An alias identifies a role by `id`, a path names a relative file, and a named port records its declared wire type. A member ID is unique within its direction, including retained static ports.
+The dynamic entries in each direction use one representation matching their family. An alias identifies a role by `id`, a path names a relative file, and a named port records its declared wire type. A member ID is unique within its direction, including retained static ports.
 
-Instance parameter exposures identify a source and parameter path. A group,
-and a delegated stage that allows it, binds its external inputs to immediate
-child endpoints; a group also binds its outputs. A connection to a child input
+### Configuration ports
+
+A node instance exposes a field from its configuration or parameter resource
+through a named input, output or both. For example, a stage can accept an
+override and publish its effective refinement level.
+
+```json
+{
+  "instance_ports": {
+    "inputs": [
+      {
+        "port_id": "initial_refinement",
+        "name": "Initial refinement",
+        "type": "int",
+        "configuration_path": ["Domain", "Initial refinement"]
+      }
+    ],
+    "outputs": [
+      {
+        "port_id": "levels",
+        "name": "Effective levels",
+        "type": "int",
+        "configuration_path": ["Domain", "Initial refinement"]
+      }
+    ]
+  }
+}
+```
+
+A nonempty `configuration_path` identifies the leaf. The path distinguishes
+these entries from members of a dynamic family in the same list. Each leaf
+can occur once per direction. The two directions must agree on type and,
+for `selection`, on `choices`. An incoming edge overrides the stored field
+for this run. An outgoing edge reads the resulting value.
+
+Allocate the ID when exposing a field. The editor derives a snake_case ID
+from the leaf name and appends `_2`, `_3` and so on to avoid collisions
+with declared or instance ports in that direction. When moving or renaming
+a leaf, update its path and retain the ID.
+Edges and bindings use that ID. The editor preserves the ID when editing
+the path of an existing exposure. A backend schema change requires an
+explicit path migration. Coral cannot infer the new leaf from the ID.
+Dashboard selectors use `node_path` and `configuration_path` directly and
+must be updated separately when a path changes.
+Native imports use the same IDs in `source_handle` and `target_handle`.
+Saved workflows reject `configuration_exposures`, `parameter_bindings` and
+the former path-encoded handles.
+
+A group binds its inputs and outputs to immediate child endpoints. A delegated stage may also bind child inputs when it advertises that capability. A connection to a child input
 the stage does not bind is invalid. A delegated stage declares the registry
 scope of its embedded workflow.
 
@@ -340,7 +387,7 @@ input with a `configuration_path` is optional: its configuration leaf is the
 value when the input is unconnected. The ordinary output retains its
 registered type.
 
-A connection into an input with a `configuration_path` MUST come from a literal, a configuration output or an output marked `runtime_value`. A configuration output is an output with a `configuration_path` or a virtual parameter output. Validate and submit reject any other source.
+A connection into an input with a `configuration_path` MUST come from a literal, a configuration output or an output marked `runtime_value`. A configuration output declares a `configuration_path` on the registry or instance port. Validate and submit reject any other source.
 
 An output marked `runtime_value` becomes available when its stage succeeds. The backend MUST make it available before an input connected to it is consumed; how it schedules and materializes the value is the backend's choice. Preflight leaves those values unresolved. Run status reports the produced value in the producer's `port_values` and the connected primitive's input in `input_value`.
 

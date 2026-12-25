@@ -23,6 +23,7 @@
     filePortRemovalImpact,
     staleParameterEdges,
   } from '../parameters/parameterNodeCanvas'
+  import { assignParameterPortIds } from '../parameters/parameterPorts'
   import { elementaryValueConfiguration } from '../parameters/primitiveConfiguration'
   import { getNodes } from '../stores/nodes.svelte'
   import type { StandardNodeDefinition } from '../types/nodeTypes'
@@ -132,6 +133,7 @@
     if (!document) return false
     if (node) {
       try {
+        next = assignParameterPortIds(node.data as StandardNodeDefinition, next)
         checkParameterExposureChange(node, document.exposures, next)
       } catch (error) {
         toastState.add({

@@ -48,7 +48,6 @@ import {
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
 } from './graphParser'
-import { parameterHandle } from './handleIds'
 import { protocolErrors } from '../testing/protocolSchemas'
 
 describe('validateGraphData', () => {
@@ -541,6 +540,73 @@ describe('parameter-node graph persistence', () => {
     }
   })
 
+  it.each(['configuration_exposures', 'parameter_bindings'])(
+    'rejects obsolete %s inside a native subnetwork before registration',
+    async (key) => {
+      const node = {
+        type: 'consumer',
+        [key]: {
+          exposures: [
+            { path: ['Step'], input: true, output: false, type: 'double' },
+          ],
+        },
+      }
+      const graph: Network = {
+        version: 1,
+        author: 'test',
+        date_time_utc: '',
+        workflow: {
+          nodes: {
+            4: {
+              type: 'coral::Network',
+              node_type: NodeType.NETWORK,
+              name: 'Old network',
+              arguments: [],
+              inputs: [],
+              outputs: [],
+              value: {
+                version: 1,
+                author: 'test',
+                date_time_utc: '',
+                workflow: { nodes: { 3: node }, edges: {} },
+              },
+            },
+          },
+          edges: {},
+        },
+      }
+      await expect(importGraphFromProtocol(graph)).rejects.toThrow(
+        /Node 4 \/ 3: .*instance_ports.*migrate-v1-ports/
+      )
+      expect(mockStore.networkNodeDataByName).not.toHaveProperty('Old network')
+    }
+  )
+
+  it.each(['source', 'target'])(
+    'rejects a path-based %s handle before filtering invalid edges',
+    async (side) => {
+      const direction = side === 'source' ? 'output' : 'input'
+      const edge = {
+        source: 0,
+        target: 1,
+        [side + '_handle']: `parameter-${direction}-%5B%22Step%22%5D`,
+      }
+      const graph: Network = {
+        version: 1,
+        author: 'test',
+        date_time_utc: '',
+        workflow: {
+          nodes: { 0: { type: 'double' }, 1: { type: 'consumer' } },
+          edges: { 7: edge },
+        },
+      }
+      await expect(importGraphFromProtocol(graph)).rejects.toThrow(
+        /Edge 7: .*port_id.*migrate-v1-ports/
+      )
+      expect(graph.workflow.edges[7]).toEqual(edge)
+    }
+  )
+
   it('keeps literal bindings only when the exposed configuration type matches', () => {
     const enabled = ['Enabled']
     const iterations = ['Iterations']
@@ -555,8 +621,20 @@ describe('parameter-node graph persistence', () => {
             type: 'consumer',
             configuration_exposures: {
               exposures: [
-                { path: enabled, type: 'bool', input: true, output: false },
-                { path: iterations, type: 'int', input: true, output: false },
+                {
+                  path: enabled,
+                  input_port_id: 'enabled',
+                  type: 'bool',
+                  input: true,
+                  output: false,
+                },
+                {
+                  path: iterations,
+                  input_port_id: 'iterations',
+                  type: 'int',
+                  input: true,
+                  output: false,
+                },
               ],
             },
           },
@@ -566,13 +644,13 @@ describe('parameter-node graph persistence', () => {
             source: 0,
             source_output: 0,
             target: 1,
-            target_handle: parameterHandle('input', enabled),
+            target_handle: 'enabled',
           },
           1: {
             source: 0,
             source_output: 0,
             target: 1,
-            target_handle: parameterHandle('input', iterations),
+            target_handle: 'iterations',
           },
         },
       },
@@ -584,8 +662,8 @@ describe('parameter-node graph persistence', () => {
   })
 
   it('round-trips exposure metadata and stable virtual handles', () => {
-    const inputHandle = parameterHandle('input', ['Solver', 'Tolerance'])
-    const outputHandle = parameterHandle('output', ['Solver', 'Tolerance'])
+    const inputHandle = 'tolerance'
+    const outputHandle = 'tolerance_readback'
     const nodes = [
       {
         id: '1',
@@ -601,6 +679,8 @@ describe('parameter-node graph persistence', () => {
             exposures: [
               {
                 path: ['Solver', 'Tolerance'],
+                input_port_id: 'tolerance',
+                output_port_id: 'tolerance_readback',
                 type: 'double',
                 input: true,
                 output: true,
@@ -656,6 +736,8 @@ describe('parameter-node graph persistence', () => {
     const savedNode = graph.workflow.nodes['1'] as any
     expect(savedNode.parameter_bindings.exposures[0]).toEqual({
       path: ['Solver', 'Tolerance'],
+      input_port_id: 'tolerance',
+      output_port_id: 'tolerance_readback',
       type: 'double',
       input: true,
       output: true,

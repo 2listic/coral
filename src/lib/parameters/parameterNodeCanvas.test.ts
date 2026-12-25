@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import type { Argument, ParameterExposure } from '../types/nodeTypes'
-import { parameterHandle } from '../graph/handleIds'
 import { groupPortKey, setGroupExposure } from '../graph/groupExposure'
 
 let nodes: Node[] = []
@@ -44,6 +43,8 @@ const {
 const refinements = ['Mesh', 'Refinements']
 const exposure: ParameterExposure = {
   path: refinements,
+  input_port_id: 'refinements',
+  output_port_id: 'refinements_readback',
   type: 'unsigned int',
   input: true,
   output: true,
@@ -55,12 +56,12 @@ const inputEdge: Edge = {
   source: '2',
   sourceHandle: 'self',
   target: '1',
-  targetHandle: parameterHandle('input', refinements),
+  targetHandle: 'refinements',
 }
 const outputEdge: Edge = {
   id: 'out',
   source: '1',
-  sourceHandle: parameterHandle('output', refinements),
+  sourceHandle: 'refinements_readback',
   target: '3',
   targetHandle: 'value',
 }
@@ -75,7 +76,14 @@ const ordinaryEdge: Edge = {
 describe('setNodeParameterExposures', () => {
   beforeEach(() => {
     nodes = [
-      { id: '1', position: { x: 0, y: 0 }, data: { value: 'poisson.prm' } },
+      {
+        id: '1',
+        position: { x: 0, y: 0 },
+        data: {
+          value: 'poisson.prm',
+          parameter_bindings: { exposures: [exposure] },
+        },
+      },
       { id: '2', position: { x: 0, y: 0 }, data: { value: 3 } },
     ]
     edges = [inputEdge, outputEdge, ordinaryEdge]
@@ -134,10 +142,14 @@ describe('setNodeParameterExposures', () => {
           parameter_bindings: { exposures: [exposure] },
         },
       },
-      parameterHandle('input', refinements),
+      'refinements',
       'refinements',
       'inputs'
     )
+    const moved = { ...exposure, path: ['Grid', 'Level'] }
+    checkParameterExposureChange(node, [exposure], [moved])
+    setNodeParameterExposures('1', [moved])
+    expect(edges).toEqual([inputEdge, outputEdge, ordinaryEdge])
     expect(() => checkParameterExposureChange(node, [exposure], [])).toThrow(
       'Unexpose this port on the parent canvas first.'
     )
