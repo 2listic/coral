@@ -23,6 +23,7 @@
   } from '../types/parameterTypes'
   import type { ConfigurationValidation } from '../types/executionService'
   import type { SettingsDraft, SettingsTarget } from '../types/settingsFile'
+  import { isParameterLeaf } from '../parameters/parameterFileFormat'
   import ShortcutSettings from './ShortcutSettings.svelte'
   import {
     readShortcuts,
@@ -322,6 +323,35 @@
     importedTarget = draft.target
   }
 
+  async function selectBackend() {
+    const select = window.electron?.frontendSettings?.selectBackend
+    const command = parameters?.['Backend command']
+    if (busy || !select || !isParameterLeaf(command)) return
+    error = undefined
+    busy = true
+    try {
+      const entry = await select()
+      if (
+        !entry ||
+        !getModal(modalId)?.isVisible() ||
+        parameters?.['Backend command'] !== command
+      )
+        return
+      const next = JSON.stringify([entry])
+      if (next === command.value) return
+      command.value = next
+      // Never hand the previous backend's profile or companion to a new one.
+      for (const key of ['Backend configuration file', 'Backend MCP command']) {
+        const field = parameters[key]
+        if (isParameterLeaf(field)) field.value = ''
+      }
+    } catch (cause) {
+      error = cause instanceof Error ? cause : new Error(String(cause))
+    } finally {
+      busy = false
+    }
+  }
+
   async function importConfiguration() {
     if (!parameters || busy) return
     error = undefined
@@ -369,7 +399,21 @@
               {/if}
             </p>
           {/if}
+          {#snippet rootFieldAction(key: string)}
+            {#if scope === 'frontend' && key === 'Backend command' && window.electron?.frontendSettings?.selectBackend}
+              <div class="backend-picker">
+                <Button size="small" onclick={selectBackend} disabled={busy}>
+                  Select backend…
+                </Button>
+                <span
+                  >Choose a trusted directory. Save runs the backend with your
+                  permissions.</span
+                >
+              </div>
+            {/if}
+          {/snippet}
           <ParametersView
+            {rootFieldAction}
             bind:this={parametersView}
             {parameters}
             {hiddenRootEntries}
@@ -481,6 +525,15 @@
 </Modal>
 
 <style>
+  .backend-picker {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+  }
+
   /* Same frame as the node configuration modal: only the tree scrolls. */
   .settings-dialog {
     box-sizing: border-box;

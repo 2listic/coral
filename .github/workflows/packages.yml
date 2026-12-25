@@ -1,0 +1,157 @@
+name: Coral packages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: deb
+            installer: deb/x64/*.deb
+            asset: coral-linux-x64.deb
+          - runner: macos-26
+            target: dmg
+            installer: "*.dmg"
+            asset: coral-macos-arm64.dmg
+          # The locked Electron node-gyp supports Visual Studio 2022 (17.x).
+          - runner: windows-2022
+            target: exe
+            installer: squirrel.windows/x64/*.exe
+            asset: coral-windows-x64.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Debian packaging tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fakeroot dpkg-dev rpm
+      - run: npm ci
+
+      # PRs and main already run these checks in ci.yml.
+      - name: Check the release source
+        if: runner.os == 'Linux' && github.ref_type == 'tag'
+        run: |
+          npm run check
+          npm run check:electron
+          npm test
+
+      - run: npm run make:${{ matrix.target }}
+      - name: Stage one installer with a stable download name
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(out/make/${{ matrix.installer }})
+          [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
+          mkdir installers
+          cp "${files[0]}" "installers/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.asset }}
+          path: installers/${{ matrix.asset }}
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Package the Python backend with its matching schemas
+        run: |
+          git archive --prefix=coral-backend/ -o coral-backend.tar.gz HEAD \
+            LICENSE bin/coral-backend bin/coral-backend.mcp.json \
+            backend/orchestrator backend/orchestrator.mcp.json backend/README.md \
+            backend/requirements.txt backend/configuration.schema.json \
+            ':(glob)backend/*.py' ':(exclude,glob)backend/test_*.py' ':(glob)schemas/*.schema.json'
+      - name: Check discovery outside the checkout
+        run: |
+          tar xzf coral-backend.tar.gz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/coral-backend"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/backend cache"
+          for pass in first cached; do
+            echo '{"version":1,"operation":"describe"}' | bin/coral-backend exchange > reply.json
+            python3 -c 'import json; assert json.load(open("reply.json"))["result"]["__backend"]["id"] == "orchestrator"'
+          done
+          python3 - <<'PY'
+          import json, pathlib
+          for name in ("bin/coral-backend", "backend/orchestrator"):
+              path = pathlib.Path(name + ".mcp.json")
+              descriptor = json.loads(path.read_text())
+              assert descriptor["kind"] == "configuration-admin"
+              assert (path.parent / descriptor["documentation"]).is_file()
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coral-backend.tar.gz
+          path: coral-backend.tar.gz
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [package, backend]
+    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: coral-release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coral-*
+          path: installers
+          merge-multiple: true
+          skip-decompress: true
+      - name: Attach the installers and standalone backend to this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        working-directory: installers
+        shell: bash
+        run: |
+          files=(coral-linux-x64.deb coral-macos-arm64.dmg coral-windows-x64.exe coral-backend.tar.gz)
+          for file in "${files[@]}"; do test -s "$file"; done
+
+          # A tag push and a manually published release can refer to the same tag.
+          # Keep previously published assets intact on duplicate events and reruns.
+          if names=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            missing=()
+            for file in "${files[@]}"; do
+              grep -Fxq "$file" <<< "$names" || missing+=("$file")
+            done
+            if (( ${#missing[@]} )); then
+              gh release upload "$TAG" "${missing[@]}"
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            gh release create "$TAG" --verify-tag --generate-notes "${files[@]}"
+          else
+            exit 1
+          fi

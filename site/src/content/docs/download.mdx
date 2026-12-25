@@ -1,0 +1,25 @@
+---
+title: Download Coral
+description: Get the desktop editor for Linux, macOS or Windows and install the Python backend separately.
+tableOfContents: false
+---
+
+import DesktopDownloads from '../../components/DesktopDownloads.astro'
+
+## Desktop editor
+
+Choose a desktop installer from the [latest GitHub release](https://github.com/2listic/coral/releases/latest).
+
+<DesktopDownloads />
+
+To connect a [backend directory](../platform/reference/backend-integration/#select-a-backend-in-coral), open **Settings → Frontend Settings → Select backend…**, choose the folder containing `bin/` and click **Save**.
+
+## Python backend only
+
+Download <a data-backend href="https://github.com/2listic/coral/releases/latest">coral-backend.tar.gz</a> for **Linux or macOS**. If the latest release predates the archive, use the [Coral packages artifacts](https://github.com/2listic/coral/actions/workflows/packages.yml) from a recent build.
+
+1. Extract the archive in a new directory. You need Python 3.10 or later with `venv` and pip.
+2. In **Select backend…**, choose the extracted `coral-backend` directory and click **Save**. The first launch downloads dependencies into a private Python environment.
+3. Open **Backend Settings** to configure your programs.
+
+[Run without the desktop](../platform/reference/python-orchestrator/#start-the-standalone-backend) · [Distribute your own backend](../platform/reference/backend-integration/#distribute-a-backend-directory)

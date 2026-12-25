@@ -42,6 +42,7 @@ export interface ElectronAPI {
     (SettingsDraft & { scope: 'frontend' | 'backend' }) | null
   >
   frontendSettings: {
+    selectBackend?(): Promise<string | null>
     get(): Promise<FrontendSettingsSnapshot>
     mcpStatus(): Promise<DesktopMcpStatus>
     copyMcpConfiguration(): Promise<void>
