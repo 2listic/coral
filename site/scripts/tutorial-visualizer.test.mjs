@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { test } from 'node:test'
+import { withVisualizer } from './tutorial-visualizer.mjs'
+
+function simulateDocker(t, run) {
+  const commands = []
+  t.mock.method(childProcess, 'execFileSync', (file, args) => {
+    assert.equal(file, 'docker')
+    commands.push(args[0])
+    if (args[0] === 'run') return 'container'
+    if (args[0] === 'port') return '127.0.0.1:8080'
+    return run(args[0])
+  })
+  syncBuiltinESMExports()
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true }))
+  const keys = ['CORAL_TUTORIAL_VISUALIZER_URL', 'CORAL_TUTORIAL_VTK_FILE']
+  const saved = keys.map((key) => process.env[key])
+  for (const key of keys) delete process.env[key]
+  t.after(() => {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+    keys.forEach((key, index) => {
+      if (saved[index] !== undefined) process.env[key] = saved[index]
+    })
+  })
+  return commands
+}
+
+test('a removed container cannot mask the recording error', async (t) => {
+  const commands = simulateDocker(t, (command) => {
+    throw new Error(command + ': No such container')
+  })
+  t.mock.method(console, 'error', () => {})
+  const original = new Error('recording failed')
+  await assert.rejects(
+    withVisualizer(() => {
+      throw original
+    }),
+    (error) => error === original
+  )
+  assert.deepEqual(commands, ['run', 'port', 'logs', 'stop'])
+})
+
+test('waits for recording and reports a cleanup failure on success', async (t) => {
+  const commands = simulateDocker(t, () => {
+    throw new Error('stop failed')
+  })
+  await assert.rejects(
+    withVisualizer(async () => {
+      await Promise.resolve()
+      commands.push('recorded')
+    }),
+    /stop failed/
+  )
+  assert.deepEqual(commands, ['run', 'port', 'recorded', 'stop'])
+})
