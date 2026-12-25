@@ -140,4 +140,31 @@ token verbatim. See the [request and response contract](../schemas/workflow-cont
 - Save, reopen, validate and submit the same graph. Retry the submission with the same key and reconnect with the returned run ID.
 - Exercise every advertised optional operation, including stale revisions and unavailable results where applicable.
 
+### Test a packaged desktop against a standalone backend
+
+On Linux, use the `coral-linux-x64.deb` and `coral-backend.tar.gz` artifacts
+from the same **Coral packages** workflow run. The acceptance probe does not
+use the Electron binary or Python service from the source checkout. It
+requires Node.js 24, Python 3.10+ with venv and pip, and a working display
+(`xvfb-run` is suitable on CI).
+
+```sh
+test_install=$(mktemp -d)
+mkdir -p "$test_install/desktop" "$test_install/backend"
+dpkg-deb --extract /path/to/coral-linux-x64.deb "$test_install/desktop"
+tar -xzf /path/to/coral-backend.tar.gz -C "$test_install/backend"
+desktop=$(find "$test_install/desktop" -type f -name Coral -print -quit)
+xvfb-run --auto-servernum node scripts/check-packaged-local.mjs \
+  "$desktop" "$test_install/backend/coral-backend"
+```
+
+The probe starts the actual packaged app with a disposable user profile,
+while the separately unpacked backend uses its own schemas and dependency
+cache. It discovers, validates and submits a one-stage local workflow through
+the desktop. The stage writes a start marker to its log and waits; the probe
+restarts the desktop, follows the same run ID, releases the stage and verifies
+a successful status update and complete bounded log reads. It prints the run
+ID, observed revisions and page count. It does not modify desktop preferences
+or enable a network debugging endpoint.
+
 [Contract and behavior](../schemas/workflow-contract-v1.md) · [Wire schemas and examples](../schemas/README.md)
