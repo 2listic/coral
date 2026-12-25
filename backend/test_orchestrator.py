@@ -3095,6 +3095,54 @@ printf 'message to stderr' >&2
             time.sleep(0.05)
         self.assertEqual(result["nodes"]["0"]["state"], "cancelled")
 
+    def test_cancel_after_failed_stage_preserves_blocked_dependency(self):
+        started = self.root / "independent-started"
+        self.write_target(
+            "Independent", 'touch "$1"; exec sleep 60', argv={"0": str(started)},
+        )
+        self.write_graph(
+            {"0": stage("Failure"), "1": stage("Success"), "2": stage("Independent")},
+            {"0": linkage(0, 1)},
+        )
+        run_id = self.invoke("submit", self.network)["run_id"]
+        self.addCleanup(self.invoke, "cancel", run_id)
+
+        deadline = time.monotonic() + 10
+        while True:
+            result = self.exchange("status", run_id=run_id)["result"]
+            nodes = result["nodes"]
+            self.assertNotIn(result["state"], {"cancelled", "failed", "succeeded"}, result)
+            if nodes["1"].get("outcome") == "blocked" and started.is_file():
+                break
+            self.assertLess(time.monotonic(), deadline, result)
+            time.sleep(0.05)
+        self.assertEqual(nodes["0"]["state"], "failed")
+        self.assertEqual(nodes["2"]["state"], "running")
+        blocked_error = nodes["1"]["error"]
+        self.assertEqual(
+            (blocked_error["code"], blocked_error["qualified_id"]),
+            ("dependency_failed", "0"),
+        )
+
+        cancelled = self.exchange("cancel", run_id=run_id)["result"]
+        if cancelled["state"] != "cancelled":
+            self.assertTrue(cancelled["cancellation_requested"])
+        deadline = time.monotonic() + 10
+        while True:
+            result = self.exchange("status", run_id=run_id)["result"]
+            if result["state"] in {"cancelled", "failed", "succeeded"}:
+                break
+            self.assertLess(time.monotonic(), deadline, result)
+            time.sleep(0.05)
+        self.assertEqual(result["state"], "cancelled")
+        nodes = result["nodes"]
+        self.assertEqual(nodes["0"]["state"], "failed")
+        self.assertEqual(self.invoke("status", run_id)["nodes"]["0"]["exit_code"], 3)
+        self.assertEqual(nodes["1"]["outcome"], "blocked")
+        self.assertEqual(nodes["1"]["error"], blocked_error)
+        self.assertEqual(nodes["2"]["state"], "cancelled")
+        self.assertNotEqual(nodes["2"].get("outcome"), "blocked")
+
     def test_pause_drains_a_running_stage_and_resume_keeps_the_run(self):
         gate = self.root / "finish"
         started = self.root / "started"
