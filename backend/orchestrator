@@ -1113,7 +1113,7 @@ def dispatch(request, path, registry_progress=None, profile=None):
     config = resolve_profile(profile, machine) if profile is not None else machine
     if operation == "import_workflow_source":
         from workflow_source import import_source
-        return import_source(config, request, lambda: public_registry(registry_for(config)))
+        return import_source(config, request, lambda: registry_for(config))
     if operation in {"discover_nodes", "inspect_discovered_nodes"}:
         from node_discovery import node_discovery
         return node_discovery(config, request)

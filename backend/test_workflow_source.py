@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from bash_import import parse, propose, registered
 from executable_ports import compile_tree
 from protocol import Error, check, configuration, describe
-from public_registry import public_registry
+from public_registry import public_registry, python_input_orders
 from workflow_source import import_source, python_graph
 
 
@@ -25,10 +25,11 @@ class SourceTest(unittest.TestCase):
             "show": {"node_type": "function", "inputs": {"x": arg}, "outputs": {}},
         }
         self.registry = {self.target: {"inputs": {}, "outputs": {}, "value": {"registry": child}}}
+        self.orders = {"math.square": ("x",), "show": ("x",)}
 
     def test_registered_python_calls(self):
         source = "import math as m\nx = m.square(-3)\nshow(x)\nshow(m.square(x=x))"
-        draft = python_graph(source, self.registry, self.target)
+        draft = python_graph(source, self.registry, self.target, input_orders=self.orders)
         check("workflow-v1", draft, "invalid_workflow")
         child = draft["workflow"]["nodes"]["0"]["workflow"]
         self.assertEqual(len(child["nodes"]), 5)
@@ -36,6 +37,35 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(child["nodes"]["0"]["value"], "-3")
         self.assertEqual(child["nodes"]["1"]["type"], "math.square")
         self.assertEqual(child["edges"]["1"]["source"], {"node": "1", "port": "out"})
+
+    def test_positional_calls_use_native_signature_even_if_public_ports_are_reordered(self):
+        native = {"compute": {
+            "type": "compute", "node_type": "function",
+            "arguments": [{"name": "second", "port_id": "b", "type": "int"},
+                          {"name": "first", "port_id": "a", "type": "int"}],
+            "inputs": [1, 0], "outputs": [],
+        }}
+        orders = python_input_orders(native)
+        compute = public_registry(native)["compute"]
+        self.registry[self.target]["value"]["registry"]["compute"] = compute
+        for order in [("a", "b"), ("b", "a")]:
+            compute["inputs"] = {name: compute["inputs"][name] for name in order}
+            for source in ["compute(1, 2)", "compute(1, b=2)", "compute(b=2, a=1)"]:
+                with self.subTest(order=order, source=source):
+                    draft = python_graph(source, self.registry, self.target, input_orders=orders)
+                    check("workflow-v1", draft, "invalid_workflow")
+                    graph = draft["workflow"]["nodes"]["0"]["workflow"]
+                    self.assertEqual({
+                        edge["target"]["port"]: graph["nodes"][edge["source"]["node"]]["value"]
+                        for edge in graph["edges"].values()
+                    }, {"a": "1", "b": "2"})
+        with self.assertRaisesRegex(Error, "repeated"):
+            python_graph("compute(1, a=2)", self.registry, self.target, input_orders=orders)
+        for missing in [None, {"compute": ("a",)}, {"compute": ("a", "a")}, {"compute": ("a", "c")}]:
+            with self.subTest(missing=missing), self.assertRaisesRegex(Error, "Use named arguments") as failure:
+                python_graph("compute(1, 2)", self.registry, self.target, input_orders=missing)
+            self.assertEqual(failure.exception.code, "unsupported_source")
+            python_graph("compute(b=2, a=1)", self.registry, self.target, input_orders=missing)
 
     def test_python_rejects_unsupported_source_without_running_it(self):
         with tempfile.TemporaryDirectory() as root:
@@ -45,7 +75,7 @@ class SourceTest(unittest.TestCase):
                            "show(2, 3)", "show(**values)", "show(x=1, x=2)", "show(",
                            "show(1+2)", "show(1)\n" * 129]:
                 with self.subTest(source=source), self.assertRaises(Error):
-                    python_graph(source, self.registry, self.target)
+                    python_graph(source, self.registry, self.target, input_orders=self.orders)
             self.assertFalse(marker.exists())
 
     def test_python_nested_calls_and_incomplete_targets_report_diagnostics(self):

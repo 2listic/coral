@@ -220,7 +220,7 @@ b = multiply(a, 7)
 print_number(b)
 ```
 
-The translator reads Python syntax and resolves calls against the selected child registry. An import names a registered namespace. It never loads a module from the source. Use literal values, assignments, nested function calls and positional or named arguments. A reused value feeds all its consumers. A call whose result is used must have one output. Data dependencies determine execution order. Unsupported syntax, unknown functions, incompatible port types and ambiguous targets produce diagnostics. Loops, arbitrary expressions, function definitions and control flow are outside this subset.
+The translator reads Python syntax and resolves calls against the selected child registry. An import names a registered namespace. It never loads a module from the source. Use literal values, assignments, nested function calls and positional or named arguments. Positional arguments follow the input sequence supplied by the native coral-python adapter. The order of keys in the public `inputs` object has no effect. If the sequence is missing or inconsistent, supply all arguments by port ID, for example `multiply(a=x, b=7)`. A reused value feeds all its consumers. A call whose result is used must have one output. Data dependencies determine execution order. Unsupported syntax, unknown functions, incompatible port types and ambiguous targets produce diagnostics. Loops, arbitrary expressions, function definitions and control flow are outside this subset.
 
 For `language: "bash"`, see the [registered pipeline and SSH proposal examples](../tools/workflow-mcp/README.md#bash-on-the-python-orchestrator).
 

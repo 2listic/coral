@@ -5,6 +5,7 @@ import math
 from collections import Counter
 
 from protocol import Error, compatible_native_port, require_configuration
+from public_registry import public_registry, python_input_orders
 
 
 class Graph:
@@ -55,7 +56,7 @@ def reject(node, message):
     raise Error("unsupported_source", f"Line {node.lineno}: {message}")
 
 
-def python_graph(source, registry, target):
+def python_graph(source, registry, target, *, input_orders=None):
     """Read a straight-line expression graph. Never import modules or evaluate source."""
     try:
         tree = ast.parse(source, mode="exec")
@@ -63,17 +64,22 @@ def python_graph(source, registry, target):
         raise Error("unsupported_source", f"Invalid Python source: {error}") from error
 
     try:
-        return _python_graph(tree, registry, target)
+        return _python_graph(tree, registry, target, input_orders or {})
     except RecursionError as error:
         raise Error("unsupported_source", "Python expression nesting is too deep.") from error
 
 
-def _python_graph(tree, registry, target):
+def _python_child(registry, target):
     entry = registry.get(target)
     value = entry.get("value") if isinstance(entry, dict) else None
     child = value.get("registry") if isinstance(value, dict) else None
     if not isinstance(child, dict):
         raise Error("target_unavailable", f"Cannot access the Python registry on {target}.")
+    return child
+
+
+def _python_graph(tree, registry, target, input_orders):
+    child = _python_child(registry, target)
     graph = Graph(child)
     bindings = {}
     modules = {}
@@ -98,7 +104,10 @@ def _python_graph(tree, registry, target):
             ports = definition["inputs"]
             if len(node.args) > len(ports):
                 reject(node, f"Too many arguments for {name}.")
-            args = dict(zip(ports, node.args))
+            order = input_orders.get(name, ())
+            if node.args and (len(order) != len(ports) or set(order) != ports.keys()):
+                reject(node, f"No reliable parameter order for {name}. Use named arguments.")
+            args = dict(zip(order, node.args))
             for keyword in node.keywords:
                 if keyword.arg not in ports or keyword.arg in args:
                     reject(keyword, f"Unknown or repeated argument to {name}.")
@@ -162,7 +171,7 @@ def _python_graph(tree, registry, target):
     return document
 
 
-def import_source(config, request, discover):
+def import_source(config, request, discover_native):
     require_configuration(request, config)
     language = request.get("language", "bash")
     options = request.get("options", {})
@@ -178,13 +187,13 @@ def import_source(config, request, discover):
         target = options.get("target", candidates[0] if len(candidates) == 1 else None)
         if target not in candidates:
             raise Error("unknown_scope", "Select options.target from " + ", ".join(candidates))
-        registry = discover()
-        if target not in registry:
-            raise Error("target_unavailable", f"Cannot access {target}.")
+        native = discover_native()
+        orders = python_input_orders(_python_child(native, target))
+        registry = public_registry(native)
         return {**digest, "registry_digest": registry["__backend"]["registry_digest"],
-                "document": python_graph(source, registry, target),
+                "document": python_graph(source, registry, target, input_orders=orders),
                 "notes": ["Only data dependencies impose order. Review the graph before submitting it."]}
     if language == "bash":
         from bash_import import translate
-        return {**digest, **translate(source, args, options, config, discover)}
+        return {**digest, **translate(source, args, options, config, lambda: public_registry(discover_native()))}
     raise Error("unsupported_language", "Choose a language advertised by this backend.")

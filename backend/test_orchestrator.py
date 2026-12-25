@@ -1069,6 +1069,13 @@ printf 'message to stderr' >&2
         result = self.invoke("run", self.network)
         self.assertIn("Print: 42", (Path(result["nodes"]["0"]["directory"]) / "run.log").read_text())
 
+        # atan2(y, x) is sensitive to argument order, unlike multiply(a, b).
+        source = "import math\nprint_number(math.atan2(0, 1))"
+        draft = self.exchange("import_workflow_source", **fields, source=source)["result"]
+        write(self.network, draft["document"])
+        result = self.invoke("run", self.network)
+        self.assertIn("Print: 0.0", (Path(result["nodes"]["0"]["directory"]) / "run.log").read_text())
+
         # Use the same CLI by name on the execution host, including for replay fingerprints.
         target["binary"]["value"] = binary.name
         target["environment"] = {"PATH": leaf(f"{binary.parent}:{os.environ['PATH']}", "[Anything]", "")}
