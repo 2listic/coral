@@ -96,7 +96,7 @@ type SaveOptions = {
 }
 
 type Command =
-  | { action: 'action_catalog'; endpoint?: 'assistant' | 'administration' }
+  | { action: 'action_catalog' }
   | { action: 'snapshot' }
   | {
       action: 'graph_nodes'
@@ -767,9 +767,7 @@ export async function serveDesktopSession(value: unknown) {
       }
     }
     if (command.action === 'action_catalog') {
-      const { endpoint } = command
       const profileWrite =
-        endpoint &&
         workflowService.workflowProfileAvailable &&
         workflowService.configurable &&
         (await workflowService.configurationDestination()).save_required
@@ -777,7 +775,6 @@ export async function serveDesktopSession(value: unknown) {
       const dashboard = session?.state()
       return {
         result: describeDesktopActions({
-          endpoint,
           operations: workflowService.enabled
             ? workflowService.operations
             : undefined,

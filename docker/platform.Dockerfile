@@ -2,7 +2,7 @@
 # (The ignore file excludes everything, then lists what to keep; `COPY . .`
 # copies exactly that, which this BuildKit check reports as an ignored copy.)
 
-# dealiiX-platform served through noVNC: Electron runs under Xvfb and its display
+# Coral served through noVNC: Electron runs under Xvfb and its display
 # is viewed in a browser on port 6080.
 # Build from the repository root: docker build -f docker/platform.Dockerfile .
 # The build context is limited by platform.Dockerfile.dockerignore.
@@ -11,7 +11,7 @@
 FROM node:22-bookworm AS build
 
 # Same path as in the runtime stage, so the build tree is copied over unchanged.
-WORKDIR /opt/dealiix-platform
+WORKDIR /opt/coral
 
 # The sources, configs, examples and presets let through by the ignore file.
 COPY . .
@@ -29,7 +29,7 @@ FROM node:22-bookworm
 # GTK keeps its preferences in memory, as the container runs no dconf service.
 ENV DEBIAN_FRONTEND=noninteractive \
     DISPLAY=:99 \
-    ELECTRON_USERDATA=/var/lib/dealiix-platform \
+    ELECTRON_USERDATA=/var/lib/coral \
     GSETTINGS_BACKEND=memory
 
 # xvfb: virtual X display; x11vnc: exports it over VNC; novnc: browser VNC client;
@@ -47,10 +47,10 @@ RUN printf '%s\n' '<!doctype html>' \
       > /usr/share/novnc/index.html
 
 # The user-data folder, for when nothing is mounted there.
-RUN mkdir -p /var/lib/dealiix-platform
+RUN mkdir -p /var/lib/coral
 
 # The built app. Electron is a devDependency, so node_modules is kept whole.
-COPY --from=build /opt/dealiix-platform /opt/dealiix-platform
+COPY --from=build /opt/coral /opt/coral
 
 # The script that starts the display, the VNC servers and the app.
 COPY --chmod=755 docker/platform-entrypoint.sh /usr/local/bin/platform-entrypoint.sh

@@ -6,7 +6,6 @@ import {
 import type { DashboardState } from '../dashboard/desktopSession'
 
 type Session = {
-  endpoint?: 'assistant' | 'administration'
   operations?: readonly string[]
   parameterOperations?: readonly string[]
   dashboard?: DashboardState
@@ -26,31 +25,27 @@ type Session = {
  * @returns The catalog for the requested desktop endpoint.
  */
 export function describeDesktopActions(session: Session): ActionCatalog {
-  const { dashboard, operations, endpoint } = session
+  const { dashboard, operations } = session
   const context: ActionCatalog['context'] = dashboard?.shown
     ? {
         surface: dashboard.editing ? 'dashboard_editor' : 'dashboard',
         view_path: dashboard.view_path,
       }
     : { surface: 'graph' }
-  const actions =
-    endpoint === 'administration' ? [] : workflowActions(operations)
+  const actions = workflowActions(operations)
   const catalog: ActionCatalog = {
     version: 1,
     coverage: operations?.length === 0 ? 'partial' : 'complete',
     context,
     actions,
   }
-  if (endpoint)
-    actions.push(
-      ...configurationActions(
-        endpoint,
-        Boolean(operations?.includes('configure') && session.configurable),
-        true,
-        session.canConfigure
-      )
+  actions.push(
+    ...configurationActions(
+      Boolean(operations?.includes('configure') && session.configurable),
+      true,
+      session.canConfigure
     )
-  if (endpoint === 'administration') return catalog
+  )
 
   type Requirement = ActionCatalog['actions'][number]['prerequisites'][number]
   function add(tool: string, ...prerequisites: Requirement[]) {

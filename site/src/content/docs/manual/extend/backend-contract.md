@@ -24,13 +24,15 @@ can start with discovery and stop there until execution is implemented.
 
 Give the installer a [desktop launch array](/manual/platform/setup/#choose-and-verify-a-workflow-service) and an example type to look for in the palette. The desktop appends `exchange` to the command. Read one JSON request from stdin and write one structured response to stdout. Send process diagnostics to stderr. The [minimal service below](#connect-a-discovery-only-service) shows how to test `describe` before connecting the editor.
 
-The v1 contract leaves directory names to the distributor. To support the optional [desktop directory selector](/manual/platform/setup/#select-a-backend-directory), ship a launcher at `bin/coral-backend` (`bin/coral-backend.exe` on Windows). Have it prepare the environment and forward the arguments and standard streams. You can group matching schemas under `schemas/` and optional companion code under `mcp/`.
+The v1 contract leaves directory names to the distributor. To support the optional [desktop directory selector](/manual/platform/setup/#select-a-backend-directory), ship a launcher at `bin/coral-backend` (`bin/coral-backend.exe` on Windows). Have it prepare the environment and forward the arguments and standard streams. You can group matching schemas under `schemas/`.
 
 Check the exchange envelopes against `execution-service.schema.json`, the discovery result against `registry.schema.json` and saved graphs against `workflow-v1.schema.json`. The [format reference](/manual/reference/formats/) links to the schemas and the [workflow contract](/platform/reference/workflow-contract/) defines the semantic checks.
 
-For automatic [backend MCP discovery](/manual/extend/mcp-and-assistant/#desktop-settings), place `<program>.mcp.json` beside the program, retaining its filename extension. A `stdio` descriptor resolves the companion executable relative to that descriptor. A service that supports `configure` can instead select `configuration-admin` to use the bundled administration server.
-
-The [single-endpoint proposal](/manual/extend/mcp-and-assistant/#proposed-single-desktop-endpoint) separates the search for new node types from the current registry. It would let backends offer candidates through the workflow protocol without shipping an MCP companion.
+Coral uses [one desktop MCP endpoint](/manual/extend/mcp-and-assistant/#desktop-settings).
+Advertise supported operations and features in `describe`. To offer
+[candidate discovery](/manual/extend/mcp-and-assistant/#from-a-candidate-to-a-registered-node),
+implement `discover_nodes` and `inspect_discovered_nodes`. The client reviews
+the draft before submitting it through `configure`.
 
 Test the installed command from outside the source tree to catch dependencies on the build directory. In editions with directory selection, follow **Build a backend**, **Distribute a backend directory** and **Select a backend in Coral** in the [backend integration guide](/platform/reference/backend-integration/). On Linux and macOS, a checkout with the mock launcher lets you try the selector after `npm ci`. Choose `test_files/protocol-mock` and save.
 

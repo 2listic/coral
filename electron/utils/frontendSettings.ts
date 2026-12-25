@@ -95,10 +95,7 @@ function backendLaunch(
 /** Loads the private desktop preferences before the root backend and window start. */
 export function registerFrontendSettings(
   appPath: string,
-  configureMcp: (
-    preferences: FrontendPreferences,
-    launch?: BackendLaunch
-  ) => Promise<void>
+  configureMcp: (preferences: FrontendPreferences) => Promise<void>
 ) {
   const path = join(app.getPath('userData'), 'frontend.config.json')
   const preset = store.get('settings')
@@ -117,11 +114,23 @@ export function registerFrontendSettings(
   const valid = ajv.compile<FrontendPreferences>(
     schema('desktop/frontend-settings.schema.json')
   )
+  const retiredMcpKeys = [
+    'Enable MCP servers',
+    'Start backend MCP automatically',
+    'Backend MCP command',
+  ]
   const validate = (document: unknown) => {
     if (!valid(document))
       throw new Error(
         `Invalid frontend settings: ${ajv.errorsText(valid.errors)}`
       )
+    // The unified endpoint grants configuration access. Never infer consent
+    // from either switch used by the retired two-server setup.
+    for (const key of retiredMcpKeys)
+      if (Object.hasOwn(document, key))
+        throw new Error(
+          `Unsupported setting "${key}". Remove the old MCP settings and set "Enable MCP" explicitly.`
+        )
     const conflict = shortcutConflict(readShortcuts(document))
     if (conflict) throw new Error(conflict)
     for (const name of ['VTK visualizer URL', 'Project server URL'] as const) {
@@ -164,17 +173,40 @@ export function registerFrontendSettings(
   let startup: BackendLaunch | undefined
   let connection: BackendChoice = { kind: 'command' }
   let warning: string | undefined
+  const mcpOff = { ...defaults['Enable MCP'], value: 'false' as const }
   try {
     const supplied = migrateNotificationDurations(
       JSON.parse(readFileSync(path, 'utf8'))
     )
+    if (
+      supplied &&
+      typeof supplied === 'object' &&
+      !Array.isArray(supplied) &&
+      retiredMcpKeys.some((key) => Object.hasOwn(supplied, key))
+    ) {
+      // Discard the retired switches only on startup. Never write the file here.
+      const settings = supplied as Record<string, unknown>
+      for (const key of retiredMcpKeys) delete settings[key]
+      settings['Enable MCP'] = mcpOff
+      warning =
+        'Ignored obsolete MCP settings. MCP is off. Review Enable MCP in Frontend Settings and save to update the file.'
+    }
     startup = validate(supplied)
-    preferences = { ...defaults, ...(supplied as FrontendPreferences) }
+    // Only a missing file gets the fresh-install default. Existing profiles
+    // must explicitly enable the listener, even if they predate both switches.
+    preferences = {
+      ...defaults,
+      'Enable MCP': mcpOff,
+      ...(supplied as FrontendPreferences),
+    }
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      // An unreadable profile may contain an explicit opt-out.
+      preferences = { ...defaults, 'Enable MCP': mcpOff }
       warning = `Could not load frontend.config.json: ${error instanceof Error ? error.message : String(error)}`
+    }
     try {
-      startup = validate(defaults)
+      startup = validate(preferences)
     } catch (error) {
       warning ??= error instanceof Error ? error.message : String(error)
     }
@@ -189,12 +221,20 @@ export function registerFrontendSettings(
     nativeTheme.themeSource = theme === 'auto' ? 'system' : theme
   }
   applyTheme()
-  void configureMcp(preferences, startup)
+  void configureMcp(preferences)
   let active: WorkflowLaunch | undefined = startup
   const snapshot = (): FrontendSettingsSnapshot => ({
     configuration: preferences,
     connection,
     warning,
+  })
+  // The new-install default must not re-enable a disabled listener on import.
+  const completePreferences = (
+    document: FrontendPreferences
+  ): FrontendPreferences => ({
+    ...defaults,
+    'Enable MCP': preferences['Enable MCP'],
+    ...document,
   })
   const save = async (
     input: unknown,
@@ -222,7 +262,7 @@ export function registerFrontendSettings(
           choice: connection,
           launch: connection.kind === 'command' ? command : active,
         }
-    const updated = { ...defaults, ...(document as FrontendPreferences) }
+    const updated = completePreferences(document as FrontendPreferences)
     const backendChanged =
       choice.kind !== connection.kind ||
       JSON.stringify(launch) !== JSON.stringify(active)
@@ -247,10 +287,7 @@ export function registerFrontendSettings(
     preferences = updated
     warning = undefined
     applyTheme()
-    await configureMcp(
-      preferences,
-      active && 'command' in active ? active : undefined
-    )
+    await configureMcp(preferences)
     return { ...snapshot(), registry, backendChanged }
   }
 
@@ -265,7 +302,7 @@ export function registerFrontendSettings(
     const document = migrateNotificationDurations(selected.document)
     if (valid(document)) {
       validate(document)
-      return { scope: 'frontend', parameters: { ...defaults, ...document } }
+      return { scope: 'frontend', parameters: completePreferences(document) }
     }
     return { scope: 'backend', ...service.importSettings(selected.document) }
   })
@@ -278,7 +315,7 @@ export function registerFrontendSettings(
     if (!selected) return null
     const document = migrateNotificationDurations(selected.document)
     validate(document)
-    return { ...defaults, ...(document as FrontendPreferences) }
+    return completePreferences(document as FrontendPreferences)
   })
   ipcMain.handle(
     'frontend-settings:save',

@@ -13,17 +13,8 @@
       "description": "Optional absolute path passed as `CONFIG_FILE` when discovery declares `configuration_file`.",
       "$ref": "../parameters.schema.json#/$defs/leaf"
     },
-    "Enable MCP servers": {
-      "description": "Expose the loopback MCP endpoints for external clients. Defaults to false.",
-      "allOf": [
-        {
-          "$ref": "../parameters.schema.json#/$defs/leaf"
-        },
-        { "properties": { "value": { "enum": ["true", "false"] } } }
-      ]
-    },
-    "Start backend MCP automatically": {
-      "description": "Start the configured or discovered companion when MCP is enabled. Defaults to true.",
+    "Enable MCP": {
+      "description": "Expose the authenticated loopback MCP endpoint for external clients. Enabled by default on a fresh install. An existing settings file must explicitly enable it.",
       "allOf": [
         {
           "$ref": "../parameters.schema.json#/$defs/leaf"
@@ -32,11 +23,7 @@
       ]
     },
     "MCP port": {
-      "description": "Shared desktop MCP port. The desktop requires an integer from 1 to 65535. Defaults to 38123.",
-      "$ref": "../parameters.schema.json#/$defs/leaf"
-    },
-    "Backend MCP command": {
-      "description": "Optional JSON array starting with an absolute executable path. Blank uses descriptor discovery.",
+      "description": "Desktop MCP port. The desktop requires an integer from 1 to 65535. Defaults to 38123.",
       "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Workflow directory": {

@@ -5,7 +5,7 @@ Start with `describe` to populate the editor. Add `validate`, `submit` and `stat
 ## Select a backend in Coral
 
 1. Unpack a trusted backend on the machine running the desktop editor. Keep the directory after setup. Coral uses it in place.
-2. Open **Settings → Frontend Settings → Select backend…** and choose the directory containing `bin/`. The picker fills in **Backend command**. Switching directories clears the previous configuration file and MCP command in the draft. Set either override now if you need it.
+2. Open **Settings → Frontend Settings → Select backend…** and choose the directory containing `bin/`. The picker fills in **Backend command**. Switching directories clears the previous configuration file in the draft. Set a new file if needed.
 3. Choose **Save**. Coral runs the launcher with your permissions, checks its `describe` reply and populates the palette. If discovery fails, the previous saved settings remain active. **Cancel** discards the draft.
 4. Open **Settings → Backend Settings** if the backend advertises `configure`. A workflow names operations. The active backend, its profile and its environment determine which programs actually run.
 
@@ -21,31 +21,22 @@ Give users a directory containing **one predictable launcher**. This optional de
 acme/
   bin/
     coral-backend           executable launcher
-    coral-backend.mcp.json  optional MCP descriptor
   schemas/                  schemas used by this implementation
-  mcp/
-    server                  optional standalone MCP server
 ```
 
 - Ship `bin/coral-backend` with execute permission on Linux and macOS, or `bin/coral-backend.exe` on Windows. The picker checks only this entry point. Use a native binary or a launcher that forwards arguments and standard streams. Resolve resources relative to the installation so it works from any working directory.
 - Include the runtime, libraries and schema files your implementation needs, or document the prerequisites. The launcher owns any setup. Send setup output to stderr and keep stdin and stdout available for the exchange. Store mutable profiles, caches and run files in writable user locations.
 - Supply a working default for discovery without a profile. Support `--configuration FILE exchange` if you advertise `configuration_file`. For remote execution, install the runtime on the host that runs it and provide a local launcher that forwards the exchange or dispatches work there. The picker selects a local path and transfers no files.
 
-### Attach an optional MCP server
+### Expose backend features to MCP
 
-The desktop discovers a companion independently of the workflow protocol. Place a descriptor next to the selected program by appending `.mcp.json` to its full name, including any `.exe` suffix. For an interpreter command with an absolute script path as its first argument, Coral checks beside the script first. For the example above, put this in `bin/coral-backend.mcp.json`.
+Coral starts one desktop MCP endpoint by default on a fresh install. An existing settings file must explicitly enable MCP. The editor and MCP use the same selected backend. A launcher that implements the workflow protocol needs no MCP server or descriptor. The backend decides which operations to publish in `describe` for the current connection and profile.
 
-```json
-{ "kind": "stdio", "command": ["../mcp/server", "--stdio"] }
-```
+- Advertise `discover_nodes` and `inspect_discovered_nodes` to let a client request candidates and review a complete settings draft. The backend decides how and where to look for candidates.
+- Advertise `configure_validation` in `features` if `configure` accepts `validate_only: true` without writing settings.
+- Advertise `import_workflow_source` and the supported `source_language:<name>` features to translate source into a workflow draft on the backend.
 
-The executable path resolves from the descriptor directory. The server starts there and receives the remaining arguments unchanged. The `mcp/` directory is just one possible location. For a configurable backend that uses Coral's built-in administration tools, the following descriptor exposes its settings with local documentation instead.
-
-```json
-{ "kind": "configuration-admin", "documentation": "../README.md" }
-```
-
-To test, turn on **Enable MCP servers**, leave **Start backend MCP automatically** enabled and save. Check the **Backend MCP** endpoint at `/backend/mcp`. An explicit **Backend MCP command** overrides discovery. Leave it blank to follow the selected backend. Only enable companions you trust. Workflow discovery and execution work with MCP disabled.
+To test the integration, check **Enable MCP** in **Frontend Settings**, connect a client to the displayed `/mcp` endpoint and call `describe_service`. Compare its operations with the active backend. See the [MCP guide](../tools/workflow-mcp/README.md#discover-and-register-nodes) for a complete example.
 
 ## Build a backend
 

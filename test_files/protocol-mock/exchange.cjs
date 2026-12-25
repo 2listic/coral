@@ -81,6 +81,8 @@ const configurationSchema = {
     },
   },
 }
+const validConfiguration = ajv.compile(configurationSchema)
+
 function discoverDefinitions(registry) {
   const { __backend, ...definitions } = registry
   const invalidRoot = configurationDiagnostic(__backend)
@@ -161,6 +163,7 @@ function describe(configuration) {
       }),
       configuration,
       configuration_schema: configurationSchema,
+      features: ['configure_validation', 'source_language:mock'],
       configuration_file: true,
     },
     ...nodes,
@@ -644,6 +647,63 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
       )
         return accessParameters(profilePath, header, request)
       switch (request.operation) {
+        case 'import_workflow_source': {
+          if (request.configuration_digest !== header.configuration_digest)
+            fail('stale_configuration', 'Refresh the mock configuration')
+          if (request.language !== undefined && request.language !== 'mock')
+            fail('unsupported_language', 'Select the mock language')
+          // One instruction per line. The mock language has no shell semantics.
+          const nodes = {}
+          const lines = request.source.trim().split(/\r?\n/)
+          if (lines.length > 256 || Object.keys(request.options ?? {}).length)
+            fail('unsupported_source', 'Use up to 256 value instructions without options')
+          for (const [index, line] of lines.entries()) {
+            const match = /^value\s+(-?[0-9]+|@[0-9]+)$/.exec(line.trim())
+            const word = match?.[1]
+            const raw = word?.startsWith('@') ? request.arguments?.[Number(word.slice(1))] : word
+            if (!/^-?[0-9]+$/.test(raw) || Number(raw) < -2147483648 || Number(raw) > 2147483647)
+              fail('unsupported_source', 'Expected value INTEGER or value @INDEX')
+            nodes[index] = {
+              kind: 'registered', id: String(index), type: 'int', value: Number(raw),
+              position: { x: 0, y: index * 160 },
+            }
+          }
+          const { inputs, outputs } = publicRegistry(registry).int
+          return {
+            configuration_digest: header.configuration_digest,
+            registry_digest: header.registry_digest,
+            document: {
+              version: 1, registry: 'mock',
+              registries: { mock: { int: { inputs, outputs } } },
+              workflow: { nodes, edges: {} },
+            },
+          }
+        }
+        case 'discover_nodes':
+        case 'inspect_discovered_nodes': {
+          if (request.configuration_digest !== header.configuration_digest)
+            fail('stale_configuration', 'Refresh the mock configuration')
+          const scope = 'math'
+          if (request.scope !== undefined && request.scope !== scope)
+            fail('unknown_scope', 'Select math')
+          const functions = profile.configuration.Functions
+          const available = typeof functions?.value !== 'string' && !functions?.Gain
+          const candidate = { id: 'f17', label: 'Gain', description: 'Apply the math::gain function' }
+          if (request.operation === 'discover_nodes')
+            return {
+              scope, scopes: [scope],
+              candidates: available && candidate.label.toLowerCase().includes((request.query ?? '').toLowerCase()) ? [candidate] : [],
+            }
+          if (!available || request.candidate_ids.length !== 1 || request.candidate_ids[0] !== candidate.id)
+            fail('stale_candidate', 'Discover mock functions again')
+          const configuration = structuredClone(profile.configuration)
+          configuration.Functions ??= {}
+          configuration.Functions.Gain = leaf('math::gain')
+          return {
+            configuration,
+            instructions: 'Review Functions / Gain and apply the configuration to expose mock::Gain.',
+          }
+        }
         case 'resolve_files': {
           if (request.configuration_digest !== header.configuration_digest)
             fail(
@@ -684,17 +744,22 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
           }
         }
         case 'configure': {
-          if (request.validate_only)
-            fail(
-              'unsupported_operation',
-              'Configuration checks are unavailable'
-            )
           if (request.configuration_digest !== header.configuration_digest)
             fail('stale_configuration', 'Reload settings before editing')
           const configuration = preserveDefaults(
             profile.configuration,
             request.configuration
           )
+          if (request.validate_only) {
+            const valid = validConfiguration(configuration)
+            const problems = (validConfiguration.errors ?? []).map((issue) => {
+              const path = issue.instancePath.split('/').slice(1)
+              if (path.at(-1) === 'value') path.pop()
+              if (issue.keyword === 'required') path.push(issue.params.missingProperty)
+              return { path, message: ajv.errorsText([issue]) }
+            })
+            return {valid, problems}
+          }
           const described = publicRegistry(describe(configuration))
           write(profilePath, { ...profile, configuration })
           return described
@@ -822,7 +887,7 @@ async function exchange(profilePath, { now = Date.now, demo = false } = {}) {
       'cancel',
       'replay',
     ]
-    if (writes.includes(request.operation)) {
+    if (writes.includes(request.operation) && !request.validate_only) {
       // The mock advances its run records on status polls as well as on controls.
       if (useDefaults)
         mkdirSync(dirname(profilePath), { recursive: true, mode: 0o700 })

@@ -41,6 +41,12 @@ export function tutorial(id: string) {
   async function record(page: Page) {
     if (active === page) return
     await pause()
+    // A fresh desktop profile can show a one-time notice over the workspace.
+    // Start the clip once it clears, leaving workflow feedback visible.
+    await page
+      .locator('article.info')
+      .filter({ hasText: 'MCP is listening at' })
+      .waitFor({ state: 'hidden', timeout: 15000 })
     await mkdir(directory, { recursive: true })
     const cleanup = await page.evaluateHandle(() => {
       const cursor = document.createElement('div')

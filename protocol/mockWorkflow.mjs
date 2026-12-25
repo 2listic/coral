@@ -619,7 +619,7 @@ function prepare(network, registry, resource, checks) {
         const source = runtime.find((e) => String(e.target) === key)
         if (source) transfers[qualified_id] = prefix + source.source
       }
-      if (item.type === 'mock::Scale') {
+      if (item.type === 'mock::Scale' || item.type === 'mock::Gain') {
         const input = runtime.find((e) => String(e.target) === key)
         if (
           !input ||

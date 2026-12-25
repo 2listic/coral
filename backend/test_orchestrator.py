@@ -341,6 +341,114 @@ printf 'message to stderr' >&2
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_discover_candidates_without_running_or_installing_them(self):
+        before = self.config.read_bytes()
+        digest = self.exchange("describe")["result"]["__backend"]["configuration_digest"]
+        marker = self.root / "executed"
+        for name in ("Success", "another.probe"):
+            program = self.root / name
+            program.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+            program.chmod(0o700)
+        with patch.dict(os.environ, PATH=str(self.root)):
+            fields = {"configuration_digest": digest, "scope": "local"}
+            found = self.exchange("discover_nodes", **fields)["result"]
+            ids = {item["label"]: item["id"] for item in found["candidates"]}
+            self.assertEqual(self.exchange("discover_nodes", query="absent", **fields)["result"]["candidates"], [])
+            request = dict(fields, candidate_ids=[ids["Success"], ids["another.probe"]])
+            proposal = self.exchange("inspect_discovered_nodes", **request)["result"]
+            draft = proposal["configuration"]
+            self.assertEqual(draft["Executables"]["Success"], self.read_profile()["Executables"]["Success"])
+            self.assertIn("Success_2", draft["Executables"])
+            self.assertEqual(self.config.read_bytes(), before)
+            (self.root / "another.probe").chmod(0o600)
+            self.assertEqual(self.exchange("inspect_discovered_nodes", **request)["error"]["code"], "stale_candidate")
+            self.assertEqual(self.config.read_bytes(), before)
+            (self.root / "another.probe").chmod(0o700)
+        registry = self.exchange("configure", configuration=draft, configuration_digest=digest)["result"]
+        self.assertIn("orchestrator::another_probe", registry)
+        self.assertEqual(self.exchange("inspect_discovered_nodes", **request)["error"]["code"], "stale_configuration")
+        self.assertFalse(marker.exists())
+
+    def test_candidate_draft_for_an_embedded_profile_only_changes_that_profile(self):
+        before = self.config.read_bytes()
+        profile = read(self.config)
+        del profile["configuration"]["Executables"]["Success"]
+        original = self.exchange("describe", backend_profile=profile)["result"]
+        self.assertNotIn("orchestrator::Success", original)
+        fields = {"configuration_digest": original["__backend"]["configuration_digest"], "scope": "local"}
+        with patch.dict(os.environ, PATH=str(self.root)):
+            found = self.exchange("discover_nodes", backend_profile=profile, query="Success", **fields)["result"]
+            draft = self.exchange("inspect_discovered_nodes", backend_profile=profile,
+                                  candidate_ids=[found["candidates"][0]["id"]], **fields)["result"]
+        reviewed = {**profile, "configuration": draft["configuration"]}
+        active = self.exchange("describe", backend_profile=reviewed)["result"]
+        self.assertIn("orchestrator::Success", active)
+        self.assertNotIn("orchestrator::Success", self.exchange("describe", backend_profile=profile)["result"])
+        self.assertEqual(self.config.read_bytes(), before)
+
+    def test_source_proposal_preserves_existing_names_and_reserved_types(self):
+        tree = self.read_profile()
+        tree["Executables"]["Success"]["file_target_id"] = leaf("Custom", "[Anything]", "")
+        self.write_profile(tree)
+        before = self.config.read_bytes()
+        digest = self.exchange("describe")["result"]["__backend"]["configuration_digest"]
+        result = self.exchange(
+            "import_workflow_source", configuration_digest=digest, language="bash",
+            source="/bin/Success\n/bin/Custom\n/bin/LocalFile\n/bin/Success",
+            options={"mode": "propose", "local_workdir": str(self.jobs)},
+        )["result"]
+        for edit in result["edits"]:
+            section, name = edit["path"]
+            self.assertNotIn(name, tree[section])
+            tree[section][name] = edit["entry"]
+        self.assertIn("local_2", tree["Hosts"])
+        for index, name in enumerate(("Success_2", "Custom_2", "LocalFile_2", "Success_3")):
+            entry = tree["Executables"][name]
+            self.assertEqual(entry["target"]["value"], "local_2")
+            self.assertEqual(result["document"]["workflow"]["nodes"][str(index)]["type"],
+                             "orchestrator::" + entry["node_id"]["value"])
+        self.assertEqual(self.exchange("configure", validate_only=True, configuration=tree,
+                                       configuration_digest=digest)["result"], {"valid": True, "problems": []})
+        overlay = {"backend": {"id": "orchestrator"}, "configuration": tree}
+        header = self.exchange("describe", backend_profile=overlay)["result"]["__backend"]
+        checked = self.exchange("validate", backend_profile=overlay, network=result["document"],
+                                configuration_digest=header["configuration_digest"],
+                                registry_digest=header["registry_digest"])
+        self.assertTrue(checked["result"]["valid"], checked)
+        self.assertEqual(self.config.read_bytes(), before)
+
+    def test_node_discovery_uses_the_selected_host(self):
+        from node_discovery import node_discovery
+        from protocol import configuration_digest
+
+        tree = self.read_profile()
+        tree["Hosts"]["cluster"] = {**self.host(self.jobs), "address": leaf("compute", "[Anything]", "")}
+        config = configuration(tree)
+        request = {"scope": "cluster", "configuration_digest": configuration_digest(config)}
+        remote = self.root / "remote path"
+        remote.mkdir()
+        program = remote / "remote-tool"
+        program.write_text("#!/bin/sh\nexit 1\n")
+        program.chmod(0o700)
+
+        def simulate_ssh(machine, argv, *, data):
+            self.assertIn("compute", machine.ssh)
+            return subprocess.run([sys.executable, *argv[1:]], input=data, capture_output=True,
+                                  env={**os.environ, "PATH": str(remote)}, check=True)
+
+        with patch.object(Machine, "call", simulate_ssh):
+            result = node_discovery(config, request)
+            self.assertEqual([item["label"] for item in result["candidates"]], ["remote-tool"])
+            request["candidate_ids"] = [result["candidates"][0]["id"]]
+            proposal = node_discovery(config, request)
+            self.assertIn("not filtered for safety", proposal["instructions"])
+            self.assertIn("arbitrary commands", proposal["instructions"])
+            entry = proposal["configuration"]["Executables"]["remote-tool"]
+            self.assertEqual(entry["binary"]["value"], str(program))
+            self.assertEqual(entry["target"]["value"], "cluster")
+            with self.assertRaisesRegex(Error, "no longer available"):
+                node_discovery(config, {**request, "scope": "local"})
+
     def test_partial_discovery_reports_each_omitted_target(self):
         for name in ("Slow", "Failure"):
             (self.root / name).unlink()
@@ -945,6 +1053,28 @@ printf 'message to stderr' >&2
         self.assertEqual(child["__backend"]["type_matching"], "coral-python")
         self.assertEqual(child["int"]["outputs"]["self"]["type"], "int")
         self.assertEqual(child["print_number"]["inputs"]["value"]["type"], "float")
+
+        header = registry["__backend"]
+        self.assertIn("source_language:python", header["features"])
+        before = self.config.read_bytes()
+        fields = {"configuration_digest": header["configuration_digest"], "language": "python"}
+        source = "import math\na = math.sqrt(36)\nb = multiply(a, 7)\nprint_number(b)"
+        draft = self.exchange("import_workflow_source", **fields, source=source)["result"]
+        self.assertEqual(self.config.read_bytes(), before)
+        graph = draft["document"]
+        self.assertEqual(len(graph["workflow"]["nodes"]["0"]["workflow"]["nodes"]), 5)
+        self.assertTrue(self.exchange("validate", network=graph, registry_digest=draft["registry_digest"],
+                                      configuration_digest=draft["configuration_digest"])["result"]["valid"])
+        write(self.network, graph)
+        result = self.invoke("run", self.network)
+        self.assertIn("Print: 42", (Path(result["nodes"]["0"]["directory"]) / "run.log").read_text())
+
+        # atan2(y, x) is sensitive to argument order, unlike multiply(a, b).
+        source = "import math\nprint_number(math.atan2(0, 1))"
+        draft = self.exchange("import_workflow_source", **fields, source=source)["result"]
+        write(self.network, draft["document"])
+        result = self.invoke("run", self.network)
+        self.assertIn("Print: 0.0", (Path(result["nodes"]["0"]["directory"]) / "run.log").read_text())
 
         # Use the same CLI by name on the execution host, including for replay fingerprints.
         target["binary"]["value"] = binary.name
@@ -2964,6 +3094,54 @@ printf 'message to stderr' >&2
             self.assertLess(time.monotonic(), deadline)
             time.sleep(0.05)
         self.assertEqual(result["nodes"]["0"]["state"], "cancelled")
+
+    def test_cancel_after_failed_stage_preserves_blocked_dependency(self):
+        started = self.root / "independent-started"
+        self.write_target(
+            "Independent", 'touch "$1"; exec sleep 60', argv={"0": str(started)},
+        )
+        self.write_graph(
+            {"0": stage("Failure"), "1": stage("Success"), "2": stage("Independent")},
+            {"0": linkage(0, 1)},
+        )
+        run_id = self.invoke("submit", self.network)["run_id"]
+        self.addCleanup(self.invoke, "cancel", run_id)
+
+        deadline = time.monotonic() + 10
+        while True:
+            result = self.exchange("status", run_id=run_id)["result"]
+            nodes = result["nodes"]
+            self.assertNotIn(result["state"], {"cancelled", "failed", "succeeded"}, result)
+            if nodes["1"].get("outcome") == "blocked" and started.is_file():
+                break
+            self.assertLess(time.monotonic(), deadline, result)
+            time.sleep(0.05)
+        self.assertEqual(nodes["0"]["state"], "failed")
+        self.assertEqual(nodes["2"]["state"], "running")
+        blocked_error = nodes["1"]["error"]
+        self.assertEqual(
+            (blocked_error["code"], blocked_error["qualified_id"]),
+            ("dependency_failed", "0"),
+        )
+
+        cancelled = self.exchange("cancel", run_id=run_id)["result"]
+        if cancelled["state"] != "cancelled":
+            self.assertTrue(cancelled["cancellation_requested"])
+        deadline = time.monotonic() + 10
+        while True:
+            result = self.exchange("status", run_id=run_id)["result"]
+            if result["state"] in {"cancelled", "failed", "succeeded"}:
+                break
+            self.assertLess(time.monotonic(), deadline, result)
+            time.sleep(0.05)
+        self.assertEqual(result["state"], "cancelled")
+        nodes = result["nodes"]
+        self.assertEqual(nodes["0"]["state"], "failed")
+        self.assertEqual(self.invoke("status", run_id)["nodes"]["0"]["exit_code"], 3)
+        self.assertEqual(nodes["1"]["outcome"], "blocked")
+        self.assertEqual(nodes["1"]["error"], blocked_error)
+        self.assertEqual(nodes["2"]["state"], "cancelled")
+        self.assertNotEqual(nodes["2"].get("outcome"), "blocked")
 
     def test_pause_drains_a_running_stage_and_resume_keeps_the_run(self):
         gate = self.root / "finish"

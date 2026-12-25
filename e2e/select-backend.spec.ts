@@ -1,6 +1,7 @@
 import { _electron as electron, expect, test } from '@playwright/test'
 import { chmod, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
+import { connect, localPort } from './desktopMcp'
 
 test('select a backend directory, verify on Save and switch to the protocol mock', async ({}, info) => {
   test.skip(
@@ -29,8 +30,8 @@ echo '{}'
       E2E_TEST: '1',
       ELECTRON_USERDATA: userData,
       XDG_CONFIG_HOME: join(userData, 'config'),
-      DEALIIX_BACKEND_COMMAND: '',
-      DEALIIX_CONFIGURATION: '',
+      CORAL_BACKEND_COMMAND: '',
+      CORAL_CONFIGURATION: '',
     },
   })
   try {
@@ -88,16 +89,22 @@ echo '{}'
       name: 'Backend configuration file',
       exact: true,
     })
-    const companion = settings.getByRole('textbox', {
-      name: 'Backend MCP command',
-      exact: true,
-    })
+    await expect(
+      settings.getByRole('textbox', {
+        name: 'Backend MCP command',
+        exact: true,
+      })
+    ).toHaveCount(0)
+    const port = await localPort()
+    await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
     await profile.fill('/previous/profile.json')
-    await companion.fill('["/previous/mcp"]')
     await select(mock)
     await expect(profile).toHaveValue('')
-    await expect(companion).toHaveValue('')
     await save.click()
+    // A changed MCP port keeps the dialog open to display the new endpoint.
+    const endpoint = `http://127.0.0.1:${port}/mcp`
+    await expect(settings.getByText(endpoint, { exact: true })).toBeVisible()
+    await settings.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(settings).toBeHidden()
     const sidebar = page.getByTestId('sidebar')
     await sidebar.hover()
@@ -110,6 +117,36 @@ echo '{}'
     expect(JSON.parse(saved['Backend command'].value)).toEqual([
       join(mock, 'bin', 'coral-backend'),
     ])
+    expect(saved).not.toHaveProperty('Backend MCP command')
+    const token = (await readFile(join(userData, 'mcp-token'), 'utf8')).trim()
+    const client = await connect(endpoint, token)
+    try {
+      const description = await client.callTool({
+        name: 'describe_service',
+        arguments: {},
+      })
+      expect(description.structuredContent).toMatchObject({
+        id: 'mock',
+        operations: expect.arrayContaining([
+          'discover_nodes',
+          'inspect_discovered_nodes',
+          'import_workflow_source',
+        ]),
+      })
+      const discovery = await client.callTool({
+        name: 'discover_nodes',
+        arguments: {
+          query: 'Gain',
+          configuration_digest:
+            description.structuredContent?.configuration_digest,
+        },
+      })
+      expect(discovery.structuredContent).toMatchObject({
+        candidates: [{ label: 'Gain' }],
+      })
+    } finally {
+      await client.close()
+    }
   } finally {
     await app.close()
   }

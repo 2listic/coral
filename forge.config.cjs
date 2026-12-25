@@ -1,8 +1,13 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses')
 const { FuseV1Options, FuseVersion } = require('@electron/fuses')
+const { name, productName, build } = require('./package.json')
+
+// Linux packages expose /usr/bin/coral and point it at the case-sensitive binary.
+const linuxPackage = { name, bin: productName }
 
 module.exports = {
   packagerConfig: {
+    appBundleId: build.appId,
     asar: { unpack: '**/node-pty/**/{spawn-helper,*.dll,*.exe}' },
     // Packager visits parent directories first. Regexes retain its built-in
     // exclusions and production dependency pruning.
@@ -22,7 +27,7 @@ module.exports = {
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: {},
+      config: { name },
     },
     {
       name: '@electron-forge/maker-zip',
@@ -32,13 +37,14 @@ module.exports = {
       name: '@electron-forge/maker-deb',
       config: {
         options: {
+          ...linuxPackage,
           icon: './electron/assets/coral-orange.png',
         },
       },
     },
     {
       name: '@electron-forge/maker-rpm',
-      config: {},
+      config: { options: linuxPackage },
     },
     {
       name: '@electron-forge/maker-dmg',

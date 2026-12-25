@@ -47,8 +47,8 @@ IDENTITY = {"id": "orchestrator"}
 VERSION = 1
 BACKEND_VERSION = "1"
 OPERATIONS = [
-    "describe", "configure", "validate", "submit", "status", "logs", "outputs",
-    "cancel", "pause", "resume", "replay", "export_run_bash", "artifact",
+    "describe", "discover_nodes", "inspect_discovered_nodes", "configure", "validate", "submit", "status", "logs", "outputs",
+    "cancel", "pause", "resume", "replay", "import_workflow_source", "export_run_bash", "artifact",
     "read_parameters", "write_parameters", "resolve_files",
 ]
 WORKFLOW_OPERATIONS = ["list_workflows", "read_workflow", "write_workflow"]
@@ -455,6 +455,13 @@ def profile_configuration(document, machine=None):
     return configuration(tree)
 
 
+def reserved_executable_names(config):
+    """Keep proposed entry keys, node types and file target identities distinct."""
+    kinds = (*config.targets, *FILE_TYPES, *JSON_READERS, SELECTION_TYPE, TRANSFER_TYPE)
+    return (set(config.tree["Executables"]) | {target.name for target in config.targets.values()}
+            | {key.removeprefix("orchestrator::") for key in kinds})
+
+
 def require_configuration(request, config):
     if request["configuration_digest"] != configuration_digest(config):
         raise Error("stale_configuration", "Refresh the active backend configuration")
@@ -742,7 +749,8 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "configuration_schema": {k: v for k, v in schema.items() if k != "$id"},
             "configuration_file": True,
             "workflow_configuration": True,
-            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION],
+            "features": [LINKED_PROFILE_FEATURE, CONFIGURE_VALIDATION, "source_language:bash",
+                         *(["source_language:python"] if any(t.python_plugins for t in config.targets.values()) else [])],
         }
     }
     for type_name, value in LITERAL_DEFAULTS.items():

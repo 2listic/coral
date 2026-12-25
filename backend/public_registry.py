@@ -50,6 +50,19 @@ def native_settings(previous, edited):
     return result
 
 
+def argument_id(argument, index):
+    return argument.get("port_id") or argument["name"] or f"arg-{index}"
+
+
+def python_input_orders(child):
+    """Keep coral-python's native parameter order private to source import."""
+    return {
+        name: tuple(argument_id(node["arguments"][i], i) for i in node["inputs"])
+        for name, node in child.items()
+        if not name.startswith("__") and node.get("node_type") == "function"
+    }
+
+
 def named_ports(definition, side):
     ports = {}
     for index in definition[side]:
@@ -57,7 +70,7 @@ def named_ports(definition, side):
             {"name": "self", "type": definition.get("output_type", definition["type"])}
             if index == -1 else definition["arguments"][index]
         )
-        port_id = argument.get("port_id") or argument["name"] or f"arg-{index}"
+        port_id = argument_id(argument, index)
         if port_id in ports:
             raise ValueError(f"{definition['type']}: duplicate {side} ID {port_id!r}")
         port = {field: argument[field] for field in

@@ -9,6 +9,13 @@ those controls like any other declared parameter.
 
 Saved workflows, execution requests, replies and registry progress messages carry the JSON number `1` in `version`. Backend and plugin versions in identity records are implementation-defined strings.
 
+The frontend and MCP are editors and protocol clients. For execution, they
+send requests to the selected backend and report its replies. Only that
+backend resolves programs or functions, chooses hosts, and runs commands.
+An unsupported operation or failed exchange never authorizes a client-side
+fallback. The same workflow can resolve differently with another backend
+configuration or environment.
+
 ## Terms (non-normative)
 
 | Term | Where to find the rule |
@@ -113,6 +120,93 @@ the reason in `unavailable_targets`.
 A client calls only operations it implements and the service advertises. Discovery itself is always available. Unknown optional operations are safe to ignore.
 
 When streaming discovery, the backend reports cumulative `completed` and `total` in the same units. A single discovery step may publish several nodes. The count cannot decrease or exceed `total`. The final reply is authoritative.
+
+### Discover nodes to add to a backend
+
+`describe` answers “What can I use now?” Two optional operations answer “What could I add?” and “How would I enable it?” A backend can offer a C++ function, a remote service, a workflow or a command. Only the backend knows how to find and configure these candidates. A client must never interpret a candidate ID as a program or probe the client's own machine.
+
+1. Read `__backend.operations` and `configuration_digest` from `describe`. A backend offering candidate discovery advertises `discover_nodes`, `inspect_discovered_nodes` and `configure` together. Existing services can omit both new operations.
+2. Call `discover_nodes` with that digest. Optional `scope` selects a backend-defined context such as a host or a plugin collection. Optional `query` narrows the search. The backend chooses a default context and returns its `scope`, available `scopes` and `candidates`. Each has an opaque `id`, a `label` and optional `description`. An empty list is valid. When `truncated` is true, narrow the query.
+3. Pass the returned `scope`, the original digest and one or more distinct `candidate_ids` to `inspect_discovered_nodes`. The backend rechecks availability and returns readable `instructions` and **one complete proposed configuration tree** for the selection. Preserve unrelated settings. Fail the whole request if a candidate is missing or ambiguous. Neither operation saves settings, executes a workflow or changes the active registry.
+4. Review the diff against the original configuration and check the draft against the published schema. Use `validate_only` when the active profile advertises `configure_validation`. After explicit approval, apply the draft to its intended destination.
+   - For backend settings, send `configure` with the original configuration digest and the reviewed tree.
+   - For a profile stored in the workflow, verify that the workflow and configuration revisions are still current. Send `describe` with the reviewed profile in the envelope’s `backend_profile` field. On success, use that profile for subsequent exchanges and save it with the workflow. This leaves the backend’s own settings unchanged.
+
+   In both cases, use the returned registry to decide which types can be placed on the canvas. Candidate IDs never become workflow node IDs by implication.
+
+Each backend decides which candidates to expose. The Python orchestrator searches the selected host's PATH without filtering for safety. It can offer shells, interpreters and SSH clients. Review the selected binaries, arguments and execution account before applying a draft.
+
+For example, a backend can offer the C++ function `geometry::area` from a library. The following requests and result fragments use `D` as shorthand for the actual configuration digest.
+
+```json
+{
+  "version": 1,
+  "operation": "discover_nodes",
+  "configuration_digest": "D",
+  "query": "area"
+}
+```
+
+```json
+{
+  "scope": "geometry",
+  "scopes": ["geometry"],
+  "candidates": [
+    {
+      "id": "f17",
+      "label": "Area",
+      "description": "Compute the area of a mesh"
+    }
+  ]
+}
+```
+
+```json
+{
+  "version": 1,
+  "operation": "inspect_discovered_nodes",
+  "configuration_digest": "D",
+  "scope": "geometry",
+  "candidate_ids": ["f17"]
+}
+```
+
+```json
+{
+  "instructions": "Enable the area function in the geometry library.",
+  "configuration": {
+    "Functions": {
+      "Area": {
+        "value": "geometry::area",
+        "default_value": "",
+        "documentation": "Function to expose",
+        "pattern": "[Anything]",
+        "pattern_description": "[Anything]"
+      }
+    }
+  }
+}
+```
+
+The Python orchestrator can instead resolve a command in the selected host's environment and propose a host and executable definition. The client follows exactly the same steps. A candidate is scoped to the backend and configuration that offered it. A changed configuration returns `stale_configuration`. A missing candidate returns `stale_candidate`. Rediscover before retrying. An unchanged profile does not guarantee an unchanged execution environment.
+
+### Import workflow source
+
+A backend may advertise `import_workflow_source` in `operations` and identify
+its supported languages with feature IDs such as `source_language:mock`.
+Send the original `source` text and the active `configuration_digest`.
+The optional `language` selects a backend-defined language. Omit it to use
+the backend default. Optional `arguments` are ordered strings and `options`
+maps backend-specific option names to strings.
+
+The backend translates the source into a saved v1 workflow in `document`
+and returns the original configuration digest. It may include a registry
+digest, input and output filenames, notes, and proposed configuration
+additions in `edits`. Each addition has action `add`, a path of section
+and entry names, and the proposed parameter subtree in `entry`.
+Review those additions before applying them. Import never executes the supplied code,
+saves settings or submits the workflow. The client must forward the text
+unchanged and propagate diagnostics, including `unsupported_language`.
 
 ### Launching the backend
 

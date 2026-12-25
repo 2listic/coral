@@ -15,8 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Keep the published GHCR package name for existing tags and consumers.
-  IMAGE: ghcr.io/2listic/dealiix-platform
+  IMAGE: ghcr.io/2listic/coral
 
 jobs:
   build:

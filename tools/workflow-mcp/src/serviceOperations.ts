@@ -10,7 +10,7 @@ import type { Backend } from './backend.ts'
 import { tool } from './tool.ts'
 
 const inputs = z.record(z.string(), z.unknown())
-const uri = 'dealiix://workflow/execution-service.schema.json'
+const uri = 'coral://workflow/execution-service.schema.json'
 
 // Canvas submissions and profile selection go through their own tools.
 // For these operations the service contract already supplies all field and
