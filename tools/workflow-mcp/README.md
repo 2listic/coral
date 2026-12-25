@@ -158,11 +158,15 @@ The importer translates file dependencies and command arguments for a flat graph
 
 Open **Settings → Frontend Settings**. **Enable MCP** defaults to on. The desktop starts one Streamable HTTP endpoint at `http://127.0.0.1:38123/mcp`. Use **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same URL and Authorization header. Keep the token private. Authenticated clients can edit profiles and submit workflows with your backend permissions.
 
+Coral shows a notice the first time the endpoint starts. Use the literal address `127.0.0.1` and the configured port. The listener rejects `localhost`, any other Host value and requests carrying an Origin header with HTTP 403. Use a native MCP client.
+
+Treat `discover_nodes`, `inspect_discovered_nodes` and `import_workflow_source` as operations that can contact hosts over SSH or load backend plugins. All three advertise `readOnlyHint: false`. Check the active backend and profile before approving them. The Python backend can propose any executable found on the selected host's PATH, including interpreters and shells.
+
 The listener reads `mcp-token` from Electron’s user data directory on each start. On macOS and Linux, the file must belong to your account and have no group or other permissions. If a token was exposed, close Coral, remove the old token file, restart Coral and copy the new client configuration. A symbolic link or invalid token keeps the listener off.
 
 Select another backend in the editor and read `describe_service` and `coral://actions/v1` again on the same connection. No MCP command, descriptor or restart is required. Clear **Enable MCP** and save to stop the HTTP listener. Importing a file that omits **Enable MCP** keeps the saved choice. An explicit value takes effect when you save.
 
-Coral rejects files containing **Enable MCP servers**, **Start backend MCP automatically** or **Backend MCP command**. The unified endpoint also allows changes to backend settings. Remove all three obsolete keys and choose **Enable MCP** explicitly. If startup cannot load the saved settings, the listener stays off and the original file remains untouched until you save.
+At startup Coral discards **Enable MCP servers**, **Start backend MCP automatically** and **Backend MCP command** in memory. If any of these keys are present, Coral warns you, keeps other valid preferences and switches MCP off even if the file also requests **Enable MCP**. If the remaining settings fail validation, Coral uses defaults with MCP off. The file stays untouched until you save. For explicit imports, remove all three obsolete keys first.
 
 The built-in Pi assistant uses the server in process with a restricted set of tools. For an explicit desktop socket, launch Electron with `CORAL_MCP_SOCKET` set and pass that path to `server.mjs --desktop-socket PATH`. Both paths work independently of the HTTP listener.
 
@@ -218,6 +222,7 @@ For a single direct write, use `add_configuration_entry` or `replace_configurati
 
 ## Migrate a client or backend
 
+- Replace the old Codex entry with the copied `[mcp_servers.coral-workflow]` block. The server identifies itself as `coral-workflow`. Update saved resource URIs to `coral://backend/documentation`, `coral://workflow/dashboard-v1.schema.json` and `coral://workflow/execution-service.schema.json`. The previous names have no aliases.
 - Replace `import_workflow_bash` with `import_workflow_source` and set `language` to `bash`. Rename `script` to `source` and move `mode`, `remote_home` and `local_workdir` into `options`. Drafts now require a compatible backend, including SSH proposals.
 - Keep the desktop `/mcp` connection and remove `/backend/mcp`. Standalone clients use `server.mjs` for both workflows and configuration. Remove the `orchestrator-admin.mjs` launch.
 - Use `describe_backend_configuration` for the old administration server's `describe_service` configuration reads. Use `add_configuration_entry` and `replace_configuration_entry` in place of `register_executable` and `update_executable`.

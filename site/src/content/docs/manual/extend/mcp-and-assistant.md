@@ -36,6 +36,11 @@ private socket path and pass that path to `--desktop-socket`.
    port change, copy the configuration again. Switch to a free port if the
    desktop reports that the existing port is in use.
 
+Coral shows a notice when the endpoint first starts. Anyone with the token
+on your machine can modify settings and run workflows with your backend
+permissions. Use the numeric address `127.0.0.1` and the displayed port.
+Requests using `localhost` or sending an Origin header receive HTTP 403.
+
 Stop the listener by turning off **Enable MCP** and saving. The
 [frontend reference](/manual/reference/frontend-settings/) lists defaults and
 accepted values.
