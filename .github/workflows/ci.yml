@@ -6,12 +6,6 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, reopened, edited]
-    branches:
-      - main
-      - codex/protocol-schema-v1-check
-      - codex/workflow-protocol-mock
-      - experiment/python-reference-contract
-      - python-contract-desktop
   workflow_dispatch:
 
 jobs:
