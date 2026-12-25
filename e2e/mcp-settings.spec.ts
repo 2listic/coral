@@ -84,6 +84,17 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     )
     if (initialStatus.platform) {
       await expect(notice).toContainText(initialStatus.platform)
+      // The canvas can receive a drop even while the notice is visible.
+      expect(
+        await notice.evaluate((message) => {
+          const { left, top, width, height } = message.getBoundingClientRect()
+          const target = document.elementFromPoint(
+            left + width / 2,
+            top + height / 2
+          )
+          return !!target && !message.closest('section')?.contains(target)
+        })
+      ).toBe(true)
       await firstPage
         .locator('article.info')
         .getByRole('button', { name: 'Dismiss notification' })

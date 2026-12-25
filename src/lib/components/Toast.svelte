@@ -45,6 +45,7 @@
 
 <style>
   article {
+    pointer-events: auto;
     color: white;
     padding: 0.75rem 1.5rem;
     border-radius: 0.2rem;
@@ -69,9 +70,12 @@
     background: DarkOrange;
   }
   .info {
+    /* Keep the editor usable during the first-start notice. */
+    pointer-events: none;
     background: #24577d;
   }
   button {
+    pointer-events: auto;
     color: white;
     background: transparent;
     border: 0 none;
