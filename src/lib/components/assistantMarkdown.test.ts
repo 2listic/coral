@@ -1,3 +1,4 @@
+import type { Tokens } from 'marked'
 import { expect, it } from 'vitest'
 import { assistantTokens } from './assistantMarkdown'
 import { webUrl } from '../execution/webUrl'
@@ -65,4 +66,28 @@ it('uses the parsed origin including non-default ports for the visible destinati
     'http:relative',
   ])
     expect(webUrl(url)).toBeUndefined()
+})
+
+it('decodes character references once in prose but keeps code literal', () => {
+  const tokens = assistantTokens('&lt;tag&gt; &amp;lt; &#945; `&lt;`')
+  expect(tokens?.[0]).toMatchObject({
+    tokens: [
+      { type: 'text', text: '<tag> &lt; α ' },
+      { type: 'codespan', text: '&lt;' },
+    ],
+  })
+})
+
+it('validates decoded link destinations without changing plain query keys', () => {
+  const tokens = assistantTokens(
+    '[x](https://example.org/?a=1&amp;lang=it&copy=2) [y](https://user&#64;example.org/)'
+  )
+  const paragraph = tokens?.[0]
+  if (paragraph?.type !== 'paragraph') throw new Error('Expected links')
+  const links = (paragraph.tokens ?? []).filter(
+    (token): token is Tokens.Link => token.type === 'link'
+  )
+  expect(webUrl(links[0].href)?.search).toBe('?a=1&lang=it&copy=2')
+  expect(links[1].href).toBe('https://user@example.org/')
+  expect(webUrl(links[1].href)).toBeUndefined()
 })

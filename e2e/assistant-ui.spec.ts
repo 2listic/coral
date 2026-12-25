@@ -73,6 +73,8 @@ test('keeps assistant actions and settings errors visible and opens links outsid
       )
       .toBeGreaterThanOrEqual(0)
     const log = chat.getByRole('log')
+    await expect(log).toContainText('<strong> & α')
+    await expect(log.locator('p code')).toHaveText('&lt;')
     await expect(log.locator('blockquote strong')).toHaveText('Details')
     await expect(log.locator('li li')).toHaveText('inner')
     await expect(log.locator('pre code')).toHaveText('a < b')
@@ -88,11 +90,11 @@ test('keeps assistant actions and settings errors visible and opens links outsid
     await link.press('Enter')
     await expect
       .poll(() => readFile(browserLog, 'utf8').catch(() => ''))
-      .toBe('https://other.example/guide\n')
+      .toBe('https://other.example/guide?a=1&lang=it\n')
     await link.click()
     await expect
       .poll(() => readFile(browserLog, 'utf8'))
-      .toBe('https://other.example/guide\n'.repeat(2))
+      .toBe('https://other.example/guide?a=1&lang=it\n'.repeat(2))
     await page.evaluate(() => window.location.assign('?navigation-check'))
     await expect.poll(() => readFile(browserLog, 'utf8')).toMatch(/blocked$/)
     expect(popups).toEqual([])

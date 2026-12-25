@@ -33,7 +33,7 @@ app.once('browser-window-created', (_, window) => {
     event.sender.send('workflow-assistant:event', {
       kind: 'text',
       delta:
-        '[https://trusted.example](https://other.example/guide)\n\n> **Details**\n\n- outer\n  - inner\n\n~~~cpp\na < b\n~~~\n\n| A | B |\n|---|---|\n| | <https://example.org> |\n| [x][ref] | |\n\n[ref]: https://example.net/page',
+        '[https://trusted.example](https://other.example/guide?a=1&amp;lang=it)\n\n&lt;strong&gt; &amp; &#945; `&lt;`\n\n> **Details**\n\n- outer\n  - inner\n\n~~~cpp\na < b\n~~~\n\n| A | B |\n|---|---|\n| | <https://example.org> |\n| [x][ref] | |\n\n[ref]: https://example.net/page',
     })
     return new Promise((resolve) => {
       finish = () => resolve({ proposal: { changes: ['Add a node'] } })
