@@ -84,7 +84,7 @@
     "area": "Runs and results",
     "section": "VTK Visualizer",
     "title": "Open a result in the VTK Visualizer",
-    "description": "Choose View latest outputs for a completed run, then open a VTU result in Coral Visualizer.",
+    "description": "Choose View latest outputs, open flow.vtu in Coral Visualizer and color the mesh by speed.",
     "spec": "run-actions",
     "test": "the Run menu uses the root backend operations and their diagnostics",
     "firstSteps": true

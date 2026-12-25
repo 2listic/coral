@@ -19,7 +19,7 @@ The Markdown caption appears in both editions. A capture requires one passing te
 
 ## Build a preview
 
-Install the root and site dependencies and use Node.js 24 or later. Run the following from the repository root in an environment with Python 3.10 or later. Install FFmpeg and FFprobe for the video catalog. Use an isolated Xvfb display for the Electron capture steps on Linux.
+Install the root and site dependencies and use Node.js 24 or later. Run the following from the repository root in an environment with Python 3.10 or later. Install FFmpeg and FFprobe for the video catalog. Start Docker or [configure a test Visualizer](../video-tutorials/#capture-the-visualizer) for the VTK clip. Use an isolated Xvfb display for the Electron capture steps on Linux.
 
 ```sh
 python -m pip install -r backend/requirements.txt \
