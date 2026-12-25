@@ -14,7 +14,7 @@ import {
   writeConfigurationEntry,
 } from './configuration.ts'
 
-const documentationUri = 'dealiix://backend/documentation'
+const documentationUri = 'coral://backend/documentation'
 
 // Use only the selected backend's published metadata. Never resolve a
 // filename or fetch a URL supplied by an execution service.
@@ -147,13 +147,17 @@ export function registerConfigurationTools(
     'discover_nodes',
     {
       description:
-        'Find candidate nodes in a backend scope. Use search_nodes for registered types. Narrow a truncated list with query.',
+        'Find candidate nodes in a backend scope. Use search_nodes for registered types. Narrow a truncated list with query. The backend may contact hosts and load plugins.',
       inputSchema: z.object({
         query: z.string().max(512).optional(),
         scope: identifier.max(256).optional(),
         configuration_digest: z.string(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
     },
     (fields) =>
       tool(async () => {
@@ -178,13 +182,17 @@ export function registerConfigurationTools(
     'inspect_discovered_nodes',
     {
       description:
-        'Prepare an editable configuration draft for candidate IDs from discover_nodes. Review the changes before calling apply_backend_configuration. This tool never saves.',
+        'Prepare an editable configuration draft for candidate IDs from discover_nodes. Review the changes before calling apply_backend_configuration. This tool never saves. The backend may contact hosts and load plugins.',
       inputSchema: z.object({
         scope: identifier.max(256),
         candidate_ids: z.array(identifier.max(1024)).min(1).max(32),
         configuration_digest: z.string(),
       }),
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
     },
     (fields) =>
       tool(async () => {

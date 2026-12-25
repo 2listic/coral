@@ -312,7 +312,7 @@ it('publishes the selected backend guide without profile values', async () => {
   })
   const uri = (description.structuredContent as JsonObject)
     .backend_documentation
-  expect(uri).toBe('dealiix://backend/documentation')
+  expect(uri).toBe('coral://backend/documentation')
   const { contents } = await client.readResource({ uri: String(uri) })
   expect(contents[0]).toMatchObject({
     text: expect.stringContaining('An example section'),

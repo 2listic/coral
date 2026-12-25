@@ -41,9 +41,13 @@ export async function startManagedMcp(
   const http = createServer((request, response) => {
     if (
       request.headers.host !== `127.0.0.1:${port}` ||
-      request.headers.origin
+      request.headers.origin !== undefined
     ) {
-      response.writeHead(403).end()
+      response
+        .writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' })
+        .end(
+          `Use ${root}/mcp from a local MCP client without an Origin header.`
+        )
       return
     }
     const auth = Buffer.from(request.headers.authorization ?? '')

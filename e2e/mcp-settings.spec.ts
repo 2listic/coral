@@ -125,19 +125,43 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
     )
     const token = (await readFile(join(userData, 'mcp-token'), 'utf8')).trim()
     expect(copied.includes('Bearer ' + token)).toBe(true)
-    expect(copied).toContain('[mcp_servers.dealiix-workflow]')
+    expect(copied).toContain('[mcp_servers.coral-workflow]')
     expect(copied.match(/tool_timeout_sec = 240/g)).toHaveLength(1)
-    expect(copied).not.toContain('[mcp_servers.dealiix-backend]')
+    expect(copied.match(/\[mcp_servers\./g)).toHaveLength(1)
     expect((await fetch(url + '/mcp')).status).toBe(401)
+    const forbidden = await fetch(url + '/mcp', { headers: { Origin: url } })
+    expect(forbidden.status).toBe(403)
+    expect(await forbidden.text()).toContain(url + '/mcp')
     const platform = await connect(url + '/mcp', token)
     try {
-      expect(
-        (await platform.listTools()).tools.map((tool) => tool.name)
-      ).toContain('get_active_workflow')
-      expect(
-        (await platform.listTools()).tools.map((tool) => tool.name)
-      ).toEqual(
+      const { resources } = await platform.listResources()
+      expect(resources.map(({ uri }) => uri)).toEqual(
         expect.arrayContaining([
+          'coral://backend/documentation',
+          'coral://workflow/dashboard-v1.schema.json',
+          'coral://workflow/execution-service.schema.json',
+        ])
+      )
+      expect(resources.some(({ uri }) => uri.startsWith('dealiix://'))).toBe(
+        false
+      )
+      const { tools } = await platform.listTools()
+      for (const name of [
+        'discover_nodes',
+        'inspect_discovered_nodes',
+        'import_workflow_source',
+      ]) {
+        expect(
+          tools.find((tool) => tool.name === name)?.annotations
+        ).toMatchObject({
+          readOnlyHint: false,
+          destructiveHint: false,
+          openWorldHint: true,
+        })
+      }
+      expect(tools.map((tool) => tool.name)).toEqual(
+        expect.arrayContaining([
+          'get_active_workflow',
           'add_configuration_entry',
           'replace_configuration_entry',
         ])

@@ -49,7 +49,7 @@ export function registerManagedMcp(
     if (!active || !token)
       throw new Error('Enable MCP and save the settings first.')
     clipboard.writeText(
-      `[mcp_servers.dealiix-workflow]\nurl = "${active.platform}"\ntool_timeout_sec = ${mcpToolTimeoutMs / 1000}\nhttp_headers = { Authorization = "Bearer ${token}" }\n`
+      `[mcp_servers.coral-workflow]\nurl = "${active.platform}"\ntool_timeout_sec = ${mcpToolTimeoutMs / 1000}\nhttp_headers = { Authorization = "Bearer ${token}" }\n`
     )
   })
 

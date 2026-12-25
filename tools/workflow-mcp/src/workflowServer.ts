@@ -63,7 +63,7 @@ export function createWorkflowServer(
   documentationFile?: string
 ) {
   const server = new McpServer(
-    { name: 'dealiix-workflow', version: '0.1.0' },
+    { name: 'coral-workflow', version: '0.1.0' },
     {
       instructions: [
         'Use the simplest solution that satisfies the request. Look for an equivalent node on the canvas or in the registry before adding one. Use search_nodes for registered nodes. Use discover_nodes and inspect_discovered_nodes for candidates when advertised. Review configuration drafts before applying them.',

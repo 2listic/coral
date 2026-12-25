@@ -36,7 +36,7 @@ const dashboardPython = values['preview-python']
 if (values['run-dashboard'] && (!dashboardPython || values.mock))
   throw new Error('--run-dashboard requires CORAL and --preview-python')
 const scene = join(root, 'backend/examples/mesh_scene')
-const directory = await mkdtemp(join(tmpdir(), 'dealiix-workflow-mcp-'))
+const directory = await mkdtemp(join(tmpdir(), 'coral-workflow-mcp-'))
 const profile = join(directory, 'backend.config.json')
 const write = (path, data) =>
   writeFile(path, JSON.stringify(data, null, 2) + '\n')
@@ -110,7 +110,7 @@ const transport = (file, extra = []) =>
       XDG_STATE_HOME: join(directory, 'state'),
     },
   })
-const client = new Client({ name: 'dealiix-workflow-demo', version: '0.1.0' })
+const client = new Client({ name: 'coral-workflow-demo', version: '0.1.0' })
 async function call(name, args, connection = client, expectedError) {
   const reply = await connection.callTool({ name, arguments: args })
   if (expectedError) {

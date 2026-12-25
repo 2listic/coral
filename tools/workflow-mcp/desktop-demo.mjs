@@ -7,9 +7,9 @@ import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const workspace = await mkdtemp('/tmp/dealiix-mcp-')
+const workspace = await mkdtemp('/tmp/coral-mcp-')
 const socket = join(workspace, 'workflow.sock')
-const client = new Client({ name: 'dealiix-desktop-demo', version: '0.1.0' })
+const client = new Client({ name: 'coral-desktop-demo', version: '0.1.0' })
 let app
 
 async function call(name, args = {}, expectedError) {

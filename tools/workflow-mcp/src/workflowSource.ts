@@ -4,14 +4,13 @@ import { fail, type Backend } from './backend.ts'
 import { tool } from './tool.ts'
 
 export function registerWorkflowSource(server: McpServer, backend: Backend) {
-  const annotations = { readOnlyHint: true, openWorldHint: true }
   server.registerTool(
     'export_run_bash',
     {
       description:
         'Return a Bash replay script for a successful recorded run. Review embedded settings, external inputs and host paths before running or sharing. Export does not submit a run.',
       inputSchema: z.object({ run_id: z.string().regex(/^run-[a-f0-9]{32}$/) }),
-      annotations,
+      annotations: { readOnlyHint: true, openWorldHint: true },
     },
     ({ run_id }) =>
       tool(async () => {
@@ -36,7 +35,7 @@ export function registerWorkflowSource(server: McpServer, backend: Backend) {
     'import_workflow_source',
     {
       description:
-        'Ask the selected backend to translate source code into a workflow draft. Read describe_service for source_language features. Send source unchanged. Review returned edits and validate the graph before submitting it. This operation never executes the source.',
+        'Ask the selected backend to translate source code into a workflow draft. Read describe_service for source_language features. Send source unchanged. Review returned edits and validate the graph before submitting it. The backend may contact hosts and load plugins. It never executes the source.',
       inputSchema: z.object({
         source: z.string().min(1).max(262144),
         language: z.string().min(1).max(128).optional(),
@@ -46,7 +45,11 @@ export function registerWorkflowSource(server: McpServer, backend: Backend) {
           .optional()
           .describe('Backend-specific translator options.'),
       }),
-      annotations,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
     },
     (fields) =>
       tool(async () => {
