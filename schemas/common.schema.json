@@ -593,6 +593,29 @@
       "allOf": [
         {
           "if": {
+            "required": ["operations"],
+            "properties": {
+              "operations": {
+                "contains": {
+                  "enum": ["discover_nodes", "inspect_discovered_nodes"]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "operations": {
+                "allOf": [
+                  { "contains": { "const": "discover_nodes" } },
+                  { "contains": { "const": "inspect_discovered_nodes" } },
+                  { "contains": { "const": "configure" } }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
             "properties": {
               "operations": true
             },

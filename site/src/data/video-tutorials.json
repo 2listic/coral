@@ -124,9 +124,9 @@
     "area": "Automation",
     "section": "MCP",
     "title": "Connect a local MCP client",
-    "description": "Enable the loopback endpoints and copy the client configuration.",
+    "description": "Check the loopback endpoint and copy the client configuration.",
     "spec": "mcp-settings",
-    "test": "frontend settings start, expose, restore and stop desktop MCP servers",
+    "test": "one MCP endpoint starts by default, serves graph and backend tools and remembers opt-out",
     "firstSteps": false
   },
   {

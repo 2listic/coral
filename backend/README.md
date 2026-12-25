@@ -15,7 +15,7 @@ To verify discovery without the desktop, run this from the extracted directory o
 printf '%s\n' '{"version":1,"operation":"describe"}' | bin/coral-backend exchange
 ```
 
-The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The launcher, orchestrator, matching schemas and optional MCP descriptors travel together. The examples below use a full checkout.
+The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The archive includes the launcher, orchestrator and matching schemas. Coral discovers backend operations through `describe`. The examples below use a full checkout.
 
 ## Run from a checkout
 
@@ -198,6 +198,31 @@ were cancelled and success otherwise. A reused member counts as successful.
 For canonical runs, pass the producer’s `node_path` from the output listing to
 `artifact` with the run ID, name and byte offset. Native runs use `qualified_id`.
 The backend reads base64 chunks from the execution target.
+
+### Discover commands on a host
+
+Use [candidate discovery](../schemas/workflow-contract-v1.md#discover-nodes-to-add-to-a-backend) to draft standalone executable entries. The scope is a configured host name. The default is the first local host, then the first configured host. An empty profile starts with a proposed local host. The backend searches absolute PATH entries for executable files, filtering names by a case-insensitive substring. It returns up to 100 matches. Request at most 32 distinct IDs per inspection.
+
+For SSH hosts the search runs with Python 3 on the SSH host, in its command environment. A Slurm job can have a different PATH or filesystem. Inspection rechecks the chosen paths without launching the commands. An ID identifies a host and path. Replacing the binary at the same path can change what runs.
+
+Discovery does not filter candidates for safety. A shell, interpreter or SSH client can run arbitrary commands with the execution account's permissions. Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Only the trusted native loopback mode `--edit-local-profile` exposes discovery through the demo HTTP bridge. The restricted demo and read-only modes omit it.
+
+### Translate source into a workflow
+
+The optional [source import operation](../schemas/workflow-contract-v1.md#import-workflow-source) takes the current configuration digest and source text. The Python orchestrator advertises `source_language:bash` and, with a configured coral-python stage, `source_language:python`. The current profile determines the available commands and functions. Registry discovery may contact configured hosts and register plugins. The translator never executes the supplied code. Inspect and validate the returned graph before submitting it.
+
+With [coral-python and the math plugin](#run-a-coral-python-workflow), send the following source using `language: "python"`. If multiple Python targets exist, select one with `options.target` set to its registered type ID.
+
+```python
+import math
+a = math.sqrt(36)
+b = multiply(a, 7)
+print_number(b)
+```
+
+The translator reads Python syntax and resolves calls against the selected child registry. An import names a registered namespace. It never loads a module from the source. Use literal values, assignments, nested function calls and positional or named arguments. Positional arguments follow the input sequence supplied by the native coral-python adapter. The order of keys in the public `inputs` object has no effect. If the sequence is missing or inconsistent, supply all arguments by port ID, for example `multiply(a=x, b=7)`. A reused value feeds all its consumers. A call whose result is used must have one output. Data dependencies determine execution order. Unsupported syntax, unknown functions, incompatible port types and ambiguous targets produce diagnostics. Loops, arbitrary expressions, function definitions and control flow are outside this subset.
+
+For `language: "bash"`, see the [registered pipeline and SSH proposal examples](../tools/workflow-mcp/README.md#bash-on-the-python-orchestrator).
 
 ## Configuration and documents
 

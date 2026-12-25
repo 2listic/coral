@@ -9,6 +9,7 @@ import { createWorkflowServer } from './workflowServer.ts'
 const { values } = parseArgs({
   options: {
     backend: { type: 'string' },
+    'backend-docs': { type: 'string' },
     'backend-arg': { type: 'string', multiple: true },
     configuration: { type: 'string' },
     'desktop-socket': { type: 'string' },
@@ -37,9 +38,12 @@ const backend = new Backend(
   values.backend ?? '',
   values['backend-arg'] ?? [],
   values.configuration,
-  desktop ? (request) => desktop({ action: 'exchange', request }) : transport
+  desktop
+    ? (request, configuration_revision) =>
+        desktop({ action: 'exchange', request, configuration_revision })
+    : transport
 )
-serveStdio(() => createWorkflowServer(backend, desktop))
+serveStdio(() => createWorkflowServer(backend, desktop, values['backend-docs']))
 
 function httpTransport(
   endpoint: string,

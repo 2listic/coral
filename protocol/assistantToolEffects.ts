@@ -4,6 +4,9 @@ export const toolEffects = new Map<
 >([
   ['describe_service', 'read'],
   ['search_nodes', 'read'],
+  ['discover_nodes', 'read'],
+  ['inspect_discovered_nodes', 'prepare'],
+  ['import_workflow_source', 'prepare'],
   ['describe_node', 'read'],
   ['get_active_workflow', 'read'],
   ['get_active_graph_nodes', 'read'],
@@ -26,6 +29,6 @@ export const toolEffects = new Map<
   ['edit_workflow_graph', 'stage'],
   ['edit_workflow_dashboard', 'stage'],
   ['import_subnetwork_dashboard', 'stage'],
-  ['register_executable', 'configure'],
-  ['update_executable', 'configure'],
+  ['add_configuration_entry', 'configure'],
+  ['replace_configuration_entry', 'configure'],
 ])

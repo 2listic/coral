@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { frontendDefaults } from './frontendDefaults.js'
 
 describe('frontendDefaults', () => {
-  it('starts blank, with MCP off and the system theme', () => {
+  it('starts blank, with MCP on and the system theme', () => {
     const defaults = frontendDefaults()
     expect(defaults['Backend command'].value).toBe('')
-    expect(defaults['Enable MCP servers'].value).toBe('false')
+    expect(defaults['Enable MCP'].value).toBe('true')
     expect(defaults['MCP port'].value).toBe('38123')
     expect(defaults.Theme.value).toBe('auto')
   })

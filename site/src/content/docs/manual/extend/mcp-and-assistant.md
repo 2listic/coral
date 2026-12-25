@@ -9,14 +9,13 @@ description: Configure standalone and desktop clients, discover actions and revi
 | ----------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | Standalone Platform     | stdio                                                                    | Compose or validate a saved document using an explicit service command or HTTP backend            |
 | Desktop Platform        | Streamable HTTP on loopback                                              | Inspect or edit the open canvas and use eligible desktop actions                                  |
-| Backend companion       | Desktop loopback proxy to stdio, or standalone administration over stdio | Inspect or configure a service that provides the relevant operations                              |
 | Integrated AI Assistant | In-process                                                               | Ask for a proposal with the selected Pi profile. See [AI Assistant](/manual/platform/assistant/). |
 
 ### Current connections
 
-![Current routes from the desktop and standalone MCP servers to the editor, backend and optional companion.](../../../../assets/mcp-current.svg)
+![Desktop and standalone routes to the editor and backend.](../../../../assets/mcp-current.svg)
 
-For the open canvas, use the desktop Platform endpoint. The editor supplies
+For the open canvas, use the desktop `/mcp` endpoint. The editor supplies
 the active session and backend profile. The integrated assistant uses the
 same editor session in process and works with the HTTP listener turned off.
 
@@ -27,21 +26,23 @@ private socket path and pass that path to `--desktop-socket`.
 
 ## Desktop settings
 
-1. Open **Settings → Frontend Settings**, select **Enable MCP servers** and save.
-   Coral starts the Platform endpoint on `127.0.0.1` and restores it on the next
-   launch. Both desktop endpoints use bearer authentication and share **MCP port**
-   (38123 by default).
-2. **Start backend MCP automatically** discovers the descriptor beside the
-   selected backend executable or entry point. To override discovery, set
-   **Backend MCP command** to a JSON array starting with an absolute
-   executable path. The Platform endpoint remains available if the companion
-   is absent or fails.
+1. In **Settings → Frontend Settings**, check **Enable MCP**. Coral enables
+   MCP by default when there is no settings file. If an existing file omits
+   **Enable MCP**, the listener stays off until you enable it and save.
+2. Check **MCP port** (38123 by default) and save. Use a free port if needed.
+   Workflow and backend configuration tools share the authenticated endpoint
+   at `http://127.0.0.1:38123/mcp`.
 3. Use **Copy Codex configuration** for your local client. The generated
    configuration contains a bearer credential. Keep it private. After a
    port change, copy the configuration again. Switch to a free port if the
    desktop reports that the existing port is in use.
 
-Stop the endpoints by turning off **Enable MCP servers** and saving. The
+Coral shows a notice when the endpoint first starts. Anyone with the token
+on your machine can modify settings and run workflows with your backend
+permissions. Use the numeric address `127.0.0.1` and the displayed port.
+Requests using `localhost` or sending an Origin header receive HTTP 403.
+
+Stop the listener by turning off **Enable MCP** and saving. The
 [frontend reference](/manual/reference/frontend-settings/) lists defaults and
 accepted values.
 
@@ -62,7 +63,7 @@ For another configurable service pass `--configuration` with the profile
 path. For HTTP set `--backend-url` and supply the token through
 `CORAL_BACKEND_TOKEN`. Use `--backend-origin` if the connector requires it.
 See the [workflow MCP procedures](/platform/reference/workflow-mcp/) for
-descriptor syntax, administration and runnable workflows.
+client migration, administration and runnable workflows.
 
 ## Inspect, preview and check a revision
 
@@ -91,10 +92,9 @@ and persistence.
 
 ## Export a recorded run
 
-Connect to the Python orchestrator's **backend companion**. Check
-`tools/list` for `export_run_bash` and `describe_service` for the matching
-operation. The standalone Platform endpoint and the mock do not provide
-this tool.
+Select the Python orchestrator. Check `tools/list` for `export_run_bash`
+and `describe_service` for the matching operation. The backend decides
+whether a recorded run can be exported.
 
 Copy the ID of a successful run from the job table or submission result.
 Replace the example ID and call `export_run_bash` with these arguments.
@@ -108,30 +108,18 @@ Check that `structuredContent.run_id` matches the request. Save the decoded
 and run history unchanged. [Review the script](/manual/backend/execution/#export-a-replay-script)
 before sharing it or running it.
 
-To start from a handwritten script, use `import_workflow_bash` instead.
-It accepts a restricted command syntax. A full replay script can contain
-shell constructs outside that syntax. The [worked MCP example](/platform/reference/workflow-mcp/#translate-between-bash-and-a-workflow)
-imports a local pipeline, runs it and compares both output files with Bash.
+## Import a workflow from source
 
-Watch the [desktop MCP setup](/platform/tutorials/?scope=all#connect-desktop-mcp).
+Check `describe_service` for `import_workflow_source` and the matching
+`source_language:<id>` feature. Send the original text as `source` with
+the advertised `language`. The backend translates the source into a draft.
+Review the draft before applying it. The Python orchestrator accepts a
+subset of Bash and supports Python with the appropriate coral-python plugin.
+A replay script may contain shell constructs outside the supported subset.
+See the [source examples](/platform/reference/workflow-mcp/#import-workflow-source)
+and the [desktop MCP tutorial](/platform/tutorials/?scope=all#connect-desktop-mcp).
 
-## Proposed single desktop endpoint
-
-<!-- Remove this section when #400 merges, or update it to match the merged behavior. -->
-
-[PR #400](https://github.com/2listic/coral/pull/400) proposes the following
-change. Use the [current settings](#desktop-settings) for this edition.
-
-![Proposed routes through one desktop endpoint or a standalone server using a command, HTTP or a desktop socket.](../../../../assets/mcp-proposed.svg)
-
-A fresh desktop would start one authenticated loopback endpoint, `/mcp`,
-by default and respect a saved opt-out. The editor would supply the active
-session and configuration for both workflow and backend tools. Clients
-using `/backend/mcp` would switch to `/mcp`. Coral would no longer launch a
-companion from a descriptor. Standalone clients would keep the three
-connection choices above.
-
-### From a candidate to a registered node
+## From a candidate to a registered node
 
 1. Call `describe_service` to read the operations, features and configuration
    digest from the backend's `describe` response. Try `search_nodes` first
@@ -142,8 +130,7 @@ connection choices above.
    and compare the complete draft with the active configuration.
 3. When the backend advertises `configure_validation`, use
    `check_backend_configuration` with `validate_only: true`. This asks the
-   backend to check the draft without saving it. The proposal includes
-   this check in the protocol mock.
+   backend to check the draft without saving it. The protocol mock also supports this check.
 4. After approval, pass the draft, original digest and any desktop
    configuration revision to `apply_backend_configuration`. This calls
    `configure`. Use the type IDs in the refreshed registry to add nodes.

@@ -24,7 +24,6 @@ const { values } = parseArgs({
     'preview-python': { type: 'string' },
     'run-dashboard': { type: 'boolean' },
     'viewer-url': { type: 'string' },
-    'help-flag': { type: 'string', default: '--help' },
   },
 })
 if (!values.mock && !(values.python && values.coral && values.plugin)) {
@@ -37,7 +36,7 @@ const dashboardPython = values['preview-python']
 if (values['run-dashboard'] && (!dashboardPython || values.mock))
   throw new Error('--run-dashboard requires CORAL and --preview-python')
 const scene = join(root, 'backend/examples/mesh_scene')
-const directory = await mkdtemp(join(tmpdir(), 'dealiix-workflow-mcp-'))
+const directory = await mkdtemp(join(tmpdir(), 'coral-workflow-mcp-'))
 const profile = join(directory, 'backend.config.json')
 const write = (path, data) =>
   writeFile(path, JSON.stringify(data, null, 2) + '\n')
@@ -111,10 +110,7 @@ const transport = (file, extra = []) =>
       XDG_STATE_HOME: join(directory, 'state'),
     },
   })
-const client = new Client({ name: 'dealiix-workflow-demo', version: '0.1.0' })
-const admin = new Client({ name: 'dealiix-executable-demo', version: '0.1.0' })
-const administer = (name, args) => call(name, args, admin)
-
+const client = new Client({ name: 'coral-workflow-demo', version: '0.1.0' })
 async function call(name, args, connection = client, expectedError) {
   const reply = await connection.callTool({ name, arguments: args })
   if (expectedError) {
@@ -132,16 +128,9 @@ async function call(name, args, connection = client, expectedError) {
 
 try {
   await client.connect(transport('server.mjs'))
-  await admin.connect(
-    transport(
-      'orchestrator-admin.mjs',
-      values.mock ? [] : ['--backend-docs', join(root, 'backend/README.md')]
-    )
-  )
-  const adminService = await administer('describe_service', {})
   const { tools } = await client.listTools()
   assert.ok(tools.some(({ name }) => name === 'validate_workflow'))
-  assert.ok(!tools.some(({ name }) => name === 'register_executable'))
+  assert.ok(tools.some(({ name }) => name === 'add_configuration_entry'))
   const service = await call('describe_service', {})
   assert.ok(service.operations.includes('validate'))
   assert.equal(service.using_configuration_file, !values.mock)
@@ -665,35 +654,40 @@ try {
     // The mock has a different settings tree. Check that MCP round-trips an
     // opaque executable entry without assuming the orchestrator's schema.
     const catalog = tree({ command: process.execPath })
-    const registered = await administer('register_executable', {
+    const registered = await call('add_configuration_entry', {
       section_path: [],
       entry: 'Demo executable',
       definition: catalog,
       configuration_digest: service.configuration_digest,
     })
     assert.deepEqual(registered.result?.entry_path, ['Demo executable'])
-    const settings = await administer('describe_service', {
+    const settings = await call('describe_backend_configuration', {
       configuration_path: [],
     })
     assert.deepEqual(settings.configuration['Demo executable'], catalog)
   } else {
-    const { contents } = await admin.readResource({
-      uri: adminService.backend_documentation,
+    const binary = resolve(dashboardPython ?? values.python)
+    const { scope, candidates } = await call('discover_nodes', {
+      configuration_digest: service.configuration_digest,
+      query: 'python',
     })
-    assert.match(contents[0].text, /Executable inputs, outputs and arguments/)
-    const { paths } = await administer('discover_executables', {
-      executable: resolve(dashboardPython ?? values.python),
+    assert.ok(candidates.length)
+    const proposal = await call('inspect_discovered_nodes', {
+      configuration_digest: service.configuration_digest,
+      scope,
+      candidate_ids: [candidates[0].id],
     })
-    assert.deepEqual(paths, [resolve(dashboardPython ?? values.python)])
-    const help = await administer('inspect_executable', {
-      executable: paths[0],
-      help_flag: values['help-flag'],
-    })
-    assert.equal(help.help_flag, values['help-flag'])
-    assert.equal(help.exit_code, 0)
-    assert.match(help.stdout, /usage:/i)
-
-    const section = await administer('describe_service', {
+    assert.ok(proposal.configuration.Executables)
+    assert.equal(
+      (
+        await call('check_backend_configuration', {
+          configuration: proposal.configuration,
+          validate_only: true,
+        })
+      ).valid,
+      true
+    )
+    const section = await call('describe_backend_configuration', {
       configuration_path: ['Executables'],
     })
     assert.ok(section.configuration.Mesh)
@@ -702,8 +696,6 @@ try {
       'Python orchestrator configuration'
     )
     assert.equal(section.configuration.Field, undefined)
-    // The executable help describes the interpreter CLI. The mesh_scene example
-    // provides the script's arguments and the backend guide defines its ports.
     const solution = dashboardPython ? 'solution.vtu' : 'field.vtk'
     const registration = {
       section_path: ['Executables'],
@@ -712,7 +704,7 @@ try {
       definition: tree({
         target: 'local',
         node_id: 'Field',
-        binary: help.path,
+        binary: binary,
         display_name: 'Populate field',
         argv: {
           0: join(scene, 'populate_field.py'),
@@ -723,12 +715,12 @@ try {
         outputs: { field: { type: 'file', path: solution } },
       }),
     }
-    const registered = await administer('register_executable', registration)
+    const registered = await call('add_configuration_entry', registration)
     assert.ok(
       registered.result?.added_types.includes('orchestrator::Field'),
       JSON.stringify(registered)
     )
-    const updated = await administer('describe_service', {
+    const updated = await call('describe_backend_configuration', {
       configuration_path: ['Executables'],
     })
     assert.equal(
@@ -742,16 +734,16 @@ try {
     assert.deepEqual(updated.configuration.Mesh, section.configuration.Mesh)
     assert.equal(
       (await read(profile)).configuration.Executables.Field.binary.value,
-      help.path
+      binary
     )
 
-    const stale = await admin.callTool({
-      name: 'register_executable',
+    const stale = await client.callTool({
+      name: 'add_configuration_entry',
       arguments: { ...registration, entry: 'AnotherField' },
     })
     assert.equal(stale.structuredContent?.error?.code, 'stale_configuration')
-    const duplicate = await admin.callTool({
-      name: 'register_executable',
+    const duplicate = await client.callTool({
+      name: 'add_configuration_entry',
       arguments: {
         ...registration,
         configuration_digest: updated.configuration_digest,
@@ -764,7 +756,7 @@ try {
     console.log(
       JSON.stringify({
         registration: registered.result,
-        help_flag: help.help_flag,
+        candidates: candidates.length,
       })
     )
 
@@ -774,13 +766,13 @@ try {
         ['MeshPreview', 'mesh', 'mesh.png'],
         ['SolutionPreview', 'solution', 'solution.png'],
       ]) {
-        const response = await administer('register_executable', {
+        const response = await call('add_configuration_entry', {
           section_path: ['Executables'],
           entry,
           configuration_digest: digest,
           definition: tree({
             target: 'local',
-            binary: help.path,
+            binary: binary,
             node_id: entry,
             display_name:
               mode === 'mesh' ? 'Render input mesh' : 'Render solution',
@@ -982,7 +974,7 @@ try {
     )
   }
 } finally {
-  await Promise.all([client.close(), admin.close()])
+  await client.close()
 }
 
 async function authorDashboard(document) {
