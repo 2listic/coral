@@ -1,5 +1,7 @@
 # Coral
 
+<img src="public/coral-orange.svg" alt="Coral logo" width="160">
+
 [Read the documentation](https://2listic.github.io/coral/) for installation, execution guides, the workflow contract, and the CORAL components.
 
 A workflow editor builds a graph from the root backend’s registry. The registry
