@@ -58,7 +58,7 @@ test('keeps assistant actions and settings errors visible and opens links outsid
     await expect(chat.getByRole('log')).toContainText('**Details**')
     await expect(chat.getByRole('link')).toHaveCount(0)
     await button('Minimize assistant').click()
-    await page.evaluate(() => window.electron.invoke('fixture:finish-reply'))
+    await app.evaluate(({ ipcMain }) => ipcMain.emit('fixture:finish-reply'))
     await expect(chat.getByRole('status')).toHaveText('Review proposed changes')
     await button('Expand assistant').click()
     await expect(button('Apply to workflow')).toBeVisible()

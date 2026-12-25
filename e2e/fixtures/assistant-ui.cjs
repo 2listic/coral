@@ -24,7 +24,7 @@ app.once('browser-window-created', (_, window) => {
     model: 'fixture',
   }))
   let stop, finish
-  handle('fixture:finish-reply', () => finish())
+  ipcMain.once('fixture:finish-reply', () => finish())
   handle('workflow-assistant:prompt', (event, text) => {
     if (text === 'wait')
       return new Promise((_, reject) => {
