@@ -221,7 +221,7 @@ for (const { id } of selected) {
     bytes: (await stat(path.join(output, video))).size,
     version,
   }
-  console.log(`Rendered ${id} (${seconds} s)`)
+  console.log(`Rendered ${id} (${seconds} s, segments=${segments})`)
 }
 await writeFile(`${indexPath}.tmp`, JSON.stringify(index, null, 2) + '\n')
 await rename(`${indexPath}.tmp`, indexPath)

@@ -35,6 +35,7 @@ export async function withVisualizer(record) {
     results + ':/deploy/data/results:ro',
     image
   )
+  let failed = false
   try {
     const origin = 'http://' + docker('port', container, '8080/tcp')
     for (let attempt = 0; attempt < 60; attempt++) {
@@ -43,7 +44,7 @@ export async function withVisualizer(record) {
       }).catch(() => null)
       await response?.body?.cancel()
       if (response?.ok)
-        return record({
+        return await record({
           CORAL_TUTORIAL_VISUALIZER_URL: origin,
           CORAL_TUTORIAL_VTK_FILE: 'results/flow.vtu',
           CORAL_TUTORIAL_FLOW_EXAMPLE: '1',
@@ -52,9 +53,20 @@ export async function withVisualizer(record) {
     }
     throw new Error('Coral Visualizer did not start at ' + origin)
   } catch (error) {
-    console.error(docker('logs', '--tail', '30', container))
+    failed = true
+    // Docker may have already removed the container after an early exit.
+    try {
+      console.error(docker('logs', '--tail', '30', container))
+    } catch (diagnostic) {
+      console.error('Cannot read Visualizer logs:', diagnostic)
+    }
     throw error
   } finally {
-    docker('stop', '--timeout', '2', container)
+    try {
+      docker('stop', '--timeout', '2', container)
+    } catch (cleanup) {
+      if (!failed) throw cleanup
+      console.error('Cannot stop Visualizer:', cleanup)
+    }
   }
 }
