@@ -48,6 +48,16 @@ class SourceTest(unittest.TestCase):
                     python_graph(source, self.registry, self.target)
             self.assertFalse(marker.exists())
 
+    def test_python_nested_calls_and_incomplete_targets_report_diagnostics(self):
+        source = "import math\n" + "math.square(" * 500 + "1" + ")" * 500
+        with self.assertRaises(Error) as failure:
+            python_graph(source, self.registry, self.target)
+        self.assertEqual(failure.exception.code, "unsupported_source")
+        for entry in [None, {}, {"value": None}, {"value": {}}, {"value": {"registry": []}}]:
+            with self.subTest(entry=entry), self.assertRaises(Error) as failure:
+                python_graph("show(1)", {self.target: entry}, self.target)
+            self.assertEqual(failure.exception.code, "target_unavailable")
+
     def test_python_target_must_be_unambiguous(self):
         from protocol import configuration_digest
         target = SimpleNamespace(python_plugins="math")

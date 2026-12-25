@@ -62,7 +62,18 @@ def python_graph(source, registry, target):
     except (SyntaxError, ValueError, RecursionError) as error:
         raise Error("unsupported_source", f"Invalid Python source: {error}") from error
 
-    child = registry[target]["value"]["registry"]
+    try:
+        return _python_graph(tree, registry, target)
+    except RecursionError as error:
+        raise Error("unsupported_source", "Python expression nesting is too deep.") from error
+
+
+def _python_graph(tree, registry, target):
+    entry = registry.get(target)
+    value = entry.get("value") if isinstance(entry, dict) else None
+    child = value.get("registry") if isinstance(value, dict) else None
+    if not isinstance(child, dict):
+        raise Error("target_unavailable", f"Cannot access the Python registry on {target}.")
     graph = Graph(child)
     bindings = {}
     modules = {}

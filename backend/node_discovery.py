@@ -98,6 +98,8 @@ def node_discovery(config, request):
     return {
         "configuration": draft,
         "instructions": (
+            "PATH results are not filtered for safety. Shells, interpreters, SSH and privilege tools "
+            "can run arbitrary commands with the execution account's permissions or delegated privileges. "
             f"Review {', '.join(additions)} under Executables and the directories for {scope} under Hosts. "
             "Set fixed arguments under argv and review the file ports. Apply the profile to publish the nodes."
         ),

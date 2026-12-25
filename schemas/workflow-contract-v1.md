@@ -97,6 +97,8 @@ When streaming discovery, the backend reports cumulative `completed` and `total`
 
    In both cases, use the returned registry to decide which types can be placed on the canvas. Candidate IDs never become workflow node IDs by implication.
 
+Each backend decides which candidates to expose. The Python orchestrator searches the selected host's PATH without filtering for safety. It can offer shells, interpreters and SSH clients. Review the selected binaries, arguments and execution account before applying a draft.
+
 For example, a backend can offer the C++ function `geometry::area` from a library. The following requests and result fragments use `D` as shorthand for the actual configuration digest.
 
 ```json

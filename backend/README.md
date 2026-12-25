@@ -205,7 +205,7 @@ Use [candidate discovery](../schemas/workflow-contract-v1.md#discover-nodes-to-a
 
 For SSH hosts the search runs with Python 3 on the SSH host, in its command environment. A Slurm job can have a different PATH or filesystem. Inspection rechecks the chosen paths without launching the commands. An ID identifies a host and path. Replacing the binary at the same path can change what runs.
 
-Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Only the trusted native loopback mode `--edit-local-profile` exposes discovery through the demo HTTP bridge. The restricted demo and read-only modes omit it.
+Discovery does not filter candidates for safety. A shell, interpreter or SSH client can run arbitrary commands with the execution account's permissions. Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Only the trusted native loopback mode `--edit-local-profile` exposes discovery through the demo HTTP bridge. The restricted demo and read-only modes omit it.
 
 ### Translate source into a workflow
 

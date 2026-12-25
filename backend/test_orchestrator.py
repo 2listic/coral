@@ -441,6 +441,8 @@ printf 'message to stderr' >&2
             self.assertEqual([item["label"] for item in result["candidates"]], ["remote-tool"])
             request["candidate_ids"] = [result["candidates"][0]["id"]]
             proposal = node_discovery(config, request)
+            self.assertIn("not filtered for safety", proposal["instructions"])
+            self.assertIn("arbitrary commands", proposal["instructions"])
             entry = proposal["configuration"]["Executables"]["remote-tool"]
             self.assertEqual(entry["binary"]["value"], str(program))
             self.assertEqual(entry["target"]["value"], "cluster")
