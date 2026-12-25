@@ -14,7 +14,7 @@
       "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Enable MCP": {
-      "description": "Expose the authenticated loopback MCP endpoint for external clients. Defaults to true.",
+      "description": "Expose the authenticated loopback MCP endpoint for external clients. Enabled by default on a fresh install. An existing settings file must explicitly enable it.",
       "allOf": [
         {
           "$ref": "../parameters.schema.json#/$defs/leaf"

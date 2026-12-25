@@ -368,7 +368,7 @@
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-**Description:** Expose the authenticated loopback MCP endpoint for external clients. Defaults to true.
+**Description:** Expose the authenticated loopback MCP endpoint for external clients. Enabled by default on a fresh install. An existing settings file must explicitly enable it.
 
 <blockquote>
 

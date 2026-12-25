@@ -156,7 +156,7 @@ The importer translates file dependencies and command arguments for a flat graph
 
 ## Connect to a live desktop session
 
-Open **Settings → Frontend Settings**. **Enable MCP** defaults to on. The desktop starts one Streamable HTTP endpoint at `http://127.0.0.1:38123/mcp`. Use **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same URL and Authorization header. Keep the token private. Authenticated clients can edit profiles and submit workflows with your backend permissions.
+Open **Settings → Frontend Settings**. **Enable MCP** defaults to on only when no settings file exists. If an existing file omits that field, the listener stays off until you explicitly enable it and save. The desktop starts one Streamable HTTP endpoint at `http://127.0.0.1:38123/mcp`. Use **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same URL and Authorization header. Keep the token private. Authenticated clients can edit profiles and submit workflows with your backend permissions.
 
 Coral shows a notice the first time the endpoint starts. Use the literal address `127.0.0.1` and the configured port. The listener rejects `localhost`, any other Host value and requests carrying an Origin header with HTTP 403. Use a native MCP client.
 

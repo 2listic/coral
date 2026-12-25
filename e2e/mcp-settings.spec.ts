@@ -981,9 +981,16 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
   }
 })
 
-for (const fromMenu of [true, false]) {
+for (const [fromMenu, upgrading] of [
+  [true, false],
+  [false, false],
+  [false, true],
+]) {
   const entry = fromMenu ? 'Settings menu' : 'Frontend Settings dialog'
-  test(`${entry} preserves MCP opt-out on import unless explicitly enabled`, async ({}, info) => {
+  const scenario = upgrading
+    ? 'an existing profile without Enable MCP requires opt-in'
+    : `${entry} preserves MCP opt-out on import unless explicitly enabled`
+  test(scenario, async ({}, info) => {
     const userData = info.outputPath('userdata')
     const imported = info.outputPath('import.json')
     const saved = join(userData, 'frontend.config.json')
@@ -1004,10 +1011,12 @@ for (const fromMenu of [true, false]) {
       Theme: field('light', '[Selection auto|light|dark ]'),
     }
     await mkdir(userData, { recursive: true })
-    await writeFile(
-      saved,
-      JSON.stringify({ ...profile, 'Enable MCP': field('false', '[Bool]') })
+    const original = JSON.stringify(
+      upgrading
+        ? profile
+        : { ...profile, 'Enable MCP': field('false', '[Bool]') }
     )
+    await writeFile(saved, original)
     const app = await electron.launch({
       args: [
         '-r',
@@ -1025,6 +1034,20 @@ for (const fromMenu of [true, false]) {
     try {
       const page = await app.firstWindow()
       const settings = page.locator('#frontend-settings-modal')
+      await page.getByTestId('flow-canvas').waitFor()
+      const current = await page.evaluate(() =>
+        window.electron.frontendSettings.get()
+      )
+      expect(current.configuration['Enable MCP']?.value).toBe('false')
+      expect(current.configuration['MCP port']?.value).toBe(String(port))
+      expect(
+        await page.evaluate(() => window.electron.frontendSettings.mcpStatus())
+      ).toEqual({ platform: undefined, error: undefined })
+      await expectListenerOff(port)
+      await expect(readFile(join(userData, 'mcp-token'))).rejects.toMatchObject(
+        { code: 'ENOENT' }
+      )
+      expect(await readFile(saved, 'utf8')).toBe(original)
       for (const enabled of [false, true]) {
         const theme = enabled ? 'light' : 'dark'
         await writeFile(

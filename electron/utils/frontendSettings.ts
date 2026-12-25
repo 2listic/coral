@@ -173,6 +173,7 @@ export function registerFrontendSettings(
   let startup: BackendLaunch | undefined
   let connection: BackendChoice = { kind: 'command' }
   let warning: string | undefined
+  const mcpOff = { ...defaults['Enable MCP'], value: 'false' as const }
   try {
     const supplied = migrateNotificationDurations(
       JSON.parse(readFileSync(path, 'utf8'))
@@ -186,19 +187,22 @@ export function registerFrontendSettings(
       // Discard the retired switches only on startup. Never write the file here.
       const settings = supplied as Record<string, unknown>
       for (const key of retiredMcpKeys) delete settings[key]
-      settings['Enable MCP'] = { ...defaults['Enable MCP'], value: 'false' }
+      settings['Enable MCP'] = mcpOff
       warning =
         'Ignored obsolete MCP settings. MCP is off. Review Enable MCP in Frontend Settings and save to update the file.'
     }
     startup = validate(supplied)
-    preferences = { ...defaults, ...(supplied as FrontendPreferences) }
+    // Only a missing file gets the fresh-install default. Existing profiles
+    // must explicitly enable the listener, even if they predate both switches.
+    preferences = {
+      ...defaults,
+      'Enable MCP': mcpOff,
+      ...(supplied as FrontendPreferences),
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
       // An unreadable profile may contain an explicit opt-out.
-      preferences = {
-        ...defaults,
-        'Enable MCP': { ...defaults['Enable MCP'], value: 'false' },
-      }
+      preferences = { ...defaults, 'Enable MCP': mcpOff }
       warning = `Could not load frontend.config.json: ${error instanceof Error ? error.message : String(error)}`
     }
     try {

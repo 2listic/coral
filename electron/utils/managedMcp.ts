@@ -15,7 +15,7 @@ type ManagedMcp = {
 }
 
 export function desktopMcpSettings(preferences: FrontendPreferences) {
-  const enabled = preferences['Enable MCP']?.value !== 'false'
+  const enabled = preferences['Enable MCP']?.value === 'true'
   const portValue = preferences['MCP port']?.value ?? '38123'
   const port = Number(portValue)
   if (

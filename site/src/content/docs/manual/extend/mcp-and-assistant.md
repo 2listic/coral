@@ -26,8 +26,9 @@ private socket path and pass that path to `--desktop-socket`.
 
 ## Desktop settings
 
-1. In **Settings → Frontend Settings**, check **Enable MCP**. A fresh
-   profile enables it by default. Coral remembers a saved opt-out.
+1. In **Settings → Frontend Settings**, check **Enable MCP**. Coral enables
+   MCP by default when there is no settings file. If an existing file omits
+   **Enable MCP**, the listener stays off until you enable it and save.
 2. Check **MCP port** (38123 by default) and save. Use a free port if needed.
    Workflow and backend configuration tools share the authenticated endpoint
    at `http://127.0.0.1:38123/mcp`.

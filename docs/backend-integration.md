@@ -30,7 +30,7 @@ acme/
 
 ### Expose backend features to MCP
 
-Coral starts one desktop MCP endpoint by default. The editor and MCP use the same selected backend. A launcher that implements the workflow protocol needs no MCP server or descriptor. The backend decides which operations to publish in `describe` for the current connection and profile.
+Coral starts one desktop MCP endpoint by default on a fresh install. An existing settings file must explicitly enable MCP. The editor and MCP use the same selected backend. A launcher that implements the workflow protocol needs no MCP server or descriptor. The backend decides which operations to publish in `describe` for the current connection and profile.
 
 - Advertise `discover_nodes` and `inspect_discovered_nodes` to let a client request candidates and review a complete settings draft. The backend decides how and where to look for candidates.
 - Advertise `configure_validation` in `features` if `configure` accepts `validate_only: true` without writing settings.
