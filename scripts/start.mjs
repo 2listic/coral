@@ -82,6 +82,9 @@ export function prepareLaunch(
       env.CORAL_DEFAULT_SETTINGS_PRESET ??
       join(application, 'docker', 'presets', 'dev-stack.json'),
   }
+  // A named backend must not inherit another backend's settings file.
+  // Empty strings also mask the legacy DEALIIX_* fallbacks in launchSetting.
+  if (backend !== undefined) next.CORAL_CONFIGURATION = ''
   if (backend === 'mock') {
     next.CORAL_BACKEND_COMMAND = JSON.stringify([
       node,
@@ -96,9 +99,7 @@ export function prepareLaunch(
       join(application, 'backend', 'orchestrator'),
     ])
   } else if (backend === 'none') {
-    // Empty values also prevent fallback to the legacy DEALIIX_* variables.
     next.CORAL_BACKEND_COMMAND = ''
-    next.CORAL_CONFIGURATION = ''
   }
   if (values.configuration !== undefined) {
     if (!(next.CORAL_BACKEND_COMMAND ?? next.DEALIIX_BACKEND_COMMAND))
@@ -116,7 +117,13 @@ export function prepareLaunch(
   const builds = [
     `Electron build: ${checkFile(main, missing).mtime.toISOString()}`,
   ]
-  if (!(next.CORAL_DEV_SERVER_URL ?? next.DEALIIX_DEV_SERVER_URL))
+  // Match createWindow in electron/main.ts, which falls back to dist otherwise.
+  const developmentUrl =
+    next.CORAL_DEV_SERVER_URL ?? next.DEALIIX_DEV_SERVER_URL
+  if (
+    !developmentUrl ||
+    !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(developmentUrl)
+  )
     builds.push(
       `Renderer build: ${checkFile(renderer, missing).mtime.toISOString()}`
     )

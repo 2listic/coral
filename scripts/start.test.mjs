@@ -93,6 +93,26 @@ it('uses the selected Python interpreter without shell quoting', () => {
   ])
 })
 
+it.each(['mock', 'python'])(
+  'isolates the %s configuration unless supplied explicitly',
+  (backend) => {
+    const env = {
+      CORAL_CONFIGURATION: '/other-backend.json',
+      DEALIIX_CONFIGURATION: '/legacy.json',
+    }
+    const options = { env, python: () => join(app, 'python') }
+    const args = ['--backend', backend]
+    expect(launch(args, options).env.CORAL_CONFIGURATION).toBe('')
+    expect(
+      launch([...args, '--configuration', config], options).env
+        .CORAL_CONFIGURATION
+    ).toBe(config)
+    expect(launch([], options).env.CORAL_CONFIGURATION).toBe(
+      env.CORAL_CONFIGURATION
+    )
+  }
+)
+
 it('disables the inherited backend and config for offline launches', () => {
   const plan = launch(['--backend', 'none', '--debug'], {
     env: {
@@ -121,8 +141,18 @@ it('reports missing artifacts and invalid options without launching Electron', (
   rmSync(renderer)
   expect(() => launch([])).toThrow('npm run build')
   expect(launch(['--help']).help).toContain('--backend mock|python|none')
-  expect(
-    launch([], { env: { CORAL_DEV_SERVER_URL: 'http://localhost:5173' } })
-      .builds
-  ).toHaveLength(1)
+})
+
+it('only skips the renderer for a development URL accepted by Electron', () => {
+  rmSync(renderer)
+  for (const key of ['CORAL_DEV_SERVER_URL', 'DEALIIX_DEV_SERVER_URL']) {
+    const builds = (url) => launch([], { env: { [key]: url } }).builds
+    expect(builds('http://127.0.0.1:5173')).toHaveLength(1)
+    for (const url of [
+      'http://localhost:5173',
+      'http://127.0.0.1:5173/',
+      'https://example.org',
+    ])
+      expect(() => builds(url)).toThrow('npm run build')
+  }
 })

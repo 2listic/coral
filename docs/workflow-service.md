@@ -13,7 +13,9 @@ npm start -- --backend none
 ```
 
 With `--backend`, the launcher uses a temporary desktop profile and removes it
-when Electron exits. Your saved desktop settings are not changed. The Python
+when Electron exits. Your saved desktop settings are unchanged. A named backend
+ignores inherited `CORAL_CONFIGURATION` and `DEALIIX_CONFIGURATION` values.
+Pass `--configuration` to select a file for the mock or Python backend. The Python
 launcher uses `python3` by default (`python` on Windows); see the
 [profile guide](../backend/README.md) to prepare its dependencies and settings.
 Paths passed explicitly are relative to the starting directory. An explicitly
