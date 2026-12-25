@@ -36,3 +36,28 @@ it('downloads a remote artifact by revision and keeps the previous file on failu
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+it('leaves the selected destination untouched when the listed revision changes before reading', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dealiix-download-'))
+  const target = join(directory, 'result.vtk')
+  try {
+    await writeFile(target, 'previous')
+    await expect(
+      downloadArtifact(
+        target,
+        async (offset, revision) => {
+          expect(offset).toBe(0)
+          expect(revision).toBe('listed')
+          throw new Error(
+            'Artifact is missing or differs from the recorded result'
+          )
+        },
+        'listed'
+      )
+    ).rejects.toThrow('differs from the recorded result')
+    expect(await readFile(target, 'utf8')).toBe('previous')
+    expect(await readdir(directory)).toEqual(['result.vtk'])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

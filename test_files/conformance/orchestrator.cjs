@@ -1,4 +1,4 @@
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { leaf } = require('./capabilities.cjs')
@@ -123,6 +123,14 @@ function orchestrator(t, profileName, target) {
     },
     editDraft(configuration) {
       configuration.runs_directory.value = join(home, 'another-directory')
+    },
+    replaceRecordedArtifact({ run_id, name, producer }) {
+      const state = JSON.parse(
+        readFileSync(join(runs, run_id, producer, 'state.json'), 'utf8')
+      )
+      const path = join(state.directory, name)
+      readFileSync(path) // Replace an existing output, not create a new one.
+      writeFileSync(path, 'replacement')
     },
     exchange: subprocess(
       process.env.PYTHON || 'python3',

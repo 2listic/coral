@@ -1,8 +1,11 @@
+const assert = require('node:assert/strict')
 const { test } = require('node:test')
+const { join } = require('node:path')
 const { fixture, read, write } = require('../protocol-mock/client.cjs')
-const { leaf } = require('./capabilities.cjs')
+const { historicalArtifactScenario, leaf } = require('./capabilities.cjs')
 const { registerConformance } = require('./scenarios.cjs')
-registerConformance(test, 'Node mock', (t, profileName) => {
+
+function mock(t, profileName) {
   const client = fixture(t)
   if (profileName === 'full') {
     const profile = read(client.profile)
@@ -33,6 +36,18 @@ registerConformance(test, 'Node mock', (t, profileName) => {
       'resume',
       'cancel',
     ],
+    replaceRecordedArtifact({ run_id, name, producer }) {
+      const path = join(client.profile + '.runs', run_id + '.json')
+      const run = read(path)
+      const file = run.plan.files[producer].find(
+        (id) => run.plan.effective[id].path.value === name
+      )
+      assert.ok(file, 'Expected a declared output in the mock fixture')
+      run.plan.contents = { ...run.plan.contents, [file]: 'replacement' }
+      write(path, run)
+    },
     exchange: client.exchange,
   }
-})
+}
+
+registerConformance(test, 'Node mock', mock, historicalArtifactScenario)
