@@ -24,6 +24,7 @@ hero:
 ---
 
 import { Image } from 'astro:assets'
+import Challenges from '../../components/Challenges.astro'
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 import euFundedLight from '../../assets/eu-funded-light.png'
 import euFundedDark from '../../assets/eu-funded-dark.png'
@@ -32,11 +33,7 @@ import eurohpcDark from '../../assets/eurohpc-ju-dark.png'
 import dealiiXLight from '../../assets/dealii-x-light.png'
 import dealiiXDark from '../../assets/dealii-x-dark.png'
 
-## Build a workflow around your code
-
-1. **Connect your steps.** Bring C++ functions, Python operations, and command-line executables into one graph.
-2. **Choose where to run.** Use a local execution target or connect to a remote host through your backend.
-3. **Give your team a dashboard.** Expose the inputs they need and let them inspect charts, images, and files from each run.
+<Challenges />
 
 ## Explore the documentation
 
@@ -49,18 +46,13 @@ import dealiiXDark from '../../assets/dealii-x-dark.png'
   </CardGrid>
 </div>
 
+[See all components](components/) · [About Coral](about/)
+
 ## Coral user manual
 
 [Read the manual](manual/) or [download the PDF editions](manual/downloads/).
 Each edition includes the workflow guides for its audience and a separate
 volume covers the Coral execution backend.
-
-## See what you can build
-
-- [Thermal inspection dashboard](manual/backend/thermal-dashboard/) · Process a measurement file through four stages and present a chart and heat map with adjustable detection thresholds.
-- [Finite-element simulation](platform/guides/tutorial-stack/) · Run an ImmersX and deal.II case through Slurm and inspect its output in Coral Visualizer.
-
-[See all components](components/) · [About Coral](about/)
 
 ## Acknowledgments
 

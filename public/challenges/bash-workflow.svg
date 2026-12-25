@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 400" aria-labelledby="t d">
+  <title id="t">From a Bash variable to three connections</title>
+  <desc id="d">Prepare writes delta.csv. Profile, Segment and Render read it. Segment also sends zones.csv to Render.</desc>
+  <defs>
+    <marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="#435780"/></marker>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r="1" fill="#d2dbe9"/></pattern>
+  </defs>
+  <rect width="660" height="400" fill="url(#grid)"/>
+  <rect x="22" y="21" width="616" height="107" rx="13" fill="#122037"/>
+  <g font-family="monospace" font-size="19" fill="#fff">
+    <text x="44" y="51">rise=<tspan fill="#ffb28f">delta.csv</tspan></text>
+    <text x="44" y="80" font-size="15">python "$tools/process.py" prepare "$scan" <tspan fill="#ffb28f">"$rise"</tspan></text>
+    <text x="44" y="107" font-size="15">python "$tools/process.py" profile <tspan fill="#ffb28f">"$rise"</tspan> profile.csv</text>
+  </g>
+  <g fill="none" stroke="#435780" stroke-width="2.7" marker-end="url(#tip)">
+    <path d="M147 261H185"/><path d="M320 261H382"/>
+    <path d="M320 261C355 261 337 182 382 182"/>
+    <path d="M320 261C355 261 337 344 502 344"/>
+    <path d="M520 261H566V318"/>
+  </g>
+  <g fill="white" stroke="#93a8cb" stroke-width="1.5">
+    <rect x="22" y="235" width="125" height="52" rx="10"/>
+    <rect x="185" y="235" width="135" height="52" rx="10" fill="#ffdfcf" stroke="#d35239"/>
+    <rect x="382" y="156" width="138" height="52" rx="10"/>
+    <rect x="382" y="235" width="138" height="52" rx="10"/>
+    <rect x="502" y="318" width="136" height="52" rx="10"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-weight="650" font-size="22" text-anchor="middle" fill="#172642">
+    <text x="84" y="269">Prepare</text><text x="451" y="190">Profile</text>
+    <text x="451" y="269">Segment</text><text x="570" y="352">Render</text>
+    <text x="252" y="268" font-family="monospace" font-size="20" fill="#902f18">delta.csv</text>
+    <text x="578" y="246" font-family="monospace" font-size="17" font-weight="400">zones.csv</text>
+  </g>
+</svg>
