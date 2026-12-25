@@ -11,11 +11,8 @@ import {
   actionCatalogUri,
 } from '../../protocol/actionCatalog.ts'
 import { describeDesktopActions } from '../../src/lib/stores/desktopActionCatalog.ts'
-import { createAdministrationServer } from './src/administrationServer.ts'
 import { Backend, executionSchemaUrl } from './src/backend.ts'
 import type { JsonObject } from './src/backend.ts'
-import { findCompanion } from './src/companion.ts'
-import { registerOrchestratorBash } from './src/orchestratorBash.ts'
 import { createWorkflowServer } from './src/workflowServer.ts'
 
 const cwd = process.cwd()
@@ -121,13 +118,13 @@ try {
   let dashboard: Parameters<typeof describeDesktopActions>[0]['dashboard'] = {
     shown: false,
   }
-  const desktop = async ({ action, endpoint }: JsonObject) => {
+  const desktop = async ({ action }: JsonObject) => {
     if (action !== 'action_catalog')
       throw new Error('Unexpected request in the documentation fixture')
     return describeDesktopActions({
-      endpoint: endpoint === 'assistant' ? endpoint : undefined,
       operations,
       configurable: true,
+      canConfigure: true,
       dashboard,
       canSave: !dashboard?.editing,
       canNavigate: !dashboard?.shown,
@@ -139,14 +136,8 @@ try {
   }
   const desktopView = await useServer(
     createWorkflowServer(registryMock, desktop),
-    async (client) => ({
-      catalog: await readCatalog(client),
-      tools: await listTools(client),
-    })
-  )
-  const assistant = await useServer(
-    createWorkflowServer(registryMock, desktop, async () => ({})),
     async (client) => {
+      const catalog = await readCatalog(client)
       dashboard = {
         shown: true,
         revision: 'page',
@@ -170,6 +161,7 @@ try {
       }
       return {
         tools: await listTools(client),
+        catalog,
         page,
         editor: await readCatalog(client),
       }
@@ -178,8 +170,8 @@ try {
   const requirements = new Map<string, Set<string>>()
   for (const snapshot of [
     desktopView.catalog,
-    assistant.page,
-    assistant.editor,
+    desktopView.page,
+    desktopView.editor,
   ]) {
     for (const { tool, prerequisites } of snapshot.actions) {
       for (const { argument, from, when } of prerequisites) {
@@ -196,26 +188,11 @@ try {
       }
     }
   }
-  const companion = await findCompanion({
-    command: [join(cwd, 'backend/orchestrator')],
-  })
-  const admin = await useServer(
-    createAdministrationServer(
-      registryMock,
-      undefined,
-      undefined,
-      undefined,
-      companion?.kind === 'configuration-admin' && companion.bash
-        ? registerOrchestratorBash
-        : undefined
-    ),
-    listTools
-  )
-  const variants = [registry.tools, desktopView.tools, assistant.tools, admin]
+  const variants = [registry.tools, desktopView.tools]
   const tools = [...new Set(variants.flat().map(({ name }) => name))].sort()
-  const assistantToolNames = new Set(assistant.tools.map(({ name }) => name))
+  const desktopToolNames = new Set(desktopView.tools.map(({ name }) => name))
   for (const name of toolEffects.keys()) {
-    if (!assistantToolNames.has(name))
+    if (!desktopToolNames.has(name))
       throw new Error(`The Pi allowlist contains an unregistered tool: ${name}`)
   }
 
@@ -248,7 +225,7 @@ try {
     '',
     '## Registered MCP tools',
     '',
-    'Endpoint codes come from `tools/list`. **S** is Standalone, **D** is Desktop, **A** is the in-process Assistant endpoint, and **B** is the Python orchestrator administration companion. Bash import and export are available when its manifest enables them. The Pi column shows the effect assigned by Coral for the integrated chat. An em dash means the tool is outside the chat’s allowlist. Pi additionally uses its internal `propose_workflow` action. It validates staged edits and offers them for approval.',
+    'Endpoint codes come from `tools/list`. **S** is standalone and **D** is desktop. Both support backend configuration. Check `describe_service` for operations and source languages on the selected backend. Pi uses the desktop server in process. The Pi column shows the effect assigned by Coral for the integrated chat. An em dash means the tool is outside the chat’s allowlist. Pi additionally uses its internal `propose_workflow` action. It validates staged edits and offers them for approval.',
     '',
     row(['Tool', 'Description', 'Modes', 'Pi']),
     row(['---', '---', '---', '---']),
@@ -259,7 +236,7 @@ try {
       return row([
         code(name),
         registrations.find((entry) => entry?.description)?.description ?? '—',
-        ['S', 'D', 'A', 'B'].filter((_, i) => registrations[i]).join(' '),
+        ['S', 'D'].filter((_, i) => registrations[i]).join(' '),
         toolEffects.get(name) ?? '—',
       ])
     }),

@@ -5,7 +5,13 @@
   import InfoIcon from './icons/InfoIcon.svelte'
   import SuccessIcon from './icons/SuccessIcon.svelte'
 
-  let { type = 'error', dismissible = true, dismiss, message, timeout } = $props()
+  let {
+    type = 'error',
+    dismissible = true,
+    dismiss,
+    message,
+    timeout,
+  } = $props()
   const fadeDuration = $derived(
     timeout > 0 ? Math.min(400, Math.floor(timeout / 4)) : 400
   )
@@ -27,7 +33,11 @@
   </div>
 
   {#if dismissible}
-    <button class="close" onclick={() => dismiss()}>
+    <button
+      class="close"
+      aria-label="Dismiss notification"
+      onclick={() => dismiss()}
+    >
       <CloseIcon width="0.8em" />
     </button>
   {/if}
@@ -35,6 +45,7 @@
 
 <style>
   article {
+    pointer-events: auto;
     color: white;
     padding: 0.75rem 1.5rem;
     border-radius: 0.2rem;
@@ -59,9 +70,12 @@
     background: DarkOrange;
   }
   .info {
-    background: SkyBlue;
+    /* Keep the editor usable during the first-start notice. */
+    pointer-events: none;
+    background: #24577d;
   }
   button {
+    pointer-events: auto;
     color: white;
     background: transparent;
     border: 0 none;

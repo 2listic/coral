@@ -68,7 +68,7 @@ const grid = z.object({
 })
 const index = z.number().int().min(0).optional()
 const template = z.enum(['blank', 'execution_left', 'execution_top'])
-const schemaUri = 'dealiix://workflow/dashboard-v1.schema.json'
+const schemaUri = 'coral://workflow/dashboard-v1.schema.json'
 const pure = { readOnlyHint: true, openWorldHint: false }
 
 function dashboard(value: unknown): DashboardDocument {

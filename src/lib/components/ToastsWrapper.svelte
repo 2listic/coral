@@ -22,6 +22,8 @@
 
 <style>
   section {
+    /* Empty space around a notification must remain a canvas drop target. */
+    pointer-events: none;
     position: fixed;
     top: 0;
     left: 30%;

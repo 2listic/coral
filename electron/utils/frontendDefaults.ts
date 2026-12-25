@@ -26,30 +26,18 @@ export function frontendDefaults({
       configurationFile ?? '',
       'Optional absolute file path. Used if the backend advertises configuration-file support.'
     ),
-    'Enable MCP servers': {
-      ...leaf(
-        'false',
-        'Allow local MCP clients to edit and run workflows through the desktop.',
-        '[Bool]'
-      ),
-      value: 'false',
-    },
-    'Start backend MCP automatically': {
+    'Enable MCP': {
       ...leaf(
         'true',
-        "Start the selected backend's MCP server when its descriptor or command is available.",
+        'Allow authenticated local MCP clients to edit settings and workflows and run them with your permissions.',
         '[Bool]'
       ),
       value: 'true',
     },
     'MCP port': leaf(
       '38123',
-      'Local port shared by the Platform and backend MCP endpoints.',
+      'Local port for the Coral MCP server.',
       '[Integer range 1...65535 (inclusive)]'
-    ),
-    'Backend MCP command': leaf(
-      '',
-      'Optional JSON array of executable and arguments. Blank discovers a server from the selected backend.'
     ),
     'Workflow directory': leaf(
       '',

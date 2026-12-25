@@ -156,7 +156,7 @@
             }
           },
           "version": 1,
-          "author": "dealiix-platform",
+          "author": "Coral",
           "date_time_utc": "2026-03-09T10:52:00.120Z"
         },
         "config": {
@@ -599,7 +599,7 @@
             }
           },
           "version": 1,
-          "author": "dealiix-platform",
+          "author": "Coral",
           "date_time_utc": "2026-04-27T09:17:09.753Z"
         },
         "config": {
@@ -624,6 +624,6 @@
     ]
   },
   "version": 1,
-  "author": "dealiix-platform",
+  "author": "Coral",
   "date_time_utc": "2026-07-15T09:50:43.243Z"
 }

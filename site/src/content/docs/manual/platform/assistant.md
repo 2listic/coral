@@ -18,7 +18,7 @@ Configure credentials through Pi. The workflow context used by the assistant
 is sent to the configured model provider. Use a synthetic graph to try the
 feature and keep confidential data out of prompts and test graphs.
 
-The chat uses Coral’s in-process MCP connection. **Enable MCP servers**
+The chat uses Coral’s in-process MCP connection. **Enable MCP**
 controls the external client connection. Open chat in the Nodes panel.
 To provide it in a dashboard, add **AI Assistant** in the dashboard editor
 and save. That widget shares the desktop chat session.

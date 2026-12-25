@@ -1,5 +1,7 @@
 # Coral
 
+<img src="public/coral-orange.svg" alt="Coral logo" width="160">
+
 [Read the documentation](https://2listic.github.io/coral/) for installation, execution guides, the workflow contract, and the CORAL components.
 
 A workflow editor builds a graph from the root backend’s registry. The registry
@@ -87,10 +89,7 @@ It includes JSON Schemas and examples for backend authors.
 
 See the [desktop workflow service guide](docs/workflow-service.md) for backend selection, workflow files, configuration ports, and run controls.
 
-Check **Enable MCP servers** in **Frontend Settings** and save to start the
-Platform MCP and discover the selected backend’s MCP. Use **Copy Codex
-configuration** to connect a local client. The desktop restores the servers
-when it starts. [MCP settings and backend discovery](tools/workflow-mcp/README.md#connect-to-a-live-desktop-session)
+The desktop starts one authenticated MCP endpoint by default. In **Frontend Settings**, use **Copy Codex configuration** to connect a client or clear **Enable MCP** to stop the listener. The server reads the selected backend's capabilities automatically. [MCP settings and backend discovery](tools/workflow-mcp/README.md#connect-to-a-live-desktop-session)
 
 ## Linting and Formatting
 
@@ -259,13 +258,13 @@ npm run make:deb    # package into a .deb distributable
 Double-click the `.deb` file to open it in the App Center, or install from the terminal:
 
 ```bash
-sudo dpkg -i out/make/deb/x64/dealiix-platform_<version>_amd64.deb
+sudo dpkg -i out/make/deb/x64/coral_*_amd64.deb
 ```
 
 #### Uninstall
 
 ```bash
-sudo apt remove dealiix-platform
+sudo apt remove coral
 ```
 
 ### MacOS
@@ -280,6 +279,11 @@ Run `npm run make:exe` on Windows. The Squirrel installer is the setup executabl
 # CI/CD
 
 ### GitHub Actions
+
+The [desktop container workflow](.github/workflows/docker-publish.yml) publishes
+`ghcr.io/2listic/coral:main` for Linux amd64 and arm64. It runs the Electron
+app through noVNC on port 6080. Mount desktop preferences at `/var/lib/coral`.
+The C++ runtime has its own image at `ghcr.io/2listic/coral-cpp:main`.
 
 The GitHub Actions workflows are defined in the [.github/workflows](.github/workflows) directory:
 

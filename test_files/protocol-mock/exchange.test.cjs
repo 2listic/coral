@@ -483,16 +483,15 @@ test('validates a portable profile and exercises optional configure and stale re
     Greeting: leaf('salve'),
   }
   const stale = revision(first)
-  client.rejection(
-    'configure',
-    {
-      configuration,
-      configuration_digest: stale.configuration_digest,
-      validate_only: true,
-    },
-    'unsupported_operation'
-  )
-  assert.equal(read(client.profile).configuration.Greeting.value, 'hello')
+  const draft = {configuration, configuration_digest: stale.configuration_digest, validate_only: true}
+  const before = require('node:fs').readFileSync(client.profile)
+  assert.deepEqual(client.result('configure',draft),{valid:true,problems:[]})
+  const checked = client.result('configure',{...draft,configuration:invalid})
+  assert.equal(checked.valid,false)
+  assert.deepEqual(checked.problems[0].path,['Archive'])
+  client.rejection('configure',{...draft,configuration_digest:'sha256:'+'0'.repeat(64)},'stale_configuration')
+  assert.deepEqual(require('node:fs').readFileSync(client.profile),before)
+  assert.deepEqual(client.result('describe'),first)
   const updated = client.result('configure', {
     configuration,
     configuration_digest: stale.configuration_digest,
@@ -1548,4 +1547,52 @@ test('empty instance port lists have the same meaning as omitted directions', (t
     { network: document, ...revision(registry) },
     'incompatible_port'
   )
+})
+
+test('discover a function and explicitly apply the draft before it enters the registry', (t) => {
+  const client = fixture(t)
+  const before = client.result('describe')
+  const {configuration_digest} = before.__backend
+  const {scope,candidates} = client.result('discover_nodes',{configuration_digest,query:'gain'})
+  assert.equal(candidates.length,1)
+  const selection = {scope, configuration_digest,candidate_ids:[candidates[0].id]}
+  const {configuration} = client.result('inspect_discovered_nodes',selection)
+  assert.deepEqual(client.result('describe'),before)
+  assert.equal(before['mock::Gain'],undefined)
+  const after = client.result('configure',{configuration_digest,configuration})
+  assert.equal(after['mock::Gain'].type,'mock::Gain')
+  client.rejection('inspect_discovered_nodes',selection,'stale_configuration')
+})
+
+test('discovery leaves a user-defined Functions leaf intact', (t) => {
+  const client = fixture(t)
+  const original = read(client.profile)
+  original.configuration.Functions = leaf('custom')
+  write(client.profile, original)
+  const { configuration_digest } = client.result('describe').__backend
+  const { scope, candidates } = client.result('discover_nodes', { configuration_digest })
+  assert.deepEqual(candidates, [])
+  client.rejection(
+    'inspect_discovered_nodes',
+    { scope, configuration_digest, candidate_ids: ['f17'] },
+    'stale_candidate'
+  )
+  assert.deepEqual(read(client.profile), original)
+})
+
+test('imports mock instructions without Bash or profile changes', (t) => {
+  const client = fixture(t)
+  const before = read(client.profile)
+  const rev = revision(client.result('describe'))
+  const source = {
+    configuration_digest: rev.configuration_digest,
+    source: 'value 7\nvalue @0',
+    arguments: ['42'],
+  }
+  const { document } = client.result('import_workflow_source', source)
+  assert.equal(document.workflow.nodes[1].value, 42)
+  assert.equal(client.result('validate', { ...rev, network: document }).valid, true)
+  client.rejection('import_workflow_source', { ...source, language: 'bash' }, 'unsupported_language')
+  client.rejection('import_workflow_source', { ...source, source: 'echo 1' }, 'unsupported_source')
+  assert.deepEqual(read(client.profile), before)
 })

@@ -4,24 +4,42 @@ The workflow MCP exposes Coral’s editor and execution operations through the s
 
 ## Design
 
-The Platform MCP uses the same canonical workflow document and [codec](../../protocol/workflow.mjs) as the graphical editor. It discovers node descriptions, ports and parameters through `describe` and uses only the [execution-service v1 contract](../../schemas/workflow-contract-v1.md) to work with the selected service.
+Coral MCP uses the same canonical workflow document and [codec](../../protocol/workflow.mjs) as the graphical editor. It discovers node descriptions, ports and parameters through `describe` and uses only the [execution-service v1 contract](../../schemas/workflow-contract-v1.md) to work with the selected service.
+
+The arrows show who initiates each request. The desktop and standalone paths are alternative ways to use the same server implementation.
+
+<!-- diagram: How desktop and standalone MCP clients reach the editor and backend -->
+```mermaid
+flowchart LR
+  Client[MCP client] -->|Desktop HTTP /mcp| MCP[Coral MCP]
+  Client -->|Standalone stdio| MCP
+  Assistant[Pi assistant] -->|In process, restricted tools| MCP
+  MCP -->|Desktop session or explicit socket| FE[Editor and active workflow]
+  FE -->|v1 exchange| BE[Selected backend]
+  MCP -->|Standalone process or HTTP exchange| BE
+  BE -->|Backend configuration| Nodes[Hosts, functions and plugins]
+```
+
+The editor can use the backend with the listener disabled. A standalone client can work directly with the backend while the editor is closed. Live canvas, dashboard and save actions need the editor session. The backend implements v1 and has no MCP startup step.
 
 Read `coral://actions/v1` for current availability and prerequisite sources on the connected Coral endpoint. Refresh it after switching backends or editor views. Use `tools/list` for argument schemas and call the named tool. If the entry lists `operations`, select one of those values.
 
-| Task                                                 | Tools                                                                                                |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Discover capabilities, nodes and parameter resources | `describe_service`, `search_nodes`, `describe_node`, `read_node_parameters`                          |
-| Build and position the graph                         | `add_workflow_node`, `move_workflow_node`, `connect_workflow_ports`, `disconnect_workflow_ports`     |
-| Manage nested graphs                                 | `add_workflow_group`, `set_group_ports`, and the editing tools' optional `path` of ancestor node IDs |
-| Preflight and run                                    | `validate_workflow`, `submit_workflow`, `inspect_workflow_run`, `control_workflow_run`               |
-| Apply a live edit                                    | `get_active_workflow`, `apply_active_workflow`                                                       |
-| Find and open a saved workflow                       | `search_saved_workflows`, `open_saved_workflow`                                                      |
+| Task                                                 | Tools                                                                                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Discover capabilities, nodes and parameter resources | `describe_service`, `search_nodes`, `describe_node`, `read_node_parameters`                                                     |
+| Find candidates and prepare a draft                  | `discover_nodes`, `inspect_discovered_nodes`                                                                                    |
+| Review and apply a profile                           | `describe_backend_configuration`, `preview_backend_configuration`, `check_backend_configuration`, `apply_backend_configuration` |
+| Build and position the graph                         | `add_workflow_node`, `move_workflow_node`, `connect_workflow_ports`, `disconnect_workflow_ports`                                |
+| Manage nested graphs                                 | `add_workflow_group`, `set_group_ports`, and the editing tools' optional `path` of ancestor node IDs                            |
+| Preflight and run                                    | `validate_workflow`, `submit_workflow`, `inspect_workflow_run`, `control_workflow_run`                                          |
+| Apply a live edit                                    | `get_active_workflow`, `apply_active_workflow`                                                                                  |
+| Find and open a saved workflow                       | `search_saved_workflows`, `open_saved_workflow`                                                                                 |
 
 The client holds the workflow JSON between calls and can save the returned document directly. Adding a delegated stage starts with an empty child graph. Populate it using the child registry and a workflow `path` that identifies the stage instance. Validation and submission pass both digests from discovery. Supply a stable `request_key` to submit and reuse it when retrying the same request. Run controls depend on the operations advertised by the selected service.
 
 ## Connect a standalone client
 
-Use Node.js 22.18 or newer. Build the shared MCP entry points at the repository root and supply the command that launches any v1 service. This example uses the JavaScript mock. Run `npm ci` at the repository root. The standalone server, desktop bundle and mock share the root manifest and lockfile. The package under `tools/workflow-mcp` only provides the commands below.
+Use Node.js 22.18 or newer. Build the MCP server at the repository root and supply the command that launches any v1 service. This example uses the JavaScript mock. Run `npm ci` at the repository root. The standalone server, desktop bundle and mock share the root manifest and lockfile. The package under `tools/workflow-mcp` only provides the commands below.
 
 ```sh
 npm ci
@@ -38,13 +56,31 @@ For an HTTP execution service, use `--backend-url URL` and supply the token thro
 
 Both protocol failures and tool failures set the MCP `isError` flag. The structured response retains the backend diagnostic, including the partial-execution offer when present.
 
-## Translate between Bash and a workflow
+## Import workflow source
 
-The Python orchestrator’s **backend MCP** provides `import_workflow_bash` and `export_run_bash`. Its `backend/orchestrator.mcp.json` descriptor enables these tools on the desktop companion and on `orchestrator-admin.mjs` when you supply the absolute path to the orchestrator. Use the Platform MCP to edit, validate and submit the workflow.
+Read `describe_service` for `import_workflow_source` in `operations` and language IDs such as `source_language:python` in `features`. Send the original text to that tool. MCP forwards the request with the current configuration digest. Only the backend translates source, chooses how to resolve functions and programs, and decides which diagnostics to return. A remote backend receives the source text. Select a backend you trust before sending it code.
+
+For example, with the [Python math profile](../../backend/README.md#run-a-coral-python-workflow), call `import_workflow_source` with these arguments.
+
+```json
+{
+  "language": "python",
+  "source": "import math\na = math.sqrt(36)\nb = multiply(a, 7)\nprint_number(b)",
+  "options": { "target": "orchestrator::PythonMath" }
+}
+```
+
+The draft contains a delegated stage with five nodes. Two integer literals feed the registered square root and multiplication functions, and the product feeds `print_number`. Inspect the returned `document` and pass it to `validate_workflow`. Only a separate submission runs the graph. The expected output is `Print: 42.0`.
+
+Each backend defines its languages and translation limits. The mock translates `value 42` with `language: "mock"`. A backend could accept a C++ function through the same operation. The bundled translators do not implement C++ parsing. If the operation is unavailable, the client reports that and leaves the graph untouched.
+
+## Bash on the Python orchestrator
+
+The orchestrator uses Bash as its default source language. Use `language: "bash"` explicitly for portability. The backend accepts registered file pipelines or proposes settings for local and SSH commands. Bash export remains a separate operation for successful runs.
 
 ### Export commands from a successful run
 
-On the backend companion, check `tools/list` for `export_run_bash` and
+Check `tools/list` for `export_run_bash` and
 `describe_service` for the matching operation. Pass the original run ID as
 the only argument. Replace this example with an ID from the same profile.
 
@@ -59,27 +95,28 @@ inputs. Review it before sharing or running it. Export starts no jobs.
 
 Only successful recorded runs can be exported. A draft graph has no
 recording. To repeat a job with fresh scalar results and backend checks,
-use the Platform tool `control_workflow_run` with `operation` set to
+use the tool `control_workflow_run` with `operation` set to
 `replay` when available.
 
 ### Draft a graph and a profile from SSH commands
 
-For commands that have no registered node yet, call `import_workflow_bash` with these arguments.
+For commands that have no registered node yet, call `import_workflow_source` with these arguments.
 
 ```json
 {
-  "mode": "propose",
-  "script": "count=\"$1\"\nssh hostname \"cd /work && /path/to/executable --option arg1 arg2 --option $count\"",
+  "language": "bash",
+  "options": { "mode": "propose" },
+  "source": "count=\"$1\"\nssh hostname \"cd /work && /path/to/executable --option arg1 arg2 --option $count\"",
   "arguments": ["3"]
 }
 ```
 
 The result contains a workflow `document` and two proposed profile additions in `edits`. The host `hostname` supplies the working directory `/work`. The node `executable` keeps both `--option` flags in its command template. Its settings `arg2`, `arg3` and `arg5` hold `arg1`, `arg2` and `3`. The draft leaves the profile and canvas untouched.
 
-- Use one command per line and absolute program paths. Write `ssh [user@]host 'cd /work && /path/to/program args'` without SSH options. Supply an absolute `remote_home` for relative or omitted remote directories and `local_workdir` for local commands.
+- Use one command per line and absolute program paths. Write `ssh [user@]host 'cd /work && /path/to/program args'` without SSH options. Supply an absolute `options.remote_home` for relative or omitted remote directories and `options.local_workdir` for local commands.
 - The importer links successive commands through `Completed` and `After`. A failure stops the sequence. Review file dependencies, transfers and published outputs separately. The importer treats arguments as text. It never evaluates shell expressions or reads environment variables.
 - The backend normally starts each stage in its run directory. The proposed profile uses `/usr/bin/env -C` to start the program in the requested work directory. Check support for `-C` and write access to `.coral-runs` there. Review paths and arguments before running. Programs can modify existing files.
-- Review up to 100 additions against the selected profile. Reuse matching entries and resolve name conflicts before saving. Discovery of an active profile can contact hosts and run plugin registration. Use `describe_service` for the current digest, then pass `edits`, `configuration_digest` and any desktop `configuration_revision` to `preview_backend_configuration`. Apply the reviewed configuration with `apply_backend_configuration` only when ready. Validate the document against that profile before submission.
+- The backend chooses unused names for up to 100 additions and checks the combined configuration without saving it. Review the proposed names and paths. If the profile changed, import again with the current profile. Discovery of an active profile can contact hosts and run plugin registration. Pass the returned `edits` and `configuration_digest` to `preview_backend_configuration`, along with any `configuration_revision` from the original desktop configuration read. Apply the reviewed configuration with `apply_backend_configuration` only when ready. Validate the document against that profile before submission.
 
 ### Translate registered local file pipelines
 
@@ -103,7 +140,7 @@ sort -o 'sorted list.txt' "Ada's notes.txt"
 cp 'sorted list.txt' result.txt
 ```
 
-1. Call `import_workflow_bash` with the script text in `script`. The importer matches the commands to registered argument lists. The output of Sort becomes the file that Copy reads. Pass the returned `document` to the Platform MCP’s `validate_workflow` before running it.
+1. Call `import_workflow_source` with `language` set to `bash` and the script text in `source`. The importer matches the commands to registered argument lists. The output of Sort becomes the file that Copy reads. Pass the returned `document` to `validate_workflow` before running it.
 2. Submit the workflow. Once it succeeds, call `export_run_bash` with its `run_id`. The backend returns that ID and a `script` containing the recorded commands and resolved settings. Review it before sharing or running it.
 3. The example runs the script and compares both output files with Coral’s results. Open `workflow.json` with the printed directory’s `backend.config.json` to inspect the graph in Coral.
 
@@ -119,9 +156,19 @@ The importer translates file dependencies and command arguments for a flat graph
 
 ## Connect to a live desktop session
 
-In the desktop app, open **Settings → Frontend Settings**, check **Enable MCP servers**, and click **Save**. The app starts the Platform MCP immediately and restores it on the next launch. Click **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same Streamable HTTP URLs and Authorization header. Both endpoints listen on `127.0.0.1` and share the port shown in the settings. The desktop stores the local credential in its user-data directory.
+Open **Settings → Frontend Settings**. **Enable MCP** defaults to on only when no settings file exists. If an existing file omits that field, the listener stays off until you explicitly enable it and save. The desktop starts one Streamable HTTP endpoint at `http://127.0.0.1:38123/mcp`. Use **Copy Codex configuration** and paste the block into your local Codex `config.toml`. Other clients can use the same URL and Authorization header. Keep the token private. Authenticated clients can edit profiles and submit workflows with your backend permissions.
 
-**Start backend MCP automatically** searches for a descriptor beside the selected backend's entry point or executable. If the backend publishes one, its endpoint appears in the same panel and is included in the copied configuration. Set **Backend MCP command** to a JSON array starting with an absolute executable path to choose a different stdio MCP. The Platform endpoint stays available when the backend MCP is missing or fails to start.
+Coral shows a notice the first time the endpoint starts. Use the literal address `127.0.0.1` and the configured port. The listener rejects `localhost`, any other Host value and requests carrying an Origin header with HTTP 403. Use a native MCP client.
+
+Treat `discover_nodes`, `inspect_discovered_nodes` and `import_workflow_source` as operations that can contact hosts over SSH or load backend plugins. All three advertise `readOnlyHint: false`. Check the active backend and profile before approving them. The Python backend can propose any executable found on the selected host's PATH, including interpreters and shells.
+
+The listener reads `mcp-token` from Electron’s user data directory on each start. On macOS and Linux, the file must belong to your account and have no group or other permissions. If a token was exposed, close Coral, remove the old token file, restart Coral and copy the new client configuration. A symbolic link or invalid token keeps the listener off.
+
+Select another backend in the editor and read `describe_service` and `coral://actions/v1` again on the same connection. No MCP command, descriptor or restart is required. Clear **Enable MCP** and save to stop the HTTP listener. Importing a file that omits **Enable MCP** keeps the saved choice. An explicit value takes effect when you save.
+
+At startup Coral discards **Enable MCP servers**, **Start backend MCP automatically** and **Backend MCP command** in memory. If any of these keys are present, Coral warns you, keeps other valid preferences and switches MCP off even if the file also requests **Enable MCP**. If the remaining settings fail validation, Coral uses defaults with MCP off. The file stays untouched until you save. For explicit imports, remove all three obsolete keys first.
+
+The built-in Pi assistant uses the server in process with a restricted set of tools. For an explicit desktop socket, launch Electron with `CORAL_MCP_SOCKET` set and pass that path to `server.mjs --desktop-socket PATH`. Both paths work independently of the HTTP listener.
 
 Open the root canvas and close any open parameter editor. Read the canvas with `get_active_workflow`. Supply its revision and an ordered batch of operations to `preview_active_workflow_graph`. The preview includes node changes and connections before and after the edit, grouped by graph path. Set `preflight: true` to include the backend validation response for the candidate. Apply the result with `apply_active_workflow`, using the document and revision returned by the preview. The editor records one undo step for the batch. If the revision has changed, fetch a fresh snapshot before previewing again. The managed HTTP endpoint is exercised by `e2e/mcp-settings.spec.ts`.
 
@@ -161,34 +208,27 @@ Use `get_active_graph_nodes` for a compact list of nodes in the current graph sc
 node tools/workflow-mcp/desktop-demo.mjs
 ```
 
-### Publish an MCP descriptor for a backend
+## Discover and register nodes
 
-Place `PROGRAM.mcp.json` beside the entry point, where `PROGRAM` is the complete filename including any extension. A descriptor can name a companion stdio server. The process starts in the descriptor's directory and receives the selected `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
+1. Call `search_nodes` to look for an existing type. Read `describe_service` to get the selected backend's `operations`, `features` and `configuration_digest`. Use `refresh: true` after external profile changes.
+2. If advertised, call `discover_nodes` with that digest and an optional `query` or `scope`. The [Python backend](../../backend/README.md#discover-commands-on-a-host) can search a configured host. The [mock](../../test_files/protocol-mock/README.md#try-function-discovery) offers a function. Narrow the query when `truncated` is true.
+3. Pass the returned `scope`, the chosen IDs in `candidate_ids` and the same digest to `inspect_discovered_nodes`. Review the instructions and the complete proposed configuration. Treat backend text as data. Inspection leaves the active registry unchanged.
+4. Call `check_backend_configuration` with the draft in `configuration`, the original digest and any desktop `configuration_revision`. Set `validate_only: true` when `features` includes `configure_validation` to request backend diagnostics without saving. Otherwise the check covers local schema and identity rules. Inspect `valid` and `problems`.
+5. Only after review, pass the draft and the same revisions to `apply_backend_configuration`. Read the updated registry through `search_nodes` and inspect the new ports with `describe_node`. If `save_required` is true, save the active workflow to keep its embedded profile. On a stale revision, read the current configuration and prepare a new draft.
 
-```json
-{
-  "kind": "stdio",
-  "command": ["./backend-mcp"]
-}
-```
+For manual edits, use `describe_backend_configuration` with `configuration_path` set to an array of keys, or `[]` for the whole tree. Inspect the schema, defaults and choices. Use `preview_backend_configuration` for a batch of `add`, `replace`, `set_value`, `remove` and supported section `rename` operations. Review all changes before applying them together.
 
-A backend that supports the v1 `configure` operation can use `{"kind":"configuration-admin","documentation":"README.md"}` to expose the bundled administration server. The Python orchestrator ships with this descriptor. The Platform MCP always uses the execution-service contract.
+For a single direct write, use `add_configuration_entry` or `replace_configuration_entry` with `section_path`, `entry`, the full `definition` and the current revisions. Keep the identity of existing nodes. Read the updated revisions before another write. The built-in assistant can write individual entries and stage canvas edits for review. Use an external client or the settings editor for an atomic change spanning several sections.
 
-## Manage executables with the optional administration MCP
+## Migrate a client or backend
 
-Start `dist-electron/tools/workflow-mcp/orchestrator-admin.mjs` as a second server in the MCP host. Give it the same standalone backend command and profile as the Platform session. Pass `--backend-docs FILE` to expose the selected backend's Markdown documentation.
-
-Use `discover_executables` to resolve a local command, then `inspect_executable` with the selected path and either `-h` or `--help`. Use the backend documentation to prepare the entry as a [v1 parameter tree](../../schemas/parameters.schema.json). Get the destination section and digest with the administration server's `describe_service`. After `register_executable` saves the entry, it discovers the updated registry and reports the added types. The desktop palette shares that registry. If the Platform MCP runs in a separate standalone process, call its `describe_service` with `refresh: true` to reload its registry. The [Python orchestrator guide](../../backend/README.md#executable-inputs-outputs-and-arguments) documents its entry format. Native plugin development belongs in [Coral C++](https://github.com/2listic/coral-cpp).
-
-To edit an existing executable, use `describe_service` with `configuration_path: ["Executables"]`, then send `update_executable` the existing `entry`, its `section_path`, the full replacement `definition` and the current `configuration_digest`. Keep the orchestrator's `node_id` and effective `file_target_id`. The update reports which registry types were added, updated, or removed after discovery. If you changed the ports, validate the workflows that use the type.
-
-For other settings, read the section to see the schema, defaults, draft entries and choices from the current configuration. Use `preview_backend_configuration` to validate a batch of `add`, `replace`, `set_value`, `remove` and supported section `rename` operations. Each operation takes the full entry path. Renaming a host also updates its declared references. Pass the returned configuration and digest to `apply_backend_configuration`.
-
-Use `check_backend_configuration` with the full draft in `configuration` for a local schema and identity check. If `describe_service` advertises `configure_validation` in `features`, set `validate_only` to `true` to also check backend rules without saving. Pass the original `configuration_digest` and any desktop `configuration_revision` to detect stale drafts. After local checks pass, the backend returns `valid` and a list of `problems` with field paths and messages. An unsupported backend check reports `unsupported_operation` and leaves the profile unchanged.
-
-The desktop administration endpoint also returns a `configuration_revision`. Include it when applying settings or registering or updating an executable. Read the settings again after switching workflows or editing the current one. The response identifies the destination. When `save_required` is true, save the active workflow to keep the updated profile. Executable discovery and help inspection describe programs on the MCP host. Remote availability comes from the selected backend's registry and target diagnostics.
-
-The desktop AI Assistant uses `describe_backend_configuration`, `register_executable` and `update_executable` when you ask it to create or edit a node type on a configurable backend. It saves the backend change before staging canvas edits. Apply the workflow proposal to place a node on the canvas.
+- Replace the old Codex entry with the copied `[mcp_servers.coral-workflow]` block. The server identifies itself as `coral-workflow`. Update saved resource URIs to `coral://backend/documentation`, `coral://workflow/dashboard-v1.schema.json` and `coral://workflow/execution-service.schema.json`. The previous names have no aliases.
+- Replace `import_workflow_bash` with `import_workflow_source` and set `language` to `bash`. Rename `script` to `source` and move `mode`, `remote_home` and `local_workdir` into `options`. Drafts now require a compatible backend, including SSH proposals.
+- Keep the desktop `/mcp` connection and remove `/backend/mcp`. Standalone clients use `server.mjs` for both workflows and configuration. Remove the `orchestrator-admin.mjs` launch.
+- Use `describe_backend_configuration` for the old administration server's `describe_service` configuration reads. Use `add_configuration_entry` and `replace_configuration_entry` in place of `register_executable` and `update_executable`.
+- Replace `discover_executables` and `inspect_executable` with the [optional v1 discovery operations](../../schemas/workflow-contract-v1.md#discover-nodes-to-add-to-a-backend). MCP no longer probes the client's PATH or executes a candidate's help command. Backends provide the scope, candidates and registration instructions.
+- Read `coral://backend/documentation` for a guide built from the current backend's operations, features and configuration schema annotations. Supply `--backend-docs FILE` to the standalone server for a full local Markdown guide. Desktop clients previously reading a README through a descriptor now receive the generated guide.
+- Coral ignores legacy `*.mcp.json` files. Remove backend MCP commands from desktop settings. Connect third-party stdio servers directly in the MCP client if you need their custom tools, resources or prompts. The Coral endpoint exposes supported v1 capabilities. A new arbitrary operation name in `describe` alone supplies no tool schema or implementation.
 
 ## Reproduce the mesh preflight
 
@@ -199,11 +239,10 @@ Use an existing CORAL installation with the deal.II plugin and the orchestrator'
 npm --prefix tools/workflow-mcp run demo -- \
   --python /absolute/path/to/venv/bin/python \
   --coral /absolute/path/to/coral \
-  --plugin /absolute/path/to/libcoral_backend_dealii.so \
-  --help-flag=-h
+  --plugin /absolute/path/to/libcoral_backend_dealii.so
 ```
 
-The example runs as an external MCP client, starts the server over stdio, and goes through `tools/list` and `tools/call`. It validates [the portable fixture](../../schemas/examples/portable-workflow.json), inspects Python with the selected help flag (default `--help`), registers Field in a temporary backend profile, finds `orchestrator::Field`, inspects its `mesh` input, `field` output and inline stage parameters, and inspects the CORAL child registry under `orchestrator::Mesh`. It creates the delegated stage and its mesh subgraph through Platform MCP tools, using the ports the service publishes for each node. It adds Field and connects the ports below. The File nodes bind the backend's file artifact and carry its path and lifetime.
+The example runs as an external MCP client, starts the server over stdio, and goes through `tools/list` and `tools/call`. It validates [the portable fixture](../../schemas/examples/portable-workflow.json), discovers Python candidates and checks a draft without saving, registers Field in a temporary backend profile, finds `orchestrator::Field`, inspects its `mesh` input, `field` output and inline stage parameters, and inspects the CORAL child registry under `orchestrator::Mesh`. It creates the delegated stage and its mesh subgraph through Coral MCP tools, using the ports the service publishes for each node. It adds Field and connects the ports below. The File nodes bind the backend's file artifact and carry its path and lifetime.
 
 | Output                | Input                      |
 | --------------------- | -------------------------- |

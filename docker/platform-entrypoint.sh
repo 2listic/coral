@@ -1,12 +1,12 @@
 #!/bin/bash
-# Starts dealiiX-platform under Xvfb and serves its display through noVNC on port 6080.
+# Starts Coral under Xvfb and serves its display through noVNC on port 6080.
 
 # Stop on any error, unset variable or failed pipe stage.
 set -euo pipefail
 
 # Settings preset read by the app at startup: the one given to the container, or
 # else the settings of the dealii-X tutorial stack.
-export CORAL_SETTINGS_PRESET="${CORAL_SETTINGS_PRESET:-${DEALIIX_SETTINGS_PRESET:-/opt/dealiix-platform/docker/presets/immersx-tutorial-release.json}}"
+export CORAL_SETTINGS_PRESET="${CORAL_SETTINGS_PRESET:-${DEALIIX_SETTINGS_PRESET:-/opt/coral/docker/presets/immersx-tutorial-release.json}}"
 
 # The app's store folder (ELECTRON_USERDATA, set in the image), created when not mounted.
 mkdir -p "$ELECTRON_USERDATA"
@@ -36,5 +36,5 @@ x11vnc -display :99 -forever -shared -rfbport 5900 -nopw -quiet >/tmp/x11vnc.log
 
 # Run the app as the container's main process, so it receives docker stop's signal.
 # --no-sandbox: Chromium's sandbox cannot run as root in a container.
-cd /opt/dealiix-platform
+cd /opt/coral
 exec node_modules/.bin/electron --no-sandbox .

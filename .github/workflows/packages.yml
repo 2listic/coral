@@ -86,8 +86,8 @@ jobs:
       - name: Package the Python backend with its matching schemas
         run: |
           git archive --prefix=coral-backend/ -o coral-backend.tar.gz HEAD \
-            LICENSE bin/coral-backend bin/coral-backend.mcp.json \
-            backend/orchestrator backend/orchestrator.mcp.json backend/README.md \
+            LICENSE bin/coral-backend \
+            backend/orchestrator backend/README.md \
             backend/requirements.txt backend/configuration.schema.json \
             ':(glob)backend/*.py' ':(exclude,glob)backend/test_*.py' ':(glob)schemas/*.schema.json'
       - name: Check discovery outside the checkout
@@ -100,12 +100,18 @@ jobs:
             python3 -c 'import json; assert json.load(open("reply.json"))["result"]["__backend"]["id"] == "orchestrator"'
           done
           python3 - <<'PY'
-          import json, pathlib
-          for name in ("bin/coral-backend", "backend/orchestrator"):
-              path = pathlib.Path(name + ".mcp.json")
-              descriptor = json.loads(path.read_text())
-              assert descriptor["kind"] == "configuration-admin"
-              assert (path.parent / descriptor["documentation"]).is_file()
+          import json, pathlib, subprocess
+          header = json.loads(pathlib.Path("reply.json").read_text())["result"]["__backend"]
+          assert {"discover_nodes", "inspect_discovered_nodes", "import_workflow_source"} <= set(header["operations"])
+          assert {"configure_validation", "source_language:bash"} <= set(header["features"])
+          request = {
+              "version": 1, "operation": "import_workflow_source",
+              "configuration_digest": header["configuration_digest"],
+              "language": "bash", "source": "/bin/echo coral",
+              "options": {"mode": "propose", "local_workdir": str(pathlib.Path.cwd())},
+          }
+          reply = subprocess.check_output(["bin/coral-backend", "exchange"], input=json.dumps(request), text=True)
+          assert json.loads(reply)["result"]["document"]["workflow"]["nodes"]
           PY
       - uses: actions/upload-artifact@v7
         with:
