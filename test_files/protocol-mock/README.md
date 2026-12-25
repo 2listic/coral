@@ -21,7 +21,7 @@ See [Backend conformance](../conformance/README.md) for shared scenarios. Run th
 node --test test_files/protocol-mock/*.test.cjs
 ```
 
-To use this checkout in the Linux or macOS desktop editor, run `npm ci` at the repository root with Node.js 24 on your path. Open **Settings → Frontend Settings → Select backend…**, choose `test_files/protocol-mock`, and click **Save**. Look for **Model controls** in the palette. The launcher uses the repository's shared protocol modules and schemas. Its optional MCP descriptor exposes the mock's settings through Coral's administration tools.
+To use this checkout in the Linux or macOS desktop editor, run `npm ci` at the repository root with Node.js 24 on your path. Open **Settings → Frontend Settings → Select backend…**, choose `test_files/protocol-mock`, and click **Save**. Look for **Model controls** in the palette. The launcher uses the repository's shared protocol modules and schemas. The desktop MCP endpoint discovers the mock's capabilities through `describe`.
 
 The tests invoke `backend.cjs --configuration CONFIG_FILE exchange` and validate
 its JSON messages against the [protocol schemas](../../schemas/README.md).
@@ -47,6 +47,16 @@ A saved `mock::Child` stage forwards the child inputs it binds in `inputs`.
 
 The original `backend.cjs -p REGISTRY register` mode copies the registry to
 `node_types.json` for the legacy CORAL probe exercised by the editor tests.
+
+## Try function discovery
+
+Use the [single MCP client](../../tools/workflow-mcp/README.md#discover-and-register-nodes) with a disposable profile. Search for `Gain` in scope `math` using `discover_nodes`. Pass its opaque ID to `inspect_discovered_nodes` to prepare a `Functions.Gain` entry for `math::gain`. The mock implements this function internally.
+
+The mock advertises `configure_validation`. Check the draft with `validate_only: true` to obtain diagnostics without writing a profile or creating a lock. Apply the reviewed draft to publish `mock::Gain` in the registry.
+
+## Translate mock source
+
+Call `import_workflow_source` with `language: "mock"`, `source: "value @0"` and `arguments: ["42"]`. The result is a saved workflow with an integer literal. The mock accepts one `value INTEGER` or `value @INDEX` instruction per line. Indices start at zero. Other languages return `unsupported_language`. Importing source never submits the workflow.
 
 ## Mock executable
 

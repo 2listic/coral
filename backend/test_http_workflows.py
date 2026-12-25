@@ -103,9 +103,13 @@ class BrowserWorkflows(unittest.TestCase):
 
     def test_program_and_run_controls(self):
         self.assertNotIn("configuration", self.header)
-        self.assertNotIn("configure", self.header["operations"])
+        for op in ("configure", "discover_nodes", "inspect_discovered_nodes", "import_workflow_source"):
+            self.assertNotIn(op, self.header["operations"])
+            self.send(op, status=403)
+        features = self.header.get("features", [])
+        self.assertNotIn("configure_validation", features)
+        self.assertFalse(any(feature.startswith("source_language:") for feature in features))
         self.assertTrue(self.header["workflow_configuration"])
-        self.send("configure", status=403)
         for op in ("pause", "resume", "cancel"):
             self.assertIn(op, self.header["operations"])
             self.assertEqual(self.send(op, run_id="run-" + "0" * 32)["error"]["code"], "unknown_run")

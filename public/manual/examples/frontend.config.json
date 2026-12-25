@@ -13,33 +13,19 @@
     "pattern": "[Anything]",
     "pattern_description": "[Anything]"
   },
-  "Enable MCP servers": {
-    "value": "false",
-    "default_value": "false",
-    "documentation": "Allow local MCP clients to edit and run workflows through the desktop.",
-    "pattern": "[Bool]",
-    "pattern_description": "[Bool]"
-  },
-  "Start backend MCP automatically": {
+  "Enable MCP": {
     "value": "true",
     "default_value": "true",
-    "documentation": "Start the selected backend's MCP server when its descriptor or command is available.",
+    "documentation": "Allow authenticated local MCP clients to edit settings and workflows and run them with your permissions.",
     "pattern": "[Bool]",
     "pattern_description": "[Bool]"
   },
   "MCP port": {
     "value": "38123",
     "default_value": "38123",
-    "documentation": "Local port shared by the Platform and backend MCP endpoints.",
+    "documentation": "Local port for the Coral MCP server.",
     "pattern": "[Integer range 1...65535 (inclusive)]",
     "pattern_description": "[Integer range 1...65535 (inclusive)]"
-  },
-  "Backend MCP command": {
-    "value": "",
-    "default_value": "",
-    "documentation": "Optional JSON array of executable and arguments. Blank discovers a server from the selected backend.",
-    "pattern": "[Anything]",
-    "pattern_description": "[Anything]"
   },
   "Workflow directory": {
     "value": "",

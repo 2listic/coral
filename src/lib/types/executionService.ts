@@ -165,6 +165,26 @@ export type RunStatus = {
 export type ExecutionRequest = { version: typeof executionVersion } & (
   | { operation: 'describe' }
   | {
+      operation: 'import_workflow_source'
+      source: string
+      language?: string
+      arguments?: string[]
+      options?: Record<string, string>
+      configuration_digest: string
+    }
+  | {
+      operation: 'discover_nodes'
+      scope?: string
+      query?: string
+      configuration_digest: string
+    }
+  | {
+      operation: 'inspect_discovered_nodes'
+      scope: string
+      candidate_ids: string[]
+      configuration_digest: string
+    }
+  | {
       operation: 'resolve_files'
       target_type: string
       configuration_digest: string
@@ -257,11 +277,30 @@ export type ExecutionResults = {
   pause: RunStatus
   resume: RunStatus
   replay: RunStatus
+  import_workflow_source: {
+    document: SavedWorkflow
+    configuration_digest: string
+    registry_digest?: string
+    edits?: { action: 'add'; path: string[]; entry: ParameterTree }[]
+    notes?: string[]
+    inputs?: string[]
+    outputs?: string[]
+  }
   export_run_bash: { run_id: string; script: string }
   migrate: { network: WireWorkflow; changes: string[] }
   list_workflows: { entries: WorkflowEntry[] }
   read_workflow: WorkflowEntry & { network: WireWorkflow }
   write_workflow: WorkflowEntry
+  discover_nodes: {
+    scope: string
+    scopes: string[]
+    candidates: { id: string; label: string; description?: string }[]
+    truncated?: boolean
+  }
+  inspect_discovered_nodes: {
+    configuration: ParameterTree
+    instructions: string
+  }
   resolve_files: ResolvedFiles
   read_parameters: ParameterRevision & { parameters: ParameterTree }
   write_parameters: ParameterRevision

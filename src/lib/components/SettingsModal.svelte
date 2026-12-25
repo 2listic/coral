@@ -132,12 +132,7 @@
   let savedMcpSettings = ''
   const mcpSettings = (draft: ParameterTree) =>
     JSON.stringify(
-      [
-        'Enable MCP servers',
-        'Start backend MCP automatically',
-        'MCP port',
-        'Backend MCP command',
-      ].map((key) => {
+      ['Enable MCP', 'MCP port'].map((key) => {
         const entry = draft[key]
         return typeof entry === 'object' ? entry?.value : undefined
       })
@@ -340,11 +335,9 @@
       const next = JSON.stringify([entry])
       if (next === command.value) return
       command.value = next
-      // Never hand the previous backend's profile or companion to a new one.
-      for (const key of ['Backend configuration file', 'Backend MCP command']) {
-        const field = parameters[key]
-        if (isParameterLeaf(field)) field.value = ''
-      }
+      // A new backend must not inherit the previous backend's profile.
+      const profile = parameters['Backend configuration file']
+      if (isParameterLeaf(profile)) profile.value = ''
     } catch (cause) {
       error = cause instanceof Error ? cause : new Error(String(cause))
     } finally {

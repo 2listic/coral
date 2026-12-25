@@ -9,7 +9,7 @@ The Coral execution backend is the Python workflow service shipped in the Coral 
 
 Install the orchestrator on the machine that starts the backend process. For a CLI or remote service, prepare that host separately. Selecting a local directory in the desktop configures only the local command.
 
-On Linux or macOS, check the [installation guide](/platform/installation/) for your release. On sites with a **Download** page (`/download/`), look for `coral-backend.tar.gz`. Extract it into a fresh directory. Keep `backend/` and `schemas/` side by side. Preserve the [MCP descriptors](/manual/extend/mcp-and-assistant/#desktop-settings) shipped beside each entry point. Both `bin/coral-backend.mcp.json` and `backend/orchestrator.mcp.json` refer to `backend/README.md` in the launcher package.
+On Linux or macOS, check the [installation guide](/platform/installation/) for your release. On sites with a **Download** page (`/download/`), look for `coral-backend.tar.gz`. Extract it into a fresh directory. Keep `backend/` and `schemas/` side by side. The [desktop MCP server](/manual/extend/mcp-and-assistant/#desktop-settings) reads capabilities from the selected backend.
 
 **Package with a launcher.** If the archive includes `bin/coral-backend`, [select the extracted directory](/manual/platform/setup/#select-a-backend-directory) or enter the absolute launcher path as a one-element command array. The first launch needs Python 3.10 or later with `venv`, pip and access to download dependencies. The launcher prepares the environment in the user's cache. To check discovery from the extracted directory, run the same command twice. The second call reuses the environment.
 

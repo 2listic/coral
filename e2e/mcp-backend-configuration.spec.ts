@@ -39,7 +39,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
     new StdioClientTransport({
       command: process.execPath,
       args: [
-        resolve('dist-electron/tools/workflow-mcp/orchestrator-admin.mjs'),
+        resolve('dist-electron/tools/workflow-mcp/server.mjs'),
         '--backend',
         interpreter,
         '--backend-arg',
@@ -54,7 +54,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
       client.callTool({ name, arguments: args })
     const read = async (path: string[]) =>
       (
-        await call('describe_service', {
+        await call('describe_backend_configuration', {
           configuration_path: path,
           refresh: true,
         })
@@ -253,7 +253,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
   }
 })
 
-test('MCP never sends a check to a backend offering only ordinary configure', async ({}, info) => {
+test('the unified MCP checks a mock draft without writing the profile', async ({}, info) => {
   const profile = info.outputPath('legacy.json')
   const original = JSON.stringify({
     backend: { id: 'mock' },
@@ -273,7 +273,7 @@ test('MCP never sends a check to a backend offering only ordinary configure', as
     new StdioClientTransport({
       command: process.execPath,
       args: [
-        resolve('dist-electron/tools/workflow-mcp/orchestrator-admin.mjs'),
+        resolve('dist-electron/tools/workflow-mcp/server.mjs'),
         '--backend',
         process.execPath,
         '--backend-arg',
@@ -293,9 +293,10 @@ test('MCP never sends a check to a backend offering only ordinary configure', as
       })
     expect((await check(false)).structuredContent?.valid).toBe(true)
     const result = await check(true)
-    expect(result.isError).toBe(true)
-    expect(result.structuredContent?.error).toMatchObject({
-      code: 'unsupported_operation',
+    expect(result.isError).toBeFalsy()
+    expect(result.structuredContent).toMatchObject({
+      valid: true,
+      problems: [],
     })
     expect(await readFile(profile, 'utf8')).toBe(original)
   } finally {

@@ -33,7 +33,7 @@ The menu shows the operations offered by the active backend.
 Check the run ID before exporting. The download name includes that ID.
 If a newer run is pending or failed, the export button is disabled. To
 choose an earlier recording by ID, use the [Python backend CLI](/manual/backend/execution/#export-a-replay-script)
-or the [backend MCP](/manual/extend/mcp-and-assistant/#export-a-recorded-run).
+or the [Coral MCP server](/manual/extend/mcp-and-assistant/#export-a-recorded-run).
 
 Pause, resume and cancel depend on advertised backend operations and the run state. Check whether the service accepts the action and what happens to currently running jobs. A pause can stop future work while an active stage finishes. If submission is interrupted, query the service or run history before submitting the same run again.
 
