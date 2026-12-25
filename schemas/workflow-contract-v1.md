@@ -16,6 +16,20 @@ An unsupported operation or failed exchange never authorizes a client-side
 fallback. The same workflow can resolve differently with another backend
 configuration or environment.
 
+## Terms (non-normative)
+
+| Term | Where to find the rule |
+| --- | --- |
+| Registry scope | The namespace in which a node type ID and its port definitions are resolved. A delegated stage supplies a child registry; a transparent group does not. See [Type IDs and ports](#type-ids-and-ports) and [Validate and submit](#validate-and-submit). |
+| Transparent group | A saved group that exposes child endpoints and keeps the surrounding registry scope. It can contain a graph or [link to another document](#linked-subnetworks). |
+| Root profile | The active backend configuration for the whole workflow. It owns the run store and run-wide limits even when a child supplies a linked profile. See [Backend configuration association](#backend-configuration-association) and [Linked subnetworks](#linked-subnetworks). |
+| Linked profile | A backend configuration supplied by a linked group for the nodes inside that group. The closest enclosing linked profile takes precedence. See [Linked subnetworks](#linked-subnetworks). |
+| Portable profile | An embedded configuration that takes machine-specific resources from the destination installation. See [Backend configuration association](#backend-configuration-association). |
+| Digest | An opaque identity of discovered configuration or registry content, used to detect a change since discovery. See [Operations and configuration](#operations-and-configuration). |
+| Revision | A value scoped to the thing being observed or edited, such as a run snapshot or a linked file. A run's numeric revision orders its snapshots; a file's opaque revision guards a write. Neither substitutes for a configuration digest. See [Observe and control](#observe-and-control) and [Linked subnetworks](#linked-subnetworks). |
+| `node_path` | An array of logical node IDs from the root to a node. Use it to match a canonical snapshot or diagnostic to the canvas. See [Observe and control](#observe-and-control). |
+| `qualified_id` | A backend-local identifier for a stage. Unlike `node_path`, it is opaque to the client and is not a portable identifier. See [Results and editing](#results-and-editing). |
+
 ## Discovery
 
 ### Operations and configuration
@@ -35,6 +49,29 @@ a readable `message` and a `path` of configuration keys such as
 Use an empty path for a problem concerning the whole draft. The client
 keeps the draft open and shows the problems at their paths. A check never
 replaces discovery or exempts a later save from validation.
+
+**Check and Save (non-normative):**
+
+```text
+describe -> current configuration and digest
+  |
+  +-- Check, if advertised
+  |     configure(draft, digest, validate_only: true)
+  |       -> valid/problems; profile and registry unchanged
+  |
+  +-- Save to backend settings
+  |     configure(draft, digest), without validate_only
+  |       -> write settings; return updated discovery
+  |
+  +-- Save to workflow, when available
+        -> activate the embedded profile and save the workflow
+
+A stale configuration digest calls for a fresh read before retrying.
+A successful Check does not bypass validation on Save.
+```
+
+[Example discovery reply](examples/describe-reply.json): see the
+configuration digest and operation list in its backend header.
 
 A registry header or node definition with `configuration` may also publish
 `configuration_schema`, a JSON Schema Draft 2020-12 document. It applies to
@@ -289,6 +326,9 @@ Each endpoint names a stable port ID within its direction. The adapter maps
 IDs to native indices. An added optional port or a reordered definition
 leaves graphs using compatible ports executable.
 
+[Example saved workflow](examples/workflow-v1.json): the graph carries its
+registry scope, type signatures and stable endpoint IDs.
+
 A node may advertise `path_source` to offer a path from an exposed configuration field. Clients use the declared path and preset when placing it.
 
 ### Backend configuration association
@@ -312,6 +352,26 @@ workflow configuration. In a portable Orchestrator
 profile, run directories, host settings, executable and plugin paths,
 environment variables, and parameter template paths come from the destination
 backend profile.
+
+**Opening a workflow in Coral (non-normative):**
+
+```text
+Open workflow
+  |
+  +-- No backend_configuration -> use the desktop profile
+  |
+  +-- Embedded profile -> resolve against the selected backend
+  |
+  +-- Referenced profile -> resolve path relative to the workflow file
+          |
+          +-- Identity and digest match -> attach saved profile
+          +-- Missing or changed -> ask how to proceed:
+              use updated profile (if found), locate another file,
+              open for inspection, use the desktop backend, or cancel
+
+Open for inspection leaves validation and submission unavailable.
+Choosing the desktop backend does not skip workflow validation.
+```
 
 ### Linked subnetworks
 
@@ -340,6 +400,26 @@ group, so sibling linked groups can define the same target and host names with
 different values. A portable child uses the
 destination installation's resources. The root profile owns the run store
 and the run-wide scheduling limits.
+
+**Resolving links and profile scope (non-normative):**
+
+```text
+Saved parent holds links and public bindings
+  -> read and expand linked workflows
+  -> record each link's node_path and revision in the resolved snapshot
+  -> record linked profiles for groups that supply them
+  -> validate or submit the resolved snapshot
+
+root profile            owns the run store and run-wide limits
+|-- root stage          uses the root profile
+|-- linked group A      supplies profile A
+|   |-- stage           uses profile A
+|   |-- group, no profile
+|   |   `-- stage       still uses profile A
+|   `-- linked group B  supplies profile B
+|       `-- stage       uses profile B, not profile A
+`-- linked group C      may supply its own profile, independent of A and B
+```
 
 ### Optional ports on a placed node
 
