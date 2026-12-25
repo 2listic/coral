@@ -1,5 +1,6 @@
 import { ipcMain, BrowserWindow, screen } from 'electron/main'
-import { dialog } from 'electron'
+import { dialog, shell } from 'electron'
+import { webUrl } from '../src/lib/execution/webUrl.js'
 import fs from 'fs'
 import path from 'path'
 import {
@@ -15,7 +16,7 @@ import {
  * Register native file dialogs, local parameter files and external windows.
  * @returns {void}
  */
-export function registerIpcHandlers(): void {
+export function registerIpcHandlers(editor: () => BrowserWindow | null): void {
   ipcMain.handle('frontend-settings:select-backend', async (event) => {
     const parent = BrowserWindow.fromWebContents(event.sender)
     if (!parent || event.senderFrame !== parent.webContents.mainFrame)
@@ -120,23 +121,33 @@ export function registerIpcHandlers(): void {
     }
   )
 
-  ipcMain.handle('open-external-url', async (_event, url: string) => {
+  // Only an explicit web link opens the user's browser. Viewer URLs
+  // keep their dedicated window and cannot open additional child windows.
+  ipcMain.handle('open-web-link', async (event, value: unknown) => {
+    const url = webUrl(value)
+    if (
+      !url ||
+      event.sender !== editor()?.webContents ||
+      event.senderFrame !== event.sender.mainFrame
+    )
+      throw new Error('Invalid web link or sender')
+    await shell.openExternal(url.href)
+  })
+
+  ipcMain.handle('open-external-url', async (_event, value: unknown) => {
+    const url = webUrl(value)
+    if (!url) return { success: false, error: 'Invalid viewer URL' }
     const { width, height } = screen.getPrimaryDisplay().workAreaSize
     const externalWindow = new BrowserWindow({
       width: Math.round(width * 0.8),
       height: Math.round(height * 0.8),
     })
-
+    externalWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     try {
-      const parsedUrl = new URL(url)
-      if (!['http:', 'https:'].includes(parsedUrl.protocol)) {
-        throw new Error('Invalid protocol')
-      }
-
-      await externalWindow.loadURL(url)
+      await externalWindow.loadURL(url.href)
       return { success: true }
     } catch (error) {
-      console.error('Failed to open URL:', error)
+      if (!externalWindow.isDestroyed()) externalWindow.destroy()
       return {
         success: false,
         error: error instanceof Error ? error.message : String(error),
