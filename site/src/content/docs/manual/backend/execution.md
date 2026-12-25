@@ -37,7 +37,7 @@ The default policy runs the stage again. `if_missing`, where offered, can reuse 
 
 The Python orchestrator records the commands it dispatches after resolving
 arguments and checking the cache. To inspect a successful run, use
-**Run → Export replay script** in Coral or supply its ID at the terminal.
+**Latest run → Export replay script** in Coral or supply its ID at the terminal.
 The CLI writes the script to standard output. Use a private directory
 because arguments, explicit environment settings and generated files can
 contain sensitive values.

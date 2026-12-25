@@ -6,8 +6,8 @@ description: Interpret run states, reconnect by run ID, replay a run or export i
 ## Prepare an identifiable run
 
 1. Open the graph at its root. Verify that the palette shows the expected backend and that the graph has the intended inputs.
-2. Save the workflow. Choose **Run → Validate graph** if the backend offers preflight. Review the diagnostics attached to each stage. A good preflight checks what the service can resolve before submission. A program can still fail on input contents or numerical conditions.
-3. Choose **Run new job**. If the service offers partial execution, review which steps will be unavailable before you proceed. Keep the run ID and the saved input set.
+2. Save the workflow. Choose **Validate** if the backend offers preflight. Review the diagnostics attached to each stage. A good preflight checks what the service can resolve before submission. A program can still fail on input contents or numerical conditions.
+3. Choose **Run**. If the service offers partial execution, review which steps will be unavailable before you proceed. Keep the run ID and the saved input set.
 4. Follow the run in the job table and expand stages for logs. Open **View latest outputs** once the backend reports results. Check that the selected run ID matches the intended input.
 
 | Signal            | What to check                                                                                                             |
@@ -26,7 +26,7 @@ The menu shows the operations offered by the active backend.
 | Goal                                    | Action                   | What happens                                                                                |
 | --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
 | Follow an existing job                  | **Reconnect to run**     | Open the original root workflow and enter the run ID. Coral resumes tracking it.            |
-| Try an edited graph or new inputs       | **Run new job**          | Coral submits the current graph.                                                            |
+| Try an edited graph or new inputs       | **Run**          | Coral submits the current graph.                                                            |
 | Repeat a successful run under Coral     | **Replay latest run**    | The backend checks the saved context and starts a new run. Consumers receive fresh results. |
 | Inspect or reuse commands outside Coral | **Export replay script** | Coral downloads a Bash script for the latest run once it succeeds. Export starts no jobs.   |
 

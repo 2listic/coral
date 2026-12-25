@@ -43,7 +43,12 @@ test('creates an empty linked workflow without leaving the parent canvas', async
   try {
     const page = await app.firstWindow()
     const action = async (name: string) => {
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page
+        .getByTitle(
+          name === 'New linked workflow' ? 'Linked workflows' : 'File',
+          { exact: true }
+        )
+        .click()
       await page
         .getByRole('menu')
         .getByRole('button', { name, exact: true })

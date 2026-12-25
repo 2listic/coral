@@ -52,7 +52,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     }, file)
     await page
       .getByRole('complementary', { name: 'Workflow actions' })
-      .getByRole('button', { name: 'Import / Export', exact: true })
+      .getByRole('button', { name: 'File', exact: true })
       .click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
@@ -254,7 +254,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     ])
     await page
       .getByRole('complementary', { name: 'Workflow actions' })
-      .getByRole('button', { name: 'Import / Export', exact: true })
+      .getByRole('button', { name: 'File', exact: true })
       .click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })

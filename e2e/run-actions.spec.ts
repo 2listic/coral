@@ -145,7 +145,7 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       },
       { origin: visualizer, vtkPath }
     )
-    const run = page.getByTitle('Run', { exact: true })
+    const latestRun = page.getByTitle('Latest run', { exact: true })
     const action = (name: string) =>
       page.getByRole('button', { name, exact: true })
     const canvas = page.getByTestId('flow-canvas')
@@ -204,26 +204,25 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       page,
       'Check that the mesh output connects to Solve flow.'
     )
-    await run.click()
+    await latestRun.click()
     await expect(action('View latest outputs')).toBeDisabled()
     await expect(action('Export replay script')).toBeDisabled()
     await expect(action('Replay latest run')).toBeDisabled()
     await expect(action('Cancel latest run')).toBeDisabled()
     await expect(action('Pause latest run')).toBeDisabled()
-    await runClip.step(page, 'Choose Run → Validate graph.', {
-      target: action('Validate graph'),
+    await runClip.step(page, 'Choose Validate.', {
+      target: action('Validate'),
     })
-    await action('Validate graph').click()
+    await action('Validate').click()
     const valid = page.getByText('Workflow is valid', { exact: true })
     await expect(valid).toBeVisible()
     await runClip.step(page, 'Check that the workflow is valid.')
 
-    await run.click()
-    await runClip.step(page, 'Open Run again and choose Run new job.', {
-      target: action('Run new job'),
+    await runClip.step(page, 'Choose Run to submit the workflow.', {
+      target: action('Run'),
     })
     if (runClip.enabled) await expect(valid).toBeHidden()
-    await action('Run new job').click()
+    await action('Run').click()
     const succeeded = page.getByRole('cell', { name: 'succeeded' })
     await expect(succeeded).toBeVisible()
     await expect(nodes.locator('[data-run-state="succeeded"]')).toHaveCount(2)
@@ -232,12 +231,10 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       target: succeeded,
     })
     await runClip.finish()
-    await run.click()
-    await viewerClip.step(
-      page,
-      'For a completed run, choose View latest outputs.',
-      { target: action('View latest outputs') }
-    )
+    await latestRun.click()
+    await viewerClip.step(page, 'In Latest run, choose View latest outputs.', {
+      target: action('View latest outputs'),
+    })
     await action('View latest outputs').click()
     await expect(
       page.getByText('results/flow.vtu', { exact: false })
@@ -297,14 +294,13 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
 
     // Exercise the rejection only after both tutorial recordings have stopped.
     await writeFile(profile, '{"reject":true}')
-    await run.click()
-    await action('Validate graph').click()
+    await action('Validate').click()
     await expect(
       page.getByText('invalid_network: Rejected by backend')
     ).toBeVisible()
     await writeFile(profile, '{}')
 
-    await run.click()
+    await latestRun.click()
     const destination = info.outputPath('replay.sh')
     await app.evaluate(({ session }, path) => {
       session.defaultSession.once('will-download', (_, item) => {
@@ -315,20 +311,20 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await expect
       .poll(() => readFile(destination, 'utf8').catch(() => ''))
       .toBe('echo recorded')
-    await run.click()
+    await latestRun.click()
     await action('Replay latest run').click()
     await expect(page.getByRole('cell', { name: 'running' })).toBeVisible()
-    await run.click()
+    await latestRun.click()
     await action('Pause latest run').click()
     await expect(
       page.getByRole('cell', { name: 'Paused', exact: true })
     ).toBeVisible()
-    await run.click()
+    await latestRun.click()
     await action('Resume latest run').click()
     await expect(
       page.getByRole('cell', { name: 'running', exact: true })
     ).toBeVisible()
-    await run.click()
+    await latestRun.click()
     await action('Cancel latest run').click()
     await action('Cancel run').click()
     await expect(page.getByRole('cell', { name: 'cancelled' })).toBeVisible()

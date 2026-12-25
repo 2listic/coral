@@ -76,7 +76,7 @@ test('builds a typed workflow from an empty canvas and reopens it', async ({}, i
       .getByRole('textbox', { name: 'Input value for Int' })
     await sourceValue.fill('42')
     await sourceValue.press('Tab')
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect
       .poll(async () => {
@@ -88,10 +88,7 @@ test('builds a typed workflow from an empty canvas and reopens it', async ({}, i
     await expect(page.getByText('New graph was loaded').last()).toBeVisible()
     await expect(edges).toHaveCount(1)
     await expect(sourceValue).toHaveValue('42')
-    await page.getByTitle('Run', { exact: true }).click()
-    await page
-      .getByRole('button', { name: 'Validate graph', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'Validate', exact: true }).click()
     await expect(
       page.getByText('Workflow is valid', { exact: true })
     ).toBeVisible()

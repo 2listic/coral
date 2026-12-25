@@ -16,45 +16,55 @@
   } = $props()
 </script>
 
-<div class="button-container">
-  <button
-    type="button"
-    class="element-label"
-    aria-label={title}
-    aria-expanded={expanded}
-    {onclick}
-    {title}
-    {disabled}
-  >
-    {@render icon()}
-  </button>
-</div>
+<button
+  type="button"
+  class="element-label"
+  aria-label={title}
+  aria-expanded={expanded}
+  aria-haspopup={expanded === undefined ? undefined : 'menu'}
+  {onclick}
+  {title}
+  {disabled}
+>
+  {@render icon()}
+  {#if expanded !== undefined}
+    <span class="menu-marker" aria-hidden="true">▸</span>
+  {/if}
+</button>
 
 <style>
-  .button-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 0.3rem 0.3rem;
-  }
   .element-label {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
     width: var(--btn-size);
     height: var(--btn-size);
-    background-color: var(--background-color-secondary);
-    border: 1px solid grey;
-    border-radius: 10px;
+    background-color: transparent;
+    border: 0;
+    border-radius: inherit;
     cursor: pointer;
-    margin: 0.5rem 0.2rem;
-    color: inherit;
+    margin: 0;
+    padding: 0;
+    color: var(--ternary-color);
   }
   .element-label:hover:not(:disabled) {
-    border-color: var(--border-color-hover);
+    color: var(--border-color-hover);
+  }
+  .element-label:focus-visible {
+    outline: 2px solid var(--border-color-hover);
+    outline-offset: -3px;
   }
   .element-label:disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+  .menu-marker {
+    position: absolute;
+    inset-inline-end: 0.2rem;
+    inset-block-end: 0.08rem;
+    font-size: 0.7rem;
+    line-height: 1;
   }
 </style>

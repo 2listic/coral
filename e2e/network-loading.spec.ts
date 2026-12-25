@@ -101,7 +101,7 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     }, graph)
 
     const open = async () => {
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page.getByTitle('File', { exact: true }).click()
       await page
         .getByRole('button', { name: 'Import Graph', exact: true })
         .click()
@@ -134,7 +134,6 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     ).toBeVisible()
 
     const runAction = async (name: string) => {
-      await page.getByTitle('Run', { exact: true }).click()
       await page.getByRole('button', { name, exact: true }).click()
     }
     const validating = page.getByRole('status', { name: 'Validating workflow' })
@@ -143,7 +142,7 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
       exact: true,
     })
     const stage = page.getByRole('group', { name: 'Stage to run', exact: true })
-    await runAction('Validate graph')
+    await runAction('Validate')
     await expect(validating.locator('img')).toHaveCSS(
       'animation-name',
       /coral-pulse/
@@ -159,19 +158,19 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     )
     await expect(stage).not.toHaveAttribute('data-run-state')
 
-    await runAction('Run new job')
+    await runAction('Run')
     const running = page.getByRole('status', { name: 'Running workflow' })
     await expect(running.locator('img')).toBeVisible()
     await writeFile(finishRun, 'succeeded')
     await expect(running).toHaveCount(0)
     await expect(stage).toHaveAttribute('data-run-state', 'succeeded')
 
-    await runAction('Validate graph')
+    await runAction('Validate')
     await expect(stage).not.toHaveAttribute('data-run-state')
     await expect(verifiedInput).toHaveAttribute('data-run-state', 'succeeded')
 
     await unlink(finishRun)
-    await runAction('Run new job')
+    await runAction('Run')
     await expect(running).toBeVisible()
     await writeFile(finishRun, 'unavailable')
     await expect(running).toHaveCount(0)
@@ -180,7 +179,7 @@ test('pulses the CORAL logo while opening, validating and running a workflow', a
     ).toBeVisible()
 
     await unlink(validation)
-    await runAction('Validate graph')
+    await runAction('Validate')
     await expect(validating).toBeVisible()
     await writeFile(validation, 'invalid')
     await expect(

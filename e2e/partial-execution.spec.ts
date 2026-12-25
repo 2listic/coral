@@ -69,10 +69,9 @@ test('aborts locally and submits the accepted preflight offer', async ({}, info)
     const page = await app.firstWindow()
     await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
     for (const [action, choice] of [
-      ['Validate graph', 'Abort'],
-      ['Run new job', 'Proceed'],
+      ['Validate', 'Abort'],
+      ['Run', 'Proceed'],
     ]) {
-      await page.getByTitle('Run', { exact: true }).click()
       await page.getByRole('button', { name: action, exact: true }).click()
       await expect(
         page.getByText('simulation / solver', { exact: false })

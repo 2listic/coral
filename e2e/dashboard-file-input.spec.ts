@@ -339,7 +339,7 @@ for (const linked of [false, true]) {
         }, file)
       await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
       await choose(network)
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page.getByTitle('File', { exact: true }).click()
       await page
         .getByRole('button', { name: 'Import Graph', exact: true })
         .click()

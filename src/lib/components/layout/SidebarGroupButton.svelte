@@ -15,7 +15,17 @@
   } = $props()
 
   let isOpen = $state(false)
-  let popoverEl: HTMLDivElement | undefined = $state()
+  let wrapper: HTMLDivElement | undefined = $state()
+  let menu: HTMLDivElement | undefined = $state()
+  let offset = $state(0)
+
+  function positionMenu() {
+    if (!wrapper || !menu) return
+    const { top } = wrapper.getBoundingClientRect()
+    // Menus still open next to their button when groups wrap in a short view.
+    const bottom = window.innerHeight - 8 - menu.offsetHeight
+    offset = Math.max(8, Math.min(top, bottom)) - top
+  }
 
   const toggle = () => {
     if (disabled) return
@@ -23,21 +33,28 @@
   }
 
   const handleClickOutside = (event: MouseEvent) => {
-    if (popoverEl && !popoverEl.contains(event.target as Node)) {
+    if (wrapper && !wrapper.contains(event.target as Node)) {
       isOpen = false
     }
   }
 
   $effect(() => {
-    if (isOpen) {
-      document.addEventListener('click', handleClickOutside, true)
-      return () =>
-        document.removeEventListener('click', handleClickOutside, true)
+    if (!menu || !wrapper || !isOpen) return
+    positionMenu()
+    const observer = new ResizeObserver(positionMenu)
+    observer.observe(menu)
+    observer.observe(wrapper)
+    window.addEventListener('resize', positionMenu)
+    document.addEventListener('click', handleClickOutside, true)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', positionMenu)
+      document.removeEventListener('click', handleClickOutside, true)
     }
   })
 </script>
 
-<div class="popover-wrapper" bind:this={popoverEl}>
+<div class="popover-wrapper" bind:this={wrapper}>
   <EditorActionButton
     {title}
     {icon}
@@ -46,12 +63,21 @@
     expanded={isOpen}
   />
   {#if isOpen}
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div
       class="popover"
       role="menu"
       tabindex="-1"
-      onclick={() => (isOpen = false)}
+      bind:this={menu}
+      style:top={`${offset}px`}
+      onclick={(event) => {
+        if ((event.target as Element).closest('button')) isOpen = false
+      }}
+      onkeydown={(event) => {
+        if (event.key === 'Escape') {
+          isOpen = false
+          wrapper?.querySelector('button')?.focus()
+        }
+      }}
     >
       {@render items()}
     </div>
@@ -60,6 +86,7 @@
 
 <style>
   .popover-wrapper {
+    border-radius: inherit;
     position: relative;
   }
 
@@ -67,6 +94,9 @@
     position: absolute;
     left: calc(100% + 4px);
     top: 0;
+    box-sizing: border-box;
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
     background: var(--primary-color);
     border: 1px solid grey;
     border-radius: 8px;
