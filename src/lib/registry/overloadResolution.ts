@@ -574,11 +574,21 @@ const definitionOutputTypes = (
 ): string[] => {
   const argument = port(definition, 'outputs', handleId)
   if (!argument) return []
-  return unique(
-    argument.passthrough_input !== undefined
-      ? [...getBaseTypes(argument), argument.type, ...upstreamTypes]
-      : [...getBaseTypes(argument), argument.type]
-  )
+  // Legacy graphs may declare inheritance only on the instance. It applies
+  // to the object itself, never to a function result or another output.
+  const instanceBases =
+    handleId === 'self' &&
+    !isSubGraphNodeDefinition(definition) &&
+    !definition.output_type &&
+    argument.type === definition.type
+      ? getBaseTypes(definition)
+      : []
+  return unique([
+    ...getBaseTypes(argument),
+    ...instanceBases,
+    argument.type,
+    ...(argument.passthrough_input !== undefined ? upstreamTypes : []),
+  ])
 }
 
 const definitionInputTypes = (

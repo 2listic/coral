@@ -48,6 +48,7 @@ import {
   removeQualifiedIds,
   parseGraphToProtocol,
   importGraphFromProtocol,
+  snapshotCanvasWorkflow,
   parseGraphWithQualifiedIds,
   edgesFromProtocolToFlow,
   nodesFromProtocolToFlow,
@@ -180,6 +181,45 @@ describe('validateGraphData', () => {
       )
       expect(validEdges).toEqual(graph.workflow.edges)
       expect(invalidEdges).toEqual([])
+    })
+
+    it('keeps instance inheritance on the self port when importing a native graph', async () => {
+      mockStore.nodeDataByType = {
+        Derived: {
+          type: 'Derived',
+          node_type: NodeType.CONSTRUCTOR,
+          inputs: {},
+          outputs: {
+            self: { name: 'self', type: 'Derived' as Type },
+            other: { name: 'other', type: 'Derived' as Type },
+          },
+        },
+        consume: {
+          type: 'consume',
+          node_type: NodeType.VOID_FUNCTION,
+          inputs: { value: { name: 'value', type: 'Base' as Type } },
+          outputs: {},
+        },
+      }
+      graph.workflow = {
+        nodes: {
+          0: { type: 'Derived', base: 'Base' },
+          1: { type: 'consume' },
+          2: { type: 'consume' },
+        },
+        edges: {
+          0: { source: 0, source_output: 0, target: 1, target_input: 0 },
+          1: { source: 0, source_output: 1, target: 2, target_input: 0 },
+        },
+      }
+      const { invalidEdges } = await importGraphFromProtocol(graph)
+      expect(invalidEdges.map(({ edgeId }) => edgeId)).toEqual(['1'])
+      const { workflow } = snapshotCanvasWorkflow()
+      expect(Object.values(workflow.edges)).toMatchObject([
+        { source_handle: 'self', target_handle: 'value' },
+      ])
+      expect(workflow.nodes['0']).toMatchObject({ bases: ['Base'] })
+      expect(validateGraphData({ workflow })[1]).toEqual([])
     })
 
     it('round-trips the Coral bases metadata', () => {
@@ -500,6 +540,64 @@ describe('validateGraphData', () => {
       graphNetworkNode = structuredClone(
         validQualifiedGraphNetworkNode
       ) as unknown as Network
+    })
+
+    it('binds duplicate native group labels to distinct child ports before resolving outer edges', async () => {
+      const result = { name: 'result', type: Type.INT }
+      mockStore.nodeDataByType = {
+        produce: {
+          type: 'produce',
+          node_type: NodeType.FUNCTION,
+          inputs: {},
+          outputs: { result },
+        },
+        consume: {
+          type: 'consume',
+          node_type: NodeType.VOID_FUNCTION,
+          inputs: { value: { name: 'value', type: Type.INT } },
+          outputs: {},
+        },
+      }
+      const group = {
+        type: 'coral::Network',
+        node_type: NodeType.NETWORK,
+        name: 'Pair',
+        arguments: [0, 1].map(() => ({ ...result, connection_type: 'output' })),
+        inputs: [],
+        outputs: [0, 1],
+        value: {
+          workflow: {
+            nodes: { 3: { type: 'produce' }, 4: { type: 'produce' } },
+            edges: {},
+          },
+        },
+      }
+      graphNetworkNode.workflow = {
+        nodes: {
+          0: group as unknown as SubGraphNodeDefinition,
+          1: { type: 'consume' },
+          2: { type: 'consume' },
+        },
+        edges: {
+          0: { source: 0, source_output: 1, target: 1, target_input: 0 },
+          1: { source: 0, source_output: 0, target: 2, target_input: 0 },
+        },
+      }
+      const { invalidEdges } = await importGraphFromProtocol(graphNetworkNode)
+      expect(invalidEdges).toEqual([])
+      const { workflow } = snapshotCanvasWorkflow()
+      expect(workflow.nodes['0']).toMatchObject({
+        group_bindings: {
+          outputs: {
+            '["3","result"]': { node: '3', port: 'result' },
+            '["4","result"]': { node: '4', port: 'result' },
+          },
+        },
+      })
+      expect(Object.values(workflow.edges)).toMatchObject([
+        { source_handle: '["4","result"]', target: 1 },
+        { source_handle: '["3","result"]', target: 2 },
+      ])
     })
 
     it('rebuilds an omitted network interface before validating its outer edges', async () => {
