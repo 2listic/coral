@@ -89,10 +89,10 @@ async function readArtifact(result, reject, run_id) {
   )
   let offset = 0
   let revision = artifact_revision
-  let chunks = 0
+  const buffers = []
   do {
     assert.ok(
-      ++chunks <= 256,
+      buffers.length < 256,
       'Artifact pagination did not terminate for a small fixture'
     )
     const chunk = await result('artifact', {
@@ -107,10 +107,12 @@ async function readArtifact(result, reject, run_id) {
     const bytes = Buffer.from(chunk.data, 'base64')
     assert.ok(bytes.length > 0)
     assert.equal(bytes.toString('base64'), chunk.data)
+    buffers.push(bytes)
     if (chunk.next_offset !== null)
       assert.equal(chunk.next_offset, offset + bytes.length)
     offset = chunk.next_offset
   } while (offset !== null)
+  return { ref, revision, bytes: Buffer.concat(buffers) }
 }
 
 // Update the isolated fixture only after the listing, before any artifact
@@ -300,7 +302,9 @@ async function exerciseCapabilities({
         4
     )
   }
-  if (supported('artifact')) await readArtifact(result, reject, final.run_id)
+  const sourceArtifact = supported('artifact')
+    ? await readArtifact(result, reject, final.run_id)
+    : undefined
   if (supported('export_run_bash')) {
     const exported = await result('export_run_bash', query)
     assert.equal(exported.run_id, query.run_id)
@@ -310,8 +314,41 @@ async function exerciseCapabilities({
   if (supported('replay')) {
     const replay = await result('replay', query)
     assert.notEqual(replay.run_id, final.run_id)
-    await complete(replay, result, adapter)
+    const checkSource = (run) => {
+      if (adapter.requireReplaySource || run.source_run_id !== undefined)
+        assert.equal(
+          run.source_run_id,
+          final.run_id,
+          'Unexpected replay source_run_id'
+        )
+    }
+    checkSource(replay)
+    const replayed = await complete(replay, result, adapter)
+    checkSource(replayed)
     assert.deepEqual(await result('status', query), final)
+    if (sourceArtifact) {
+      const replayArtifact = await readArtifact(result, reject, replayed.run_id)
+      assert.equal(replayArtifact.ref.name, sourceArtifact.ref.name)
+      const sourceAgain = await readArtifact(result, reject, final.run_id)
+      assert.deepEqual(sourceAgain, sourceArtifact)
+      if (adapter.replayArtifactBytes) {
+        const [original, next] = adapter.replayArtifactBytes
+        assert.deepEqual(sourceArtifact.bytes, Buffer.from(original))
+        assert.deepEqual(replayArtifact.bytes, Buffer.from(next))
+      }
+      if (!replayArtifact.bytes.equals(sourceArtifact.bytes)) {
+        assert.notEqual(replayArtifact.revision, sourceArtifact.revision)
+        await reject(
+          'artifact',
+          {
+            ...replayArtifact.ref,
+            offset: 0,
+            artifact_revision: sourceArtifact.revision,
+          },
+          'artifact_changed'
+        )
+      }
+    }
   }
   if (supported('configure')) {
     const configuration = structuredClone(header.configuration)

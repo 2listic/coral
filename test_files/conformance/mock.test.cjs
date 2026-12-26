@@ -15,6 +15,8 @@ function mock(t, profileName) {
   return {
     resource: { target_type: 'mock::Child', resource_id: 'demo-controls' },
     preview: 'mock::Executable',
+    requireReplaySource: true,
+    replayArtifactBytes: ['hello\n', 'hello\n'],
     requiredFeatures: ['configure_validation', 'source_language:mock'],
     sourceSample: { language: 'mock', source: 'value 42' },
     candidateQuery: 'gain',
