@@ -31,7 +31,14 @@ sharing the compute nodes’ scratch directory.
 
 **Coral Platform** is the editor and dashboard player. The active workflow service publishes the available operations and tells Coral which types and ports to put in the palette. The same editor can connect to different services.
 
-**The Coral execution backend** is the Python orchestrator in the Coral repository. It can run standalone executables and delegate graphs to **Coral C++** and **Coral Python**. These runtimes expose typed operations from scientific libraries. A standalone executable can participate through arguments and files without a runtime plugin.
+**The Coral execution backend** is the Python orchestrator in the Coral repository.
+It runs standalone executables **locally or on remote hosts over SSH**.
+For each stage, it can launch the program directly or submit a job to **Slurm**.
+Both options support **serial execution and parallel execution with MPI**.
+Programs can exchange data through command-line arguments and files without a runtime plugin.
+
+The orchestrator can also delegate graphs to **Coral C++** and **Coral Python**.
+These runtimes expose typed operations from scientific libraries.
 
 **Coral Visualizer** opens scientific datasets and fields. **Coral Remote Server** manages accounts and shared projects. Compute jobs use the selected workflow service and its execution targets. A project server is optional for local authoring.
 
