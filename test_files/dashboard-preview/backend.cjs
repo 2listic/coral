@@ -32,7 +32,6 @@ const capabilities = [
   'artifact',
 ]
 const metadata = {
-  type,
   display_name: 'Preview writer',
   class_name: 'Demo',
   node_type: 'void_function',

@@ -82,3 +82,23 @@ for (const [id, command, script] of [
     }
   )
 }
+
+test('dashboard preview / discovery matches the saved workflow', (t) => {
+  const runs = mkdtempSync(join(tmpdir(), 'coral-preview-'))
+  t.after(() => rmSync(runs, { recursive: true, force: true }))
+  const exchange = subprocess(process.execPath, [
+    join(__dirname, '../dashboard-preview/backend.cjs'),
+    runs,
+    'exchange',
+  ])
+  const request = { operation: 'describe', version: 1 }
+  const registry = checkExchange(request, exchange(request)).result
+  const saved = require('../../examples/workflows/dashboard-preview.json')
+  assert.equal(registry.__backend.id, saved.registry)
+  for (const [type, signature] of Object.entries(
+    saved.registries[saved.registry]
+  )) {
+    const { inputs, outputs, dynamic_ports } = registry[type]
+    assert.deepEqual({ inputs, outputs, dynamic_ports }, signature)
+  }
+})
