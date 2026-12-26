@@ -1,5 +1,6 @@
 """Test the publication checker against small staged Pages sites."""
 
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -42,7 +43,8 @@ class CheckPublicationTests(unittest.TestCase):
         path.write_text(content, encoding="utf-8")
 
     def run_checker(self, preview=None):
-        env = {**os.environ, "GITHUB_REPOSITORY": "2listic/coral-test"}
+        env = {**os.environ, "GITHUB_REPOSITORY": "2listic/coral-test",
+               "GITHUB_EVENT_NAME": "pull_request" if preview else "push"}
         env.pop("CORAL_PREVIEW_PR", None)
         if preview is not None:
             env["CORAL_PREVIEW_PR"] = preview
@@ -129,6 +131,23 @@ class CheckPublicationTests(unittest.TestCase):
                 else:
                     poster.write_bytes(b"")
                 self.assert_rejected(self.run_checker(), "Missing or incomplete recording: first-run")
+
+    def test_only_production_accepts_verified_previous_recordings(self):
+        media = "site/dist/tutorial-media/"
+        self.write(media + "first-run.webm", "video")
+        self.write(media + "first-run.webp", "poster")
+        self.write(media + "manifest.json", json.dumps({
+            "first-run": {
+                "seconds": 2, "video": "first-run.webm", "poster": "first-run.webp",
+                "previous": True, "bytes": 5, "version": sha256(b"video").hexdigest()[:12],
+            },
+        }))
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assert_rejected(self.run_checker(preview="27"),
+                             "Preview cannot reuse a previous recording: first-run")
+        self.write(media + "first-run.webm", "other")
+        self.assert_rejected(self.run_checker(), "Invalid previous recording: first-run")
 
     def test_reports_that_the_site_must_be_built(self):
         for page in (self.root / "site/dist").rglob("*.html"):

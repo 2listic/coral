@@ -1,5 +1,6 @@
 """Check the staged Pages site before it is uploaded."""
 
+from hashlib import sha256
 from html.parser import HTMLParser
 import json
 import os
@@ -94,6 +95,16 @@ for tutorial in tutorials:
         )
     ):
         errors.append(f"Missing or incomplete recording: {name}")
+    elif clip.get("previous"):
+        if preview or os.environ.get("GITHUB_EVENT_NAME") in {"pull_request", "pull_request_target"}:
+            errors.append(f"Preview cannot reuse a previous recording: {name}")
+        elif (
+            clip["video"] != f"{name}.webm"
+            or clip["poster"] != f"{name}.webp"
+            or clip.get("bytes") != (media / clip["video"]).stat().st_size
+            or clip.get("version") != sha256((media / clip["video"]).read_bytes()).hexdigest()[:12]
+        ):
+            errors.append(f"Invalid previous recording: {name}")
 
 if errors:
     raise SystemExit("\n".join(sorted(set(errors))))

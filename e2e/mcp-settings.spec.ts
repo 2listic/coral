@@ -1,5 +1,3 @@
-import type { Client } from '@modelcontextprotocol/client'
-import { tutorial } from './tutorials/capture'
 import {
   actionCatalogSchema,
   actionCatalogUri,
@@ -8,8 +6,9 @@ import { _electron as electron, expect, test } from '@playwright/test'
 import { connect, localPort } from './desktopMcp'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { get } from 'node:http'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
+import { mcpSetup, openSettings } from './fixtures/mcp-settings'
 async function expectListenerOff(port: number) {
   await expect
     .poll(async () => {
@@ -23,109 +22,12 @@ async function expectListenerOff(port: number) {
 }
 
 test('one MCP endpoint starts by default, serves graph and backend tools and remembers opt-out', async ({}, info) => {
-  const backend = info.outputPath('backend.cjs')
-  const profile = info.outputPath('backend-profile.json')
-  const userData = info.outputPath('userdata')
-  const workflowDirectory = info.outputPath('workflows')
-  const port = await localPort()
-  const url = `http://127.0.0.1:${port}`
-  await mkdir(dirname(backend), { recursive: true })
-  await mkdir(workflowDirectory, { recursive: true })
-  await writeFile(
-    backend,
-    `require(${JSON.stringify(join(process.cwd(), 'test_files/protocol-mock/backend.cjs'))})`
-  )
-  await writeFile(
-    profile,
-    JSON.stringify({
-      backend: { id: 'mock' },
-      configuration: {
-        Greeting: {
-          value: 'hello',
-          default_value: 'hello',
-          documentation: '',
-          pattern: '[Anything]',
-          pattern_description: '[Anything]',
-        },
-      },
-    })
-  )
-  // Legacy companion descriptors must not be loaded.
-  await writeFile(backend + '.mcp.json', 'invalid')
-  const launch = () =>
-    electron.launch({
-      args: [process.cwd(), '--no-sandbox'],
-      env: {
-        ...process.env,
-        E2E_TEST: '1',
-        ELECTRON_USERDATA: userData,
-        XDG_CONFIG_HOME: info.outputPath('config'),
-        XDG_STATE_HOME: info.outputPath('state'),
-        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),
-        CORAL_CONFIGURATION: profile,
-      },
-    })
+  const { launch, port, url, userData, workflowDirectory, initialSettings } =
+    await mcpSetup(info)
   let app = await launch()
-  const openSettings = async () => {
-    const page = await app.firstWindow()
-    await page.getByTitle('Settings', { exact: true }).click()
-    await page
-      .getByRole('menu')
-      .getByRole('button', { name: 'Frontend Settings', exact: true })
-      .click()
-    return page.locator('#frontend-settings-modal')
-  }
   try {
-    const firstPage = await app.firstWindow()
-    await firstPage.waitForSelector('[data-testid="flow-canvas"]')
-    const notice = firstPage.getByText('MCP is listening at', { exact: false })
-    const initialStatus = await firstPage.evaluate(() =>
-      window.electron.frontendSettings.mcpStatus()
-    )
-    if (initialStatus.platform) {
-      await expect(notice).toContainText(initialStatus.platform)
-      // The canvas can receive a drop even while the notice is visible.
-      expect(
-        await notice.evaluate((message) => {
-          const { left, top, width, height } = message.getBoundingClientRect()
-          const target = document.elementFromPoint(
-            left + width / 2,
-            top + height / 2
-          )
-          return !!target && !message.closest('section')?.contains(target)
-        })
-      ).toBe(true)
-      await firstPage
-        .locator('article.info')
-        .getByRole('button', { name: 'Dismiss notification' })
-        .click()
-    }
-    let settings = await openSettings()
-    const clip = tutorial('connect-desktop-mcp')
-    await clip.step(
-      await app.firstWindow(),
-      'Check that Enable MCP is selected in Frontend Settings.',
-      {
-        target: settings.getByRole('checkbox', { name: 'Enable MCP' }),
-      }
-    )
-    await expect(
-      settings.getByRole('checkbox', { name: 'Enable MCP' })
-    ).toBeChecked()
-    await settings.getByLabel('MCP port', { exact: true }).fill(String(port))
-    await settings
-      .getByLabel('Workflow directory', { exact: true })
-      .fill(workflowDirectory)
-    await settings.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(
-      settings.getByText(url + '/mcp', { exact: true })
-    ).toBeVisible()
-    if (!initialStatus.platform)
-      await expect(notice).toContainText(url + '/mcp')
-    await expect(
-      settings.getByRole('textbox', { name: 'Backend MCP command' })
-    ).toHaveCount(0)
-
+    const initial = await initialSettings(app)
+    let settings = initial.settings
     const mcpSummary = settings
       .locator('summary')
       .filter({ hasText: 'MCP connection' })
@@ -134,25 +36,7 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
       settings.getByRole('button', { name: 'Copy Codex configuration' })
     ).toBeHidden()
     await mcpSummary.click()
-    await app.evaluate(({ clipboard }) => {
-      clipboard.writeText = (text) => {
-        Object.assign(globalThis, { copiedMcpConfiguration: text })
-      }
-    })
-    await settings
-      .getByRole('button', { name: 'Copy Codex configuration' })
-      .click()
-    await expect(settings.getByText('Configuration copied.')).toBeVisible()
-    await clip.step(
-      await app.firstWindow(),
-      'Copy the configuration to your local client. Keep its credentials private.',
-      {
-        target: settings.getByRole('button', {
-          name: 'Copy Codex configuration',
-        }),
-      }
-    )
-    await clip.finish()
+    await initial.copyConfiguration()
     const copied = await app.evaluate(
       () =>
         (globalThis as typeof globalThis & { copiedMcpConfiguration: string })
@@ -902,7 +786,7 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
 
     await app.close()
     app = await launch()
-    settings = await openSettings()
+    settings = await openSettings(app)
     await expect(
       settings.getByText(url + '/mcp', { exact: true })
     ).toBeVisible()
@@ -962,7 +846,7 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
       await app.close()
       await writeFile(file, JSON.stringify(invalid))
       app = await launch()
-      settings = await openSettings()
+      settings = await openSettings(app)
       const current = await (
         await app.firstWindow()
       ).evaluate(() => window.electron.frontendSettings.get())

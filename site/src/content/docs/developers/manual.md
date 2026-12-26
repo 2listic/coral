@@ -7,7 +7,7 @@ Keep the English chapter in Markdown. The [manual catalog](https://github.com/2l
 
 ## Add a figure to a chapter
 
-1. Find the test that exercises the procedure. After the assertion that confirms the visible state, call `await manualSnapshot(page, 'figure-id')`. Pass a locator as the third argument to crop to one part of the window.
+1. Use a dedicated `e2e/tutorial-*.spec.ts` test that shares setup with the regression for that procedure. After the assertion that confirms the visible state, call `await manualSnapshot(page, 'figure-id')`. Pass a locator as the third argument to crop to one part of the window.
 2. Register the figure ID, existing spec path and test title in the catalog.
 3. Put the figure in a paragraph of its own using Markdown.
 
@@ -19,7 +19,7 @@ The Markdown caption appears in both editions. A capture requires one passing te
 
 ## Build a preview
 
-Install the root and site dependencies and use Node.js 24 or later. Run the following from the repository root in an environment with Python 3.10 or later. Install FFmpeg and FFprobe for the video catalog. Use an isolated Xvfb display for the Electron capture steps on Linux.
+Install the root and site dependencies and use Node.js 24 or later. Run the following from the repository root in an environment with Python 3.10 or later. Install FFmpeg and FFprobe for the video catalog. Start Docker or [configure a test Visualizer](../video-tutorials/#capture-the-visualizer) for the VTK clip. Use an isolated Xvfb display for the Electron capture steps on Linux.
 
 ```sh
 python -m pip install -r backend/requirements.txt \
