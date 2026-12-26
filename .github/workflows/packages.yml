@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  package:
+  # The Linux probe only needs the Debian package and the Python backend.
+  package-linux:
     strategy:
       fail-fast: false
       matrix:
@@ -22,18 +23,9 @@ jobs:
             target: deb
             installer: deb/x64/*.deb
             asset: coral-linux-x64.deb
-          - runner: macos-26
-            target: dmg
-            installer: "*.dmg"
-            asset: coral-macos-arm64.dmg
-          # The locked Electron node-gyp supports Visual Studio 2022 (17.x).
-          - runner: windows-2022
-            target: exe
-            installer: squirrel.windows/x64/*.exe
-            asset: coral-windows-x64.exe
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
-    steps:
+    steps: &package-steps
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -72,6 +64,24 @@ jobs:
           archive: false
           if-no-files-found: error
           overwrite: true
+
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            target: dmg
+            installer: "*.dmg"
+            asset: coral-macos-arm64.dmg
+          # The locked Electron node-gyp supports Visual Studio 2022 (17.x).
+          - runner: windows-2022
+            target: exe
+            installer: squirrel.windows/x64/*.exe
+            asset: coral-windows-x64.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps: *package-steps
 
   backend:
     runs-on: ubuntu-24.04
@@ -122,7 +132,7 @@ jobs:
           overwrite: true
 
   linux-smoke:
-    needs: [package, backend]
+    needs: [package-linux, backend]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
