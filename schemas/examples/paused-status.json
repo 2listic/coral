@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "operation": "status",
+  "result": {
+    "run_id": "run-11111111111111111111111111111111",
+    "revision": 8,
+    "state": "running",
+    "nodes": {},
+    "scheduling": {
+      "revision": 2,
+      "state": "paused"
+    }
+  }
+}

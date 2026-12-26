@@ -73,6 +73,12 @@ A successful Check does not bypass validation on Save.
 [Example discovery reply](examples/describe-reply.json): see the
 configuration digest and operation list in its backend header.
 
+Try the [Check request](examples/configure-check.json) with a service that
+advertises validation. Compare a [successful check](examples/configure-check-reply.json)
+with the [field error](examples/configure-check-problem.json) for a negative
+refinement count. Neither reply replaces the registry. See the
+[backend integration guide](../docs/backend-integration.md) for deployment.
+
 A registry header or node definition with `configuration` may also publish
 `configuration_schema`, a JSON Schema Draft 2020-12 document. It applies to
 that complete [parameter tree](parameters.schema.json), including nested
@@ -190,6 +196,8 @@ For example, a backend can offer the C++ function `geometry::area` from a librar
 
 The Python orchestrator can instead resolve a command in the selected host's environment and propose a host and executable definition. The client follows exactly the same steps. A candidate is scoped to the backend and configuration that offered it. A changed configuration returns `stale_configuration`. A missing candidate returns `stale_candidate`. Rediscover before retrying. An unchanged profile does not guarantee an unchanged execution environment.
 
+See the [discovery request](examples/discover-nodes.json) for a query at root scope.
+
 ### Import workflow source
 
 A backend may advertise `import_workflow_source` in `operations` and identify
@@ -207,6 +215,8 @@ and entry names, and the proposed parameter subtree in `entry`.
 Review those additions before applying them. Import never executes the supplied code,
 saves settings or submits the workflow. The client must forward the text
 unchanged and propagate diagnostics, including `unsupported_language`.
+
+The [Bash import request](examples/import-source.json) asks for a proposed workflow.
 
 ### Launching the backend
 
@@ -228,6 +238,8 @@ A node definition reserves `extensions` for optional, namespaced metadata. Unkno
 
 Discovery publishes `inputs` and `outputs` as objects keyed by stable port ID. Each entry describes its label (`name`), data type and connection limit. An output may name its corresponding `passthrough_input` for display. Native argument arrays, indices, and implicit return values are private to the adapter.
 A port `type` is an opaque type ID: the contract gives meaning only to `selection`, and clients compare types as [Type matching](#type-matching) describes.
+
+Compare the [published registry](examples/registry.json) with the [executable registry](examples/registry-executables.json).
 
 ### Selection ports
 
@@ -361,17 +373,23 @@ Open workflow
   +-- No backend_configuration -> use the desktop profile
   |
   +-- Embedded profile -> resolve against the selected backend
+  |     +-- Resolution failed -> ask how to proceed (see below)
   |
   +-- Referenced profile -> resolve path relative to the workflow file
           |
           +-- Identity and digest match -> attach saved profile
           +-- Missing or changed -> ask how to proceed:
               use updated profile (if found), locate another file,
-              open for inspection, use the desktop backend, or cancel
+              open for inspection, use a matching desktop backend, or cancel
 
 Open for inspection leaves validation and submission unavailable.
 Choosing the desktop backend does not skip workflow validation.
 ```
+
+An embedded profile can also require a recovery choice if the selected
+backend cannot resolve it. Using the desktop backend for a saved association
+requires a matching backend identity. See [linked profile scope](#linked-subnetworks)
+for the settings used after resolution.
 
 ### Linked subnetworks
 
@@ -420,6 +438,12 @@ root profile            owns the run store and run-wide limits
 |       `-- stage       uses profile B, not profile A
 `-- linked group C      may supply its own profile, independent of A and B
 ```
+
+In the [expanded workflow](examples/linked-profiles.json), the sibling
+groups `coarse` and `fine` each contain a node named `generate`. The two
+[linked profiles](#terms-non-normative) set the initial refinement to 1 and 3
+respectively. This example illustrates the document shape. It uses a
+fictional backend and has no machine-specific paths.
 
 ### Optional ports on a placed node
 
@@ -565,6 +589,8 @@ A connection into an input with a `configuration_path` MUST come from a literal,
 
 An output marked `runtime_value` becomes available when its stage succeeds. The backend MUST make it available before an input connected to it is consumed; how it schedules and materializes the value is the backend's choice. Preflight leaves those values unresolved. Run status reports the produced value in the producer's `port_values` and the connected primitive's input in `input_value`.
 
+The [portable workflow](examples/portable-workflow.json) stores an integer literal with a named `self` output.
+
 ## Validate and submit
 
 A subprocess `exchange` reads one JSON request from stdin and writes one JSON
@@ -606,6 +632,8 @@ an interrupted exchange, reopening the same workflow and submitting the same
 request recovers the accepted run. After an acknowledgement, a new submission
 gets a new key.
 
+See the [resolved graph](examples/linked-profiles.json) for the document supplied as `network` and the [shared validation scenarios](../test_files/conformance/scenarios.cjs) for backend checks.
+
 ## Observe and control
 
 Discovery-only services implement `describe`. Execution services also
@@ -637,6 +665,29 @@ Discovery advertises optional controls and their input requirements.
 from observing a terminal `cancelled` state. `pause` and `resume` keep the
 run ID. A cancellation request takes precedence over concurrent pause or resume requests. Subsequent controls preserve a terminal outcome. An authorized client can reconnect to
 an existing run regardless of which client submitted it.
+
+**Run and scheduling states (non-normative)**
+
+```text
+Run state, same run_id
+  queued -> running -> succeeded or failed
+     |         |
+     +---------+-- cancel requested -> observe status until terminal
+                                        (cancelled if cancellation took effect)
+
+Scheduling within a live run
+  active -> pause -> draining -> paused
+    ^                              |
+    +-------- resuming <- resume --+
+
+A poll can skip intermediate states. A terminal run stays terminal.
+```
+
+In this [paused snapshot](examples/paused-status.json), `state` is still
+`running`. The scheduler has paused admission. Compare the run revision
+with the last snapshot for that run and use `scheduling.revision` to follow
+changes to admission. The [control scenarios](../test_files/conformance/controls.cjs)
+exercise cancellation during a pause.
 
 `replay`, when offered, creates a new run from the recorded graph, static
 inputs and runtime binding rules. If the backend cannot recover equivalent
@@ -687,6 +738,8 @@ reply. The backend chooses the transport and publishes the file atomically.
 | Artifact bytes        | `artifact_revision` from the first chunk protects all continuation reads.                                     |
 | Run controls          | `scheduling.revision` orders reported scheduling changes. Cancellation takes precedence.                      |
 
+In the [output listing](examples/output-list.json), use `node_paths` to find the producer and pass `artifact_revision` on the first read. The [dashboard example](examples/dashboard-v1.json) shows how a view refers to results.
+
 ## Acceptance
 
 Exercise the same public request scenarios against the JavaScript mock and
@@ -694,3 +747,5 @@ Python backend. Run the local [mesh and scene example](../backend/examples/mesh_
 through CORAL and Python. From the desktop, build a graph from declared
 capabilities, reconnect to its run and open the dataset and scene. Verify a
 real upstream-to-ImmersX handoff in the Virtual Human integration.
+
+Use the [shared conformance suite](../test_files/conformance/README.md) to compare implementations against the same requests.
