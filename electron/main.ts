@@ -56,6 +56,11 @@ function createWindow() {
     },
   })
 
+  // The editor alone owns the preload. Only main may load its document.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
+  mainWindow.webContents.on('will-redirect', (event) => event.preventDefault())
+
   if (!app.isPackaged) app.dock?.setIcon(icon)
 
   const developmentUrl =
@@ -79,7 +84,7 @@ app.whenReady().then(async () => {
   const { applyStartupSettings } = await import('./utils/startupSettings.js')
   applyStartupSettings()
   const { registerIpcHandlers } = await import('./ipcHandlers.js')
-  registerIpcHandlers()
+  registerIpcHandlers(() => mainWindow)
   const { registerFrontendSettings } = await import(
     './utils/frontendSettings.js'
   )
