@@ -119,9 +119,12 @@ export interface ElectronAPI {
       listener: (response: ExecutionReply, runId: string) => void
     ): () => void
   }
-  send(channel: string, data?: unknown): void
-  on(channel: string, func: (...args: any[]) => void): void
-  invoke(channel: string, data?: unknown): Promise<any>
+  pickSavePath(options: {
+    defaultPath: string
+    title?: string
+  }): Promise<LocalWorkflowTarget | null>
+  openWebLink(url: string): Promise<void>
+  openViewer(url: string): Promise<{ success: boolean; error?: string }>
   getFilePath(file: File): string
   store: {
     get(key: string, defaultValue?: any): Promise<any>

@@ -22,7 +22,7 @@ export async function openNewWindow(url: string): Promise<boolean> {
       link.click()
       return true
     }
-    const result = await window.electron.invoke('open-external-url', url)
+    const result = await window.electron.openViewer(url)
     if (result.success) {
       toastState.add({ message: 'New window opened' })
       return true

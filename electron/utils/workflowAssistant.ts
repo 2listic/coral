@@ -1,3 +1,4 @@
+import { handleEditor } from './editorIpc.js'
 import { toolEffects } from '../../protocol/assistantToolEffects.js'
 import { mcpToolTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import {
@@ -5,7 +6,7 @@ import {
   actionCatalogSchema,
   actionCatalogUri,
 } from '../../protocol/actionCatalog.js'
-import { app, ipcMain } from 'electron/main'
+import { app } from 'electron/main'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
@@ -413,7 +414,7 @@ export function registerWorkflowAssistant(
     action: string,
     handler: (event: IpcMainInvokeEvent, input: unknown) => T
   ) {
-    ipcMain.handle('workflow-assistant:' + action, async (event, input) => {
+    handleEditor('workflow-assistant:' + action, async (event, input) => {
       if (event.sender.id !== window()?.webContents.id)
         throw new Error('The assistant is available in the main editor.')
       if (senderId !== event.sender.id) {

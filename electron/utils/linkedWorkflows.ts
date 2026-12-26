@@ -157,6 +157,12 @@ export async function resolveWorkflowLinks(
           )
           const { node: exported, wrapper } = interfaceFor(referenced)
           const association = referenced.backend_configuration
+          if (
+            association &&
+            'path' in association &&
+            !relativeWorkflowPath(association.path)
+          )
+            throw new Error('Invalid backend profile path.')
           const backend_profile =
             association &&
             ('path' in association

@@ -64,9 +64,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
    * Test-scoped fixture: each test starts fully authenticated with a clean canvas.
    *
    * Logs in fresh for every test so no auth state has to be shared between fixtures.
-   * Seeds the token into electron-store and reloads so loadAuth() picks it up,
+   * Seeds a project login and reloads so loadAuth() picks it up,
    * then clears the canvas and waits for any lingering toasts.
-   * Teardown is limited to clear electron-store because server has a pure stateless
+   * Teardown clears the desktop login because the server issues a stateless
    * JWT token with a 24h expiration limit and no session state or token blacklist.
    */
   authedPage: async ({ electronApp }, use) => {
@@ -87,11 +87,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
     await page.evaluate(
       async (args) => {
-        const store = (window as any).electron.store
-        await store.set('access_token', args.token)
-        await store.set('username', args.username)
+        await window.electron.store.set('project_session', args)
       },
-      { token, username: TEST_USER.username }
+      { token, username: TEST_USER.username, server: REMOTE_URL }
     )
     await page.reload()
     await page.waitForSelector('[data-testid="flow-canvas"]', {
@@ -110,9 +108,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
     // Teardown: clear auth for the next test.
     await page.evaluate(async () => {
-      const store = (window as any).electron.store
-      await store.remove('access_token')
-      await store.remove('username')
+      await window.electron.store.remove('project_session')
     })
   },
 
@@ -126,9 +122,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     const page = await electronApp.firstWindow()
 
     await page.evaluate(async () => {
-      const store = (window as any).electron.store
-      await store.remove('access_token')
-      await store.remove('username')
+      await window.electron.store.remove('project_session')
     })
     await page.reload()
     await page.waitForSelector('[data-testid="flow-canvas"]', {

@@ -263,3 +263,27 @@ it.each([false, true])(
     expect(result.workflow.nodes['4'].workflow).toBeDefined()
   }
 )
+
+it('resolves linked profiles relative to the owning workflow', async () => {
+  const profile = { backend: { id: 'test' }, configuration: {} }
+  const file = join(folder, 'profile.json')
+  await writeFile(file, JSON.stringify(profile))
+  const child = graph()
+  child.backend_configuration = {
+    backend: profile.backend,
+    digest: 'sha256:' + '1'.repeat(64),
+    path: 'profile.json',
+  }
+  await write('child.json', child)
+  const parent = graph({ 0: link('child.json') })
+  const resolved = await materialize(parent)
+  expect(
+    resolved.workflow.nodes[0].metadata?.linked_workflow?.backend_profile
+      ?.document
+  ).toEqual(profile)
+  child.backend_configuration.path = file
+  await write('child.json', child)
+  await expect(materialize(parent)).rejects.toThrow(
+    'Invalid backend profile path'
+  )
+})

@@ -1,8 +1,9 @@
+import { handleEditor } from './editorIpc.js'
 import { mcpToolTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import { desktopMcpCredential } from './mcpCredential.js'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, ipcMain } from 'electron/main'
+import { app } from 'electron/main'
 import { clipboard } from 'electron'
 import type {
   DesktopMcpStatus,
@@ -44,11 +45,11 @@ export function registerManagedMcp(
     error,
   })
 
-  ipcMain.handle('frontend-settings:mcp-status', async () => {
+  handleEditor('frontend-settings:mcp-status', async () => {
     await queue
     return status()
   })
-  ipcMain.handle('frontend-settings:mcp-copy', () => {
+  handleEditor('frontend-settings:mcp-copy', () => {
     if (!active || !token)
       throw new Error('Enable MCP and save the settings first.')
     clipboard.writeText(

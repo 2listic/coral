@@ -7,14 +7,21 @@ import {
   mkdir,
   mkdtemp,
   open,
-  readFile,
   readdir,
   realpath,
   rename,
   rm,
   writeFile,
 } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
+import {
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  sep,
+} from 'node:path'
 import type {
   LocalWorkflowSource,
   LocalWorkflowTarget,
@@ -25,15 +32,32 @@ const pendingSaves = new Set<string>()
 const revision = (data: Buffer) =>
   'sha256:' + createHash('sha256').update(data).digest('hex')
 
+/** Read a canonical path, checking the same descriptor that supplies the data. */
+export async function readRegularFile(
+  file: string,
+  kind: 'workflow' | 'settings'
+) {
+  const message = `Expected a regular ${kind} file.`
+  if (!(await lstat(file)).isFile()) throw new Error(message)
+  const handle = await open(
+    file,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  )
+  try {
+    if (!(await handle.stat()).isFile()) throw new Error(message)
+    return await handle.readFile()
+  } finally {
+    await handle.close()
+  }
+}
+
 export async function readLocalWorkflow(
   path: string
 ): Promise<{ content: string; source: LocalWorkflowSource }> {
   if (typeof path !== 'string' || !isAbsolute(path))
     throw new Error('Choose a local workflow file first.')
   const file = await realpath(path)
-  if (!(await lstat(file)).isFile())
-    throw new Error('Expected a regular workflow file.')
-  const data = await readFile(file)
+  const data = await readRegularFile(file, 'workflow')
   return {
     content: data.toString('utf8'),
     source: {
@@ -221,7 +245,7 @@ export async function saveLocalWorkflow(
     if (typeof expectedRevision === 'string') {
       const current =
         before &&
-        (await readFile(file).catch((error) => {
+        (await readRegularFile(file, 'workflow').catch((error) => {
           if (error.code !== 'ENOENT') throw error
         }))
       if (
