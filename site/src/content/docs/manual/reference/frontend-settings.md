@@ -20,7 +20,7 @@ Follow [desktop setup](/manual/platform/setup/) for the launch command and [conf
 | `Activity animation`                 | `pulse`   | Animation for running nodes and palette discovery.                                                                                                          |
 | `Dashboard`                          | See below | Personal display preferences for the dashboard player.                                                                                                      |
 | `Shortcuts`                          | See below | Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.  |
-| `VTK visualizer URL`                 | Empty     | HTTP(S) endpoint for the VTK visualizer.                                                                                                                    |
+| `VTK visualizer URL`                 | Empty     | Use the final VTK visualizer URL. If HTTP redirects to HTTPS, enter the HTTPS URL directly. The viewer blocks changes of scheme, host or port.              |
 | `Project server URL`                 | Empty     | HTTP(S) endpoint for login and shared projects.                                                                                                             |
 | `Pi profile directory`               | Empty     | Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.                                               |
 

@@ -13,9 +13,9 @@ it('leaves web navigation to the browser and routes desktop links through main',
   await openWebLink(event, href)
   expect(preventDefault).not.toHaveBeenCalled()
 
-  const invoke = vi.fn()
-  vi.stubGlobal('window', { electron: { invoke } })
+  const open = vi.fn()
+  vi.stubGlobal('window', { electron: { openWebLink: open } })
   await openWebLink(event, href)
   expect(preventDefault).toHaveBeenCalledOnce()
-  expect(invoke).toHaveBeenCalledExactlyOnceWith('open-web-link', href)
+  expect(open).toHaveBeenCalledExactlyOnceWith(href)
 })

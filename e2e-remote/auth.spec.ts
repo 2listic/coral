@@ -1,23 +1,17 @@
-import { test, expect, TEST_USER } from './fixtures'
+import { test, expect, TEST_USER, loginButton, logoutButton } from './fixtures'
 
 test.describe('Auth', () => {
   test('login button advertises the login action when logged out', async ({
     unauthedPage: page,
   }) => {
-    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
-      'title',
-      'Login'
-    )
-    // The label is the visible clickable element; verify it lacks the disabled class.
-    await expect(page.locator('label[for="login-button"]')).not.toHaveClass(
-      /disabled/
-    )
+    await expect(loginButton(page)).toHaveAttribute('title', 'Login')
+    await expect(loginButton(page)).toBeEnabled()
   })
 
   test('user can log in with valid credentials', async ({
     unauthedPage: page,
   }) => {
-    await page.locator('label[for="login-button"]').click()
+    await loginButton(page).click()
 
     await expect(page.locator('#login-username')).toBeVisible()
     await page.locator('#login-username').fill(TEST_USER.username)
@@ -26,7 +20,7 @@ test.describe('Auth', () => {
       .locator('[data-testid="login-form"] button[type="submit"]')
       .click()
 
-    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
+    await expect(logoutButton(page)).toHaveAttribute(
       'title',
       `Log out (${TEST_USER.username})`,
       { timeout: 10_000 }
@@ -34,22 +28,20 @@ test.describe('Auth', () => {
   })
 
   test('user can log out', async ({ authedPage: page }) => {
-    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
+    await expect(logoutButton(page)).toHaveAttribute(
       'title',
       `Log out (${TEST_USER.username})`
     )
 
-    await page.locator('label[for="login-button"]').click()
+    await logoutButton(page).click()
     await expect(page.locator('.confirmation-modal')).toBeVisible()
     await page
       .locator('.confirmation-modal')
       .getByRole('button', { name: 'Logout' })
       .click()
 
-    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
-      'title',
-      'Login',
-      { timeout: 10_000 }
-    )
+    await expect(loginButton(page)).toHaveAttribute('title', 'Login', {
+      timeout: 10_000,
+    })
   })
 })

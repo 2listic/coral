@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "registry": "example",
+  "required_features": ["linked_workflow_profiles"],
+  "registries": {
+    "example": {
+      "example::Mesh": {
+        "inputs": {},
+        "outputs": {}
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "group",
+        "id": "coarse",
+        "inputs": {},
+        "outputs": {},
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "example::Mesh",
+              "id": "generate"
+            }
+          },
+          "edges": {}
+        }
+      },
+      "1": {
+        "kind": "group",
+        "id": "fine",
+        "inputs": {},
+        "outputs": {},
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "example::Mesh",
+              "id": "generate"
+            }
+          },
+          "edges": {}
+        }
+      }
+    },
+    "edges": {}
+  },
+  "extensions": {
+    "linked_workflow_profiles": [
+      {
+        "node_path": ["coarse"],
+        "document": {
+          "backend": {
+            "id": "example"
+          },
+          "configuration": {
+            "Mesh": {
+              "Initial refinement": {
+                "value": "1",
+                "default_value": "1",
+                "pattern": "[Integer range 0...10 (inclusive)]",
+                "pattern_description": "Integer between 0 and 10",
+                "documentation": "Number of initial refinements."
+              }
+            }
+          }
+        }
+      },
+      {
+        "node_path": ["fine"],
+        "document": {
+          "backend": {
+            "id": "example"
+          },
+          "configuration": {
+            "Mesh": {
+              "Initial refinement": {
+                "value": "3",
+                "default_value": "1",
+                "pattern": "[Integer range 0...10 (inclusive)]",
+                "pattern_description": "Integer between 0 and 10",
+                "documentation": "Number of initial refinements."
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+// Associate each shipped example with its public schema in both Node suites.
+module.exports = {
+  'dashboard-v1': 'dashboard-v1',
+  'describe-reply': 'execution-service',
+  'configure-check': 'execution-service',
+  'configure-check-reply': 'execution-service',
+  'configure-check-problem': 'execution-service',
+  'discover-nodes': 'execution-service',
+  'import-source': 'execution-service',
+  'output-list': 'execution-service',
+  'paused-status': 'execution-service',
+  'linked-profiles': 'workflow-v1',
+  'network-executables': 'network',
+  'network-execution': 'network-execution',
+  'portable-workflow': 'workflow-v1',
+  'registry-coral-network': 'native-registry',
+  'registry-executables': 'registry',
+  registry: 'registry',
+  'workflow-v1': 'workflow-v1',
+}

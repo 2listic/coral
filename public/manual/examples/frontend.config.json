@@ -116,7 +116,7 @@
   "VTK visualizer URL": {
     "value": "",
     "default_value": "",
-    "documentation": "HTTP(S) endpoint for the VTK visualizer.",
+    "documentation": "Use the final VTK visualizer URL. If HTTP redirects to HTTPS, enter the HTTPS URL directly. The viewer blocks changes of scheme, host or port.",
     "pattern": "[Anything]",
     "pattern_description": "[Anything]"
   },
