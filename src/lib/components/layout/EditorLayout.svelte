@@ -25,7 +25,6 @@
     class:pinned
     class:expanded
     role="group"
-    onmouseenter={() => (pointerInside = true)}
     onmouseleave={() => (pointerInside = false)}
     onfocusin={() => (focusInside = true)}
     onfocusout={(event) => {
@@ -38,12 +37,17 @@
   >
     <ButtonToggleMenu
       onclick={() => {
-        // Unpinning must still allow collapse when the pointer leaves.
+        // Unpin immediately so the floating palette cannot cover the view controls.
+        if (pinned) pointerInside = false
         focusInside = false
         sideBarState.toggle()
       }}
     />
-    <div class="palette-body">
+    <div
+      class="palette-body"
+      role="group"
+      onmouseenter={() => (pointerInside = true)}
+    >
       {@render palette(expanded)}
     </div>
   </div>

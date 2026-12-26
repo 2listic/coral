@@ -30,9 +30,9 @@ test('frontend settings validate, persist and switch the root backend', async ({
     await expect(backendProfile).toHaveValue(initial)
     await backendProfile.fill(invalid)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(settings.getByRole('alert')).toContainText(
-      'Invalid backend profile'
-    )
+    await expect(
+      settings.getByRole('alert').filter({ hasText: 'Invalid backend profile' })
+    ).toBeVisible()
     await expect(initialPalette).toBeVisible()
     await expect(
       readFile(info.outputPath('userdata', 'frontend.config.json'))
