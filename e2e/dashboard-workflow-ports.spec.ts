@@ -177,7 +177,6 @@ test('authors dashboard ports at their visible level and reads a completed outpu
       .getByRole('button', { name: 'Graph editor', exact: true })
       .click()
     await expect(dialog).toBeHidden()
-    await page.getByRole('button', { name: 'Layout', exact: true }).click()
     await page.getByRole('button', { name: 'Undo', exact: true }).click()
     await expect(rootNode).toBeVisible()
     await dashboardView.click()

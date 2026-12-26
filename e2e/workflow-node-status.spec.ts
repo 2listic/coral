@@ -128,13 +128,14 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       })
     }, network)
     const importGraph = async () => {
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page.getByTitle('File', { exact: true }).click()
       await page
         .getByRole('button', { name: 'Import Graph', exact: true })
         .click()
     }
     const runAction = async (name: string) => {
-      await page.getByTitle('Run', { exact: true }).click()
+      if (name === 'Reconnect to run')
+        await page.getByTitle('Latest run', { exact: true }).click()
       await page.getByRole('button', { name, exact: true }).click()
     }
     const node = (name: string) =>
@@ -143,12 +144,12 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       node(name).locator('.run-status-spinner img')
 
     await importGraph()
-    await runAction('Validate graph')
+    await runAction('Validate')
     await expect(node('Input file')).toHaveAttribute('data-run-state', 'failed')
     await expect(node('Input file')).toHaveAccessibleDescription(
       /Missing required input/
     )
-    await runAction('Run new job')
+    await runAction('Run')
     await expect(node('Output file')).toHaveAttribute(
       'data-run-state',
       'running'

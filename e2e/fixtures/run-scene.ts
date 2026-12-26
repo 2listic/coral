@@ -148,7 +148,7 @@ export async function runScene(
       },
       { origin: visualizer, expected }
     )
-  const run = page.getByTitle('Run', { exact: true })
+  const latestRun = page.getByTitle('Latest run', { exact: true })
   const action = (name: string) =>
     page.getByRole('button', { name, exact: true })
   const canvas = page.getByTestId('flow-canvas')
@@ -169,5 +169,5 @@ export async function runScene(
   await page.mouse.up()
   const output = nodes.locator('.svelte-flow__handle-right')
   await expect(output).toBeVisible()
-  return { checkExternalLinks, run, action, canvas, nodes, output, pane }
+  return { checkExternalLinks, latestRun, action, canvas, nodes, output, pane }
 }

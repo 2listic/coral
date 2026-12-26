@@ -174,7 +174,7 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       .click()
     await expect(page.getByText('Backend configuration saved')).toBeVisible()
     await expect(backendSettings).toBeHidden()
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await expect(
       page.getByRole('button', { name: 'Import Nodes', exact: true })
     ).toHaveCount(0)
@@ -239,14 +239,14 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       '0.002'
     )
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Download Graph', exact: true })
       .click()
     await expect
       .poll(async () => JSON.parse(await readFile(network, 'utf8')).registry)
       .toBe('independent')
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
@@ -262,15 +262,11 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
       page.getByRole('textbox', { name: 'Solver kind' })
     ).toHaveValue('direct')
     await page.getByRole('button', { name: 'Cancel', exact: true }).click()
-    await page.getByTitle('Run', { exact: true }).click()
-    await page
-      .getByRole('button', { name: 'Validate graph', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'Validate', exact: true }).click()
     await expect(
       page.getByText('Workflow is valid', { exact: true })
     ).toBeVisible()
-    await page.getByTitle('Run', { exact: true }).click()
-    await page.getByRole('button', { name: 'Run new job', exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
     const paletteToggle = page.getByTitle(
       'Switch between fixed and collapsible menu'

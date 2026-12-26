@@ -30,7 +30,7 @@ for (const example of cases) {
           (await readFile(profile, 'utf8').then(JSON.parse)).configuration
             .max_parallel_stages.value
         ).toBe('3')
-        await menu('Import / Export', 'Save')
+        await menu('File', 'Save')
         await expect
           .poll(async () => (await saved()).backend_configuration?.path)
           .toBe('desktop.json')

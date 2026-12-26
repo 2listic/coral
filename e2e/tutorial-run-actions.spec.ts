@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { launchRun, runScene } from './fixtures/run-scene'
 import { tutorial } from './tutorials/capture'
 
-test('the Run menu uses the root backend operations and their diagnostics', async ({}, info) => {
+test('workflow actions use the root backend operations and their diagnostics', async ({}, info) => {
   test.skip(!process.env.CORAL_TUTORIAL_DIR, 'Video tutorial recording only')
   const createClip = tutorial('create-connected-node')
   const runClip = tutorial('run-workflow')
@@ -23,8 +23,15 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     const page = await app.firstWindow()
     // Keep the run ID and log filename on one line in the collapsed jobs table.
     if (recordRun) await page.setViewportSize({ width: 1600, height: 1000 })
-    const { checkExternalLinks, run, action, canvas, nodes, output, pane } =
-      await runScene(app, page, visualizer)
+    const {
+      checkExternalLinks,
+      latestRun,
+      action,
+      canvas,
+      nodes,
+      output,
+      pane,
+    } = await runScene(app, page, visualizer)
     if (!viewerClip.enabled)
       await checkExternalLinks([vtkPath, 'run/scene.pvsm'])
     await createClip.connectPorts(
@@ -65,26 +72,19 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       page,
       'Check that the mesh output connects to Solve flow.'
     )
-    await run.click()
-    await expect(action('View latest outputs')).toBeDisabled()
-    await expect(action('Export replay script')).toBeDisabled()
-    await expect(action('Replay latest run')).toBeDisabled()
-    await expect(action('Cancel latest run')).toBeDisabled()
-    await expect(action('Pause latest run')).toBeDisabled()
-    await runClip.step(page, 'Choose Run → Validate graph.', {
-      target: action('Validate graph'),
+    await runClip.step(page, 'Choose Validate.', {
+      target: action('Validate'),
     })
-    await action('Validate graph').click()
+    await action('Validate').click()
     const valid = page.getByText('Workflow is valid', { exact: true })
     await expect(valid).toBeVisible()
     await runClip.step(page, 'Check that the workflow is valid.')
 
-    await run.click()
-    await runClip.step(page, 'Open Run again and choose Run new job.', {
-      target: action('Run new job'),
+    await runClip.step(page, 'Choose Run to submit the workflow.', {
+      target: action('Run'),
     })
     if (recordRun) await expect(valid).toBeHidden({ timeout: 10000 })
-    await action('Run new job').click()
+    await action('Run').click()
     const succeeded = page.getByRole('cell', { name: 'succeeded' })
     await expect(succeeded).toBeVisible()
     await expect(nodes.locator('[data-run-state="succeeded"]')).toHaveCount(2)
@@ -93,12 +93,10 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
       target: succeeded,
     })
     await runClip.finish()
-    await run.click()
-    await viewerClip.step(
-      page,
-      'For a completed run, choose View latest outputs.',
-      { target: action('View latest outputs') }
-    )
+    await latestRun.click()
+    await viewerClip.step(page, 'In Latest run, choose View latest outputs.', {
+      target: action('View latest outputs'),
+    })
     await action('View latest outputs').click()
     await expect(
       page.getByText('results/flow.vtu', { exact: false })

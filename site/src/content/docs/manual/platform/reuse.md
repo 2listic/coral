@@ -14,13 +14,13 @@ description: Group nodes, expose ports, choose linked or embedded workflows and 
 
 Select nodes and use the context menu to group them. Enter the child canvas. Expose a port that the parent should control and return to the parent to connect it. An exposed port can be unwired on the parent. Wire it before validation when the underlying input is required. Existing internal and external wires share the connection limits of the underlying endpoint. When exploding a group, review the restored edges and published interfaces before running.
 
-Use **Import / Export → Link from file** to reference a reusable workflow. **Embed a copy** creates an editable embedded definition. **New linked workflow** creates a child document directly when the action is available. If a separate editor updated linked files, reload them and review the parent connections. Linked paths, profiles and run artifacts have different lifetimes.
+Use **Linked workflows → Link from file** to reference a reusable workflow. **Embed a copy** creates an editable embedded definition. **New linked workflow** creates a child document directly when the action is available. If a separate editor updated linked files, reload them and review the parent connections. Linked paths, profiles and run artifacts have different lifetimes.
 
 For external and embedded backend settings, see [configuration and profiles](/manual/platform/configuration/#reopen-and-move-a-workflow).
 
 ## Test and reuse a group from one file
 
-In Coral Desktop, put the group and its test inputs on the root canvas. Select the embedded group and choose **Import / Export → Save with selected subnetwork as linked interface**. Opening the file directly restores the entire graph, including the test inputs. Using **Link from file** in a parent workflow exposes only the selected group and its ports.
+In Coral Desktop, put the group and its test inputs on the root canvas. Select the embedded group and choose **Linked workflows → Save with selected subnetwork as linked interface**. Opening the file directly restores the entire graph, including the test inputs. Using **Link from file** in a parent workflow exposes only the selected group and its ports.
 
 Use **Clear linked interface and save** to return to automatic selection. A file containing just one group exposes that group automatically. Use **Export selected subnetwork** when you want a separate file containing only the group.
 

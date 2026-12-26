@@ -122,7 +122,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
     await expect(
       sidebar.getByTestId('sidebar-node').filter({ hasText: 'bool' })
     ).toBeVisible()
-    await choose('Import / Export', 'Import Graph')
+    await choose('File', 'Import Graph')
     const port = page.locator('.parameter-handle[data-handleid="enabled"]')
     await expect(port).toHaveCount(1)
     await expect(page.getByText('Enabled', { exact: true })).toBeVisible()
@@ -132,7 +132,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
     field.name = 'Active'
     field.configuration_path = ['Active']
     await writeFile(network, JSON.stringify(renamed))
-    await choose('Import / Export', 'Import Graph')
+    await choose('File', 'Import Graph')
     await expect(page.getByText('Active', { exact: true })).toBeVisible()
     await expect(port).toHaveCount(1)
     await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
@@ -145,9 +145,9 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
     ).toHaveCount(0)
     await option.getByTitle('Toggle Bool').click()
     await expect(checked).not.toBeChecked()
-    await choose('Layout', 'Undo')
+    await page.getByRole('button', { name: 'Undo', exact: true }).click()
     await expect(checked).toBeChecked()
-    await choose('Layout', 'Redo')
+    await page.getByRole('button', { name: 'Redo', exact: true }).click()
     await expect(checked).not.toBeChecked()
 
     await option.getByTitle('Edit name').click()
@@ -157,7 +157,7 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
     await expect(
       page.getByRole('checkbox', { name: 'Toggle Enable check' })
     ).not.toBeChecked()
-    await choose('Run', 'Run new job')
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
   } finally {
     await app.close()

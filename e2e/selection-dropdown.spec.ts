@@ -98,7 +98,7 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       })
     }, network)
     await expect(page.getByTestId('flow-canvas')).toBeVisible()
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
@@ -124,8 +124,7 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       .fill('baseline | alternate | third case')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await dropdown.selectOption('third case')
-    await page.getByTitle('Run', { exact: true }).click()
-    await page.getByRole('button', { name: 'Run new job', exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
   } finally {
     await app.close()

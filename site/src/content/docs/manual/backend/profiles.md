@@ -59,7 +59,7 @@ Open the **Open demo** link printed by the backend. Treat the link and container
 
 1. In **Settings → Workflow programs**, go to **Executables → + → Executable** and add a section named `Hello`.
 2. Set `target` to `local`, `binary` to `/opt/programs/hello` and `node_id` to `Hello`. Use container paths throughout.
-3. Choose **Apply to workflow**. Add **Hello** from the palette to the empty graph and choose **Run → Run new job**.
+3. Choose **Apply to workflow**. Add **Hello** from the palette to the empty graph and choose **Run**.
 4. Check the stage log for `Hello from Coral`. **Save to backend → Projects** saves the workflow under `work/projects`.
 
 Press Ctrl+C to stop the service. Run `docker compose down` to remove its container and network. The three host directories persist. Use the new pairing link after each restart.

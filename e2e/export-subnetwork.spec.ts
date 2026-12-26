@@ -105,7 +105,17 @@ test('exports a reusable group with scalar and file ports and only links it on r
   })
   try {
     const page = await app.firstWindow()
-    const menu = async (name: string, title = 'Import / Export') => {
+    const linkedActions = [
+      'Export selected subnetwork',
+      'Link from file',
+      'Embed a copy',
+      'Save with selected subnetwork as linked interface',
+      'Clear linked interface and save',
+    ]
+    const menu = async (
+      name: string,
+      title = linkedActions.includes(name) ? 'Linked workflows' : 'File'
+    ) => {
       await page.getByTitle(title, { exact: true }).click()
       await page
         .getByRole('menu')
@@ -196,7 +206,7 @@ test('exports a reusable group with scalar and file ports and only links it on r
     expect(saved.workflow.edges).toEqual(original.workflow.edges)
     await menu('Import Graph')
     await expect(page.locator('.svelte-flow__node')).toHaveCount(1)
-    await menu('Validate graph', 'Run')
+    await page.getByRole('button', { name: 'Validate', exact: true }).click()
     await expect(page.getByText('Workflow is valid')).toBeVisible()
     await menu('Import Graph')
     await expect(selected).toHaveAttribute('title', link)

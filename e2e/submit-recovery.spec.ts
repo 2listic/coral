@@ -60,13 +60,10 @@ test('recovers a submit whose reply was lost before the desktop restarted', asyn
     try {
       const page = await app.firstWindow()
       await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
-      await page.getByTitle('Run', { exact: true }).click()
       await expect(
-        page.getByRole('button', { name: 'Validate graph', exact: true })
+        page.getByRole('button', { name: 'Validate', exact: true })
       ).toBeVisible({ timeout: 15000 })
-      await page
-        .getByRole('button', { name: 'Run new job', exact: true })
-        .click()
+      await page.getByRole('button', { name: 'Run', exact: true }).click()
       if (firstAttempt) {
         await expect
           .poll(() => readFile(receipt, 'utf8').catch(() => ''))

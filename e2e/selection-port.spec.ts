@@ -85,8 +85,7 @@ test('dragging a selection input creates a connected literal with the requested 
     await expect(choice.getByRole('option')).toHaveText(['CG', 'GMRES'])
     await choice.selectOption('GMRES')
     await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
-    await page.getByTitle('Run', { exact: true }).click()
-    await page.getByRole('button', { name: 'Run new job', exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible()
   } finally {
     await app.close()

@@ -24,7 +24,7 @@ access to files and services as the account running it.
 **Inspect offline** also works for a saved v1 graph without a profile.
 The editor checks the document and uses its saved port signatures.
 Opening a file from a backend collection requires a read request. No
-program discovery follows until you select **Run → Activate workflow**.
+program discovery follows until you select **Activate workflow**.
 Review the profile before confirming. Even discovery can execute registration
 commands. While inspecting, **Save** downloads a local copy. To update the
 original backend file, activate the workflow first.
@@ -44,7 +44,7 @@ by name. A different backend configuration may resolve a name to a different
 program. Portable profiles use the destination's paths and stay portable.
 The workflow program editor is for self-contained program definitions.
 
-With either workflow bridge, **Import / Export → Open backend workflow** lists workflows
+With either workflow bridge, **File → Open backend workflow** lists workflows
 from readable backend directories. **Save to backend** offers writable
 directories. After opening or saving there, **Save** updates the same file
 and checks its revision. **Download Graph** always makes a browser copy.
@@ -67,8 +67,8 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory site/dist
 Open the [local demo](http://127.0.0.1:4173/demo/), then select **Dashboard**.
 Move the **Threshold** slider (0 to 1) and select **Start run** to compare the raw mean,
 filtered mean, and sample count. **Dashboard editor** lists the exposed input
-and outputs in its palette. To run from the graph editor, use **Run → Validate
-graph**, then **Run → Run new job**. The run table updates automatically. When no samples meet the threshold, the
+and outputs in its palette. To run from the graph editor, use **Validate
+graph**, then **Run**. The run table updates automatically. When no samples meet the threshold, the
 count is zero and the filtered mean has no value.
 
 Run `npx playwright install chromium` and install `backend/requirements.txt`
@@ -125,7 +125,7 @@ are arranged in seven subnetworks with named boundary ports:
 - **Coupled solve and residual check** solves the shared state and checks the residual.
 - **VTK output** connects the bulk, embedded, and multiplier fields to their writers.
 
-**Validate graph** checks port types, required inputs, and cycles across the
+**Validate** checks port types, required inputs, and cycles across the
 subnetwork boundaries. Loading the parameter file, checking numerical settings,
 and solving require the native plugin. The fixture is distributed under the
 [ImmersX license](../public/third-party/ImmersX-LICENSE.md).
@@ -153,7 +153,7 @@ Open the **Open demo** link printed by the container. It opens the selected
 preview or the [production demo](https://2listic.github.io/coral/demo/).
 Select **Connect**, confirm **Switch backend** and allow loopback access if
 the browser asks. Select **Dashboard → Start run** or use
-**Run → Validate graph** and **Run → Run new job**. The bundled profile
+**Validate** and **Run**. The bundled profile
 generates a parameter file and runs `wc -l` inside the container.
 
 Use current Chrome for pairing (Chrome 142+ can prompt for local network
@@ -302,7 +302,7 @@ its trusted profile before applying any changes.
 Select **Save to workflow** to attach the configuration to the network and
 save the JSON. When a save picker is available, cancellation or a failed
 write leaves the previous profile and runs active. With a browser-managed
-download, Coral can only confirm that the download was requested. Reimport it and select **Run → Activate workflow** with a compatible Python backend to restore the settings and registry. With an editable bridge, **Download Graph** includes a portable profile when supported. It uses
+download, Coral can only confirm that the download was requested. Reimport it and select **Activate workflow** with a compatible Python backend to restore the settings and registry. With an editable bridge, **Download Graph** includes a portable profile when supported. It uses
 the backend machine profile for host resources and executable paths.
 Choose **Download Graph without backend configuration** to omit the profile. The endpoint and token are session data
 and are omitted from both downloads.
@@ -321,7 +321,7 @@ visualizer URL on the current origin.
 ## Reopen run results
 
 Connect to the backend with the same run storage and reopen the workflow.
-Use **Run → Reconnect to run** with the run ID, then **Run → View latest
+Use **Latest run → Reconnect to run** with the run ID, then **Latest run → View latest
 outputs**. The orchestrator validates the workflow for reconnecting and checks
 the producer, filename, and revision when reading artifacts. Run storage can
 persist across bridge restarts.
