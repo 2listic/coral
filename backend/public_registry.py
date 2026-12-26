@@ -4,6 +4,7 @@ import re
 
 PRIMITIVE_NODE_TYPES = {"elementary_constructor", "primitive"}
 PRIMITIVE_VALUE_PATH = ["value"]
+TYPE_ONLY_NODES = {"abstract", "output_only"}
 
 
 def editor_tree(tree):
@@ -121,6 +122,10 @@ def public_registry(registry):
             )
             continue
         entry = {k: v for k, v in node.items() if k != "arguments"}
+        # Keep conversion metadata for port matching while excluding
+        # non-constructible types from the editor and MCP node palettes.
+        if node.get("node_type") in TYPE_ONLY_NODES:
+            entry["hidden"] = True
         if "configuration" in entry:
             entry["configuration"] = editor_tree(entry["configuration"])
         for side in ("inputs", "outputs"):

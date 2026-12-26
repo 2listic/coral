@@ -110,6 +110,21 @@ class PrimitiveValuePortTest(unittest.TestCase):
             resolve(saved, REGISTRY)
 
 
+class NativeTypeTest(unittest.TestCase):
+    def test_type_metadata_is_available_but_not_executable(self):
+        for kind in ("abstract", "output_only"):
+            with self.subTest(kind=kind):
+                registry = {"T": {"type": "T", "node_type": kind, "inputs": [], "outputs": [],
+                                  "arguments": [], "bases": ["Base"]}}
+                entry = public_registry(registry)["T"]
+                self.assertTrue(entry["hidden"])
+                self.assertEqual(entry["bases"], ["Base"])
+                self.assertNotIn("hidden", registry["T"])
+                workflow = {"nodes": {"0": {"type": "T", "qualified_id": "result"}}, "edges": {}}
+                with self.assertRaisesRegex(Error, "no constructor"):
+                    native_graph({"workflow": workflow}, registry)
+
+
 class MutableReferenceTest(unittest.TestCase):
     def test_only_the_input_requires_an_edge(self):
         argument = {"type": "int", "name": "counter", "connection_type": "pass_through"}
