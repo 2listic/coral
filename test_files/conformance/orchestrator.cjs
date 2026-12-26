@@ -107,6 +107,7 @@ function orchestrator(t, profileName, target) {
     JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
   )
   return {
+    requireReplaySource: true,
     replayArtifactBytes: ['original sample', 'replayed sample'],
     controlStage: 'orchestrator::Barrier',
     releaseStage: () => writeFileSync(release, ''),

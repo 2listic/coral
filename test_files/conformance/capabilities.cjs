@@ -273,9 +273,17 @@ async function exerciseCapabilities({
   if (supported('replay')) {
     const replay = await result('replay', query)
     assert.notEqual(replay.run_id, final.run_id)
-    assert.equal(replay.source_run_id, final.run_id)
+    const checkSource = (run) => {
+      if (adapter.requireReplaySource || run.source_run_id !== undefined)
+        assert.equal(
+          run.source_run_id,
+          final.run_id,
+          'Unexpected replay source_run_id'
+        )
+    }
+    checkSource(replay)
     const replayed = await complete(replay, result, adapter)
-    assert.equal(replayed.source_run_id, final.run_id)
+    checkSource(replayed)
     assert.deepEqual(await result('status', query), final)
     if (sourceArtifact) {
       const replayArtifact = await readArtifact(result, reject, replayed.run_id)

@@ -31,9 +31,11 @@ responses and diagnostics against JSON Schema 2020-12 with Ajv.
 
 ## Replay provenance
 
-OPS-01 checks that a replay gets a new run ID, reports the original as its
-source, and leaves the original status and artifact unchanged. The Node mock
-returns deterministic bytes; the Python fixture deliberately emits different
+OPS-01 checks that a replay gets a new run ID and leaves the original
+status and artifact unchanged. When a replay or status response includes
+`source_run_id`, it must identify the original run. The Node mock and Python
+fixtures set `requireReplaySource` to check that both responses include it.
+The Node mock returns deterministic bytes. The Python fixture emits different
 bytes with the same program and recorded inputs. The latter also rejects the
 original artifact revision when used to read the replay's output.
 
