@@ -63,6 +63,15 @@
     gap: 0.6rem;
   }
 
+  :global(.dashboard-view) .range-control {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :global(.dashboard-view) output {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
   input {
     flex: 1;
     min-width: 0;

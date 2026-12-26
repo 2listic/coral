@@ -364,6 +364,7 @@ test('opens artifact previews and controls inline MP4 playback', async ({}, info
     const video = dashboard.locator('video')
     await expect(video).toBeVisible()
     const playback = dashboard.getByRole('group', { name: 'Video playback' })
+    await page.mouse.move(0, 0)
     await expect(playback).toHaveCSS('opacity', '0')
     await video.hover()
     await expect(playback).toHaveCSS('opacity', '1')
@@ -1086,6 +1087,8 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       scale: 'css',
     })
     await expect(status).toContainText('succeeded', { timeout: 15000 })
+    await status.getByText('Run details', { exact: true }).click()
+    await expect(status.locator('code')).toBeVisible()
     const id = await status.locator('code').innerText()
     const executorFile = await readFile(join(runs, id, 'preview.png'))
     expect(executorFile.subarray(1, 4).toString()).toBe('PNG')

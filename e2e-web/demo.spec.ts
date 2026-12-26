@@ -141,3 +141,114 @@ test('handoff waits for confirmation and a failed switch keeps the sample graph'
     await bridge.close()
   }
 })
+
+test('the player restores saved spans after a narrow open, resize and maximization', async ({
+  page,
+}) => {
+  const small = { width: 560, height: 620 },
+    laptop = { width: 1366, height: 768 }
+  await page.setViewportSize(small)
+  await page.goto(demo)
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(6)
+  const views = page.getByRole('navigation', { name: 'Editor views' }).last()
+  const open = (name: string) =>
+    views.getByRole('button', { name, exact: true }).click()
+  await open('Dashboard')
+  const grid = page.getByLabel('Dashboard grid')
+  const geometry = () =>
+    grid.locator('[data-panel]').evaluateAll((panels) =>
+      panels.map((panel) => {
+        const { x, y, width, height } = panel.getBoundingClientRect()
+        return { x, y, width, height }
+      })
+    )
+  await expect(grid).toHaveClass(/stacked/)
+  const narrow = await geometry()
+  expect(narrow).toHaveLength(4)
+  for (const [i, panel] of narrow.entries()) {
+    expect(panel.x).toBe(narrow[0].x)
+    if (i) expect(panel.y).toBeGreaterThan(narrow[i - 1].y)
+  }
+  await page.setViewportSize(laptop)
+  await expect(grid).not.toHaveClass(/stacked/)
+  const wide = await geometry()
+  expect(wide[2].x).toBeLessThan(wide[3].x)
+  expect(wide[2].height).toBeCloseTo(wide[0].height * 2, 0)
+  await open('Graph editor')
+  await open('Dashboard')
+  await expect.poll(geometry).toEqual(wide)
+  await grid.getByRole('button', { name: 'Start run' }).click()
+  await expect(grid.getByText('succeeded', { exact: true })).toBeVisible({
+    timeout: 15000,
+  })
+  await expect(grid.getByRole('img', { name: 'map.png' })).toBeVisible()
+  await page.setViewportSize(small)
+  await expect(grid).toHaveClass(/stacked/)
+  await page.setViewportSize(laptop)
+  await expect.poll(geometry).toEqual(wide)
+  await expect
+    .poll(() =>
+      grid
+        .locator('.grid-stack-item-content')
+        .evaluateAll((panels) =>
+          panels.map((el) => el.scrollHeight - el.clientHeight)
+        )
+    )
+    .toEqual([0, 0, 0, 0])
+  const zoom = grid.getByRole('button', { name: /Maximize Board A.*peak/ })
+  await zoom.click()
+  await expect(grid.locator('section:visible')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(zoom).toBeFocused()
+  await expect.poll(geometry).toEqual(wide)
+})
+
+test('dashboard preferences survive reload and older browser profiles keep their theme', async ({
+  page,
+}) => {
+  await page.goto(demo)
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(6)
+  const settings = page.locator('#frontend-settings-modal')
+  const field = (name: string) => settings.getByLabel(name, { exact: true })
+  const open = async () => {
+    await page.getByTitle('Settings', { exact: true }).click()
+    await page.getByRole('button', { name: 'Frontend Settings' }).click()
+  }
+  await open()
+  await field('Theme').selectOption('dark')
+  await field('Layout adaptation').selectOption('Preserve grid')
+  await field('Dashboard style').selectOption('Presentation')
+  await field('Font scale').fill('120')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(settings).toBeHidden()
+  await page.reload()
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(6)
+  await page.setViewportSize({ width: 560, height: 620 })
+  await page
+    .getByRole('navigation', { name: 'Editor views' })
+    .last()
+    .getByRole('button', { name: 'Dashboard', exact: true })
+    .click()
+  await expect(page.locator('.dashboard-view')).toHaveAttribute(
+    'data-style',
+    'Presentation'
+  )
+  await expect
+    .poll(() =>
+      page
+        .locator('.dashboard-canvas')
+        .evaluate((el) => el.scrollWidth > el.clientWidth)
+    )
+    .toBe(true)
+  await page.evaluate(() => {
+    const key = 'coral.frontend-settings'
+    const profile = JSON.parse(localStorage.getItem(key)!)
+    delete profile.Dashboard
+    localStorage.setItem(key, JSON.stringify(profile))
+  })
+  await page.reload()
+  await expect(page.locator('.svelte-flow__node')).toHaveCount(6)
+  await open()
+  await expect(field('Theme')).toHaveValue('dark')
+  await expect(field('Dashboard style')).toHaveValue('Scientific')
+})

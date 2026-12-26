@@ -18,10 +18,24 @@ Follow [desktop setup](/manual/platform/setup/) for the launch command and [conf
 | `Error notification duration (ms)`   | Empty     | Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.                                |
 | `Preview refresh interval`           | `1000`    | Milliseconds between checks for a new revision of a visible dashboard preview.                                                                              |
 | `Activity animation`                 | `pulse`   | Animation for running nodes and palette discovery.                                                                                                          |
+| `Dashboard`                          | See below | Personal display preferences for the dashboard player.                                                                                                      |
 | `Shortcuts`                          | See below | Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.  |
 | `VTK visualizer URL`                 | Empty     | HTTP(S) endpoint for the VTK visualizer.                                                                                                                    |
 | `Project server URL`                 | Empty     | HTTP(S) endpoint for login and shared projects.                                                                                                             |
 | `Pi profile directory`               | Empty     | Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.                                               |
+
+## Dashboard
+
+These preferences affect the [dashboard player](/manual/platform/dashboards/) on this device. The editor and saved workflow keep their original layout.
+
+| Setting            | Default    | Meaning                                                                                                 |
+| ------------------ | ---------- | ------------------------------------------------------------------------------------------------------- |
+| Dashboard style    | Scientific | Choose typography and spacing in the dashboard player.                                                  |
+| Font scale         | 100        | Scale dashboard text from 80 to 150 percent.                                                            |
+| Layout adaptation  | Automatic  | Switch to reading order when panels get narrow, keep the grid with scrolling, or always use one column. |
+| Run details        | Collapsed  | Show the run identifier in an initially collapsed or expanded section. Errors stay visible.             |
+| Plot color palette | Automatic  | Choose CSV curve colors. Line patterns also distinguish the series.                                     |
+| Number format      | Automatic  | Display numeric results and plot ticks. Automatic keeps the original result text.                       |
 
 ## Shortcuts
 

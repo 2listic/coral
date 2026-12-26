@@ -148,6 +148,8 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
     ).toContainText('succeeded', {
       timeout: 30000,
     })
+    await dashboard.getByText('Run details', { exact: true }).click()
+    await expect(dashboard.locator('code')).toBeVisible()
     const runId = await dashboard.locator('code').innerText()
     const run = JSON.parse(
       await readFile(profile + '.runs/' + runId + '.json', 'utf8')

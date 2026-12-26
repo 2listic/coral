@@ -28,6 +28,9 @@ export type FrontendPreferences = ParameterTree & {
   'Error notification duration (ms)'?: ParameterLeaf
   'Preview refresh interval'?: ParameterLeaf
   'Activity animation'?: ParameterLeaf & { value: 'pulse' | 'spin' }
+  Dashboard?: ReturnType<
+    typeof import('../parameters/frontendPreferenceDefaults').dashboardDefaults
+  >
   Shortcuts?: ParameterTree
   Theme: ParameterLeaf & { value: FrontendTheme }
   'VTK visualizer URL': ParameterLeaf

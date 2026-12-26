@@ -48,6 +48,50 @@
     "pattern": "[Anything]",
     "pattern_description": "[Anything]"
   },
+  "Dashboard": {
+    "Dashboard style": {
+      "value": "Scientific",
+      "default_value": "Scientific",
+      "documentation": "Choose typography and spacing in the dashboard player.",
+      "pattern": "[Selection Scientific|Presentation|Compact ]",
+      "pattern_description": "[Selection Scientific|Presentation|Compact ]"
+    },
+    "Font scale": {
+      "value": "100",
+      "default_value": "100",
+      "documentation": "Scale dashboard text from 80 to 150 percent.",
+      "pattern": "[Integer range 80...150 (inclusive)]",
+      "pattern_description": "[Integer range 80...150 (inclusive)]"
+    },
+    "Layout adaptation": {
+      "value": "Automatic",
+      "default_value": "Automatic",
+      "documentation": "Switch to reading order when panels get narrow, keep the grid with scrolling, or always use one column.",
+      "pattern": "[Selection Automatic|Preserve grid|Single column ]",
+      "pattern_description": "[Selection Automatic|Preserve grid|Single column ]"
+    },
+    "Run details": {
+      "value": "Collapsed",
+      "default_value": "Collapsed",
+      "documentation": "Show the run identifier in an initially collapsed or expanded section. Errors stay visible.",
+      "pattern": "[Selection Collapsed|Expanded ]",
+      "pattern_description": "[Selection Collapsed|Expanded ]"
+    },
+    "Plot color palette": {
+      "value": "Automatic",
+      "default_value": "Automatic",
+      "documentation": "Choose CSV curve colors. Line patterns also distinguish the series.",
+      "pattern": "[Selection Automatic|Colorblind friendly|High contrast ]",
+      "pattern_description": "[Selection Automatic|Colorblind friendly|High contrast ]"
+    },
+    "Number format": {
+      "value": "Automatic",
+      "default_value": "Automatic",
+      "documentation": "Display numeric results and plot ticks. Automatic keeps the original result text.",
+      "pattern": "[Selection Automatic|Decimal|Scientific|Engineering ]",
+      "pattern_description": "[Selection Automatic|Decimal|Scientific|Engineering ]"
+    }
+  },
   "Preview refresh interval": {
     "value": "1000",
     "default_value": "1000",

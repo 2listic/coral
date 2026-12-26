@@ -420,7 +420,7 @@ for (const linked of [false, true]) {
       const result = async (csv: string) => {
         await expect(status).toContainText('succeeded', { timeout: 15_000 })
         await expect(plot).toBeVisible()
-        const run = await status.locator('code').innerText()
+        const run = (await status.locator('code').textContent())!
         expect(
           await readFile(
             join(rundir, run, linked ? '0_1' : '1', artifactName),
@@ -436,7 +436,7 @@ for (const linked of [false, true]) {
       ).toBeEnabled()
       await result('line,text,characters\n1,alpha,5\n2,"with, comma",11\n')
 
-      const firstRun = await status.locator('code').innerText()
+      const firstRun = (await status.locator('code').textContent())!
       const beforeReplace = await activeDashboard()
       const firstDraft = await client.callTool({
         name: 'prepare_active_dashboard_run',
@@ -736,7 +736,7 @@ test('thermal inspection compares files and detection settings', async ({}, info
       await start.click()
       if (last) await expect(status.locator('code')).not.toHaveText(last)
       await expect(status).toContainText('succeeded', { timeout: 30000 })
-      last = await status.locator('code').innerText()
+      last = (await status.locator('code').textContent())!
       await expect(
         dashboard.getByRole('img', { name: 'profile.csv', exact: true })
       ).toBeVisible()

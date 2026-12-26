@@ -1,6 +1,13 @@
 <script lang="ts">
   import { onDestroy, tick, type Snippet } from 'svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
+  import {
+    displayNumber,
+    isFigure,
+    minimumGridWidth,
+    playerPosition,
+  } from '../dashboard/player'
+  import './dashboardPlayer.css'
   import { GridStack } from 'gridstack'
   import 'gridstack/dist/gridstack.min.css'
   import {
@@ -242,6 +249,49 @@
     )
   )
   const view = $derived(config.views[viewId])
+  const player = $derived(frontendSettingsState.dashboard)
+  const scale = $derived(Number(player['Font scale'].value) / 100)
+  const adaptation = $derived(player['Layout adaptation'].value)
+  const minimumWidth = $derived(
+    minimumGridWidth(view?.panels ?? [], player['Dashboard style'].value, scale)
+  )
+  let canvasWidth = $state(0)
+  let maximized = $state<string>()
+  let savedScroll = { top: 0, left: 0 }
+  const stacked = $derived(
+    !editing &&
+      !maximized &&
+      (adaptation === 'Single column' ||
+        (adaptation === 'Automatic' && canvasWidth < minimumWidth))
+  )
+
+  async function togglePanel(id: string) {
+    if (!canvas) return
+    if (!maximized)
+      savedScroll = { top: canvas.scrollTop, left: canvas.scrollLeft }
+    maximized = maximized ? undefined : id
+    const section = panelElements().find((el) => el.dataset.panel === id)
+    await tick()
+    canvas.scrollTo(maximized ? { top: 0, left: 0 } : savedScroll)
+    section?.querySelector('button')?.focus({ preventScroll: true })
+  }
+
+  function panelDoubleClick(element: HTMLElement, id: string) {
+    function toggle(event: MouseEvent) {
+      if (
+        editing ||
+        !(event.target instanceof Element) ||
+        event.target.closest(
+          'button,input,textarea,select,summary,label,video,a,[contenteditable]'
+        )
+      )
+        return
+      window.getSelection()?.removeAllRanges()
+      void togglePanel(id)
+    }
+    element.addEventListener('dblclick', toggle)
+    return { destroy: () => element.removeEventListener('dblclick', toggle) }
+  }
   const sidecarDirectory = $derived(
     view?.linked_source
       ? childTemplates.get(JSON.stringify(view.linked_source.node_path))?.source
@@ -809,7 +859,9 @@
   }
 
   function initializeGrid() {
-    if (!shown || !view || !gridElement) return
+    // The player lays out the saved spans with CSS. Only the editor needs
+    // GridStack's mutable positions, drag handles and column cache.
+    if (!editing || !shown || !view || !gridElement) return
     const elements = new Map(view.panels.map((panel) => [panel.id, panel]))
     panelElements().forEach((element) => {
       const panel = element.dataset.panel && elements.get(element.dataset.panel)
@@ -853,6 +905,7 @@
   }
 
   function destroyGrid() {
+    maximized = undefined
     grid?.destroy(false)
     grid = null
   }
@@ -1886,6 +1939,7 @@
       .map(getModal)
       .find((entry) => entry?.isVisible())
     if (modal) modal.close()
+    else if (maximized) void togglePanel(maximized)
     else void closeToWorkflow()
   }}
   aria-label={title}
@@ -1970,7 +2024,11 @@
       {@render canvasContent()}
     </EditorLayout>
   {:else}
-    <div class="dashboard-view">
+    <div
+      class="dashboard-view"
+      data-style={player['Dashboard style'].value}
+      style:--font-scale={scale}
+    >
       <EditorActions label="Dashboard actions">
         {@render editorViews()}
       </EditorActions>
@@ -2261,6 +2319,7 @@
       class:editing
       bind:this={canvas}
       bind:clientHeight={canvasHeight}
+      bind:clientWidth={canvasWidth}
       style:--breadcrumb-height={breadcrumbHeight + 'px'}
     >
       <div bind:clientHeight={errorHeight}>
@@ -2388,6 +2447,11 @@
       </p>{/if}
     <div
       class="grid-stack"
+      class:stacked
+      class:focused={!!maximized}
+      style:min-width={!editing && !maximized && adaptation === 'Preserve grid'
+        ? minimumWidth + 'px'
+        : undefined}
       class:editing
       class:dragging
       role="region"
@@ -2405,15 +2469,66 @@
       bind:clientWidth={null, (width) => (narrow = (width ?? 0) <= 660)}
     >
       {#each view?.panels ?? [] as panel, index (JSON.stringify( [viewId, panel.id] ))}
+        {@const position = playerPosition(panel)}
+        {@const items = visibleItems(panel)}
         <section
           class="grid-stack-item"
+          use:panelDoubleClick={panel.id}
+          hidden={!!maximized && maximized !== panel.id}
+          style:grid-column={editing || stacked || maximized
+            ? undefined
+            : position
+              ? position.x + 1 + ' / span ' + position.w
+              : 'span 6'}
+          style:grid-row={editing || stacked || maximized
+            ? undefined
+            : position
+              ? position.y + 1 + ' / span ' + position.h
+              : 'span 6'}
           class:drop-target={dropPanelId === panel.id}
           data-panel={panel.id}
         >
-          <div class="grid-stack-item-content">
+          <div
+            class="grid-stack-item-content"
+            class:figure-panel={!editing &&
+              items.length === 1 &&
+              isFigure(items[0].kind)}
+            class:metrics={!editing &&
+              items.length > 0 &&
+              items.every((item) => item.kind === 'value')}
+            class:commands={!editing &&
+              items.some((item) => item.kind === 'run_controls')}
+          >
             <div class="panel-header">
               <h2 class="panel-handle">{panel.label ?? 'Panel'}</h2>
-              {#if editing}
+              {#if !editing}
+                {@const action =
+                  (maximized ? 'Restore ' : 'Maximize ') +
+                  (panel.label ?? 'panel')}
+                <button
+                  class="panel-size"
+                  type="button"
+                  aria-label={action}
+                  title={action}
+                  onclick={() => togglePanel(panel.id)}
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    stroke="currentColor"
+                    fill="none"
+                    stroke-width="1.5"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d={maximized
+                        ? 'M1 5h4V1m6 0v4h4M1 11h4v4m6 0v-4h4'
+                        : 'M1 6V1h5m4 0h5v5M1 10v5h5m4 0h5v-5'}
+                    />
+                  </svg>
+                </button>
+              {:else}
                 <div
                   class="node-actions"
                   role="group"
@@ -2434,7 +2549,7 @@
                 </div>
               {/if}
             </div>
-            {#each visibleItems(panel) as item (item.id)}
+            {#each items as item (item.id)}
               {@const isDropTarget =
                 itemDrop?.panelId === panel.id && itemDrop?.itemId === item.id}
               <div
@@ -2443,6 +2558,7 @@
                   itemDrop?.side === 'before'}
                 class:insert-after={isDropTarget && itemDrop?.side === 'after'}
                 data-dashboard-item={item.id}
+                data-kind={item.kind}
               >
                 {#if editing && item.kind !== 'dashboard_link'}
                   <div class="item-tools">
@@ -2458,9 +2574,15 @@
                   {:else if item.kind === 'value'}
                     {@const value = reportedValue(item.source)}
                     {#if !editing}<strong>{itemLabel(item)}</strong>{/if}
-                    <output class="scalar-output" aria-label={itemLabel(item)}
+                    <output
+                      class="scalar-output"
+                      aria-label={itemLabel(item)}
+                      class:reported={value !== undefined}
+                      title={value !== undefined ? String(value) : undefined}
                       >{value !== undefined
-                        ? String(value)
+                        ? editing
+                          ? String(value)
+                          : displayNumber(value, player['Number format'].value)
                         : run && !active
                           ? 'No value reported'
                           : 'Available after the run'}</output
@@ -2552,8 +2674,18 @@
                   {:else if item.kind === 'run_status'}
                     <div role="status">
                       {#if run}
-                        <strong>{run.state}</strong>
-                        <p><code>{run.run_id}</code></p>
+                        <strong class:success={run.state === 'succeeded'}
+                          >{run.state}</strong
+                        >
+                        {#if editing}<p><code>{run.run_id}</code></p>
+                        {:else}
+                          <details
+                            open={player['Run details'].value === 'Expanded'}
+                          >
+                            <summary>Run details</summary>
+                            <code>{run.run_id}</code>
+                          </details>
+                        {/if}
                         {#if states.length}
                           <progress
                             value={finished}
@@ -2562,7 +2694,9 @@
                           ></progress>
                           <p>{finished} of {states.length} nodes finished</p>
                         {/if}
-                        {#if run.error}<p>{run.error.message}</p>{/if}
+                        {#if run.error}<p role="alert">
+                            {run.error.message}
+                          </p>{/if}
                       {:else}<p>No run submitted from this dashboard.</p>{/if}
                     </div>
                   {:else if item.kind === 'stages'}
@@ -2608,6 +2742,7 @@
                         active={false}
                         label={itemLabel(item)}
                         mode="csv"
+                        player={!editing}
                         plot={{
                           xColumn: item.x_column,
                           yColumns: item.y_columns,
@@ -2660,6 +2795,7 @@
                           {active}
                           label={item.label}
                           mode="csv"
+                          player={!editing}
                           plot={{
                             xColumn: item.x_column,
                             yColumns: item.y_columns,

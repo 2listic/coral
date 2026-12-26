@@ -84,7 +84,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
     await expect(panel.getByLabel('run_policy')).toHaveCount(0)
     await panel.getByRole('button', { name: 'Start run' }).click()
     await expect(panel.getByRole('status')).toContainText('running')
-    const activeRunId = await panel.locator('code').innerText()
+    const activeRunId = (await panel.locator('code').textContent())!
     await panel
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Graph editor', exact: true })
@@ -101,7 +101,7 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       timeout: 30000,
     })
     await manualSnapshot(page, 'dashboard-run-succeeded', panel)
-    const runId = await panel.locator('code').innerText()
+    const runId = (await panel.locator('code').textContent())!
     const record = JSON.parse(
       await readFile(profile + '.runs/' + runId + '.json', 'utf8')
     )
@@ -145,6 +145,9 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
             viewport.clientHeight -
             Number.parseFloat(getComputedStyle(viewport).paddingBottom),
           gridHeight: element.clientHeight,
+          bottomInset: Number.parseFloat(
+            getComputedStyle(element).paddingBottom
+          ),
           scrollHeight: viewport.scrollHeight,
           panelExtent:
             Math.max(
@@ -224,9 +227,15 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
-    await expect(inputs).toHaveAttribute('gs-h', '9')
-    await expect(stages).toHaveAttribute('gs-y', '5')
-    await expectFilledCanvas()
+    // The player reads the editor's draft positions without mutating them.
+    await expect(inputs).toHaveCSS('grid-row-end', 'span 9')
+    await expect(stages).toHaveCSS('grid-row-start', '6')
+    await expect
+      .poll(async () => {
+        const { gridHeight, panelExtent, bottomInset } = await geometry()
+        return Math.abs(panelExtent + bottomInset - gridHeight)
+      })
+      .toBeLessThanOrEqual(1)
     await backToDashboardEditor()
     await expect(inputs).toHaveAttribute('gs-h', '9')
     await expect(stages).toHaveAttribute('gs-y', '5')
@@ -260,8 +269,8 @@ test('runs a draft from exposed inputs and keeps the prepared workflow defaults'
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
     await open()
-    await expect(inputs).toHaveAttribute('gs-h', '9')
-    await expect(stages).toHaveAttribute('gs-y', '5')
+    await expect(inputs).toHaveCSS('grid-row-end', 'span 9')
+    await expect(stages).toHaveCSS('grid-row-start', '6')
   } finally {
     await app.close()
   }
