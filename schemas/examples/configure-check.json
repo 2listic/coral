@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "operation": "configure",
+  "configuration_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "configuration": {
+    "Mesh": {
+      "Initial refinement": {
+        "value": "2",
+        "default_value": "1",
+        "pattern": "[Integer range 0...10 (inclusive)]",
+        "pattern_description": "Integer between 0 and 10",
+        "documentation": "Number of initial refinements."
+      }
+    }
+  },
+  "validate_only": true
+}
