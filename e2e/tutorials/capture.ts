@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { connectHandles, simulateDragToCanvas } from '../helpers.ts'
 
-const enabled = process.env.CORAL_TUTORIAL_DIR !== undefined
+const selected = process.env.CORAL_TUTORIAL_IDS?.split(',')
 
 type Point = { x: number; y: number }
 type Shot = {
@@ -24,6 +24,9 @@ export async function pinNodesPanel(page: Page) {
 }
 
 export function tutorial(id: string) {
+  const enabled =
+    process.env.CORAL_TUTORIAL_DIR !== undefined &&
+    (!selected || selected.includes(id))
   let active: Page | undefined
   let segments = 0
   let removeCursor: (() => Promise<void>) | undefined

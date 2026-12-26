@@ -93,7 +93,11 @@ Edit the test or fixture and rerun it. When the recording looks right, use `npm 
 
 ### Capture the Visualizer
 
-Set `CORAL_TUTORIAL_VISUALIZER_URL` to a test Visualizer and `CORAL_TUTORIAL_VTK_FILE` to a VTU path relative to its data directory. Use an isolated Visualizer session because opening the result adds a reader to its pipeline. Install Chromium with `npx playwright install chromium` before recording this optional final shot.
+Start Docker and run `npm run tutorials:record -- open-vtk`. Both this command and the full catalog recording start a temporary Coral Visualizer on a random loopback port. The recorder mounts `e2e/tutorials/results/` read-only and stops the container after the test. Ordinary tests and recordings of other clips do not need Docker.
+
+The test backend reports a completed run with an illustrative channel mesh. Playwright clicks **Open VTK dataset**, follows the Electron window opened by Coral, checks that the pipeline contains `flow.vtu` and selects **Color by → Speed**. The encoder requires both the desktop and Visualizer recordings.
+
+To use your own isolated Visualizer instead of Docker, set both `CORAL_TUTORIAL_VISUALIZER_URL` and `CORAL_TUTORIAL_VTK_FILE`. The latter is a VTU path relative to the viewer's data directory. Opening the file adds a reader to that session. Custom datasets can have different fields, so the recorder skips the Speed selection.
 
 ### Generate an artifact on GitHub
 
