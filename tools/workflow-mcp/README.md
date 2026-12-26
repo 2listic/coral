@@ -74,6 +74,36 @@ The draft contains a delegated stage with five nodes. Two integer literals feed 
 
 Each backend defines its languages and translation limits. The mock translates `value 42` with `language: "mock"`. A backend could accept a C++ function through the same operation. The bundled translators do not implement C++ parsing. If the operation is unavailable, the client reports that and leaves the graph untouched.
 
+## Using a compiled coral-cpp plugin
+
+Configure a delegated executable with its `binary`, `plugin`, `plugin_id`
+and target host. Build the module and executable with the same SDK.
+The orchestrator requests the native registry and publishes the named
+ports through discovery. The MCP server uses its existing tools for every
+registered operation.
+
+1. Call `describe_node` for the stage type and use its `child_scope` in
+   `search_nodes` and `describe_node`. Select the exact returned type,
+   including the signature for an overloaded function.
+2. Insert the stage with `add_workflow_node`. To edit its child graph,
+   pass the stage instance ID in `path`. Use the keys in `inputs` and
+   `outputs` for connections. Their `name` fields are display labels.
+3. A function output named `self` carries the returned type and any
+   declared bases. A mutable argument requires an incoming value and may
+   forward that object through an unused output. Abstract and output-only
+   types are hidden from search and rejected as executable nodes.
+4. A connected primitive input named `value` takes precedence over its
+   local fallback. An ordinary computed output can feed a function input.
+   A configuration input requires a literal, a configuration output or a
+   designated runtime value.
+5. Call `validate_workflow` before `submit_workflow`. Keep the request
+   key for retries and poll `inspect_workflow_run` with the returned ID.
+
+The companion coral-cpp example in `tools/contract/mcp.cjs` builds a
+workflow through stdio and checks that a connected value of 21 overrides
+a fallback of 7. A C++ consumer verifies the doubled result through a
+base-class reference.
+
 ## Bash on the Python orchestrator
 
 The orchestrator uses Bash as its default source language. Use `language: "bash"` explicitly for portability. The backend accepts registered file pipelines or proposes settings for local and SSH commands. Bash export remains a separate operation for successful runs.

@@ -499,6 +499,14 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
         })
         .click()
 
+    // Pinning changes aria-pressed before the width transition moves the grid.
+    // Wait for the final drop coordinates before starting a native drag.
+    const expandedWidth = await page.evaluate(() => window.innerWidth / 4)
+    const expectExpandedPalette = (palette: Locator) =>
+      expect
+        .poll(async () => (await palette.boundingBox())?.width ?? 0)
+        .toBeCloseTo(expandedWidth, 0)
+
     for (const ports of [[], ['preview'], ['pressure'], ['mesh']]) {
       const fixture = JSON.parse(original)
       const group = fixture.workflow.nodes['0']
@@ -545,9 +553,11 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
         })
         await pin.click()
         await expect(pin).toHaveAttribute('aria-pressed', 'true')
+        await expectExpandedPalette(tiles)
         await mesh.dragTo(
           editor.getByRole('region', { name: 'Dashboard grid' }),
           {
+            steps: 10,
             targetPosition: { x: 24, y: 24 },
           }
         )
@@ -637,10 +647,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await pinPalette.click()
     await expect(pinPalette).toHaveAttribute('aria-pressed', 'true')
     await expect(panelTile).toHaveText('Panel')
-    const expandedWidth = await page.evaluate(() => window.innerWidth / 4)
-    await expect
-      .poll(async () => (await palette.boundingBox())?.width ?? 0)
-      .toBeCloseTo(expandedWidth, 0)
+    await expectExpandedPalette(palette)
     for (const name of ['Project', 'Run', 'Layout', 'File', 'Settings'])
       await expect(
         rail.getByRole('button', { name, exact: true })

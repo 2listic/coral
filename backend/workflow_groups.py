@@ -4,6 +4,7 @@ from collections import Counter
 
 from parameter_files import LITERAL_TYPES, parameter_handle, parameter_handle_path, workflow_input_ports
 from protocol import Error, IDENTITY
+from public_registry import directional_argument
 from registry_scopes import node_registry
 
 GROUP_TYPES = {"coral::Network", "network::coral"}
@@ -78,7 +79,7 @@ def node_ports(node, registry):
                     "bases": base_types(definition),
                 }
             elif 0 <= argument < len(arguments):
-                port = arguments[argument]
+                port = directional_argument(definition, argument, direction + "s")
                 if side == "source" and definition.get("selection_source") and node.get("choices"):
                     port = {**port, "choices": node["choices"]}
                 yield side, PORT_FIELDS[side], index, port

@@ -4,6 +4,7 @@ import re
 
 PRIMITIVE_NODE_TYPES = {"elementary_constructor", "primitive"}
 PRIMITIVE_VALUE_PATH = ["value"]
+TYPE_ONLY_NODES = {"abstract", "output_only"}
 
 
 def editor_tree(tree):
@@ -63,12 +64,27 @@ def python_input_orders(child):
     }
 
 
+def directional_argument(definition, index, side):
+    """A native mutable reference requires a provider, but may have no consumers.
+
+    The legacy argument is shared between directions. Preserve explicit
+    limits and do not change the stored definition or group interfaces.
+    """
+    argument = definition["arguments"][index]
+    if (side == "inputs" and argument.get("connection_type") == "pass_through"
+            and definition.get("node_type") in {"function", "void_function", "method", "void_method",
+                                                "const_method", "void_const_method", "constructor"}
+            and "min_connections" not in argument):
+        return {**argument, "min_connections": 1}
+    return argument
+
+
 def named_ports(definition, side):
     ports = {}
     for index in definition[side]:
         argument = (
             {"name": "self", "type": definition.get("output_type", definition["type"])}
-            if index == -1 else definition["arguments"][index]
+            if index == -1 else directional_argument(definition, index, side)
         )
         port_id = argument_id(argument, index)
         if port_id in ports:
@@ -106,6 +122,10 @@ def public_registry(registry):
             )
             continue
         entry = {k: v for k, v in node.items() if k != "arguments"}
+        # Keep conversion metadata for port matching while excluding
+        # non-constructible types from the editor and MCP node palettes.
+        if node.get("node_type") in TYPE_ONLY_NODES:
+            entry["hidden"] = True
         if "configuration" in entry:
             entry["configuration"] = editor_tree(entry["configuration"])
         for side in ("inputs", "outputs"):
