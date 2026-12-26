@@ -97,6 +97,32 @@ The same command as above runs these checks without a worker, external data or n
 | Graph       | Compare preflight and submission diagnostics for schema-valid graphs. A refusal must leave no run. Exercise child scopes, logical paths, port families, static file feedback and cycles within each phase and selection domains. |
 | Persistence | Race two submissions, competing saves and controls. Reconnect using the original graph. Check terminal snapshots, paged Unicode logs and revision-bound artifact chunks.                                                         |
 
+### Registry compatibility
+
+Run `node --test test_files/protocol-mock/registry-compatibility.test.cjs` to
+check the bundled CORAL registry and the ImmersX browser example. The editor
+saves and reopens a disconnected child input, first offline and then with
+each registry. The child supplies the type even when the parent advertises
+a different one. A separate mock run connects an integer and a named input
+File to a group, then checks the bytes of its named output after reopening.
+
+To compare native builds, point the following variables at JSON registry
+dumps. Separate multiple paths with the system path delimiter.
+
+```sh
+CORAL_DEALII_REGISTRIES=dealii-Debug.json \
+CORAL_IMMERSX_REGISTRIES=immersx-Debug.json:immersx-Release.json \
+node --test test_files/protocol-mock/registry-compatibility.test.cjs
+```
+
+The test prints each dump's SHA-256 and compares port IDs and declared types
+for shared type IDs after conversion with `publicRegistry`. The two Poisson
+examples log any explicit mapping of the grid generator or parameter
+initializer during native import. The ImmersX dumps also exercise the
+disconnected unsigned boundary ID on the Dirichlet overloads.
+These checks cover serialization and mock execution. Running the C++ solvers
+and editing a remote backend profile require separate integration tests.
+
 ### Virtual Human scenarios
 
 [Virtual Human](https://github.com/dealii-X/dealii-X/pull/53) motivates the reduced graph in `stress.test.cjs`. Two time controls feed circulation and lung stages. One systemic trace feeds brain and liver. Lung deformation feeds alveoli. Three producers deliberately publish the same PVD name. Reads select a producer by snapshot path.
