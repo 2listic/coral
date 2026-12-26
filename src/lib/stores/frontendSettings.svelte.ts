@@ -37,7 +37,10 @@ export const browserFrontendSettingsSchema = {
       ([key]) => key === 'Shortcuts' || Object.hasOwn(browserDefaults, key)
     )
   ),
-  required: Object.keys(sharedFrontendDefaults()),
+  // Older browser profiles have no Dashboard section. Merge defaults after validation.
+  required: Object.keys(sharedFrontendDefaults()).filter(
+    (key) => key !== 'Dashboard'
+  ),
   additionalProperties: false,
 }
 let browserConfiguration = $state(browserDefaults)
@@ -159,6 +162,9 @@ export const frontendSettingsState = {
     return configuration
       ? (configuration['Activity animation']?.value ?? 'pulse')
       : browserConfiguration['Activity animation'].value
+  },
+  get dashboard() {
+    return configuration?.Dashboard ?? browserConfiguration.Dashboard
   },
   get previewRefreshMs() {
     return Number(

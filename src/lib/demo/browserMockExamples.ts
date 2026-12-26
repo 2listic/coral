@@ -133,7 +133,7 @@ const samplingDashboard: DashboardDocument = {
         {
           id: 'selection',
           label: 'Sample selection',
-          grid: { x: 0, y: 0, w: 6, h: 5 },
+          grid: { x: 0, y: 0, w: 6, h: 4 },
           items: [
             {
               id: 'threshold',
@@ -150,7 +150,7 @@ const samplingDashboard: DashboardDocument = {
         {
           id: 'results',
           label: 'Analysis results',
-          grid: { x: 6, y: 0, w: 6, h: 5 },
+          grid: { x: 6, y: 0, w: 6, h: 4 },
           items: ['Raw mean', 'Filtered mean', 'Sample count'].map(
             (label, index) => ({
               id: 'statistic-' + index,
@@ -163,7 +163,7 @@ const samplingDashboard: DashboardDocument = {
         {
           id: 'profile',
           label: 'Board A · column mean and peak (K) vs x (mm)',
-          grid: { x: 0, y: 5, w: 6, h: 7 },
+          grid: { x: 0, y: 4, w: 6, h: 8 },
           items: [
             {
               id: 'curve',
@@ -177,7 +177,7 @@ const samplingDashboard: DashboardDocument = {
         {
           id: 'temperature',
           label: 'Board A · temperature rise (8 K, 6 mm²)',
-          grid: { x: 6, y: 5, w: 6, h: 7 },
+          grid: { x: 6, y: 4, w: 6, h: 8 },
           items: [
             {
               id: 'map',

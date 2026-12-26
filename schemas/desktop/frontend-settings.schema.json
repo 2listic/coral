@@ -60,6 +60,131 @@
         { "properties": { "value": { "enum": ["pulse", "spin"] } } }
       ]
     },
+    "Dashboard": {
+      "type": "object",
+      "description": "Personal display preferences for the dashboard player.",
+      "properties": {
+        "Dashboard style": {
+          "description": "Choose typography and spacing in the dashboard player.",
+          "allOf": [
+            {
+              "$ref": "../parameters.schema.json#/$defs/leaf"
+            },
+            {
+              "properties": {
+                "value": {
+                  "enum": [
+                    "Scientific",
+                    "Presentation",
+                    "Compact"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Font scale": {
+          "description": "Scale dashboard text from 80 to 150 percent.",
+          "allOf": [
+            {
+              "$ref": "../parameters.schema.json#/$defs/leaf"
+            },
+            {
+              "properties": {
+                "value": {
+                  "pattern": "^(?:[89][0-9]|1[0-4][0-9]|150)$"
+                }
+              }
+            }
+          ]
+        },
+        "Layout adaptation": {
+          "description": "Switch to reading order when panels get narrow, keep the grid with scrolling, or always use one column.",
+          "allOf": [
+            {
+              "$ref": "../parameters.schema.json#/$defs/leaf"
+            },
+            {
+              "properties": {
+                "value": {
+                  "enum": [
+                    "Automatic",
+                    "Preserve grid",
+                    "Single column"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Run details": {
+          "description": "Show the run identifier in an initially collapsed or expanded section. Errors stay visible.",
+          "allOf": [
+            {
+              "$ref": "../parameters.schema.json#/$defs/leaf"
+            },
+            {
+              "properties": {
+                "value": {
+                  "enum": [
+                    "Collapsed",
+                    "Expanded"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Plot color palette": {
+          "description": "Choose CSV curve colors. Line patterns also distinguish the series.",
+          "allOf": [
+            {
+              "$ref": "../parameters.schema.json#/$defs/leaf"
+            },
+            {
+              "properties": {
+                "value": {
+                  "enum": [
+                    "Automatic",
+                    "Colorblind friendly",
+                    "High contrast"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "Number format": {
+          "description": "Display numeric results and plot ticks. Automatic keeps the original result text.",
+          "allOf": [
+            {
+              "$ref": "../parameters.schema.json#/$defs/leaf"
+            },
+            {
+              "properties": {
+                "value": {
+                  "enum": [
+                    "Automatic",
+                    "Decimal",
+                    "Scientific",
+                    "Engineering"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      "required": [
+        "Dashboard style",
+        "Font scale",
+        "Layout adaptation",
+        "Run details",
+        "Plot color palette",
+        "Number format"
+      ],
+      "additionalProperties": false
+    },
     "Shortcuts": {
       "description": "Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.",
       "type": "object",
