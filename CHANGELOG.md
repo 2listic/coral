@@ -6,6 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Workflows and integrations
 
+- MCP can find concrete node types by category, operation, overload group and variant. The editor respects explicit groups across classes and methods.
 - [#438](https://github.com/2listic/coral/pull/438) **Breaking pre-release v1 change.** Discovery uses the registry key as each type ID. Workflow instances retain `type`. Read results from the declared output ports and scalar status from `port_values`. File ports need explicit IDs. Regenerate offline signatures with the editor or MCP and rebuild plugins against the matching SDK. See the [workflow contract](schemas/workflow-contract-v1.md#type-ids-and-ports).
 - [#437](https://github.com/2listic/coral/pull/437) In delegated C++ workflows, a connected value overrides the local fallback. Validation requires a source for each mutable input and allows its output to remain unused. MCP search hides abstract types and types that only hold results.
 - [#435](https://github.com/2listic/coral/pull/435) Dashboards adapt to narrow windows and let you maximize a panel and restore it with Escape. Choose a style, text scale, layout, run details, plot palette and number format in **Frontend Settings → Dashboard**. Your preferences leave the saved workflow unchanged. The [dashboard guide](https://2listic.github.io/coral/manual/platform/dashboards/) shows the options on Sample analysis.

@@ -187,6 +187,13 @@ try {
     assert.equal(authoredValue.result.nodes['0'].port_values.result, 7)
 
   if (values.mock) {
+    for (const query of ['solver family', 'Measurement', 'Mock']) {
+      const { nodes } = await call('search_nodes', { query })
+      const stage = nodes.find(({ type }) => type === 'mock::Stage')
+      assert.equal(stage?.overload_group, 'Solver family')
+      assert.equal(stage.variant_name, 'Measurement')
+      assert.equal(stage.palette_section, 'Mock')
+    }
     const edited = await call('edit_workflow_graph', {
       document: literal.document,
       operations: [
@@ -848,10 +855,7 @@ try {
       ['triangulation', 'dealii::Triangulation<2, 2>'],
       ['shape', 'std::string', 'hyper_cube'],
       ['bounds', 'std::string', '0: 1: false'],
-      [
-        'generate',
-        'GridGenerator::generate_from_name_and_arguments<2>::std::function<void (dealii::Triangulation<2, 2> &, const std::string &, const std::string &)>',
-      ],
+      ['generate', 'GridGenerator::generate_from_name_and_arguments<2>'],
       ['refine', 'Triangulation<2>::refine_global'],
       ['refinements', 'unsigned int', '2'],
       ['writer', 'dealii::GridOut'],

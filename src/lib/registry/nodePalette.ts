@@ -21,8 +21,8 @@ export const formatSuggestedNodeName = (name: string): string => {
  * same key become one overload family in the sidebar and the connected-node
  * picker. From the first source present:
  * 1. a literal's own type, so literals never group;
- * 2. `class_name` + `method_name`, without numeric template arguments;
- * 3. `overload_group`;
+ * 2. `overload_group`;
+ * 3. `class_name` + `method_name`, without numeric template arguments;
  * 4. `operation`, without numeric template arguments;
  * 5. for a method: `Class::method` from the type;
  * 6. the type without its numeric template arguments, so `Class<1,2>` and
@@ -35,11 +35,11 @@ export const nodePaletteKey = (node: StandardNodeDefinition): string => {
   if (node.node_type === NodeType.ELEMENTARY_CONSTRUCTOR) {
     return `elementary:${node.type}`
   }
+  const overloadGroup = node.overload_group?.trim()
+  if (overloadGroup) return `group:${overloadGroup}`
   if (node.class_name?.trim() && node.method_name?.trim()) {
     return `method:${node.class_name.trim()}::${paletteMethodName(node)}`
   }
-  const overloadGroup = node.overload_group?.trim()
-  if (overloadGroup) return `group:${overloadGroup}`
   const operation = paletteOperationName(node)
   if (operation) return `operation:${operation}`
   if (isMethodNode(node)) return `method:${methodPaletteName(node.type)}`
