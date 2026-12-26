@@ -440,7 +440,7 @@ root profile            owns the run store and run-wide limits
 ```
 
 In the [expanded workflow](examples/linked-profiles.json), the sibling
-groups `coarse` and `fine` each contain a node named `generate`. The two
+groups “coarse” and “fine” each contain a node named “generate”. The two
 [linked profiles](#terms-non-normative) set the initial refinement to 1 and 3
 respectively. This example illustrates the document shape. It uses a
 fictional backend and has no machine-specific paths.
