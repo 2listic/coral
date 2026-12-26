@@ -20,22 +20,30 @@
 </script>
 
 <div class="editor-layout">
-  <div class="palette" class:pinned class:expanded>
-    <ButtonToggleMenu />
-    <div
-      class="palette-body"
-      role="group"
-      onmouseenter={() => (pointerInside = true)}
-      onmouseleave={() => (pointerInside = false)}
-      onfocusin={() => (focusInside = true)}
-      onfocusout={(event) => {
-        if (
-          !(event.relatedTarget instanceof Node) ||
-          !event.currentTarget.contains(event.relatedTarget)
-        )
-          focusInside = false
+  <div
+    class="palette"
+    class:pinned
+    class:expanded
+    role="group"
+    onmouseenter={() => (pointerInside = true)}
+    onmouseleave={() => (pointerInside = false)}
+    onfocusin={() => (focusInside = true)}
+    onfocusout={(event) => {
+      if (
+        !(event.relatedTarget instanceof Node) ||
+        !event.currentTarget.contains(event.relatedTarget)
+      )
+        focusInside = false
+    }}
+  >
+    <ButtonToggleMenu
+      onclick={() => {
+        // Unpinning must still allow collapse when the pointer leaves.
+        focusInside = false
+        sideBarState.toggle()
       }}
-    >
+    />
+    <div class="palette-body">
       {@render palette(expanded)}
     </div>
   </div>

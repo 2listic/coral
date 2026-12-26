@@ -1,14 +1,14 @@
 <script lang="ts">
   import { sideBarState } from '../../stores/sidebar.svelte'
 
-  const toggleExpandSidebar = () => sideBarState.toggle()
+  let { onclick }: { onclick: () => void } = $props()
 </script>
 
 <button
   class="button-sidebar-expansion"
   aria-pressed={sideBarState.isExpanded}
   title="Switch between fixed and collapsible menu"
-  onclick={toggleExpandSidebar}
+  {onclick}
 >
   {#if sideBarState.isExpanded}
     <svg
