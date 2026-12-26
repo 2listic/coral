@@ -1,0 +1,133 @@
+---
+import { existsSync, readFileSync } from 'node:fs'
+import { LinkButton } from '@astrojs/starlight/components'
+import challenges from '../data/challenges.json'
+
+const base = import.meta.env.BASE_URL
+// Local builds can omit the dashboard capture generated for the manual.
+const manifest = '../public/manual-media/manifest.json'
+const figures = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).figures : {}
+---
+
+<section class="challenges not-content" aria-label="Coral applications" aria-roledescription="carousel" data-challenges>
+  <div class="controls" hidden>
+    <button class="toggle" type="button" aria-label="Pause rotation">Ⅱ</button>
+    <button class="prev" type="button" aria-label="Previous example">←</button>
+    <span class="counter" aria-hidden="true">1 / {challenges.length}</span>
+    <button class="next" type="button" aria-label="Next example">→</button>
+  </div>
+  <div class="slides" aria-live="off">
+    {challenges.map((item, index) => {
+      const file = item.snapshot && figures[item.snapshot]?.file
+      return (
+        <div class="slide" role="group" aria-roledescription="slide"
+          aria-label={String(index + 1) + ' of ' + challenges.length} hidden={index !== 0}>
+          <div class="copy">
+            <span class="topic">{item.topic}</span>
+            <h2>{item.headline}</h2>
+            <p>{item.text}</p>
+            <div class="actions">
+              <LinkButton href={base + item.href} icon="right-arrow">{item.action}</LinkButton>
+              {item.related && <a class="related" href={base + item.related.href}>{item.related.label}</a>}
+            </div>
+          </div>
+          <figure>
+            <img src={base + (file ? 'manual-media/' + file : 'challenges/' + item.image)}
+              alt={file ? 'Thermal dashboard with controls, profile plot and labeled heat map' : item.alt}
+              loading={index === 0 ? 'eager' : 'lazy'} />
+            <figcaption>{item.caption}</figcaption>
+          </figure>
+        </div>
+      )
+    })}
+  </div>
+</section>
+
+<script>
+  const carousel = document.querySelector<HTMLElement>('[data-challenges]')
+  if (carousel) {
+    const slides = carousel.querySelectorAll<HTMLElement>('.slide')
+    const region = carousel.querySelector<HTMLElement>('.slides')!
+    const controls = carousel.querySelector<HTMLElement>('.controls')!
+    const toggle = controls.querySelector<HTMLButtonElement>('.toggle')!
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    let index = 0
+    let timer: number | undefined
+
+    function advance(delta: number) {
+      slides[index].hidden = true
+      index = (index + delta + slides.length) % slides.length
+      slides[index].hidden = false
+      controls.querySelector('.counter')!.textContent = (index + 1) + ' / ' + slides.length
+    }
+
+    function rotate(on: boolean) {
+      window.clearInterval(timer)
+      timer = on ? window.setInterval(() => advance(1), 10000) : undefined
+      toggle.textContent = on ? 'Ⅱ' : '▶'
+      toggle.setAttribute('aria-label', on ? 'Pause rotation' : 'Start rotation')
+      region.setAttribute('aria-live', on ? 'off' : 'polite')
+    }
+
+    controls.hidden = slides.length < 2
+    rotate(!controls.hidden && !motion.matches)
+    toggle.addEventListener('click', () => rotate(timer === undefined))
+    for (const [selector, delta] of [['.prev', -1], ['.next', 1]] as const) {
+      controls.querySelector(selector)!.addEventListener('click', () => {
+        rotate(false)
+        advance(delta)
+      })
+    }
+    carousel.addEventListener('focusin', (event) => {
+      if (event.target !== toggle) rotate(false)
+    })
+    region.addEventListener('mouseenter', () => rotate(false))
+    motion.addEventListener('change', () => rotate(false))
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) rotate(false)
+    })
+  }
+</script>
+
+<style>
+  .challenges {
+    position: relative;
+    border-block: 1px solid var(--sl-color-gray-5);
+    padding-block: 2rem;
+  }
+  .controls, .actions { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+  .actions a.related { color: var(--sl-color-text-accent); }
+  .controls { position: absolute; top: 1.5rem; right: 0; gap: .5rem; z-index: 1; }
+  .controls[hidden] { display: none; }
+  button {
+    width: 2.6rem;
+    height: 2.6rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--sl-color-white);
+    cursor: pointer;
+    font-size: 1.2rem;
+  }
+  button:hover { border-color: var(--sl-color-text-accent); color: var(--sl-color-text-accent); }
+  button.toggle { font-size: .9rem; }
+  .counter { font: 550 .9rem var(--font-display); font-variant-numeric: tabular-nums; min-width: 3rem; text-align: center; }
+  .slides { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .slide { grid-area: 1 / 1; display: grid; align-items: center; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
+  /* Reserve the tallest slide's space so the documentation links stay still. */
+  .slide[hidden] { visibility: hidden; display: grid; pointer-events: none; }
+  .topic { font: 650 .85rem/1.3 var(--font-display); text-transform: uppercase; letter-spacing: .11em; color: var(--sl-color-text-accent); }
+  h2 { font: 650 clamp(2rem, 3.6vw, 3.25rem)/1.06 var(--font-display); letter-spacing: -.045em; text-wrap: balance; margin: .75rem 0 1rem; }
+  p { color: var(--sl-color-gray-2); font-size: 1.1rem; max-width: 46ch; margin: 0 0 .6rem; }
+  figure { margin: 0; }
+  img { display: block; width: 100%; aspect-ratio: 1.65; object-fit: contain; background: #f7f8fb; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; }
+  figcaption { margin-top: .65rem; font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
+  @media (min-width: 56rem) {
+    .slide { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2.5rem; }
+    figure { margin-top: 3rem; }
+  }
+  @media (max-width: 55.99rem) {
+    .slide { grid-template-rows: 1fr auto; align-items: start; }
+    .controls { position: static; justify-content: center; margin-bottom: 1rem; }
+  }
+</style>

@@ -1,3 +1,4 @@
+import type { Type } from '../types/nodeTypes'
 import { describe, expect, it, vi } from 'vitest'
 
 // networkNode.ts loads the registry and nodes stores, which initialise electron-store.
@@ -15,7 +16,6 @@ vi.mock('../stores/nodes.svelte', () => ({
 
 import type { Edge, Node } from '@xyflow/svelte'
 import {
-  ConnectionType,
   NodeType,
   type StandardNodeDefinition,
   type SubGraphNodeDefinition,
@@ -36,22 +36,11 @@ const primitive = (id: string, name: string): Node =>
       type: 'double',
       node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
       name,
-      arguments: [
-        {
-          name: 'value',
-          port_id: 'value',
-          type: 'double',
-          connection_type: ConnectionType.INPUT,
-          configuration_path: ['value'],
-        },
-        {
-          name: 'self',
-          type: 'double',
-          connection_type: ConnectionType.OUTPUT,
-        },
-      ],
-      inputs: [0],
-      outputs: [1],
+
+      inputs: {
+        value: { name: 'value', type: 'double', configuration_path: ['value'] },
+      },
+      outputs: { self: { name: 'self', type: 'double' } },
     } as unknown as StandardNodeDefinition,
   }) as Node
 
@@ -62,11 +51,9 @@ const stage = (
     type: 'coral::Stage',
     node_type: NodeType.NETWORK,
     name: 'Stage',
-    arguments: [
-      { name: 'mesh', type: 'std::string', connection_type: 'input' },
-    ],
-    inputs: [0],
-    outputs: [],
+
+    inputs: { mesh: { name: 'mesh', type: 'std::string' } },
+    outputs: {},
     value: { workflow: { nodes: {}, edges: {} } },
     ...extra,
   }) as unknown as SubGraphNodeDefinition
@@ -94,49 +81,25 @@ describe('stage inputs', () => {
       'Time step': { node: '1', port: 'value' },
       'Time step_2': { node: '2', port: 'value' },
     })
-    expect(result.inputs).toEqual([0, 1, 2])
-    expect(
-      result.arguments.map(({ name, port_id, type, connection_type }) => ({
-        name,
-        port_id,
-        type,
-        connection_type,
-      }))
-    ).toEqual([
-      {
-        name: 'mesh',
-        port_id: undefined,
-        type: 'std::string',
-        connection_type: 'input',
-      },
-      {
-        name: 'Time step',
-        port_id: 'Time step',
-        type: 'double',
-        connection_type: 'input',
-      },
-      {
-        name: 'Time step_2',
-        port_id: 'Time step_2',
-        type: 'double',
-        connection_type: 'input',
-      },
+    expect(result.inputs).toMatchObject({
+      mesh: { name: 'mesh', type: 'std::string' },
+      'Time step': { name: 'Time step', type: 'double' },
+      'Time step_2': { name: 'Time step_2', type: 'double' },
+    })
+    expect(Object.keys(result.inputs)).toEqual([
+      'mesh',
+      'Time step',
+      'Time step_2',
     ])
   })
 
   it('keeps the label of an endpoint and drops inputs no longer marked or connected inside', () => {
     const before = stage({
-      arguments: [
-        { name: 'mesh', type: 'std::string', connection_type: 'input' },
-        { name: 'dt', port_id: 'dt', type: 'double', connection_type: 'input' },
-        {
-          name: 'old',
-          port_id: 'old',
-          type: 'double',
-          connection_type: 'input',
-        },
-      ] as SubGraphNodeDefinition['arguments'],
-      inputs: [0, 1, 2],
+      inputs: {
+        mesh: { name: 'mesh', type: 'std::string' as Type },
+        dt: { name: 'dt', type: 'double' as Type },
+        old: { name: 'old', type: 'double' as Type },
+      },
       stage_inputs: {
         dt: { node: '2', port: 'value' },
         old: { node: '1', port: 'value' },
@@ -160,26 +123,27 @@ describe('stage inputs', () => {
     const result = stageInterface(before, nodes, inside)
 
     expect(result.stage_inputs).toEqual({ dt: { node: '2', port: 'value' } })
-    expect(result.arguments.map(({ name }) => name)).toEqual(['mesh', 'dt'])
-    expect(result.inputs).toEqual([0, 1])
+    expect(Object.values(result.inputs).map(({ name }) => name)).toEqual([
+      'mesh',
+      'dt',
+    ])
+    expect(Object.keys(result.inputs)).toEqual(['mesh', 'dt'])
   })
 
   it('keeps parent edges on named inputs and refuses to drop a connected one', () => {
     const before = stage({
-      arguments: [
-        { name: 'mesh', type: 'std::string', connection_type: 'input' },
-        { name: 'a', port_id: 'a', type: 'double', connection_type: 'input' },
-        { name: 'b', port_id: 'b', type: 'double', connection_type: 'input' },
-      ] as SubGraphNodeDefinition['arguments'],
-      inputs: [0, 1, 2],
+      inputs: {
+        mesh: { name: 'mesh', type: 'std::string' as Type },
+        a: { name: 'a', type: 'double' as Type },
+        b: { name: 'b', type: 'double' as Type },
+      },
       stage_inputs: {
         a: { node: '1', port: 'value' },
         b: { node: '2', port: 'value' },
       },
     })
     const withoutA = {
-      arguments: [before.arguments[0], before.arguments[2]],
-      inputs: [0, 1],
+      inputs: { mesh: before.inputs.mesh, b: before.inputs.b },
       stage_inputs: { b: { node: '2', port: 'value' } },
     }
 
@@ -201,12 +165,11 @@ describe('stage inputs', () => {
       id: 'S',
       position: { x: 0, y: 0 },
       data: stage({
-        arguments: [
-          { name: 'mesh', type: 'std::string', connection_type: 'input' },
-          { name: 'a', port_id: 'a', type: 'double', connection_type: 'input' },
-          { name: 'b', port_id: 'b', type: 'double', connection_type: 'input' },
-        ] as SubGraphNodeDefinition['arguments'],
-        inputs: [0, 1, 2],
+        inputs: {
+          mesh: { name: 'mesh', type: 'std::string' as Type },
+          a: { name: 'a', type: 'double' as Type },
+          b: { name: 'b', type: 'double' as Type },
+        },
         stage_inputs: {
           a: { node: '1', port: 'value' },
           b: { node: '2', port: 'value' },

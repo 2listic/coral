@@ -79,11 +79,15 @@ function group(
     name,
     type: TypeField.CORAL_NETWORK,
     node_type: NodeType.NETWORK,
-    arguments: [],
-    inputs: [],
-    outputs: [],
-    group_ports: { inputs: Object.keys(inputs), outputs: [] },
-    group_bindings: { inputs: Object.values(inputs), outputs: [] },
+
+    inputs: Object.fromEntries(
+      Object.keys(inputs).map((id) => [
+        id,
+        { name: id, type: 'double' as import('../types/nodeTypes').Type },
+      ])
+    ),
+    outputs: {},
+    group_bindings: { inputs, outputs: {} },
     value: {
       author: '',
       date_time_utc: '',

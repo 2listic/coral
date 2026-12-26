@@ -42,9 +42,48 @@ const documents: [ProtocolSchema, string][] = [
   ['network', 'schemas/examples/network-executables.json'],
   ['network-execution', 'schemas/examples/network-execution.json'],
   ['execution-service', 'schemas/examples/describe-reply.json'],
+  ['execution-service', 'schemas/examples/configure-check.json'],
+  ['execution-service', 'schemas/examples/configure-check-reply.json'],
+  ['execution-service', 'schemas/examples/configure-check-problem.json'],
+  ['execution-service', 'schemas/examples/discover-nodes.json'],
+  ['execution-service', 'schemas/examples/import-source.json'],
+  ['workflow-v1', 'schemas/examples/linked-profiles.json'],
+  ['execution-service', 'schemas/examples/paused-status.json'],
+  ['execution-service', 'schemas/examples/output-list.json'],
 ]
 
 describe('protocol schemas', () => {
+  it('only links schema-validated JSON examples from the workflow contract', () => {
+    const contract = readFileSync(
+      join(ROOT, 'schemas/workflow-contract-v1.md'),
+      'utf8'
+    )
+    const examples = [...contract.matchAll(/\]\((examples\/[^)]+\.json)\)/g)]
+    const validated = documents.map(([, path]) => path)
+    expect(examples.length).toBeGreaterThan(0)
+    for (const [, path] of examples)
+      expect(validated).toContain(`schemas/${path}`)
+  })
+
+  it('resolves both example profiles to the intended sibling groups', () => {
+    const { workflow, extensions } = JSON.parse(
+      readFileSync(join(ROOT, 'schemas/examples/linked-profiles.json'), 'utf8')
+    )
+    const paths = Object.values<{ id: string; kind: string }>(workflow.nodes)
+      .filter((node) => node.kind === 'group')
+      .map((node) => [node.id])
+    const profiles = extensions.linked_workflow_profiles
+    expect(
+      profiles.map((profile: { node_path: string[] }) => profile.node_path)
+    ).toEqual(paths)
+    expect(
+      profiles[0].document.configuration.Mesh['Initial refinement'].value
+    ).toBe('1')
+    expect(
+      profiles[1].document.configuration.Mesh['Initial refinement'].value
+    ).toBe('3')
+  })
+
   it('ships the public registry generated from the native CORAL fixture', () => {
     const native = read(nativeDefault) as Record<string, unknown>
     const registry = read(publishedDefault)

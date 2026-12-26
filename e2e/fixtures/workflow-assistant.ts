@@ -302,7 +302,7 @@ export async function assistantScene(info: TestInfo) {
       await assistant
         .getByRole('button', { name: 'Toggle AI Assistant sidebar' })
         .click()
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page.getByTitle('File', { exact: true }).click()
       await page
         .getByRole('button', { name: 'Import Graph', exact: true })
         .click()

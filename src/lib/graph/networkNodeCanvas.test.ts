@@ -184,7 +184,7 @@ describe('networkNodeCanvas utilities', () => {
       ),
     ]
     const selectionEdges = [
-      makeEdge('9', 'self', '12', step1Definition.group_ports!.inputs[4]),
+      makeEdge('9', 'self', '12', Object.keys(step1Definition.inputs)[4]),
     ]
 
     let nextId = 99
@@ -218,7 +218,8 @@ describe('networkNodeCanvas utilities', () => {
       port: string,
       direction: 'inputs' | 'outputs' = 'inputs'
     ) => groupPortKey({ id: node }, port, direction)
-    const { inputs, outputs } = step1Definition.group_ports!
+    const inputs = Object.keys(step1Definition.inputs),
+      outputs = Object.keys(step1Definition.outputs)
     expect(flattened.aliasedInputTargetByOriginal).toEqual({
       [key('12', inputs[0])]: key('100', 'triangulation'),
       [key('12', inputs[1])]: key('100', 'grid_generator_function_name'),
@@ -235,25 +236,20 @@ describe('networkNodeCanvas utilities', () => {
     const pass = {
       type: 'example::Pass',
       node_type: NodeType.FUNCTION,
-      arguments: [
-        { name: 'a', type: 'int', connection_type: 'input' },
-        { name: 'value', type: 'int', connection_type: 'output' },
-      ],
-      inputs: [0],
-      outputs: [1],
+
+      inputs: { a: { name: 'a', type: 'int' } },
+      outputs: { value: { name: 'value', type: 'int' } },
     } as unknown as StandardNodeDefinition
     mockStore.nodeDataByType = { 'example::Pass': pass }
     const simulationData = {
       type: 'coral::Network',
       node_type: NodeType.NETWORK,
       name: 'Simulation',
-      arguments: pass.arguments,
-      inputs: [0],
-      outputs: [1],
-      group_ports: { inputs: ['in'], outputs: ['out'] },
+      inputs: { in: pass.inputs.a },
+      outputs: { out: pass.outputs.value },
       group_bindings: {
-        inputs: [{ node: 'first', port: 'a' }],
-        outputs: [{ node: 'second', port: 'value' }],
+        inputs: { in: { node: 'first', port: 'a' } },
+        outputs: { out: { node: 'second', port: 'value' } },
       },
       value: {
         workflow: {

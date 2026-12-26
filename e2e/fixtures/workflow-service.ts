@@ -101,6 +101,20 @@ export async function executableSetup(info: TestInfo) {
               binary: { properties: { value: { pattern: '^/' } } },
               node_id: { properties: { value: { minLength: 1 } } },
               timeout: typedLeaf('number'),
+              output: {
+                description: 'Choose a path or a group of settings.',
+                anyOf: [
+                  {
+                    properties: { value: { type: 'string' } },
+                    required: ['value'],
+                  },
+                  {
+                    type: 'object',
+                    properties: { nested: true },
+                    additionalProperties: false,
+                  },
+                ],
+              },
               batch_queue: { properties: { value: { type: 'string' } } },
             },
             if: {

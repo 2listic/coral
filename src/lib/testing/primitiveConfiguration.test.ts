@@ -101,7 +101,21 @@ it('keeps the edges of a native graph saved and reopened offline with the bundle
     },
   })
   const opened = openWorkflow(saved, offline, true).network
-  expect(opened.workflow.edges).toEqual(edges)
+  expect(opened.workflow.edges).toEqual({
+    0: {
+      source: 0,
+      source_handle: 'self',
+      target: 2,
+      target_handle: 'n_refinements',
+    },
+    1: {
+      source: 1,
+      source_handle: 'self',
+      target: 2,
+      target_handle: 'file_name',
+    },
+    2: { source: 3, source_handle: 'self', target: 4, target_handle: 'value' },
+  })
   expect(saveWorkflow(opened, offline)).toEqual(saved)
 })
 

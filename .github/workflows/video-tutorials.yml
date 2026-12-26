@@ -36,6 +36,9 @@ jobs:
       - run: python -m pip install -r backend/requirements.txt -r backend/examples/thermal-dashboard/requirements.txt
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
       - run: npx playwright install --with-deps chromium ffmpeg
+      - name: Prepare the thermal plot font cache before timed captures
+        if: inputs.tutorial == '' || inputs.tutorial == 'compare-thermal-scans'
+        run: python -c "import matplotlib.pyplot"
       - name: Record and encode the tutorials
         env:
           CORAL_TUTORIAL_INTERACTIVE: "1"

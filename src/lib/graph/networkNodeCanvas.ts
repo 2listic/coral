@@ -599,12 +599,12 @@ export const collapseSelectionToSubnetwork = async (
     throw new Error('This group would hide an existing external connection.')
 
   const moved = parentPorts.map(({ from, key, port, input }) => {
-    const index = input
+    const handle = input
       ? internalHandleToNetworkInput[key]
       : internalHandleToNetworkOutput[key]
-    if (index === undefined)
+    if (handle === undefined)
       throw new Error('This group would hide an exposed parent port.')
-    return { from, port, index, input }
+    return { from, port, handle, input }
   })
 
   // Build the SubGraphNodeDefinition and its handle maps, then register it.
@@ -641,9 +641,8 @@ export const collapseSelectionToSubnetwork = async (
   }
 
   const movedGroupPorts: Record<string, string> = {}
-  for (const { from, index, port, input } of moved) {
+  for (const { from, handle, port, input } of moved) {
     const direction = input ? 'inputs' : 'outputs'
-    const handle = networkNodeDefinition.group_ports![direction][index]
     flowNetworkNode = setGroupExposure(flowNetworkNode, handle, port, direction)
     movedGroupPorts[from] = groupPortKey(flowNetworkNode, handle, direction)
   }
@@ -661,12 +660,11 @@ export const collapseSelectionToSubnetwork = async (
 
   // Redirect incoming edges to the new network node's input handles.
   // If the original target was an inner subgraph handle, resolve it through
-  // the alias map first before looking up the network boundary index.
+  // the alias map first before looking up the network boundary ID.
   const rewiredIncomingEdges = incomingEdges
     .map((edge) => {
-      const inputHandleIndex = internalHandleToNetworkInput[inputKey(edge)]
-      if (inputHandleIndex === undefined) return null
-      const handle = networkNodeDefinition.group_ports!.inputs[inputHandleIndex]
+      const handle = internalHandleToNetworkInput[inputKey(edge)]
+      if (handle === undefined) return null
       return {
         ...edge,
         id: `xy-edge__${edge.source}${edge.sourceHandle}-${newNodeId}${handle}`,
@@ -681,10 +679,8 @@ export const collapseSelectionToSubnetwork = async (
   // Same alias-map resolution applies for sources that were inner subgraph handles.
   const rewiredOutgoingEdges = outgoingEdges
     .map((edge) => {
-      const outputHandleIndex = internalHandleToNetworkOutput[outputKey(edge)]
-      if (outputHandleIndex === undefined) return null
-      const handle =
-        networkNodeDefinition.group_ports!.outputs[outputHandleIndex]
+      const handle = internalHandleToNetworkOutput[outputKey(edge)]
+      if (handle === undefined) return null
       return {
         ...edge,
         id: `xy-edge__${newNodeId}${handle}-${edge.target}${edge.targetHandle}`,

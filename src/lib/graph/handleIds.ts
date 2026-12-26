@@ -5,32 +5,27 @@ import type {
   GroupPortDirection,
 } from '../types/nodeTypes'
 
-/** The same ID may name an input and an output (a pass-through). */
-export function portName(
-  data: NodeDefinitions,
-  direction: GroupPortDirection,
-  index: number
-): string {
-  const group = 'group_ports' in data && data.group_ports?.[direction][index]
-  if (group) return group
-  const argument = data[direction]?.[index]
-  if (argument === -1) return 'self'
-  const port = data.arguments?.[argument]
-  if (!port)
-    throw new Error(`Missing ${direction} port ${index} on ${data.type}.`)
-  return port.port_id ?? port.name
-}
-
-/** Resolve a named endpoint in the current definition's presentation order. */
-export function portIndex(
-  data: NodeDefinitions,
+export function port(
+  data: Pick<NodeDefinitions, 'inputs' | 'outputs'>,
   direction: GroupPortDirection,
   id: string
 ) {
-  return (
-    data[direction]?.findIndex((_, i) => portName(data, direction, i) === id) ??
-    -1
-  )
+  const ports = data[direction]
+  return ports && Object.hasOwn(ports, id) ? ports[id] : undefined
+}
+
+/** Native workflow imports supply ordinals only at this boundary. */
+export function nativePort(
+  data: NodeDefinitions,
+  direction: GroupPortDirection,
+  index: number
+) {
+  const id = Object.keys(data[direction])[index]
+  if (id === undefined)
+    throw new Error(
+      'Missing ' + direction + ' port ' + index + ' on ' + data.type + '.'
+    )
+  return id
 }
 
 export const edgeHandle = (
@@ -73,8 +68,8 @@ export const protocolEdgeHandles = (
 ) => ({
   sourceHandle:
     edge.source_handle ??
-    portName(definitions[edge.source], 'outputs', edge.source_output!),
+    nativePort(definitions[edge.source], 'outputs', edge.source_output!),
   targetHandle:
     edge.target_handle ??
-    portName(definitions[edge.target], 'inputs', edge.target_input!),
+    nativePort(definitions[edge.target], 'inputs', edge.target_input!),
 })

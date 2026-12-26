@@ -18,9 +18,9 @@ it('resolves a parameter destination across the boundaries of two sibling groups
   })
   const generator = box('1', {
     stable_id: 'generator',
-    arguments: [{ name: 'Parameter file', port_id: 'out' }],
-    inputs: [],
-    outputs: [0],
+
+    inputs: {},
+    outputs: { out: { name: 'Parameter file' } },
   })
   const file = {
     type: 'File',
@@ -28,22 +28,19 @@ it('resolves a parameter destination across the boundaries of two sibling groups
     configuration: { path: field('case.prm'), location: field('workdir') },
   }
   const producer = box('2', {
-    arguments: [{ name: 'settings' }],
-    outputs: [0],
-    inputs: [],
-    group_ports: { inputs: [], outputs: ['settings'] },
+    outputs: { settings: { name: 'settings' } },
+    inputs: {},
     group_bindings: {
-      inputs: [],
-      outputs: [{ node: 'generator', port: 'out' }],
+      inputs: {},
+      outputs: { settings: { node: 'generator', port: 'out' } },
     },
   })
   const destination = box('3', {
-    group_ports: { inputs: ['receive'], outputs: [] },
     group_bindings: {
-      inputs: [{ node: 'file', port: 'Produced by' }],
-      outputs: [],
+      inputs: { receive: { node: 'file', port: 'Produced by' } },
+      outputs: {},
     },
-    value: { workflow: { nodes: { '0': file } } },
+    value: { workflow: { nodes: { 0: file } } },
   })
   graphStackState.reset()
   try {

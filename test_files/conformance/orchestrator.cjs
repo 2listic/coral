@@ -1,4 +1,4 @@
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { leaf } = require('./capabilities.cjs')
@@ -17,9 +17,22 @@ function orchestrator(t, profileName, target) {
   }
   if (profileName === 'full') {
     const stage = join(home, 'stage')
-    writeFileSync(stage, '#!/bin/sh\nprintf "sample data" > sample.txt\n', {
-      mode: 0o700,
-    })
+    // A counterexample to assuming that replay must return the original bytes:
+    // keep the program and recorded inputs unchanged, but vary its local result.
+    writeFileSync(
+      stage,
+      [
+        '#!/bin/sh',
+        'if [ -f "$1" ]; then',
+        '  printf "replayed sample" > sample.txt',
+        'else',
+        '  printf "original sample" > sample.txt',
+        '  touch "$1"',
+        'fi',
+        '',
+      ].join('\n'),
+      { mode: 0o700 }
+    )
     writeFileSync(
       join(home, 'controls.json'),
       JSON.stringify({ 'Time step': leaf('0.001') })
@@ -35,6 +48,7 @@ function orchestrator(t, profileName, target) {
       target: leaf('local'),
       node_id: leaf('Stage'),
       binary: leaf(stage),
+      argv: { 0: leaf(join(home, 'has-produced-sample')) },
       dependency_ports: leaf('true'),
       outputs: { sample: { type: leaf('file'), path: leaf('sample.txt') } },
     }
@@ -93,6 +107,8 @@ function orchestrator(t, profileName, target) {
     JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
   )
   return {
+    requireReplaySource: true,
+    replayArtifactBytes: ['original sample', 'replayed sample'],
     controlStage: 'orchestrator::Barrier',
     releaseStage: () => writeFileSync(release, ''),
     required: [
@@ -123,6 +139,17 @@ function orchestrator(t, profileName, target) {
     },
     editDraft(configuration) {
       configuration.runs_directory.value = join(home, 'another-directory')
+    },
+    replaceRecordedArtifact({ run_id, name, producer }) {
+      const state = JSON.parse(
+        readFileSync(join(runs, run_id, producer, 'state.json'), 'utf8')
+      )
+      const path = join(state.directory, name)
+      // A size-only revision must miss this change, even if the fixture changes.
+      const bytes = readFileSync(path)
+      if (!bytes.length) throw new Error('Expected a non-empty artifact')
+      bytes[0] ^= 1
+      writeFileSync(path, bytes)
     },
     exchange: subprocess(
       process.env.PYTHON || 'python3',

@@ -56,7 +56,7 @@
     "title": "Create a node from a port",
     "description": "Drag the mesh output onto empty canvas space and choose Solve flow to create and connect the solver.",
     "spec": "tutorial-run-actions",
-    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "test": "workflow actions use the root backend operations and their diagnostics",
     "firstSteps": true
   },
   {
@@ -76,7 +76,7 @@
     "title": "Validate and run a workflow",
     "description": "Validate the connected mesh and flow nodes, submit a run, and check its status in the run table.",
     "spec": "tutorial-run-actions",
-    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "test": "workflow actions use the root backend operations and their diagnostics",
     "firstSteps": true
   },
   {
@@ -86,7 +86,7 @@
     "title": "Open a result in the VTK Visualizer",
     "description": "Choose View latest outputs, open flow.vtu in Coral Visualizer and color the mesh by speed.",
     "spec": "tutorial-run-actions",
-    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "test": "workflow actions use the root backend operations and their diagnostics",
     "firstSteps": true
   },
   {

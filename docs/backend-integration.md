@@ -140,4 +140,68 @@ token verbatim. See the [request and response contract](../schemas/workflow-cont
 - Save, reopen, validate and submit the same graph. Retry the submission with the same key and reconnect with the returned run ID.
 - Exercise every advertised optional operation, including stale revisions and unavailable results where applicable.
 
+### Test a packaged desktop against a standalone backend
+
+The **Coral packages** workflow runs `linux-smoke` on Ubuntu before release
+publication. It installs the Debian package with its sandbox helper, unpacks
+the matching backend outside the checkout and runs the probe as the runner
+user under Xvfb. Both launches require the sandbox. A startup failure fails
+the job without retrying with the sandbox disabled.
+
+To repeat the check on Linux, use the `coral-linux-x64.deb` and `coral-backend.tar.gz` artifacts
+from the same **Coral packages** workflow run. The acceptance probe does not
+use the Electron binary or Python service from the source checkout. It
+requires an x86-64 Linux environment with the Electron runtime libraries,
+Node.js 24, Python 3.10+ with venv and pip, and a working display. The commands
+below use Xvfb and xauth. Allow access to the Python package index for the
+first launch with the fresh dependency cache.
+
+Run the desktop as a regular user with a working Chromium sandbox. Extracting
+a Debian package as a regular user does not install its privileged sandbox
+helper. If Electron reports a misconfigured SUID sandbox helper, use a
+normally installed desktop on a supported host. Use its executable path
+for `desktop` in place of the extracted binary below.
+
+```sh
+test_install=$(mktemp -d)
+mkdir -p "$test_install/desktop" "$test_install/backend"
+dpkg-deb --extract /path/to/coral-linux-x64.deb "$test_install/desktop"
+tar -xzf /path/to/coral-backend.tar.gz -C "$test_install/backend"
+desktop=$(find "$test_install/desktop" -type f -name Coral -print -quit)
+```
+
+With a working sandbox, run the following command from the source checkout.
+
+```sh
+xvfb-run --auto-servernum node scripts/check-packaged-local.mjs \
+  "$desktop" "$test_install/backend/coral-backend"
+```
+
+For a **disposable CI container** where Chromium cannot start its sandbox,
+use a non-root account and mount only the trusted artifacts and probe script
+read-only. Keep the host home directory, credentials and Docker socket outside
+the container. After unpacking the artifacts there, run this single command
+inside the container. It disables the Electron sandbox for the two test
+launches. Keep sandboxing enabled for normal desktop use.
+
+```sh
+ELECTRON_DISABLE_SANDBOX=1 xvfb-run --auto-servernum \
+  node scripts/check-packaged-local.mjs \
+  "$desktop" "$test_install/backend/coral-backend"
+```
+
+A successful run prints JSON with a single `run_id`, a `completed` revision
+greater than `before`, and a `pages` count greater than one. The container
+test covers workflow behavior. Verify sandboxed startup separately on a
+supported desktop host.
+
+The probe starts the actual packaged app with a disposable user profile,
+while the separately unpacked backend uses its own schemas and dependency
+cache. It discovers, validates and submits a one-stage local workflow through
+the desktop. The stage writes a start marker to its log and waits; the probe
+restarts the desktop, follows the same run ID, releases the stage and verifies
+a successful status update and complete bounded log reads. It prints the run
+ID, observed revisions and page count. It does not modify desktop preferences
+or enable a network debugging endpoint.
+
 [Contract and behavior](../schemas/workflow-contract-v1.md) · [Wire schemas and examples](../schemas/README.md)

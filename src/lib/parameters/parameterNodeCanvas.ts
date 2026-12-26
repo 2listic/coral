@@ -41,7 +41,7 @@ import {
   instanceFilePortKey,
   setGroupExposure,
 } from '../graph/groupExposure'
-import { edgeHandle, portName } from '../graph/handleIds'
+import { edgeHandle } from '../graph/handleIds'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
 import {
   configurationInputPath,
@@ -59,14 +59,13 @@ export function primitiveValueHandle(
   data: NodeDefinitions
 ): string | undefined {
   if (!PRIMITIVE_NODE_TYPES.includes(data.node_type)) return undefined
-  const index = data.inputs.findIndex((_, i) => {
-    const path = configurationInputPath(data, portName(data, 'inputs', i))
+  return Object.keys(data.inputs).find((id) => {
+    const path = configurationInputPath(data, id)
     return (
       path?.length === PRIMITIVE_VALUE_PATH.length &&
       path.every((key, k) => key === PRIMITIVE_VALUE_PATH[k])
     )
   })
-  return index === -1 ? undefined : portName(data, 'inputs', index)
 }
 
 /**
@@ -125,10 +124,8 @@ function valueSource(
     (item) => item.id === context.parentNodeId
   )
   if (!parent || !owner || port === undefined) return
-  const index = (
-    owner.data as SubGraphNodeDefinition
-  ).group_ports?.inputs.indexOf(port)
-  if (index === undefined || index < 0) return
+  if (!Object.hasOwn((owner.data as SubGraphNodeDefinition).inputs, port))
+    return
   return valueSource(
     owner,
     port,
@@ -344,7 +341,7 @@ export function saveSelectionValue(
 ): void {
   checkSelectionConnections(
     node,
-    portName(node.data as NodeDefinitions, 'outputs', 0),
+    Object.keys((node.data as NodeDefinitions).outputs)[0],
     selection.choices
   )
   graphHistoryState.checkpoint()
@@ -360,16 +357,11 @@ export function saveSelectionValue(
 
 type FilePortUpdate = Pick<
   StandardNodeDefinition,
-  'file_inputs' | 'file_outputs' | 'arguments' | 'inputs' | 'outputs'
+  'file_inputs' | 'file_outputs' | 'inputs' | 'outputs'
 >
 
 const fileHandles = (data: NodeDefinitions, direction: GroupPortDirection) =>
-  new Map(
-    data[direction].map((_, index) => {
-      const handle = portName(data, direction, index)
-      return [handle, handle] as const
-    })
-  )
+  new Map(Object.keys(data[direction]).map((id) => [id, id] as const))
 
 export function filePortRemovalImpact(
   nodeId: string,

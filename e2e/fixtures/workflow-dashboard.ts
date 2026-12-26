@@ -51,7 +51,7 @@ export async function dashboardRun(info: TestInfo) {
     }, file)
     await page
       .getByRole('complementary', { name: 'Workflow actions' })
-      .getByRole('button', { name: 'Import / Export', exact: true })
+      .getByRole('button', { name: 'File', exact: true })
       .click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })

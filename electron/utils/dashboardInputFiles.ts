@@ -1,5 +1,13 @@
 import { constants } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat } from 'node:fs/promises'
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  realpath,
+  rm,
+  stat,
+} from 'node:fs/promises'
 import {
   basename,
   dirname,
@@ -99,6 +107,7 @@ export async function localInputFile(
       throw error
     }
   )
+  if (resolved && !(await stat(resolved)).isDirectory()) return
   const create = !resolved && directory === localFiles
   const root = resolved ?? (create ? directory : undefined)
   if (!root) return
@@ -126,12 +135,19 @@ export async function stageLocalInput(
   location: NonNullable<Awaited<ReturnType<typeof localInputFile>>>,
   selected: string
 ) {
+  if (!isAbsolute(selected)) throw new Error('Choose a local file first.')
   const source = await realpath(selected)
   if (!(await stat(source)).isFile()) throw new Error('Choose a regular file.')
   const { prefix } = location
   let { root, candidate } = location
+  if (location.create) await mkdir(root, { recursive: true })
+  // The native picker may have been open while the input directory changed.
+  if (
+    !(await lstat(root)).isDirectory() ||
+    (!location.create && (await realpath(root)) !== root)
+  )
+    throw new Error('The input directory changed. Select the input again.')
   if (location.create) {
-    await mkdir(root, { recursive: true })
     const relativePath = candidate && relative(root, candidate)
     root = await realpath(root)
     candidate = relativePath ? resolve(root, relativePath) : undefined

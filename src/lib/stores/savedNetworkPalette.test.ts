@@ -18,9 +18,9 @@ const savedNetwork = (
   type: TypeField.CORAL_NETWORK,
   node_type: NodeType.NETWORK,
   name,
-  arguments: [],
-  inputs: [],
-  outputs: [],
+
+  inputs: {},
+  outputs: {},
   value: {
     author: '',
     date_time_utc: '',

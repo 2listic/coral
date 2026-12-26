@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   checkRegistryConfiguration,
   registryConfigurationValidator,
-} from '../../protocol/registryConfiguration'
+} from '../../protocol/client/registryConfiguration'
 
 const schema = {
   type: 'object',

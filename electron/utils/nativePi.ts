@@ -1,4 +1,5 @@
-import { app, ipcMain } from 'electron/main'
+import { handleEditor } from './editorIpc.js'
+import { app } from 'electron/main'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { accessSync, constants, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -109,7 +110,7 @@ export function registerNativePi(
     action: string,
     callback: (event: IpcMainInvokeEvent, input: unknown) => unknown
   ) {
-    ipcMain.handle(channel + action, (event, input) => {
+    handleEditor(channel + action, (event, input) => {
       if (
         event.sender !== window()?.webContents ||
         event.senderFrame !== event.sender.mainFrame

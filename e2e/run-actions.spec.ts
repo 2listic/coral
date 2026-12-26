@@ -3,12 +3,19 @@ import { launchRun, runScene } from './fixtures/run-scene'
 import { readFile, writeFile } from 'node:fs/promises'
 import { connectHandles } from './helpers'
 
-test('the Run menu uses the root backend operations and their diagnostics', async ({}, info) => {
+test('workflow actions use the root backend operations and their diagnostics', async ({}, info) => {
   const { app, profile } = await launchRun(info)
   try {
     const page = await app.firstWindow()
-    const { checkExternalLinks, run, action, canvas, nodes, output, pane } =
-      await runScene(app, page)
+    const {
+      checkExternalLinks,
+      latestRun,
+      action,
+      canvas,
+      nodes,
+      output,
+      pane,
+    } = await runScene(app, page)
     await checkExternalLinks(['run/dataset.vtu', 'run/scene.pvsm'])
     await connectHandles(page, output, pane)
     const choice = page.getByRole('combobox', { name: 'Node type' })
@@ -22,22 +29,21 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     const layout = page.getByText('Horizontal graph layout updated')
     await expect(layout).toBeVisible()
 
-    await run.click()
+    await latestRun.click()
     await expect(action('View latest outputs')).toBeDisabled()
     await expect(action('Export replay script')).toBeDisabled()
     await expect(action('Replay latest run')).toBeDisabled()
     await expect(action('Cancel latest run')).toBeDisabled()
     await expect(action('Pause latest run')).toBeDisabled()
-    await action('Validate graph').click()
+    await action('Validate').click()
     const valid = page.getByText('Workflow is valid', { exact: true })
     await expect(valid).toBeVisible()
 
-    await run.click()
-    await action('Run new job').click()
+    await action('Run').click()
     const succeeded = page.getByRole('cell', { name: 'succeeded' })
     await expect(succeeded).toBeVisible()
     await expect(nodes.locator('[data-run-state="succeeded"]')).toHaveCount(2)
-    await run.click()
+    await latestRun.click()
     await action('View latest outputs').click()
     await expect(
       page.getByText('results/flow.vtu', { exact: false })
@@ -50,14 +56,13 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await action('Close').click()
 
     await writeFile(profile, '{"reject":true}')
-    await run.click()
-    await action('Validate graph').click()
+    await action('Validate').click()
     await expect(
       page.getByText('invalid_network: Rejected by backend')
     ).toBeVisible()
     await writeFile(profile, '{}')
 
-    await run.click()
+    await latestRun.click()
     const destination = info.outputPath('replay.sh')
     await app.evaluate(({ session }, path) => {
       session.defaultSession.once('will-download', (_, item) => {
@@ -68,20 +73,20 @@ test('the Run menu uses the root backend operations and their diagnostics', asyn
     await expect
       .poll(() => readFile(destination, 'utf8').catch(() => ''))
       .toBe('echo recorded')
-    await run.click()
+    await latestRun.click()
     await action('Replay latest run').click()
     await expect(page.getByRole('cell', { name: 'running' })).toBeVisible()
-    await run.click()
+    await latestRun.click()
     await action('Pause latest run').click()
     await expect(
       page.getByRole('cell', { name: 'Paused', exact: true })
     ).toBeVisible()
-    await run.click()
+    await latestRun.click()
     await action('Resume latest run').click()
     await expect(
       page.getByRole('cell', { name: 'running', exact: true })
     ).toBeVisible()
-    await run.click()
+    await latestRun.click()
     await action('Cancel latest run').click()
     await action('Cancel run').click()
     await expect(page.getByRole('cell', { name: 'cancelled' })).toBeVisible()

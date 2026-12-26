@@ -1,7 +1,25 @@
 import { protocolErrors } from '../testing/protocolSchemas'
 import { describe, it, expect } from 'vitest'
-import defaultRegistry from '../../../test_files/native-default-nodes.json'
+import { bundledCanvasNodes } from './bundledRegistry'
 import { filterValidNodes, registryBackend } from './registryValidator'
+
+const defaultRegistry = bundledCanvasNodes()
+
+it('keeps offline ports in the published shape without sharing mutable declarations', () => {
+  const name = 'Triangulation<2>::refine_global'
+  const method = bundledCanvasNodes()[name]
+  expect(method).not.toHaveProperty('arguments')
+  expect(Object.keys(method.inputs)).toEqual(['triangulation', 'n_refinements'])
+  expect(method.outputs.triangulation.passthrough_input).toBe('triangulation')
+  expect(defaultRegistry['PoissonSolver<1, 1>'].outputs.self).toMatchObject({
+    name: 'self',
+    type: 'PoissonSolver<1, 1>',
+  })
+  method.inputs.n_refinements.name = 'Renamed'
+  expect(bundledCanvasNodes()[name].inputs.n_refinements.name).toBe(
+    'n_refinements'
+  )
+})
 
 describe('filterValidNodes', () => {
   it('accepts all entries from a valid registry', () => {
@@ -61,7 +79,7 @@ describe('filterValidNodes', () => {
     expect(skipped).toEqual(['broken_node'])
   })
 
-  it('skips an entry missing arguments', () => {
+  it('skips a positional entry', () => {
     const data = {
       ...defaultRegistry,
       broken_node: {

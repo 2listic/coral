@@ -30,6 +30,8 @@ const ajv = new Ajv2020({
     )
   },
 })
+// Presentation hint only. Keep strict checking for all other keywords.
+ajv.addKeyword({ keyword: 'x-coral-group', schemaType: 'string' })
 const ids = new Map()
 for (const name of readdirSync(directory)) {
   if (!name.endsWith('.schema.json')) continue

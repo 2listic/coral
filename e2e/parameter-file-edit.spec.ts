@@ -117,7 +117,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       sidebar.getByTestId('sidebar-node').filter({ hasText: 'Model controls' })
     ).toBeVisible()
     await page.getByTestId('flow-canvas').hover()
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
@@ -262,7 +262,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     await openChild()
     await back()
     await expect(edges).toHaveCount(1)
-    const fileMenu = page.getByTitle('Import / Export', { exact: true })
+    const fileMenu = page.getByTitle('File', { exact: true })
     const menu = page.getByRole('menu')
     await fileMenu.click()
     await menu.getByRole('button', { name: 'Save', exact: true }).click()
@@ -330,16 +330,12 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
     ).toBeVisible()
     await expect(edges).toHaveCount(1)
     await expect(parentInput).toBeVisible()
-    await page.getByTitle('Run', { exact: true }).click()
-    await page
-      .getByRole('button', { name: 'Validate graph', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'Validate', exact: true }).click()
     await expect(
       page.getByText('Workflow is valid', { exact: true })
     ).toBeVisible()
     await expect(source).toHaveAttribute('data-run-state', 'succeeded')
-    await page.getByTitle('Run', { exact: true }).click()
-    await page.getByRole('button', { name: 'Run new job', exact: true }).click()
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
     await expect(page.getByText('succeeded', { exact: true })).toBeVisible({
       timeout: 15_000,
     })
@@ -355,7 +351,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
         },
       })
     )
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()

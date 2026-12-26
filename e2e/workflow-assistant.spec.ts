@@ -386,13 +386,6 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
     })
     try {
       const page = await app.firstWindow()
-      const importExport = async (label: string) => {
-        await page.getByTitle('Import / Export', { exact: true }).click()
-        await page
-          .getByRole('menu')
-          .getByRole('button', { name: label, exact: true })
-          .click()
-      }
       const reopenWorkflow = async () => {
         await page.getByTestId('import-graph-input').setInputFiles(workflowFile)
       }
@@ -492,7 +485,11 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
       await assistant.getByRole('button', { name: 'Apply to workflow' }).click()
       await expect(instance).toBeVisible()
 
-      await importExport('Save')
+      await page.getByTitle('File', { exact: true }).click()
+      await page
+        .getByRole('menu')
+        .getByRole('button', { name: 'Save', exact: true })
+        .click()
       await expect
         .poll(async () => {
           const saved = JSON.parse(await readFile(workflowFile, 'utf8'))

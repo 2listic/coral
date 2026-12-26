@@ -1,5 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020.js'
-import { configurationKeyKeyword } from './configurationKeys.js'
+import { configurationKeyKeyword } from '../configurationKeys.js'
 
 export function registryConfigurationValidator() {
   return new Ajv2020({

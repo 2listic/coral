@@ -1,3 +1,4 @@
+import type { Type } from '../types/nodeTypes'
 import { describe, it, expect } from 'vitest'
 import {
   setServiceRegistry,
@@ -10,9 +11,9 @@ import {
 const node = (type: string) => ({
   type,
   node_type: 'constructor',
-  arguments: [],
-  inputs: [],
-  outputs: [-1],
+
+  inputs: {},
+  outputs: { self: { name: 'self', type: type as Type } },
 })
 
 describe('the current graph registry', () => {

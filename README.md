@@ -45,8 +45,9 @@ git submodule update --init --recursive
 
 ### Run the Electron app
 
-- `npm start` to run the electron app (run `npm run build` first), or
-- `npm start:forge` then just use `rs` to [restart](https://www.electronforge.io/cli#start).
+- `npm start` runs the last Electron and renderer builds and prints their timestamps. Run `npm run build` first.
+- `npm run start:debug` uses the same launcher and enables the main-process inspector on localhost port 9229.
+- `npm start -- --backend mock` selects the checkout's mock backend without changing your regular desktop preferences. Use `python` or `none` for the Python backend or offline editing, respectively. See [launcher options](docs/workflow-service.md#start-with-a-selected-backend).
 
 A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
 
@@ -132,7 +133,12 @@ Test files follow the pattern `src/**/*.test.{js,ts}` and cover utility function
 
 ### E2E tests — Tier 1 (Playwright + Electron)
 
-Tier 1 covers pure frontend scenarios with no backend.
+Tier 1 runs without a separate project server. The MCP browser tests start
+a local Python bridge using the dependencies in `backend/requirements.txt`.
+For the HTTPS test in `e2e/mcp-browser-backend.spec.ts`, put an `openssl`
+executable that supports `openssl req -addext` on your PATH. Check for
+`-addext` in `openssl req -help`. The test generates a temporary certificate
+for the loopback address and leaves the system trust store unchanged.
 
 ```bash
 # Build + run in one shot (recommended locally)
@@ -222,12 +228,14 @@ See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).
 A preset supplies desktop preferences such as connection and visualizer URLs
 using a `{ "settings": {...} }` JSON file. The app reads
 `CORAL_SETTINGS_PRESET` at startup. The workflow backend is configured
-through `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
+through `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`. Old preset
+`settings.execution` entries are ignored; define execution targets in
+the selected backend profile.
 
 - A setting you have not changed takes the preset's value, or the default when the preset does not name it.
 - An existing preference you previously changed keeps your value when the preset changes.
 
-`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `CORAL_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
+`npm run dev`, `npm start` and `npm run start:debug` use [docker/presets/dev-stack.json](docker/presets/dev-stack.json) by default; another preset is picked with `CORAL_SETTINGS_PRESET=docker/presets/<file> npm start`. The packaged app uses none. The development launcher keeps the Electron sandbox enabled; for a trusted development environment that cannot run it, pass `--no-sandbox` explicitly. To start again from a preset's values alone, point `ELECTRON_USERDATA` at an empty folder, which starts with a fresh store:
 
 ```bash
 ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desktop.json npm start
@@ -236,7 +244,7 @@ ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desk
 | Preset                                                                        | Setup                                                                                                                               |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [dev-stack.json](docker/presets/dev-stack.json)                               | this repository's Docker stack ([docs/run-coral-docker.md](docs/run-coral-docker.md), [docs/remote-setup.md](docs/remote-setup.md)) |
-| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same stack, running step-70 ([docs/run-executable-remote.md](docs/run-executable-remote.md))                                    |
+| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the step-70 guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                                    |
 | [immersx-desktop.json](docker/presets/immersx-desktop.json)                   | the desktop app on the dealii-X tutorial stack's backend ([docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md)) |
 | [immersx-tutorial-release.json](docker/presets/immersx-tutorial-release.json) | the platform image in the dealii-X tutorial stack (its default)                                                                     |
 

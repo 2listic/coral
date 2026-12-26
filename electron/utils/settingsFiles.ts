@@ -1,10 +1,19 @@
-import { readFile } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
+import { readRegularFile } from './localWorkflowFiles.js'
 import {
   BrowserWindow,
   dialog,
   type IpcMainInvokeEvent,
   type OpenDialogOptions,
 } from 'electron/main'
+
+export async function readSettingsDocument(file: string): Promise<unknown> {
+  if (typeof file !== 'string' || !isAbsolute(file))
+    throw new Error('Choose a local settings file first.')
+  const data = await readRegularFile(await realpath(file), 'settings')
+  return JSON.parse(data.toString('utf8'))
+}
 
 export async function pickSettingsFile(
   event: IpcMainInvokeEvent,
@@ -23,7 +32,7 @@ export async function pickSettingsFile(
     : await dialog.showOpenDialog(options)
   if (canceled || !filePaths[0]) return
   return {
-    document: JSON.parse(await readFile(filePaths[0], 'utf8')),
+    document: await readSettingsDocument(filePaths[0]),
     file: filePaths[0],
   }
 }

@@ -1,0 +1,67 @@
+[
+  {
+    "topic": "Visual workflows",
+    "headline": "Run the diagram.",
+    "text": "Connect the programs that process a thermal scan. Run the graph to turn a single file into a temperature profile and a map of hot spots.",
+    "action": "Build the thermal dashboard",
+    "href": "manual/backend/thermal-dashboard/",
+    "image": "thermal-flow.svg",
+    "caption": "One scan, four Python stages. Which outputs depend on the detection threshold?",
+    "alt": "Prepare feeds Profile, Segment and Render. Render also reads the regions from Segment."
+  },
+  {
+    "topic": "Bash scripts",
+    "headline": "Bring your scripts to life.",
+    "text": "Follow a file from a Bash variable to three inputs on the canvas. See which stages share data and which ones can run in parallel.",
+    "action": "Import a Bash script",
+    "href": "platform/reference/workflow-mcp/#bash-on-the-python-orchestrator",
+    "image": "bash-workflow.svg",
+    "caption": "One file, three readers. Which of them needs the list of detected regions?",
+    "alt": "Prepare writes delta.csv. Profile, Segment and Render read it. Render also reads zones.csv from Segment."
+  },
+  {
+    "topic": "Subnetworks",
+    "headline": "See the big picture. Open every detail.",
+    "text": "Follow one scan to a temperature profile and a heat map. Open the map branch to see why some hot spots get a label and others don’t.",
+    "action": "Group and reuse nodes",
+    "href": "manual/platform/reuse/#organize-a-graph-by-responsibility",
+    "image": "subnetwork.svg",
+    "caption": "Segment finds hot spots. Render uses the same temperatures to color the map.",
+    "alt": "The profile and map branches share delta.csv. Inside Map hot spots, Segment passes zones.csv to Render."
+  },
+  {
+    "topic": "AI-assisted development",
+    "headline": "AI writes code. You wire it.",
+    "text": "Give a generated script named inputs and outputs. Ask Pi to connect a step, then review the proposed change on the canvas.",
+    "action": "Watch a proposal",
+    "href": "platform/tutorials/?scope=all#configure-pi-and-review",
+    "image": "proposal.svg",
+    "caption": "The tutorial uses a test provider. Registering a program is separate from approving a canvas edit.",
+    "alt": "A proposed connection runs from Completed on the prepared stage to After on the new stage."
+  },
+  {
+    "topic": "Scientific computing",
+    "headline": "Show the coupling.",
+    "text": "Where does a boundary condition come from? Trace one pressure sample from a circulation solver to a Poisson field and check every value.",
+    "action": "Trace the pressure",
+    "href": "platform/guides/circulation-example/#coralimmersx-pressure-transfer",
+    "image": "pressure.svg",
+    "caption": "A one-way transfer test from MetricFlowX to ImmersX. The expected field is constant.",
+    "alt": "The last pressure in pascals at boundary 31 divided by 10,000 sets the constant Poisson solution.",
+    "related": {
+      "href": "platform/guides/tutorial-stack/",
+      "label": "Run a finite-element simulation"
+    }
+  },
+  {
+    "topic": "Dashboards",
+    "headline": "One workflow. Two views.",
+    "text": "You design the analysis. A colleague chooses a scan and adjusts the threshold. Both of you can follow the result back to the same workflow.",
+    "action": "Compare two scans",
+    "href": "platform/tutorials/?scope=all#compare-thermal-scans",
+    "image": "thermal-flow.svg",
+    "snapshot": "thermal-dashboard",
+    "caption": "At 8 K, a minimum area of 6 mm² keeps two regions on Board A.",
+    "alt": "The workflow produces a chart of column temperatures and a map of regions above the threshold."
+  }
+]

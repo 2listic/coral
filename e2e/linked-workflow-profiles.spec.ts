@@ -137,7 +137,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       },
     })
     await pickOpen(parent)
-    await menu(page, 'Import / Export', 'Import Graph')
+    await menu(page, 'File', 'Import Graph')
     await expect(page.getByText('New graph was loaded').last()).toBeVisible()
     await expect
       .poll(async () => (await describe()).configuration?.max_parallel_stages)
@@ -145,7 +145,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     expect(await read(profile)).toEqual(baseline)
 
     await pickOpen(child)
-    await menu(page, 'Import / Export', 'Link from file')
+    await menu(page, 'Linked workflows', 'Link from file')
     const linked = page.getByRole('group', { name: 'Organ', exact: true })
     await expect(linked).toHaveAttribute('title', 'Linked workflow: organ.json')
     const levels = linked.getByRole('textbox', {
@@ -183,7 +183,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       .toBe('Changed in Coral')
 
     await page.getByRole('button', { name: 'Back', exact: true }).click()
-    await menu(page, 'Import / Export', 'Save')
+    await menu(page, 'File', 'Save')
     await expect
       .poll(async () => (await read(parent)).workflow.nodes['0'])
       .toMatchObject({
@@ -193,7 +193,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     expect((await read(parent)).workflow.nodes['0']).not.toHaveProperty(
       'workflow'
     )
-    await menu(page, 'Import / Export', 'Export with backend configuration')
+    await menu(page, 'File', 'Export with backend configuration')
     await expect
       .poll(
         async () =>
@@ -217,7 +217,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       'link'
     )
     await pickOpen(portable)
-    await menu(page, 'Import / Export', 'Import Graph')
+    await menu(page, 'File', 'Import Graph')
     await expect(linked).not.toHaveAttribute(
       'title',
       'Linked workflow: organ.json'
@@ -228,7 +228,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
 
     await unlink(associated)
     await pickOpen(parent)
-    await menu(page, 'Import / Export', 'Import Graph')
+    await menu(page, 'File', 'Import Graph')
     await page
       .getByRole('button', { name: 'Open for inspection', exact: true })
       .click()
@@ -406,7 +406,7 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
         filePaths: [path],
       })
     }, parent)
-    await menu(page, 'Import / Export', 'Import Graph')
+    await menu(page, 'File', 'Import Graph')
     await expect(
       page.getByRole('group', { name: 'Lungs', exact: true })
     ).toBeVisible()

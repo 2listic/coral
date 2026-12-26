@@ -1,4 +1,4 @@
-import { openWorkflow } from './workflow.mjs'
+import { decodeMock } from './mockDecode.mjs'
 
 // One dispatcher for all mock profiles. A host supplies storage, a clock and
 // the simulated tasks in its registry. Nothing here depends on Node or a DOM.
@@ -60,7 +60,7 @@ export function dispatchMock(request, host) {
   if (saved.registry && saved.registry !== header.id && !host.native)
     fail('invalid_network', 'Load a workflow for the active demo registry.')
   const { network, paths } = saved.registries
-    ? openWorkflow(saved, registry)
+    ? decodeMock(saved, registry)
     : { network: saved, paths: {} }
   let plan
   try {

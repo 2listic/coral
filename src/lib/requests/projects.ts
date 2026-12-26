@@ -48,7 +48,7 @@ const updateProject = async (
 const getProjects = async () => {
   const baseUrl = frontendSettingsState.projectServerUrl
   return canvasActivityState.track('Loading projects', () =>
-    apiRequest(`${baseUrl}/api/projects/`, 'GET')
+    apiRequest(`${baseUrl}/api/projects`, 'GET')
   )
 }
 
@@ -114,6 +114,22 @@ const shareProject = async (
   )
 }
 
+export type ProjectPermission = 'read' | 'write'
+
+/** Change an existing grant. The project server authorizes the operation. */
+const updateProjectPermission = (
+  projectId: number,
+  userId: number,
+  permissionLevel: ProjectPermission
+) => {
+  const baseUrl = frontendSettingsState.projectServerUrl
+  return canvasActivityState.track('Updating project permission', () =>
+    apiRequest(`${baseUrl}/api/projects/${projectId}/share/${userId}`, 'PUT', {
+      permission_level: permissionLevel,
+    })
+  )
+}
+
 export {
   saveProject,
   updateProject,
@@ -122,4 +138,5 @@ export {
   deleteProject,
   searchUsers,
   shareProject,
+  updateProjectPermission,
 }
