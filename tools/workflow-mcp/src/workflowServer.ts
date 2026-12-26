@@ -137,7 +137,7 @@ export function createWorkflowServer(
     'search_nodes',
     {
       description:
-        'Find visible registered nodes by type ID, display name, class, method, or description within one registry.',
+        'Find visible registered nodes by type ID, name, class, method, description, operation, category, overload group or variant within one registry.',
       inputSchema: z.object({
         query: z.string().default(''),
         scope: scopeInput,
@@ -162,6 +162,10 @@ export function createWorkflowServer(
               class_name,
               method_name,
               description,
+              operation,
+              palette_section,
+              overload_group,
+              variant_name,
             } = item
             const matchesQuery = [
               key,
@@ -169,6 +173,10 @@ export function createWorkflowServer(
               class_name,
               method_name,
               description,
+              operation,
+              palette_section,
+              overload_group,
+              variant_name,
             ].some(
               (field) =>
                 typeof field === 'string' &&
@@ -180,6 +188,9 @@ export function createWorkflowServer(
                 type: key,
                 display_name,
                 node_type,
+                palette_section,
+                overload_group,
+                variant_name,
                 delegated:
                   typeof item.value === 'object' && !!item.value.registry,
               },

@@ -174,10 +174,14 @@ describe('node palette metadata', () => {
   it('keys an explicit overload group together', () => {
     const field = node('gradient<field>', {
       operation: 'Field gradient',
+      class_name: 'Field',
+      method_name: 'gradient',
       overload_group: 'Gradient',
     })
     const test = node('gradient<test>', {
       operation: 'Test gradient',
+      class_name: 'Test',
+      method_name: 'gradient',
       overload_group: 'Gradient',
     })
 

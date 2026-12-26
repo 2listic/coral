@@ -84,6 +84,11 @@ registered operation.
 
 1. Call `describe_node` for the stage type and use its `child_scope` in
    `search_nodes` and `describe_node`. Use the registry key as the type ID.
+   Search by name, description, operation, category (`palette_section`),
+   `overload_group` or `variant_name`. A family can yield several concrete
+   IDs. Inspect each candidate with `describe_node` and match its port IDs,
+   types and directions before creating a node. Family and variant labels
+   are for discovery only.
    Each overload has its own key. The server includes the port signatures
    automatically when saving the edited workflow.
 2. Insert the stage with `add_workflow_node`. To edit its child graph,
