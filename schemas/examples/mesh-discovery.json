@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "operation": "describe",
+  "result": {
+    "__backend": {
+      "id": "example",
+      "operations": ["describe", "configure", "validate", "submit", "status"],
+      "features": ["configure_validation"],
+      "workflow_configuration": true,
+      "registry_digest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "configuration_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "configuration": {
+        "Mesh": {
+          "Initial refinement": {
+            "value": "1",
+            "default_value": "1",
+            "pattern": "[Integer range 0...10 (inclusive)]",
+            "pattern_description": "Integer between 0 and 10",
+            "documentation": "Number of initial refinements."
+          }
+        }
+      }
+    },
+    "example::Mesh": {
+      "node_type": "void_function",
+      "inputs": {},
+      "outputs": {},
+      "dynamic_ports": {
+        "outputs": {
+          "type": "double",
+          "label": "Measurement",
+          "binding": "name"
+        }
+      },
+      "configuration_exposable": true,
+      "supports_run_when": true,
+      "configuration": {
+        "Domain": {
+          "Initial refinement": {
+            "value": "1",
+            "default_value": "1",
+            "pattern": "[Integer range 0...10 (inclusive)]",
+            "pattern_description": "Integer between 0 and 10",
+            "documentation": "Number of initial refinements.",
+            "editor": {
+              "kind": "integer",
+              "minimum": 0,
+              "maximum": 10
+            }
+          }
+        },
+        "Mode": {
+          "value": "pilot",
+          "default_value": "pilot",
+          "pattern": "[Selection pilot|production ]",
+          "pattern_description": "Run mode",
+          "documentation": "Select the simulation mode.",
+          "editor": {
+            "kind": "selection",
+            "choices": ["pilot", "production"]
+          }
+        }
+      }
+    }
+  }
+}

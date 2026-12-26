@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "operation": "resolve_files",
+  "configuration_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+  "target_type": "orchestrator::Parameters",
+  "connections": {
+    "inputs": {
+      "template": [
+        {
+          "type": "orchestrator::LocalFile",
+          "bound": true
+        }
+      ]
+    },
+    "outputs": {}
+  }
+}
