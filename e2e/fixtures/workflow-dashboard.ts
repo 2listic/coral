@@ -83,7 +83,7 @@ export async function dashboardRun(info: TestInfo) {
     await expect(panel.getByLabel('run_policy')).toHaveCount(0)
     await panel.getByRole('button', { name: 'Start run' }).click()
     await expect(panel.getByRole('status')).toContainText('running')
-    const activeRunId = await panel.locator('code').innerText()
+    const activeRunId = (await panel.locator('code').textContent())!
     await panel
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Graph editor', exact: true })

@@ -29,7 +29,7 @@ export async function clearCanvas(page: Page): Promise<void> {
  * @param page - The Playwright Page object for the Electron window under test.
  */
 export async function waitForToasts(page: Page): Promise<void> {
-  await expect(page.locator('[role="alert"]')).toHaveCount(0, {
+  await expect(page.locator('article[role="alert"]')).toHaveCount(0, {
     timeout: 15_000,
   })
 }
