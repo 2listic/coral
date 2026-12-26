@@ -40,6 +40,6 @@ A configuration port has a stable ID and a separate path to its field. For examp
 }
 ```
 
-Connect an edge to `initial_refinement`. If another input already uses that ID, the new port gets a suffix such as `_2`. When moving or renaming the field, update its path and retain the saved ID. Dashboard field references use paths, so update those references when the field moves. Expose a result in `instance_ports.outputs` using the same structure. A primitive already has a `value` input and a `self` output. During a run, `self` follows a connected input while the saved local value stays unchanged.
+Connect an edge to `initial_refinement`. If another input already uses that ID, the new port gets a suffix such as `_2`. When moving or renaming the field, update its path and retain the saved ID. Dashboard field references use paths, so update those references when the field moves. Expose a result in `instance_ports.outputs` using the same structure. A primitive already has a `value` input and a `result` output. During a run, `result` follows a connected input while the saved local value stays unchanged.
 
-This is a breaking change for saved graphs with path-encoded parameter handles. Replace the old exposure lists with named ports and update the corresponding edge endpoints together. For parameter files, mark the resource explicitly. The [single-file](../examples/graphs/immersx-poisson-2d-parameter-file.json) and [chained](../examples/graphs/immersx-poisson-2d-chained-parameter-files.json) examples show both directions.
+The [single-file](../examples/graphs/immersx-poisson-2d-parameter-file.json) and [chained](../examples/graphs/immersx-poisson-2d-chained-parameter-files.json) examples show both directions.

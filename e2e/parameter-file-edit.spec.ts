@@ -326,7 +326,7 @@ test('edits the embedded ADAN56 parameters from inside a CORAL graph', async ({}
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()
     await expect(
-      page.getByText(/Replace configuration_exposures.*migrate-v1-ports/)
+      page.getByText(/Replace configuration_exposures.*instance_ports/)
     ).toBeVisible()
     await expect(edges).toHaveCount(1)
     await expect(parentInput).toBeVisible()
