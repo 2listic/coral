@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import nativeRegistry from '../../../test_files/native-default-nodes.json'
+import { publishTemplate } from '../../../protocol/registry.mjs'
 import defaultNetworkNodes from '../data/defaultNetworkNodes.json'
 import { bundledCanvasNodes } from '../registry/bundledRegistry'
 import {
-  ConnectionType,
   isOverloadNodeDefinition,
   NodeType,
   TypeField,
   Type,
   type NodeDefinitions,
-  type RegisteredNodes,
   type RegisteredSubGraphNodes,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
@@ -35,10 +33,15 @@ import {
   createOverloadNodeDefinition,
 } from '../registry/overloadResolution'
 
-const registry = nativeRegistry as unknown as RegisteredNodes
+const registry = bundledCanvasNodes()
 // The bundled registry as the store serves it, with each primitive's `value` port.
 const published = bundledCanvasNodes()
-const networkNodes = defaultNetworkNodes as unknown as RegisteredSubGraphNodes
+const networkNodes = Object.fromEntries(
+  Object.entries(defaultNetworkNodes).map(([key, node]) => [
+    key,
+    publishTemplate(node),
+  ])
+) as unknown as RegisteredSubGraphNodes
 
 /** A bundled registry entry without its registry metadata, for tests that set their own labels. */
 const withoutMetadata = (type: string): StandardNodeDefinition => {
@@ -64,15 +67,9 @@ describe('canvasNodeUtils', () => {
       type: 'orchestrator::GenericFile',
       display_name: 'Generic file',
       node_type: NodeType.VOID_FUNCTION,
-      arguments: [
-        {
-          type: fileType,
-          name: 'Produced by',
-          connection_type: ConnectionType.INPUT,
-        },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { 'Produced by': { type: fileType, name: 'Produced by' } },
+      outputs: {},
       path_source: { path: ['path'] },
       configuration: {
         path: field(''),
@@ -84,17 +81,14 @@ describe('canvasNodeUtils', () => {
       type: 'orchestrator::WriteInteger',
       display_name: 'Write integer to file',
       node_type: NodeType.VOID_FUNCTION,
-      inputs: [],
-      outputs: [0],
-      arguments: [
-        {
+      inputs: {},
+      outputs: {
+        file: {
           type: fileType,
           name: 'File · output.txt',
-          port_id: 'file',
-          connection_type: ConnectionType.OUTPUT,
           file_path: 'output.txt',
         },
-      ],
+      },
     }
     const start = {
       nodeId: '1',
@@ -107,7 +101,7 @@ describe('canvasNodeUtils', () => {
         nodeDefinition: producer,
         handleId: 'file',
         direction: 'outputs',
-        argumentName: producer.arguments[0].name,
+        argumentName: producer.outputs.file.name,
       })
     ).toBe('Write integer to file (File)')
     const fixed = resolveConnectionAndCompatibleNodes(start, node, [file])
@@ -123,7 +117,7 @@ describe('canvasNodeUtils', () => {
       },
     })
     const registeredProducer = structuredClone(producer)
-    delete producer.arguments[0].file_path
+    delete producer.outputs.file.file_path
     const restored = resolveConnectionAndCompatibleNodes(start, node, [
       file,
       registeredProducer,
@@ -151,35 +145,26 @@ describe('canvasNodeUtils', () => {
     const source: StandardNodeDefinition = {
       type: 'demo::Source',
       node_type: NodeType.VOID_FUNCTION,
-      inputs: [],
-      outputs: [0],
+      inputs: {},
+      outputs: {
+        caption: {
+          type: Type.STRING,
+          name: 'caption',
+          configuration_path: ['Result', 'caption'],
+        },
+      },
       configuration: {
         Result: {
           caption: { ...field('default label'), value: 'active label' },
         },
       },
-      arguments: [
-        {
-          type: Type.STRING,
-          name: 'caption',
-          connection_type: ConnectionType.OUTPUT,
-          configuration_path: ['Result', 'caption'],
-        },
-      ],
     }
     const destination: StandardNodeDefinition = {
       type: 'demo::Consumer',
       node_type: NodeType.VOID_FUNCTION,
-      inputs: [0],
-      outputs: [],
+      inputs: { caption: { type: Type.STRING, name: 'caption' } },
+      outputs: {},
       configuration: { Result: { caption: field('consumer default') } },
-      arguments: [
-        {
-          type: Type.STRING,
-          name: 'caption',
-          connection_type: ConnectionType.INPUT,
-        },
-      ],
     }
     const resolved = resolveConnectionAndCompatibleNodes(
       { nodeId: '1', handleId: 'caption', handleType: 'source' },
@@ -206,31 +191,28 @@ describe('canvasNodeUtils', () => {
       selection_source: true,
       value: 'second',
       choices,
-      inputs: [],
-      outputs: [0],
-      arguments: [
-        {
+      inputs: {},
+      outputs: {
+        'Selected value': {
           name: 'Selected value',
           type: Type.SELECTION,
           choices,
-          connection_type: ConnectionType.OUTPUT,
         },
-      ],
+      },
     }
     const destination: StandardNodeDefinition = {
       type: 'demo::Consumer',
       node_type: NodeType.VOID_FUNCTION,
-      inputs: [0],
-      outputs: [],
-      arguments: [
-        {
+      inputs: {
+        Mode: {
           name: 'Mode',
           type: Type.SELECTION,
           choices,
-          connection_type: ConnectionType.INPUT,
           configuration_path: ['mode'],
         },
-      ],
+      },
+      outputs: {},
+
       configuration: {
         mode: { ...field('first'), pattern: '[Selection first|second ]' },
       },
@@ -291,20 +273,24 @@ describe('canvasNodeUtils', () => {
       data: {
         type: 'Derived',
         node_type: NodeType.CONSTRUCTOR,
-        arguments: [],
-        inputs: [],
-        outputs: [-1],
+
+        inputs: {},
+        outputs: {
+          self: {
+            name: 'self',
+            type: 'Derived' as Type,
+            bases: ['Base', 'Root'],
+          },
+        },
         bases: ['Base', 'Root'],
       },
     }
     const targetNode = {
       type: 'Consumer',
       node_type: NodeType.FUNCTION,
-      arguments: [
-        { connection_type: ConnectionType.INPUT, name: 'value', type: 'Root' },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { value: { name: 'value', type: 'Root' } },
+      outputs: {},
     }
     const outputInfo = getOutputTypeAndName(sourceNode, 'self')
 
@@ -316,7 +302,7 @@ describe('canvasNodeUtils', () => {
       )
     ).toHaveLength(1)
     expect(
-      resolveOutputTypeCandidates(sourceNode.data as NodeDefinitions, 0)
+      resolveOutputTypeCandidates(sourceNode.data as NodeDefinitions, 'self')
     ).toEqual(['Base', 'Root', 'Derived'])
   })
 
@@ -328,15 +314,19 @@ describe('canvasNodeUtils', () => {
       data: {
         type: 'Finite element space::std::function<Space(const Problem &)>',
         node_type: NodeType.FUNCTION,
-        arguments: [
-          {
-            connection_type: 'input',
+
+        inputs: {
+          problem: {
             name: 'problem',
             type: 'ImmersX::ElasticStaticProblem<2, 2>',
           },
-        ],
-        inputs: [0],
-        outputs: [-1],
+        },
+        outputs: {
+          self: {
+            name: 'self',
+            type: 'ImmersX::FiniteElementSpaceView<2,2>' as Type,
+          },
+        },
         output_type: 'ImmersX::FiniteElementSpaceView<2,2>',
         bases: ['ImmersX::FiniteElementSpaceBase'],
       },
@@ -348,36 +338,30 @@ describe('canvasNodeUtils', () => {
         'Finite element space::std::function<Space(const Problem &)>',
     })
     expect(
-      resolveOutputTypeCandidates(sourceNode.data as NodeDefinitions, 0)
+      resolveOutputTypeCandidates(sourceNode.data as NodeDefinitions, 'self')
     ).toEqual(['ImmersX::FiniteElementSpaceView<2,2>'])
 
     const baseConsumerNode = {
       type: 'Base consumer',
       node_type: NodeType.FUNCTION,
-      arguments: [
-        {
-          connection_type: 'input',
-          name: 'space',
-          type: 'ImmersX::FiniteElementSpaceBase',
-        },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: {
+        space: { name: 'space', type: 'ImmersX::FiniteElementSpaceBase' },
+      },
+      outputs: {},
     }
 
     const scalarFieldNode = {
       type: 'Scalar field::std::function<Field(const Space &, const string &)>',
       node_type: NodeType.FUNCTION,
-      arguments: [
-        {
-          connection_type: 'input',
-          name: 'space',
-          type: 'ImmersX::FiniteElementSpaceView<2,2>',
-        },
-        { connection_type: 'input', name: 'name', type: 'std::string' },
-      ],
-      inputs: [0, 1],
-      outputs: [-1],
+
+      inputs: {
+        space: { name: 'space', type: 'ImmersX::FiniteElementSpaceView<2,2>' },
+        name: { name: 'name', type: 'std::string' },
+      },
+      outputs: {
+        self: { name: 'self', type: 'ImmersX::Field<2,2,Scalar>' as Type },
+      },
       output_type: 'ImmersX::Field<2,2,Scalar>',
     }
     const resolved = resolveConnectionAndCompatibleNodes(
@@ -448,13 +432,13 @@ describe('canvasNodeUtils', () => {
       operation: 'Initialize parameters',
       overload_group: 'Initialize parameters',
       display_name: 'Initialize parameters',
-      arguments: inputTypes.map((inputType, index) => ({
-        connection_type: ConnectionType.INPUT,
-        name: `input ${index}`,
-        type: inputType as Type,
-      })),
-      inputs: inputTypes.map((_, index) => index),
-      outputs: [],
+      inputs: Object.fromEntries(
+        inputTypes.map((inputType, index) => [
+          'input ' + index,
+          { name: 'input ' + index, type: inputType as Type },
+        ])
+      ),
+      outputs: {},
       node_type: NodeType.FUNCTION,
     })
 
@@ -535,9 +519,11 @@ describe('canvasNodeUtils', () => {
       type: 'ImmersX::DomainParameters<2,2>',
       display_name: 'DomainParameters',
       node_type: NodeType.CONSTRUCTOR,
-      arguments: [],
-      inputs: [],
-      outputs: [-1],
+
+      inputs: {},
+      outputs: {
+        self: { name: 'self', type: 'dealii::ParameterAcceptor' as Type },
+      },
       output_type: 'dealii::ParameterAcceptor',
     } as NodeDefinitions
 
@@ -628,9 +614,9 @@ describe('canvasNodeUtils', () => {
     const anyOutputNode = {
       type: 'list_get',
       node_type: NodeType.FUNCTION,
-      arguments: [{ connection_type: 'output', type: Type.ANY, name: '' }],
-      inputs: [],
-      outputs: [0],
+
+      inputs: {},
+      outputs: { '': { type: Type.ANY, name: '' } },
     } as unknown as NodeDefinitions
 
     const options = findCompatibleTargetNodesAsOptions(
@@ -651,16 +637,16 @@ describe('canvasNodeUtils', () => {
     const intOutputNode = {
       type: 'list_size',
       node_type: NodeType.FUNCTION,
-      arguments: [{ connection_type: 'output', type: Type.INT, name: '' }],
-      inputs: [],
-      outputs: [0],
+
+      inputs: {},
+      outputs: { '': { type: Type.INT, name: '' } },
     } as unknown as NodeDefinitions
     const floatInputNode = {
       type: 'accepts_float',
       node_type: NodeType.FUNCTION,
-      arguments: [{ connection_type: 'input', type: Type.FLOAT, name: 'x' }],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { x: { type: Type.FLOAT, name: 'x' } },
+      outputs: {},
     } as unknown as NodeDefinitions
 
     expect(
@@ -676,9 +662,9 @@ describe('canvasNodeUtils', () => {
       returnNodeName({
         type: 'target_node_type',
         node_type: NodeType.FUNCTION,
-        arguments: [],
-        inputs: [],
-        outputs: [],
+
+        inputs: {},
+        outputs: {},
       })
     ).toBe('Target node type')
   })
@@ -726,9 +712,9 @@ describe('canvasNodeUtils', () => {
     const definition = {
       type: 'Add constraint to linear execution<2>',
       node_type: NodeType.FUNCTION,
-      arguments: [],
-      inputs: [],
-      outputs: [],
+
+      inputs: {},
+      outputs: {},
       operation: 'Add constraint to linear execution',
       display_name: 'Add constraint',
       class_name: 'LinearExecution',
@@ -744,9 +730,9 @@ describe('canvasNodeUtils', () => {
     const definition = {
       type: 'Boundary conditions<2,2>',
       node_type: NodeType.FUNCTION,
-      arguments: [],
-      inputs: [],
-      outputs: [],
+
+      inputs: {},
+      outputs: {},
       operation: 'Boundary conditions',
       display_name: 'Boundary conditions',
       class_name: 'BoundaryConditions',
@@ -761,9 +747,9 @@ describe('canvasNodeUtils', () => {
       ({
         type: `Poisson<${dim},${dim}>::space`,
         node_type: NodeType.CONST_METHOD,
-        arguments: [],
-        inputs: [],
-        outputs: [],
+
+        inputs: {},
+        outputs: {},
         display_name: 'Finite element space',
         class_name: 'Poisson',
         method_name: 'space',
@@ -780,9 +766,9 @@ describe('canvasNodeUtils', () => {
     const freeStanding = {
       type: 'ImmersX::make_grid<2>',
       node_type: NodeType.FUNCTION,
-      arguments: [],
-      inputs: [],
-      outputs: [],
+
+      inputs: {},
+      outputs: {},
       operation: 'make_grid',
     } as StandardNodeDefinition
 
@@ -815,16 +801,14 @@ describe('canvasNodeUtils', () => {
       operation: 'consume',
       display_name: 'Consume',
       node_type: NodeType.FUNCTION,
-      arguments: [
-        { connection_type: 'input', name: 'value', type: Type.STRING },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { value: { name: 'value', type: Type.STRING } },
+      outputs: {},
     }
     const intSpecialization = {
       ...stringSpecialization,
       type: 'consume_int',
-      arguments: [{ connection_type: 'input', name: 'value', type: Type.INT }],
+      inputs: { value: { name: 'value', type: Type.INT } },
     }
 
     const resolved = resolveConnectionAndCompatibleNodes(
@@ -849,9 +833,9 @@ describe('canvasNodeUtils', () => {
       type,
       value,
       node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
-      arguments: [],
-      inputs: [],
-      outputs: [-1],
+
+      inputs: {},
+      outputs: { self: { name: 'self', type: type as Type } },
     } as StandardNodeDefinition
     const node = createCanvasNode(definition, { x: 0, y: 0 })
     expect(node.data.configuration).toMatchObject({ value: { value } })
@@ -924,15 +908,9 @@ describe('compatibleNodeOptionLabel', () => {
     type: `scalar_field<${dim}>`,
     display_name: 'Scalar field',
     output_type: `Field<${dim}>`,
-    arguments: [
-      {
-        connection_type: ConnectionType.INPUT,
-        name: 'space',
-        type: `SpaceView<${dim}>` as Type,
-      },
-    ],
-    inputs: [0],
-    outputs: [-1],
+
+    inputs: { space: { name: 'space', type: `SpaceView<${dim}>` as Type } },
+    outputs: { self: { name: 'self', type: `Field<${dim}>` as Type } },
     node_type: NodeType.FUNCTION,
   })
 

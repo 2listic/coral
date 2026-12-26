@@ -498,7 +498,6 @@ export const parameterNodeEditorState = {
           configuration,
           definition && {
             ...ports,
-            arguments: definition.arguments,
             inputs: definition.inputs,
             outputs: definition.outputs,
           },

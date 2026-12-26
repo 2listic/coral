@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import {
-  ConnectionType,
   NodeType,
   Type,
   type NodeDefinitions,
@@ -18,13 +17,13 @@ const definition = (
 ): StandardNodeDefinition => ({
   type,
   operation: type,
-  arguments: inputTypes.map((inputType, index) => ({
-    connection_type: ConnectionType.INPUT,
-    name: `input ${index}`,
-    type: inputType as Type,
-  })),
-  inputs: inputTypes.map((_, index) => index),
-  outputs: [-1],
+  inputs: Object.fromEntries(
+    inputTypes.map((inputType, index) => [
+      'input ' + index,
+      { name: 'input ' + index, type: inputType as Type },
+    ])
+  ),
+  outputs: { self: { name: 'self', type: outputType as Type } },
   output_type: outputType,
   node_type: NodeType.FUNCTION,
 })

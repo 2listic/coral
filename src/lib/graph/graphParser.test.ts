@@ -1,3 +1,4 @@
+import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
 import { createCanvasNode } from './canvasNodeUtils'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type {
@@ -7,14 +8,17 @@ import type {
   StandardNodeDefinition,
   RegisteredNodes,
 } from '../types/nodeTypes'
-import { ConnectionType, NodeType, Type } from '../types/nodeTypes'
+import { NodeType, Type } from '../types/nodeTypes'
 import validQualifiedGraph from '../../../test_files/network-mwe-simplified-qualified.json'
 import validQualifiedGraphNetworkNode from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
-import defaultRegistry from '../../../test_files/native-default-nodes.json'
+import { bundledCanvasNodes } from '../registry/bundledRegistry'
+import { publicRegistry } from '../../../protocol/registry.mjs'
 import validGraphMathFunctions from '../../../test_files/network-math-functions.json'
 import mathFunctionsRegistry from '../data/mathFunctionsNodes.json'
 import validGraphCollectionsMath from '../../../test_files/network-collections-math.json'
 import collectionsMathRegistry from '../data/collectionsMathNodes.json'
+
+const defaultRegistry = bundledCanvasNodes()
 
 const mockStore = vi.hoisted(() => ({
   nodeDataByType: {} as Record<string, StandardNodeDefinition>,
@@ -59,10 +63,10 @@ describe('validateGraphData', () => {
       type: 'coral::Network',
       node_type: NodeType.NETWORK as const,
       name: 'Input preparation',
-      arguments: [],
-      inputs: [],
-      outputs: [],
-      group_bindings: { inputs: [], outputs: [] },
+
+      inputs: {},
+      outputs: {},
+      group_bindings: { inputs: {}, outputs: {} },
       value: {
         version: 1,
         author: '',
@@ -72,6 +76,62 @@ describe('validateGraphData', () => {
     }
     const [node] = nodesFromProtocolToFlow({ '85': subgroup })
     expect(node.data).toMatchObject(subgroup)
+  })
+
+  it('keeps a pass-through bound to its input across group aliases and reordered declarations', () => {
+    const signature = {
+      inputs: {
+        mesh: { name: 'Mesh', type: 'Mesh' },
+        count: { name: 'Count', type: 'int' },
+      },
+      outputs: {
+        result: {
+          name: 'Refined',
+          type: 'Mesh',
+          passthrough_input: 'mesh',
+          max_connections: 2,
+        },
+      },
+    }
+    const registry = {
+      __backend: { id: 'test' },
+      refine: { type: 'refine', ...signature },
+    }
+    const document = {
+      version: 1 as const,
+      registry: 'test',
+      registries: { test: { refine: signature } },
+      workflow: {
+        nodes: {
+          0: {
+            kind: 'group',
+            inputs: {
+              data: { node: '1', port: 'mesh' },
+              steps: { node: '1', port: 'count' },
+            },
+            outputs: { updated: { node: '1', port: 'result' } },
+            workflow: {
+              nodes: { 1: { kind: 'registered', type: 'refine' } },
+              edges: {},
+            },
+          },
+        },
+        edges: {},
+      },
+    }
+    const { network } = openWorkflow(document, registry, true)
+    const group = network.workflow.nodes['0'] as SubGraphNodeDefinition
+    expect(group).not.toHaveProperty('arguments')
+    expect(group.outputs.updated).toMatchObject({
+      passthrough_input: 'data',
+      max_connections: 2,
+    })
+    group.inputs = { steps: group.inputs.steps, data: group.inputs.data }
+    const saved = saveWorkflow(network, registry)
+    expect(saved.workflow.nodes[0]).toMatchObject({
+      inputs: document.workflow.nodes[0].inputs,
+      outputs: document.workflow.nodes[0].outputs,
+    })
   })
 
   describe('graph structure validation', () => {
@@ -129,9 +189,9 @@ describe('validateGraphData', () => {
         [type]: {
           type,
           node_type: NodeType.CONSTRUCTOR,
-          arguments: [],
-          inputs: [],
-          outputs: [-1],
+
+          inputs: {},
+          outputs: { self: { name: 'self', type: type as Type, bases: bases } },
           bases,
         },
       }
@@ -221,30 +281,35 @@ describe('validateGraphData', () => {
         [sourceType]: {
           type: sourceType,
           node_type: NodeType.FUNCTION,
-          arguments: [
-            {
-              connection_type: 'input',
+
+          inputs: {
+            problem: {
               name: 'problem',
               type: 'ImmersX::ElasticStaticProblem<2, 2>',
             },
-          ],
-          inputs: [0],
-          outputs: [-1],
+          },
+          outputs: {
+            self: {
+              name: 'self',
+              type: 'ImmersX::FiniteElementSpaceView<2,2>' as Type,
+            },
+          },
           output_type: 'ImmersX::FiniteElementSpaceView<2,2>',
         },
         [targetType]: {
           type: targetType,
           node_type: NodeType.FUNCTION,
-          arguments: [
-            {
-              connection_type: 'input',
+
+          inputs: {
+            space: {
               name: 'space',
               type: 'ImmersX::FiniteElementSpaceView<2,2>',
             },
-            { connection_type: 'input', name: 'name', type: 'std::string' },
-          ],
-          inputs: [0, 1],
-          outputs: [-1],
+            name: { name: 'name', type: 'std::string' },
+          },
+          outputs: {
+            self: { name: 'self', type: 'ImmersX::Field<2,2,Scalar>' as Type },
+          },
           output_type: 'ImmersX::Field<2,2,Scalar>',
         },
       } as unknown as RegisteredNodes
@@ -282,38 +347,34 @@ describe('validateGraphData', () => {
         [derivedType]: {
           type: derivedType,
           node_type: NodeType.CONSTRUCTOR,
-          arguments: [],
-          inputs: [],
-          outputs: [-1],
+
+          inputs: {},
+          outputs: {
+            self: { name: 'self', type: derivedType as Type, base: baseType },
+          },
           base: baseType,
         },
         [passThroughType]: {
           type: passThroughType,
           node_type: NodeType.FUNCTION,
-          arguments: [
-            {
-              connection_type: ConnectionType.PASSTHROUGH,
+
+          inputs: { configured: { name: 'parameter', type: baseType } },
+          outputs: {
+            configured: {
               name: 'parameter',
-              port_id: 'configured',
               type: baseType,
+              passthrough_input: 'configured',
             },
-          ],
-          inputs: [0],
-          outputs: [0],
+          },
         },
         [targetType]: {
           type: targetType,
           node_type: NodeType.CONSTRUCTOR,
-          arguments: [
-            {
-              connection_type: ConnectionType.INPUT,
-              name: 'parameters',
-              port_id: 'required-parameters',
-              type: derivedType,
-            },
-          ],
-          inputs: [0],
-          outputs: [-1],
+
+          inputs: {
+            'required-parameters': { name: 'parameters', type: derivedType },
+          },
+          outputs: { self: { name: 'self', type: targetType as Type } },
         },
       } as unknown as RegisteredNodes
 
@@ -391,8 +452,10 @@ describe('validateGraphData', () => {
 
   describe('lean graph with an "any"-typed input', () => {
     beforeEach(() => {
-      mockStore.nodeDataByType =
-        mathFunctionsRegistry as unknown as RegisteredNodes
+      mockStore.nodeDataByType = publicRegistry({
+        ...mathFunctionsRegistry,
+        __backend: { id: 'math' },
+      }) as unknown as RegisteredNodes
       vi.spyOn(console, 'warn').mockImplementation(() => {})
     })
 
@@ -411,8 +474,10 @@ describe('validateGraphData', () => {
 
   describe('graph with an "any"-typed output feeding a concrete input', () => {
     beforeEach(() => {
-      mockStore.nodeDataByType =
-        collectionsMathRegistry as unknown as RegisteredNodes
+      mockStore.nodeDataByType = publicRegistry({
+        ...collectionsMathRegistry,
+        __backend: { id: 'collections' },
+      }) as unknown as RegisteredNodes
       vi.spyOn(console, 'warn').mockImplementation(() => {})
     })
 
@@ -434,38 +499,31 @@ describe('validateGraphData', () => {
       mockStore.nodeDataByType = defaultRegistry as unknown as RegisteredNodes
       graphNetworkNode = structuredClone(
         validQualifiedGraphNetworkNode
-      ) as Network
+      ) as unknown as Network
     })
 
     it('rebuilds an omitted network interface before validating its outer edges', async () => {
       const graph = structuredClone(
         validQualifiedGraphNetworkNode
       ) as unknown as Network
-      const expected = structuredClone(
-        graph.workflow.nodes['12'] as SubGraphNodeDefinition
-      )
       const networkNode = graph.workflow.nodes['12'] as SubGraphNodeDefinition
-      networkNode.arguments = []
-      networkNode.inputs = []
-      networkNode.outputs = []
+      networkNode.inputs = {}
+      networkNode.outputs = {}
 
       const result = await importGraphFromProtocol(graph)
 
       expect(result.invalidEdges).toHaveLength(0)
-      expect(networkNode.arguments).toEqual([])
+      expect(networkNode.inputs).toEqual({})
       expect(mockStore.networkNodeDataByName[networkNode.name]).toMatchObject({
-        arguments: expected.arguments,
-        inputs: expected.inputs,
-        outputs: expected.outputs,
+        inputs: { '["5","n_refinements"]': { name: 'n_refinements' } },
+        outputs: { '["11","output_file"]': { name: 'output_file' } },
         group_bindings: {
-          inputs: expect.arrayContaining([
-            { node: '5', port: 'n_refinements' },
-          ]),
-          outputs: [{ node: '11', port: 'output_file' }],
-        },
-        group_ports: {
-          inputs: expect.arrayContaining(['["5","n_refinements"]']),
-          outputs: ['["11","output_file"]'],
+          inputs: {
+            '["5","n_refinements"]': { node: '5', port: 'n_refinements' },
+          },
+          outputs: {
+            '["11","output_file"]': { node: '11', port: 'output_file' },
+          },
         },
       })
     })
@@ -570,11 +628,9 @@ describe('parameter-node graph persistence', () => {
       consumer: {
         type: 'consumer',
         node_type: 'void_method' as any,
-        arguments: [
-          { connection_type: 'input' as any, name: 'value', type: Type.DOUBLE },
-        ],
-        inputs: [0],
-        outputs: [],
+
+        inputs: { value: { name: 'value', type: Type.DOUBLE } },
+        outputs: {},
       },
     }
   })
@@ -600,9 +656,9 @@ describe('parameter-node graph persistence', () => {
               type: 'coral::Network',
               node_type: NodeType.NETWORK,
               name: 'Old network',
-              arguments: [],
-              inputs: [],
-              outputs: [],
+
+              inputs: {},
+              outputs: {},
               value: {
                 version: 1,
                 author: 'test',
@@ -710,9 +766,9 @@ describe('parameter-node graph persistence', () => {
         data: {
           type: 'std::string',
           node_type: 'elementary_constructor',
-          arguments: [],
-          inputs: [],
-          outputs: [-1],
+
+          inputs: {},
+          outputs: { self: { name: 'self', type: 'std::string' as Type } },
           value: 'poisson_2d.prm',
           parameter_bindings: {
             exposures: [
@@ -734,9 +790,9 @@ describe('parameter-node graph persistence', () => {
         data: {
           type: 'double',
           node_type: 'elementary_constructor',
-          arguments: [],
-          inputs: [],
-          outputs: [-1],
+
+          inputs: {},
+          outputs: { self: { name: 'self', type: 'double' as Type } },
           value: '0.01',
         },
       },
@@ -746,11 +802,9 @@ describe('parameter-node graph persistence', () => {
         data: {
           type: 'consumer',
           node_type: 'void_method',
-          arguments: [
-            { connection_type: 'input', name: 'value', type: 'double' },
-          ],
-          inputs: [0],
-          outputs: [],
+
+          inputs: { value: { name: 'value', type: 'double' } },
+          outputs: {},
         },
       },
     ] as any
@@ -801,9 +855,9 @@ describe('parameter-node graph persistence', () => {
         data: {
           type: 'std::string',
           node_type: 'elementary_constructor',
-          arguments: [],
-          inputs: [],
-          outputs: [-1],
+
+          inputs: {},
+          outputs: { self: { name: 'self', type: 'std::string' as Type } },
           value: 'poisson_2d.prm',
           parameter_bindings: { exposures: [] },
         },
@@ -829,9 +883,9 @@ describe('parameter-node graph persistence', () => {
           operation: 'GridGenerator::generate',
           display_name: 'Generate grid',
           node_type: 'void_function',
-          arguments: [],
-          inputs: [],
-          outputs: [],
+
+          inputs: {},
+          outputs: {},
         },
       },
     ] as any
@@ -861,9 +915,9 @@ describe('saved network contract', () => {
       'mock::hello': {
         type: 'mock::hello',
         node_type: NodeType.VOID_FUNCTION,
-        arguments: [],
-        inputs: [],
-        outputs: [],
+
+        inputs: {},
+        outputs: {},
         configuration: { Greeting: { ...greeting.Greeting, value: '' } },
       },
     }
@@ -875,9 +929,9 @@ describe('saved network contract', () => {
     const definition: StandardNodeDefinition = {
       type: target,
       node_type: NodeType.NETWORK,
-      arguments: [],
-      inputs: [],
-      outputs: [],
+
+      inputs: {},
+      outputs: {},
       configuration: greeting,
       workflow_inputs: true,
       value: { registry: { __backend: { id: 'coral', plugin: 'dealii' } } },
@@ -902,7 +956,13 @@ describe('saved network contract', () => {
       configuration: greeting,
       qualified_id: '0',
     })
-    expect(protocolErrors('network', saved)).toEqual([])
+    const registry = { __backend: { id: 'orchestrator' }, [target]: definition }
+    const published = saveWorkflow({ ...saved, version: 1 }, registry)
+    expect(protocolErrors('workflow-v1', published)).toEqual([])
+    const native = openWorkflow(published, registry).network
+    expect(
+      protocolErrors('network', { ...saved, workflow: native.workflow })
+    ).toEqual([])
     expect(nodesFromProtocolToFlow(saved.workflow.nodes)[0].data).toMatchObject(
       {
         workflow_inputs: definition.workflow_inputs,

@@ -1,6 +1,5 @@
 import type { ParameterLeaf, ParameterTree } from '../types/parameterTypes'
 import {
-  ConnectionType,
   Type,
   type Argument,
   type NodeDefinitions,
@@ -9,7 +8,7 @@ import {
   type ParameterPortType,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
-import { portIndex, portName } from '../graph/handleIds'
+import { port as namedPort } from '../graph/handleIds'
 import {
   configurationExposures,
   configurationInstancePorts,
@@ -51,9 +50,7 @@ export const configurationInputPath = (
   const port = parameterExposureForHandle(data, handle, 'input')
   if (port) return port.path
   if (!handle) return undefined
-  return data.arguments?.[
-    data.inputs?.[portIndex(data, 'inputs', handle)] ?? -1
-  ]?.configuration_path
+  return namedPort(data, 'inputs', handle)?.configuration_path
 }
 
 /** Returns the frontend port type implied by a parameter template description. */
@@ -148,8 +145,7 @@ export function assignParameterPortIds(
   data: NodeDefinitions,
   exposures: ParameterExposure[]
 ) {
-  const reserved = (side: 'inputs' | 'outputs') =>
-    (data[side] ?? []).map((_, i) => portName(data, side, i))
+  const reserved = (side: 'inputs' | 'outputs') => Object.keys(data[side] ?? {})
   return configurationExposures(
     configurationInstancePorts(exposures, {
       inputs: reserved('inputs'),
@@ -223,12 +219,6 @@ export const normalizeParameterFile = (
 export const parameterExposureArgument = (
   exposure: ParameterExposure
 ): Argument => ({
-  connection_type:
-    exposure.input && exposure.output
-      ? ConnectionType.PASSTHROUGH
-      : exposure.input
-        ? ConnectionType.INPUT
-        : ConnectionType.OUTPUT,
   name: parameterPathLabel(exposure.path),
   type: parameterPortCoralType(exposure.type),
   ...(exposure.choices && { choices: exposure.choices }),

@@ -36,13 +36,9 @@ export function* connectedFiles(
         | LeanStandardNode
         | SubGraphNodeDefinition
         | undefined
-      let index =
-        peer && 'group_ports' in peer
-          ? (peer.group_ports?.[opposite].indexOf(edgeHandle(edge, other)) ??
-            -1)
-          : -1
+      let handle = edgeHandle(edge, other)
       while (peer && 'group_bindings' in peer && peer.group_bindings) {
-        const endpoint = peer.group_bindings[opposite][index]
+        const endpoint = peer.group_bindings[opposite][handle]
         if (!endpoint) {
           peer = undefined
           break
@@ -51,10 +47,7 @@ export function* connectedFiles(
           ([key, n]) => (n.stable_id ?? key) === endpoint.node
         )?.[1]
         peer = child
-        index =
-          child && 'group_ports' in child
-            ? (child.group_ports?.[opposite].indexOf(endpoint.port) ?? -1)
-            : -1
+        handle = endpoint.port
       }
       if (peer) yield peer
     }
@@ -63,13 +56,13 @@ export function* connectedFiles(
     if (!context || !parentId) return
     const group = context.current.nodes.find((node) => node.id === parentId)
       ?.data as SubGraphNodeDefinition | undefined
-    const index = group?.group_bindings?.[direction].findIndex(
-      (endpoint) =>
+    const outerPort = Object.entries(
+      group?.group_bindings?.[direction] ?? {}
+    ).find(
+      ([, endpoint]) =>
         endpoint.node === (current.data.stable_id ?? id) &&
         endpoint.port === port
-    )
-    const outerPort =
-      index === undefined ? undefined : group?.group_ports?.[direction][index]
+    )?.[0]
     if (outerPort === undefined) return
     id = parentId
     port = outerPort

@@ -17,9 +17,9 @@ it('edits inherited fields on an arbitrary node and saves only overrides and exp
     node_type: 'function',
     configuration_preview: true,
     configuration_exposable: true,
-    inputs: [],
-    outputs: [],
-    arguments: [],
+    inputs: {},
+    outputs: {},
+
     configuration: { label: field('mesh') },
   }
   setServiceRegistry({ [definition.type]: definition })
@@ -104,9 +104,9 @@ it('restores schema-backed controls and clears a reset override on save', async 
     node_type: 'void_function',
     configuration_exposable: true,
     configuration_schema: { required: ['Solver'] },
-    inputs: [],
-    outputs: [],
-    arguments: [],
+    inputs: {},
+    outputs: {},
+
     configuration: { Solver: { enabled, mode } },
   }
   const overrides = {
@@ -170,9 +170,9 @@ it('keeps edited template values across a new connection and releases them on re
     type: 'demo::Deck',
     node_type: 'function',
     configuration_preview: true,
-    inputs: [],
-    outputs: [],
-    arguments: [],
+    inputs: {},
+    outputs: {},
+
     configuration: { parameters: {} },
   }
   setServiceRegistry({ [definition.type]: definition })

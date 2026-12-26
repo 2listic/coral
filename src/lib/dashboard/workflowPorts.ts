@@ -1,5 +1,4 @@
 import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
-import { portName } from '../graph/handleIds'
 import { parameterAtPath } from '../parameters/parameterPorts'
 import type { FindInputDefinition } from '../parameters/dashboardFields'
 import type {
@@ -78,13 +77,12 @@ export function dashboardOutputSections(
   ): string[] {
     const path = [...parents, node?.stable_id ?? id]
     if (!node || !isSubGraphNodeDefinition(node)) return path
-    const index =
-      typeof port === 'number'
-        ? port
-        : port === undefined
-          ? -1
-          : (node.group_ports?.[direction].indexOf(port) ?? -1)
-    const child = node.group_bindings?.[direction][index]
+    const handle =
+      typeof port === 'number' ? Object.keys(node[direction])[port] : port
+    const child =
+      handle === undefined
+        ? undefined
+        : node.group_bindings?.[direction][handle]
     if (!child) return path
     const inner = Object.entries(node.value.workflow.nodes).find(
       ([key, entry]) => (entry.stable_id ?? key) === child.node
@@ -140,9 +138,8 @@ export function dashboardOutputSections(
       const name = node.name || node.type
       const pathToNode = [...path, { key: id, name }]
       if (isSubGraphNodeDefinition(node)) {
-        return (node.group_bindings?.outputs ?? []).flatMap(
-          (binding, index) => {
-            const alias = node.group_ports?.outputs[index]
+        return Object.entries(node.group_bindings?.outputs ?? {}).flatMap(
+          ([alias, binding], index) => {
             return alias && visible(alias)
               ? collect(node.value.workflow, pathToNode, [], binding).filter(
                   (item) =>
@@ -157,8 +154,8 @@ export function dashboardOutputSections(
       const definition = findDefinition(node.type)
       if (isDashboardFileNode(node)) {
         const label = node.name || definition?.display_name || name
-        const port = definition?.arguments?.[definition.outputs?.[0] ?? -1]
-        if (!visible(port?.port_id ?? port?.name ?? 'Read by')) return []
+        if (!visible(Object.keys(definition?.outputs ?? {})[0] ?? 'Read by'))
+          return []
         const nodePath = keys(pathToNode)
         const producer = producers.get(JSON.stringify(nodePath))
         if (field(node, 'output_file') === 'true' || producer) {
@@ -195,11 +192,7 @@ export function dashboardOutputSections(
           (entry, index) =>
             instancePortId(entry, 'outputs', index) === exposed.port
         )
-        const fixed = definition?.outputs
-          ?.map((index) => definition.arguments?.[index])
-          .find(
-            (argument) => (argument?.port_id ?? argument?.name) === exposed.port
-          )
+        const fixed = definition?.outputs?.[exposed.port]
         const filename =
           (typeof output === 'string' ? output : output?.path) ??
           fixed?.file_path
@@ -219,19 +212,19 @@ export function dashboardOutputSections(
         definition?.node_type !== NodeType.PRIMITIVE
       )
         return []
-      return (definition.outputs ?? []).flatMap((index, ordinal) => {
-        const argument = definition.arguments?.[index]
-        const port = portName(definition, 'outputs', ordinal)
-        return visible(port) && !hasOutputEdge(edges, key, ordinal, port)
-          ? [
-              {
-                kind: 'value',
-                source: { node_path: keys(pathToNode), port },
-                label: `${name} · ${argument?.name ?? port}`,
-              },
-            ]
-          : []
-      })
+      return Object.entries(definition.outputs ?? {}).flatMap(
+        ([port, argument], ordinal) => {
+          return visible(port) && !hasOutputEdge(edges, key, ordinal, port)
+            ? [
+                {
+                  kind: 'value',
+                  source: { node_path: keys(pathToNode), port },
+                  label: `${name} · ${argument?.name ?? port}`,
+                },
+              ]
+            : []
+        }
+      )
     })
   }
 
@@ -243,7 +236,7 @@ export function dashboardOutputSections(
       visit(
         node.value.workflow,
         [...path, { key: node.stable_id ?? key, name: node.name || node.type }],
-        node.group_bindings?.outputs ?? []
+        Object.values(node.group_bindings?.outputs ?? {})
       )
     }
   }

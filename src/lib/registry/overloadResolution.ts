@@ -1,11 +1,9 @@
 import type { Edge, Node } from '@xyflow/svelte'
 import {
-  ConnectionType,
   isOverloadNodeDefinition,
   isSubGraphNodeDefinition,
   isTypeCompatible,
   NodeType,
-  SELF,
   Type,
   type Argument,
   getBaseTypes,
@@ -14,7 +12,7 @@ import {
   type StandardNodeDefinition,
   type SubGraphNodeDefinition,
 } from '../types/nodeTypes'
-import { edgeHandle, portName, portIndex } from '../graph/handleIds'
+import { edgeHandle, port } from '../graph/handleIds'
 import {
   parameterExposureForHandle,
   parameterPortCoralType,
@@ -105,42 +103,34 @@ export const withOverloadAction = (error: unknown, action: string): unknown =>
  */
 export const overloadInputTypes = (
   node: NodeDefinitions,
-  handleIndex: number
+  handleId: string
 ): string[] => {
-  if (handleIndex < 0 || handleIndex >= node.inputs.length) return []
+  if (!port(node, 'inputs', handleId)) return []
   if (isOverloadNodeDefinition(node)) {
     return unique(
       overloadCandidatesForNode(node).flatMap((candidate) =>
-        definitionInputTypes(candidate, portName(node, 'inputs', handleIndex))
+        definitionInputTypes(candidate, handleId)
       )
     )
   }
-  return definitionInputTypes(node, portName(node, 'inputs', handleIndex))
+  return definitionInputTypes(node, handleId)
 }
 
 /** Returns the concrete output types represented by a canvas node handle. */
 export const overloadOutputTypes = (
   node: NodeDefinitions,
-  handleIndex: number,
+  handleId: string,
   upstreamTypes: string[] = []
 ): string[] => {
-  if (handleIndex < 0 || handleIndex >= node.outputs.length) return []
+  if (!port(node, 'outputs', handleId)) return []
   if (isOverloadNodeDefinition(node)) {
     return unique(
       overloadCandidatesForNode(node).flatMap((candidate) =>
-        definitionOutputTypesForHandle(
-          candidate,
-          portName(node, 'outputs', handleIndex),
-          upstreamTypes
-        )
+        definitionOutputTypesForHandle(candidate, handleId, upstreamTypes)
       )
     )
   }
-  return definitionOutputTypesForHandle(
-    node,
-    portName(node, 'outputs', handleIndex),
-    upstreamTypes
-  )
+  return definitionOutputTypesForHandle(node, handleId, upstreamTypes)
 }
 
 /**
@@ -166,7 +156,7 @@ export const overloadCandidatesForNode = (
 
 export type OverloadNodeInterface = Pick<
   OverloadNodeDefinition,
-  'arguments' | 'inputs' | 'outputs'
+  'inputs' | 'outputs'
 >
 
 /**
@@ -178,60 +168,33 @@ export type OverloadNodeInterface = Pick<
 export const overloadInterfaceForCandidates = (
   candidates: StandardNodeDefinition[]
 ): OverloadNodeInterface => {
-  if (candidates.length === 1) {
-    const candidate = candidates[0]
-    return {
-      arguments: candidate.arguments.map((argument) => ({ ...argument })),
-      inputs: [...candidate.inputs],
-      outputs: [...candidate.outputs],
-    }
-  }
-
-  const args: Argument[] = []
-  const indexes = (direction: 'inputs' | 'outputs') => {
+  const collect = (direction: 'inputs' | 'outputs') => {
     const groups = new Map<string, Argument[]>()
     for (const candidate of candidates) {
-      candidate[direction].forEach((index, position) => {
-        const id = portName(candidate, direction, position)
-        const argument = candidate.arguments[index] ?? {
-          name: id,
-          type: (candidate.output_type ?? candidate.type) as Type,
-          connection_type: ConnectionType.OUTPUT,
-        }
+      for (const [id, argument] of Object.entries(candidate[direction])) {
         const group = groups.get(id) ?? []
         group.push(argument)
         groups.set(id, group)
-      })
-    }
-    return [...groups].map(([id, ports]) => {
-      const first = ports[0]
-      if (
-        direction === 'outputs' &&
-        ports.every((p) => p.connection_type === ConnectionType.PASSTHROUGH)
-      ) {
-        const input = args.findIndex(
-          (a) =>
-            a.port_id === id && a.connection_type === ConnectionType.PASSTHROUGH
-        )
-        if (input >= 0) return input
       }
-      args.push({
-        ...first,
-        port_id: id,
-        name: unique(ports.map((p) => p.name)).join(' / '),
-        type: unique(ports.map((p) => p.type)).join(' | ') as Type,
-        ...(ports.some((p) => p.runtime_value) && {
-          runtime_value: ports.every((p) => p.runtime_value) ? true : undefined,
-        }),
+    }
+    return Object.fromEntries(
+      [...groups].map(([id, ports]) => {
+        const first = ports[0]
+        const merged = {
+          ...first,
+          name: unique(ports.map((p) => p.name)).join(' / '),
+          type: unique(ports.map((p) => p.type)).join(' | ') as Type,
+        }
+        if (!ports.every((p) => p.runtime_value)) delete merged.runtime_value
+        if (
+          !ports.every((p) => p.passthrough_input === first.passthrough_input)
+        )
+          delete merged.passthrough_input
+        return [id, merged]
       })
-      return args.length - 1
-    })
+    )
   }
-  return {
-    arguments: args,
-    inputs: indexes('inputs'),
-    outputs: indexes('outputs'),
-  }
+  return { inputs: collect('inputs'), outputs: collect('outputs') }
 }
 
 /** Node data that pins a family to one variant, or releases it. */
@@ -604,39 +567,15 @@ type ConcreteNodeDefinition = StandardNodeDefinition | SubGraphNodeDefinition
 
 const unique = (values: string[]): string[] => [...new Set(values)]
 
-const definitionInputArgument = (
-  definition: ConcreteNodeDefinition,
-  handleIndex: number
-): Argument | null => {
-  const argumentIndex = definition.inputs?.[handleIndex]
-  return argumentIndex == null
-    ? null
-    : (definition.arguments?.[argumentIndex] ?? null)
-}
-
-const definitionOutputIndex = (
-  definition: ConcreteNodeDefinition,
-  handleIndex: number
-): number | null => definition.outputs?.[handleIndex] ?? null
-
 const definitionOutputTypes = (
   definition: ConcreteNodeDefinition,
-  handleIndex: number,
+  handleId: string,
   upstreamTypes: string[] = []
 ): string[] => {
-  const outputIndex = definitionOutputIndex(definition, handleIndex)
-  if (outputIndex == null) return []
-
-  if (outputIndex === SELF) {
-    if (isSubGraphNodeDefinition(definition)) return [definition.type]
-    if (definition.output_type) return [definition.output_type]
-    return unique([...getBaseTypes(definition), definition.type])
-  }
-
-  const argument = definition.arguments?.[outputIndex]
+  const argument = port(definition, 'outputs', handleId)
   if (!argument) return []
   return unique(
-    argument.connection_type === ConnectionType.PASSTHROUGH
+    argument.passthrough_input !== undefined
       ? [...getBaseTypes(argument), argument.type, ...upstreamTypes]
       : [...getBaseTypes(argument), argument.type]
   )
@@ -651,9 +590,7 @@ const definitionInputTypes = (
     if (parameter) return [parameterPortCoralType(parameter.type)]
   }
 
-  const inputIndex = portIndex(definition, 'inputs', handleId)
-  if (inputIndex < 0) return []
-  const argument = definitionInputArgument(definition, inputIndex)
+  const argument = port(definition, 'inputs', handleId)
   return argument ? [argument.type] : []
 }
 
@@ -667,9 +604,7 @@ const definitionOutputTypesForHandle = (
     if (parameter) return [parameterPortCoralType(parameter.type)]
   }
 
-  const outputIndex = portIndex(definition, 'outputs', handleId)
-  if (outputIndex < 0) return []
-  return definitionOutputTypes(definition, outputIndex, upstreamTypes)
+  return definitionOutputTypes(definition, handleId, upstreamTypes)
 }
 
 const nodeCandidates = (
@@ -699,44 +634,34 @@ const outputTypesForNodeCandidate = (
     return definitionOutputTypesForHandle(candidate, handleId)
   }
 
-  const outputIndex = portIndex(candidate, 'outputs', handleId)
-  if (outputIndex < 0)
-    return definitionOutputTypesForHandle(candidate, handleId)
-  const argumentIndex = candidate.outputs?.[outputIndex]
+  const input = port(candidate, 'outputs', handleId)?.passthrough_input
   let upstreamTypes: string[] = []
-  if (argumentIndex != null && argumentIndex !== SELF) {
-    const argument = candidate.arguments?.[argumentIndex]
-    if (argument?.connection_type === ConnectionType.PASSTHROUGH) {
-      const inputIndex = candidate.inputs?.indexOf(argumentIndex) ?? -1
-      const incoming = edges.find(
-        (edge) =>
-          edge.target === nodeId &&
-          edgeHandle(edge, 'target') ===
-            portName(candidate, 'inputs', inputIndex)
-      )
-      if (incoming) {
-        const upstreamNode = nodesById.get(incoming.source)
-        if (upstreamNode) {
-          upstreamTypes = nodeCandidates(
-            upstreamNode,
+  if (input !== undefined) {
+    const incoming = edges.find(
+      (edge) => edge.target === nodeId && edgeHandle(edge, 'target') === input
+    )
+    if (incoming) {
+      const upstreamNode = nodesById.get(incoming.source)
+      if (upstreamNode) {
+        upstreamTypes = nodeCandidates(
+          upstreamNode,
+          states,
+          incoming.source
+        ).flatMap((upstreamCandidate) =>
+          outputTypesForNodeCandidate(
+            incoming.source,
+            upstreamCandidate,
+            edgeHandle(incoming, 'source'),
             states,
-            incoming.source
-          ).flatMap((upstreamCandidate) =>
-            outputTypesForNodeCandidate(
-              incoming.source,
-              upstreamCandidate,
-              edgeHandle(incoming, 'source'),
-              states,
-              nodesById,
-              edges,
-              new Set(resolving).add(key)
-            )
+            nodesById,
+            edges,
+            new Set(resolving).add(key)
           )
-        }
+        )
       }
     }
   }
-  return definitionOutputTypes(candidate, outputIndex, upstreamTypes)
+  return definitionOutputTypesForHandle(candidate, handleId, upstreamTypes)
 }
 
 /**

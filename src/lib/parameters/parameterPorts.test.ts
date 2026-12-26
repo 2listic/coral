@@ -80,10 +80,9 @@ describe('groupExposuresBySection', () => {
 
 it('allocates names within each direction and preserves them after a move', () => {
   const data = {
-    inputs: [0],
-    outputs: [-1],
-    arguments: [{ port_id: 'time_step', name: 'Time' }],
-  } as NodeDefinitions
+    inputs: { time_step: { name: 'Time' } },
+    outputs: { self: { name: 'self' } },
+  } as unknown as NodeDefinitions
   const fields = ['Time step', 'TimeStep', 'self'].map((key) => ({
     path: ['Simulation', key],
     input: true,

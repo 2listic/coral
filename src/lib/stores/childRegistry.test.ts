@@ -14,7 +14,7 @@ import {
 } from './registryStore.svelte'
 
 it('uses the registered CORAL palette inside each instance and restores its parent palette', async () => {
-  const ports = { arguments: [], inputs: [], outputs: [] }
+  const ports = { inputs: {}, outputs: {} }
   const innerType = 'child::literal'
   const outerType = 'parent::operation'
   const networkType = 'network::coral'
@@ -31,7 +31,7 @@ it('uses the registered CORAL palette inside each instance and restores its pare
             ...ports,
             type: innerType,
             node_type: 'elementary_constructor',
-            outputs: [-1],
+            outputs: { self: { name: 'self', type: innerType } },
             value: 'child value',
           },
         },

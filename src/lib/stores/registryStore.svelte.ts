@@ -9,6 +9,7 @@ import {
   type RegisteredSubGraphNodes,
   NodeType,
 } from '../types/nodeTypes'
+import { publishTemplate } from '../../../protocol/registry.mjs'
 import defaultNetworkNodesJson from '../data/defaultNetworkNodes.json'
 import { canonicalTypeKey } from '../registry/canonicalTypeKey'
 import {
@@ -143,7 +144,12 @@ export const hasNodeConfiguration = (type: string): boolean => {
 
 // ============ Registered network nodes section (sidebar) ======================
 
-const defaultNetworkNodes = defaultNetworkNodesJson as RegisteredSubGraphNodes
+const defaultNetworkNodes = Object.fromEntries(
+  Object.entries(defaultNetworkNodesJson).map(([id, node]) => [
+    id,
+    publishTemplate(node),
+  ])
+) as unknown as RegisteredSubGraphNodes
 
 /**
  * Store containing all the registered subgraph node definitions
