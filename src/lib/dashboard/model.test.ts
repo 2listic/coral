@@ -6,13 +6,7 @@ import {
 import { expect, it } from 'vitest'
 import { dashboardInputControlsError } from './layout'
 import { dashboardOutputSections } from './workflowPorts'
-import {
-  ConnectionType,
-  NodeType,
-  Type,
-  TypeField,
-  type LeanNodes,
-} from '../types/nodeTypes'
+import { NodeType, Type, TypeField, type LeanNodes } from '../types/nodeTypes'
 import {
   canLinkDashboard,
   declaredArtifacts,
@@ -43,13 +37,12 @@ it('reads an exposed artifact from its nested producer', () => {
           stable_id: 'organ',
           type: TypeField.CORAL_NETWORK,
           node_type: NodeType.NETWORK as const,
-          arguments: [],
-          inputs: [],
-          outputs: [],
-          group_ports: { inputs: [], outputs: ['surface'] },
+
+          inputs: {},
+          outputs: {},
           group_bindings: {
-            inputs: [],
-            outputs: [{ node: 'stage', port: 'vtu' }],
+            inputs: {},
+            outputs: { surface: { node: 'stage', port: 'vtu' } },
           },
           value: {
             author: '',
@@ -66,7 +59,14 @@ it('reads an exposed artifact from its nested producer', () => {
         },
         1: file('Solved mesh', true, '{rundir}/surface.vtu'),
       },
-      edges: { 0: { source: 0, target: 1, source_output: 0, target_input: 0 } },
+      edges: {
+        0: {
+          source: 0,
+          target: 1,
+          source_handle: 'surface',
+          target_handle: 'Produced by',
+        },
+      },
     },
   }
   expect(dashboardOutputSections(workflow, () => undefined)).toEqual([
@@ -106,17 +106,16 @@ it('includes a subnetwork file only when every enclosing group exposes it', () =
     stable_id: id,
     type: TypeField.CORAL_NETWORK,
     node_type: NodeType.NETWORK as const,
-    arguments: [],
-    inputs: [],
-    outputs: [],
+
+    inputs: {},
+    outputs: {},
     value: {
       author: '',
       date_time_utc: '',
       version: 1,
       workflow: { nodes, edges: {} },
     },
-    group_ports: { inputs: [], outputs: ['public'] },
-    group_bindings: { inputs: [], outputs: [{ node: target, port }] },
+    group_bindings: { inputs: {}, outputs: { public: { node: target, port } } },
   })
   const inner = group(
     'inner',
@@ -174,10 +173,10 @@ it('offers a fixed stage result inside an unexported group', () => {
       node_type: NodeType.NETWORK,
       name: 'Organ',
       stable_id: 'organ',
-      group_bindings: { inputs: [], outputs: [] },
-      arguments: [],
-      inputs: [],
-      outputs: [],
+      group_bindings: { inputs: {}, outputs: {} },
+
+      inputs: {},
+      outputs: {},
       value: {
         author: '',
         date_time_utc: '',
@@ -198,15 +197,13 @@ it('offers a fixed stage result inside an unexported group', () => {
     declaredArtifacts({ nodes, edges: {} }, (type) =>
       type === 'solver'
         ? {
-            arguments: [
-              {
+            outputs: {
+              result: {
                 name: 'result',
                 type: Type.ORCHESTRATOR_FILE,
-                connection_type: ConnectionType.OUTPUT,
                 file_path: 'result.pvd',
               },
-            ],
-            outputs: [0],
+            },
           }
         : undefined
     ).map(({ source }) => source)

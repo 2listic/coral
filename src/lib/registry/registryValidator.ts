@@ -11,6 +11,10 @@ import type {
   RegisteredNodes,
 } from '../types/nodeTypes'
 
+function isPortMap(value: unknown) {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
 /** Registry keys with this prefix carry metadata, not node definitions. */
 export const REGISTRY_METADATA_PREFIX = '__'
 
@@ -18,7 +22,7 @@ const logicalId = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 
 /**
  * Filters a registry object, separating valid nodes from non-compliant ones.
- * A valid node must be a non-null object with `node_type`, `arguments`, `inputs`, and `outputs`.
+ * A valid node must be an object with a node type and named input and output ports.
  * Metadata keys (prefix `__`) are neither kept nor reported as skipped.
  * @param registry - Raw dictionary that may contain both valid node entries and non-compliant nodes
  * @returns Tuple of [filtered valid registry, list of skipped keys]
@@ -39,9 +43,10 @@ export const filterValidNodes = (
       typeof value !== 'object' ||
       value === null ||
       !('node_type' in value) ||
-      !('arguments' in value) ||
       !('inputs' in value) ||
-      !('outputs' in value)
+      !isPortMap(value.inputs) ||
+      !('outputs' in value) ||
+      !isPortMap(value.outputs)
     ) {
       skipped.push(key)
       continue

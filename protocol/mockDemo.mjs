@@ -1,5 +1,5 @@
 // Demo registry and task implementations for both CLI and browser hosts.
-import { canvasRegistry } from './registry.mjs'
+import { canvasRegistry, nativeRegistry } from './registry.mjs'
 import { dispatchMock, memoryRunStore } from './mockService.mjs'
 import { fail, prepare } from './mockWorkflow.mjs'
 import { advance, queued, terminal } from './mockRun.mjs'
@@ -185,7 +185,8 @@ export function demoService(options) {
       registry_digest: 'sha256:' + (immersx ? '2' : '1').repeat(64),
     },
   }
-  const canvas = canvasRegistry(registry)
+  const canvas = nativeRegistry(registry)
+  const published = canvasRegistry(registry)
   const files = [
     {
       name: 'profile.csv',
@@ -205,7 +206,8 @@ export function demoService(options) {
     prepare(network, paths) {
       const plan = prepare(network, canvas, undefined, {
         configurationDiagnostic,
-        validateTypes,
+        validateTypes:
+          validateTypes && ((workflow) => validateTypes(workflow, published)),
         tasks: true,
       })
       plan.groups = groupMembers(plan, paths)

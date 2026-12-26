@@ -10,7 +10,6 @@ import {
 import { createNetworkNodeDefinition } from '../graph/networkNode'
 import { createOverloadNodeDefinition } from '../registry/overloadResolution'
 import {
-  ConnectionType,
   NodeType,
   Type,
   TypeField,
@@ -37,7 +36,6 @@ import {
 } from './registryStore.svelte'
 
 const input = {
-  connection_type: ConnectionType.INPUT,
   name: 'levels',
   type: Type.INT,
   port_id: 'n',
@@ -47,24 +45,18 @@ const registry = {
   int: {
     type: 'int',
     node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
-    arguments: [
-      {
-        ...input,
-        name: 'value',
-        port_id: 'value',
-        configuration_path: ['value'],
-      },
-    ],
-    inputs: [0],
-    outputs: [-1],
+
+    inputs: {
+      value: { ...input, name: 'value', configuration_path: ['value'] },
+    },
+    outputs: { self: { name: 'self', type: 'int' as Type } },
     value: '0',
   },
   sink: {
     type: 'sink',
     node_type: NodeType.VOID_FUNCTION,
-    arguments: [input],
-    inputs: [0],
-    outputs: [],
+    inputs: { n: input },
+    outputs: {},
   },
 }
 const header = {
@@ -78,9 +70,9 @@ function nativeGroup(): SubGraphNodeDefinition {
     type: TypeField.CORAL_NETWORK,
     node_type: NodeType.NETWORK,
     name: 'Sub',
-    arguments: [],
-    inputs: [],
-    outputs: [],
+
+    inputs: {},
+    outputs: {},
     value: {
       ...header,
       workflow: {
@@ -152,14 +144,13 @@ it('locks native bindings and remaps surviving edges identically on save and Bac
 
 it('keeps declared positions when the active registry adds a free value input', async () => {
   const group = nativeGroup()
-  group.arguments = [input]
-  group.inputs = [0]
+  group.inputs = { n: input }
   expect((await importNative(group, 0)).invalidEdges).toEqual([])
   expect(getNodesSnapshot()[1].data.group_bindings).toMatchObject({
-    inputs: [
-      { node: 'setting', port: 'n' },
-      { node: '0', port: 'value' },
-    ],
+    inputs: {
+      '["setting","n"]': { node: 'setting', port: 'n' },
+      '["0","value"]': { node: '0', port: 'value' },
+    },
   })
   await enterSubnetwork('1')
   await loadParentGraph()
@@ -183,7 +174,7 @@ it('normalizes palette networks and keeps edits local to each instance', async (
     Sub: { ...nativeGroup(), stable_id: 'prior-instance' },
   })
   const [template] = getStoredNetworkNodes()
-  expect(template.group_bindings?.inputs).toHaveLength(2)
+  expect(Object.keys(template.group_bindings!.inputs)).toHaveLength(2)
   const a = createCanvasNode(template, position)
   const b = createCanvasNode(template, position)
   expect(a.data.stable_id).toBeUndefined()
@@ -196,7 +187,7 @@ it('normalizes palette networks and keeps edits local to each instance', async (
   expect(getNodesSnapshot().map((node) => node.data)).toMatchObject([
     {
       name: 'Edited',
-      group_bindings: { inputs: [], outputs: [] },
+      group_bindings: { inputs: {}, outputs: {} },
       value: { workflow: { nodes: {} } },
     },
     { name: 'Sub', group_bindings: template.group_bindings },
@@ -210,24 +201,18 @@ it('keeps a group edge to a family with a matching variant', async () => {
   const space = {
     type: 'Space',
     node_type: NodeType.EMPTY_CONSTRUCTOR,
-    arguments: [],
-    inputs: [],
-    outputs: [-1],
+
+    inputs: {},
+    outputs: { self: { name: 'self', type: 'SpaceView<2>' as Type } },
     output_type: 'SpaceView<2>',
   }
   setServiceRegistry({ ...registry, Space: space })
   const fieldCandidate = (dim: number) => ({
     type: `field<${dim}>`,
     output_type: `Field<${dim}>`,
-    arguments: [
-      {
-        connection_type: ConnectionType.INPUT,
-        name: 'space',
-        type: `SpaceView<${dim}>` as Type,
-      },
-    ],
-    inputs: [0],
-    outputs: [-1],
+
+    inputs: { space: { name: 'space', type: `SpaceView<${dim}>` as Type } },
+    outputs: { self: { name: 'self', type: `Field<${dim}>` as Type } },
     node_type: NodeType.FUNCTION,
     operation: 'field',
   })
@@ -241,7 +226,7 @@ it('keeps a group edge to a family with a matching variant', async () => {
   )
   const edge = createCustomEdge({
     source: sub.id,
-    sourceHandle: (sub.data as SubGraphNodeDefinition).group_ports!.outputs[0],
+    sourceHandle: Object.keys((sub.data as SubGraphNodeDefinition).outputs)[0],
     target: family.id,
     targetHandle: 'space',
   })
@@ -272,11 +257,11 @@ it('resolves a nested native group against its delegated registry', async () => 
   expect(invalidEdges).toEqual([])
   await enterSubnetwork('0')
   expect(getNodesSnapshot()[0].data.group_bindings).toEqual({
-    inputs: [
-      { node: '0', port: 'value' },
-      { node: 'setting', port: 'n' },
-    ],
-    outputs: [{ node: '0', port: 'self' }],
+    inputs: {
+      '["0","value"]': { node: '0', port: 'value' },
+      '["setting","n"]': { node: 'setting', port: 'n' },
+    },
+    outputs: { '["0","self"]': { node: '0', port: 'self' } },
   })
   await enterSubnetwork('0')
   expect(getGroupExposure(getNodesSnapshot()[0], 'value', 'inputs')).toBe(

@@ -3,6 +3,7 @@ const test = require('node:test')
 const { prepare } = require('./nodeWorkflow.cjs')
 const {
   canvasRegistry,
+  nativeRegistry,
   publicRegistry,
 } = require('../../protocol/registry.mjs')
 const {
@@ -30,10 +31,13 @@ test('different declarations on the same pass-through ID survive editing', () =>
     __backend: { id: 'independent' },
     sample: definition,
   })
-  assert.deepEqual(publicRegistry(registry).sample, definition)
+  assert.deepEqual(registry.sample.inputs, definition.inputs)
+  assert.deepEqual(registry.sample.outputs, definition.outputs)
+  const native = nativeRegistry(registry)
+  assert.deepEqual(publicRegistry(native).sample, definition)
   const workflow = { nodes: { 0: { type: 'sample' } }, edges: {} }
   assert.throws(
-    () => prepare({ backend: { id: 'independent' }, workflow }, registry, {}),
+    () => prepare({ backend: { id: 'independent' }, workflow }, native, {}),
     { code: 'invalid_edge' }
   )
 })

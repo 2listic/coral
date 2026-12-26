@@ -14,11 +14,11 @@ import { boundStage } from './groupPortLabels'
 /** Resolve by stable binding, not the label or the position of a child in the file. */
 export function groupLiteral(
   data: NodeDefinitions,
-  index: number,
+  index: string,
   definitionOf?: typeof getNodeData
 ) {
   if (!isSubGraphNodeDefinition(data) || !data.group_bindings) return
-  const path = data.arguments[data.inputs[index]]?.configuration_path
+  const path = data.inputs[index]?.configuration_path
   if (path?.length !== 1 || path[0] !== 'value') return
   const target = boundStage(data, 'inputs', index)
   if (

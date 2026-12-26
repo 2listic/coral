@@ -1,3 +1,4 @@
+import type { Type } from '../types/nodeTypes'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import type { Argument, ParameterExposure } from '../types/nodeTypes'
@@ -167,10 +168,14 @@ it('checks all choices against each connected input before saving a selector', (
       selection_source: true,
       choices: offered,
       value: '5',
-      arguments: [
-        { name: 'method', type: 'selection', choices: ['first', 'second'] },
-      ],
-      outputs: [0],
+
+      outputs: {
+        method: {
+          name: 'method',
+          type: 'selection',
+          choices: ['first', 'second'],
+        },
+      },
     },
   }
   nodes = [
@@ -179,8 +184,7 @@ it('checks all choices against each connected input before saving a selector', (
       id: String(i),
       position,
       data: {
-        inputs: [0],
-        arguments: [{ name: 'method', type: 'selection', choices }],
+        inputs: { method: { name: 'method', type: 'selection', choices } },
       },
     })),
   ]
@@ -208,34 +212,15 @@ it('removes only the selected file ports and keeps later wires connected to the 
   const definition = {
     file_inputs: [{ id: 'first_input' }, { id: 'keep_input' }],
     file_outputs: [{ id: 'first_output' }, { id: 'keep_output' }],
-    arguments: [
-      {
-        port_id: 'input-file-1',
-        name: 'first input',
-        type: 'orchestrator::file',
-        connection_type: 'input',
-      },
-      {
-        port_id: 'input-file-2',
-        name: 'second input',
-        type: 'orchestrator::file',
-        connection_type: 'input',
-      },
-      {
-        port_id: 'output-file-1',
-        name: 'first output',
-        type: 'orchestrator::file',
-        connection_type: 'output',
-      },
-      {
-        port_id: 'output-file-2',
-        name: 'second output',
-        type: 'orchestrator::file',
-        connection_type: 'output',
-      },
-    ],
-    inputs: [0, 1],
-    outputs: [2, 3],
+
+    inputs: {
+      'input-file-1': { name: 'first input', type: 'orchestrator::file' },
+      'input-file-2': { name: 'second input', type: 'orchestrator::file' },
+    },
+    outputs: {
+      'output-file-1': { name: 'first output', type: 'orchestrator::file' },
+      'output-file-2': { name: 'second output', type: 'orchestrator::file' },
+    },
   }
   const position = { x: 0, y: 0 }
   nodes = [{ id: 'stage', position, data: definition }]
@@ -275,12 +260,10 @@ it('removes only the selected file ports and keeps later wires connected to the 
     {
       file_inputs: [definition.file_inputs[1]],
       file_outputs: [definition.file_outputs[1]],
-      arguments: [
-        definition.arguments[0],
-        definition.arguments[2],
-      ] as Argument[],
-      inputs: [0],
-      outputs: [1],
+      inputs: { 'input-file-1': definition.inputs['input-file-2'] as Argument },
+      outputs: {
+        'output-file-1': definition.outputs['output-file-2'] as Argument,
+      },
     }
   )
 
@@ -294,7 +277,6 @@ it('requires disconnecting the aggregate input before replacing it with a named 
     name: 'Input file',
     port_id: 'Input files',
     type: 'orchestrator::file',
-    connection_type: 'input',
   }
   const firstFile = {
     ...aggregate,
@@ -303,15 +285,14 @@ it('requires disconnecting the aggregate input before replacing it with a named 
   }
   const filePorts = {
     file_inputs: ['mox.json'],
-    arguments: [firstFile] as Argument[],
-    inputs: [0],
-    outputs: [],
+    inputs: { 'input-file-1': firstFile as Argument },
+    outputs: {},
   }
   nodes = [
     {
       id: 'stage',
       position: { x: 0, y: 0 },
-      data: { arguments: [aggregate], inputs: [0], outputs: [] },
+      data: { inputs: { 'Input files': aggregate }, outputs: {} },
     },
   ]
   const edge = {
@@ -334,14 +315,13 @@ it('keeps connected files bound to their paths when two ordered inputs swap posi
   const paths = ['mox.json', 'large.json']
   const definition = (files: string[]) => ({
     file_inputs: files,
-    arguments: files.map((name, i) => ({
-      name,
-      port_id: `input-file-${i + 1}`,
-      type: 'orchestrator::file',
-      connection_type: 'input',
-    })) as Argument[],
-    inputs: [0, 1],
-    outputs: [],
+    inputs: Object.fromEntries(
+      files.map((name, i) => [
+        'input-file-' + (i + 1),
+        { name, type: 'orchestrator::file' } as Argument,
+      ])
+    ),
+    outputs: {},
   })
   nodes = [{ id: 'stage', position: { x: 0, y: 0 }, data: definition(paths) }]
   edges = paths.map((source, i) => ({
@@ -368,17 +348,11 @@ describe('primitive value source', () => {
     data: {
       type: 'int',
       node_type: 'primitive',
-      arguments: [
-        { name: 'self', type: 'int', connection_type: 'output' },
-        {
-          name: 'value',
-          type: 'int',
-          connection_type: 'input',
-          configuration_path: ['value'],
-        },
-      ],
-      inputs: [1],
-      outputs: [0],
+
+      inputs: {
+        value: { name: 'value', type: 'int', configuration_path: ['value'] },
+      },
+      outputs: { self: { name: 'self', type: 'int' } },
     },
   }
   const source: Node = {
@@ -387,9 +361,9 @@ describe('primitive value source', () => {
     data: {
       type: 'int',
       name: 'Refinement',
-      arguments: [],
-      inputs: [],
-      outputs: [-1],
+
+      inputs: {},
+      outputs: { self: { name: 'self', type: 'int' as Type } },
     },
   }
   const valueEdge: Edge = {

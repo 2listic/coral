@@ -8,10 +8,10 @@
 
 import type { Node, Edge } from '@xyflow/svelte'
 import {
-  ConnectionType,
-  getBaseTypes,
+  type Argument,
+  type Ports,
+  type GroupBindings,
   NodeType,
-  type Type,
   type NodeDefinitions,
   type StandardNodeDefinition,
   TypeField,
@@ -21,7 +21,7 @@ import {
 import { groupPortKey } from './groupExposure'
 import { parseGraphToProtocol } from './graphParser'
 import { getRegistryBackend } from '../stores/registryStore.svelte'
-import { edgeHandle, portName, portIndex } from './handleIds'
+import { edgeHandle, port } from './handleIds'
 import {
   parameterExposureArgument,
   parameterPortId,
@@ -31,39 +31,18 @@ import {
 } from '../parameters/parameterPorts'
 import { lowerOverloadFamilies } from '../registry/overloadResolution'
 
-/**
- * Bidirectional handle maps for routing edges between an internal subgraph and
- * the network node that wraps it.
- *
- * - `internalHandleToNetworkInput`: `"nodeId::handleId"` → network input handle index
- * - `internalHandleToNetworkOutput`: `"nodeId::handleId"` → network output handle index
- * - `networkInputToInternalHandle`: network input handle index → internal node's target handle
- * - `networkOutputToInternalHandle`: network output handle index → internal node's source handle
- */
+type ChildHandle = { nodeId: string; handleId: string }
 export type HandleMaps = {
-  internalHandleToNetworkInput: Record<string, number>
-  internalHandleToNetworkOutput: Record<string, number>
-  networkInputToInternalHandle: Record<
-    number,
-    { nodeId: string; handleId: string }
-  >
-  networkOutputToInternalHandle: Record<
-    number,
-    { nodeId: string; handleId: string }
-  >
+  internalHandleToNetworkInput: Record<string, string>
+  internalHandleToNetworkOutput: Record<string, string>
+  networkInputToInternalHandle: Record<string, ChildHandle>
+  networkOutputToInternalHandle: Record<string, ChildHandle>
 }
-
-/**
- * Full result of {@link analyzeNetworkBoundary}: the `arguments`, `inputs`, and `outputs`
- * arrays for the network node definition, plus the bidirectional {@link HandleMaps} needed
- * to rewire edges when collapsing or expanding subgraphs.
- */
 export type BoundaryAnalysis = HandleMaps & {
-  argumentsArray: StandardNodeDefinition['arguments']
-  inputsArray: number[]
-  outputsArray: number[]
+  inputs: Ports
+  outputs: Ports
+  group_bindings: GroupBindings
 }
-
 export type GroupExposure = Map<string, string>
 
 export function isShareableGroupOutput(
@@ -72,8 +51,9 @@ export function isShareableGroupOutput(
   used: number
 ): boolean {
   if (parameterExposureForHandle(data, handle, 'output')) return true
-  const argument = data.outputs[portIndex(data, 'outputs', handle)]
-  const limit = data.arguments[argument]?.max_connections
+
+  const argument = port(data, 'outputs', handle)
+  const limit = argument?.max_connections
   return argument !== undefined && (limit == null || used < limit)
 }
 
@@ -85,14 +65,14 @@ export function internalGroupHandles(
   return (['inputs', 'outputs'] as const).map((direction) => {
     const endpoints: Record<string, { nodeId: string; handleId: string }> =
       Object.create(null)
-    definition.group_bindings?.[direction].forEach((endpoint, index) => {
+    for (const [port, endpoint] of Object.entries(
+      definition.group_bindings?.[direction] ?? {}
+    )) {
       const node = nodes.find(
         ({ id, data }) => (data.stable_id ?? id) === endpoint.node
       )
-      const port = definition.group_ports?.[direction][index]
-      if (node && port)
-        endpoints[port] = { nodeId: node.id, handleId: endpoint.port }
-    })
+      if (node) endpoints[port] = { nodeId: node.id, handleId: endpoint.port }
+    }
     return endpoints
   })
 }
@@ -134,367 +114,114 @@ export function groupInterface(
   currentEdges: Edge[],
   exposed?: GroupExposure
 ) {
-  const boundary = analyzeNetworkBoundary(currentNodes, currentEdges, exposed)
-  const nodes = new Map(
-    lowerOverloadFamilies(currentNodes, currentEdges).map((node) => [
-      node.id,
-      node,
-    ])
+  const { inputs, outputs, group_bindings } = analyzeNetworkBoundary(
+    currentNodes,
+    currentEdges,
+    exposed
   )
-  const bindings = (
-    direction: GroupPortDirection,
-    handles: HandleMaps['networkInputToInternalHandle']
-  ) =>
-    Object.values(handles).map(({ nodeId, handleId }) => {
-      const node = nodes.get(nodeId)!
-      const data = node.data as NodeDefinitions
-      const endpoint = {
-        node: data.stable_id ?? nodeId,
-        port: handleId,
-      }
-      return {
-        id:
-          exposed?.get(groupPortKey({ id: nodeId }, handleId, direction)) ||
-          JSON.stringify([endpoint.node, endpoint.port]),
-        endpoint,
-      }
-    })
-  const inputs = bindings('inputs', boundary.networkInputToInternalHandle)
-  const outputs = bindings('outputs', boundary.networkOutputToInternalHandle)
-  return {
-    arguments: boundary.argumentsArray,
-    inputs: boundary.inputsArray,
-    outputs: boundary.outputsArray,
-    group_bindings: {
-      inputs: inputs.map(({ endpoint }) => endpoint),
-      outputs: outputs.map(({ endpoint }) => endpoint),
-    },
-    group_ports: {
-      inputs: inputs.map(({ id }) => id),
-      outputs: outputs.map(({ id }) => id),
-    },
-  }
+  return { inputs, outputs, group_bindings }
 }
 
-/**
- * Analyzes the boundary of a subgraph by identifying free (unconnected) inputs and outputs,
- * then builds the arguments, inputs, outputs arrays and handle-to-index maps needed to
- * represent the subgraph as a network node.
- *
- * @param {Node[]} currentNodes - Array of nodes in the subgraph (must be snapshots, not reactive)
- * @param {Edge[]} currentEdges - Array of edges in the subgraph (must be snapshots, not reactive)
- * @returns {BoundaryAnalysis} The arguments/inputs/outputs arrays and bidirectional handle maps
- * @throws {UnresolvedOverloadError} If an overload family has more or fewer than one variant left
- */
+/** Build the exposed maps by stable child ID and port, independently per side. */
 export const analyzeNetworkBoundary = (
   currentNodes: Node[],
   currentEdges: Edge[],
   exposed?: GroupExposure
 ): BoundaryAnalysis => {
-  // Identify free inputs and outputs.
-  // We'll collect them with their node ID for sorting
-  interface FreeConnection {
-    nodeId: string
-    argument: StandardNodeDefinition['arguments'][number]
-    isFreeInput: boolean
-    isFreeOutput: boolean
-    inputHandles: string[]
-    outputHandles: string[]
+  const inputs: Ports = Object.create(null)
+  const outputs: Ports = Object.create(null)
+  const group_bindings: GroupBindings = {
+    inputs: Object.create(null),
+    outputs: Object.create(null),
   }
-
-  const freeConnectionsMap: Record<string, FreeConnection> = {}
-
-  const copyBoundaryArgument = (
-    argument: StandardNodeDefinition['arguments'][number],
-    connectionType: ConnectionType = argument.connection_type
-  ): StandardNodeDefinition['arguments'][number] => {
-    const bases = getBaseTypes(argument)
-    return {
-      connection_type: connectionType,
-      ...(argument.choices && { choices: [...argument.choices] }),
-      ...(argument.configuration_path && {
-        configuration_path: [...argument.configuration_path],
-      }),
-      ...(argument.runtime_value && { runtime_value: true }),
-      ...(argument.runtime_input && { runtime_input: true }),
-      ...(argument.file_path !== undefined && {
-        file_path: argument.file_path,
-      }),
-      name: argument.name,
-      type: argument.type,
-      ...(argument.min_connections !== undefined && {
-        min_connections: argument.min_connections,
-      }),
-      ...(argument.max_connections !== undefined && {
-        max_connections: argument.max_connections,
-      }),
-      ...(bases.length && { bases }),
-    }
-  }
-
-  const registerFreeParameterPort = (
-    nodeId: string,
-    argument: StandardNodeDefinition['arguments'][number],
-    handle: string,
-    direction: 'input' | 'output',
-    path: string[]
-  ) => {
-    const key = `${nodeId}:parameter:${JSON.stringify(path)}`
-    const existing = freeConnectionsMap[key]
-    if (existing) {
-      if (direction === 'input') existing.isFreeInput = true
-      else existing.isFreeOutput = true
-      if (direction === 'input') existing.inputHandles.push(handle)
-      else existing.outputHandles.push(handle)
-      return
-    }
-    freeConnectionsMap[key] = {
-      nodeId,
-      argument: copyBoundaryArgument(argument),
-      isFreeInput: direction === 'input',
-      isFreeOutput: direction === 'output',
-      inputHandles: direction === 'input' ? [handle] : [],
-      outputHandles: direction === 'output' ? [handle] : [],
-    }
-  }
-
-  // Sort nodes by numeric ID for deterministic ordering. Families are lowered
-  // to their resolved variants, as in the subnetwork's value.
-  const sortedNodes = [
-    ...lowerOverloadFamilies(currentNodes, currentEdges),
-  ].sort((a, b) => parseInt(a.id) - parseInt(b.id))
-
-  for (const node of sortedNodes) {
-    const nodeData = node.data as NodeDefinitions
-    const visible = (handle: string, direction: GroupPortDirection) =>
-      !exposed || exposed.has(groupPortKey(node, handle, direction))
-
-    // Check for free inputs
-    if (nodeData.inputs && Array.isArray(nodeData.inputs)) {
-      nodeData.inputs.forEach((argIndex, inputIndex) => {
-        const targetHandle = portName(nodeData, 'inputs', inputIndex)
-        const isConnected = currentEdges.some(
-          (edge) =>
-            edge.target === node.id && edge.targetHandle === targetHandle
-        )
-
-        if (
-          !isConnected &&
-          visible(targetHandle, 'inputs') &&
-          nodeData.arguments &&
-          nodeData.arguments[argIndex]
-        ) {
-          const arg = nodeData.arguments[argIndex]
-          const key = `${node.id}:argument:${argIndex}`
-
-          const existing = freeConnectionsMap[key]
-          if (existing) {
-            existing.isFreeInput = true
-          } else {
-            freeConnectionsMap[key] = {
-              nodeId: node.id,
-              argument: copyBoundaryArgument(arg),
-              isFreeInput: true,
-              isFreeOutput: false,
-              inputHandles: [targetHandle],
-              outputHandles: [],
-            }
-          }
-          existing?.inputHandles.push(targetHandle)
-        }
-      })
-    }
-
-    // Check for free outputs
-    if (nodeData.outputs && Array.isArray(nodeData.outputs)) {
-      nodeData.outputs.forEach((argIndex, outputIndex) => {
-        const sourceHandle = portName(nodeData, 'outputs', outputIndex)
-        const used = currentEdges.filter(
-          (edge) =>
-            edge.source === node.id &&
-            edgeHandle(edge, 'source') === sourceHandle
-        ).length
-        if (
-          visible(sourceHandle, 'outputs') &&
-          (!used || exposed) &&
-          isShareableGroupOutput(nodeData, sourceHandle, used)
-        ) {
-          // Handle SELF outputs (argIndex === -1)
-          if (argIndex === -1) {
-            const data = nodeData as StandardNodeDefinition
-            const outputType = data.output_type ?? data.type
-            const bases = getBaseTypes(data)
-            const key = `${node.id}-self-${outputType}-${bases.join('|')}`
-            freeConnectionsMap[key] = {
-              nodeId: node.id,
-              argument: {
-                connection_type: ConnectionType.OUTPUT,
-                name: 'self',
-                type: outputType as Type,
-                ...(bases.length && { bases }),
-              },
-              isFreeInput: false,
-              isFreeOutput: true,
-              inputHandles: [],
-              outputHandles: [sourceHandle],
-            }
-          } else if (nodeData.arguments && nodeData.arguments[argIndex]) {
-            // Handle regular outputs with arguments
-            const declared = nodeData.arguments[argIndex]
-            const arg =
-              'selection_source' in nodeData &&
-              nodeData.selection_source &&
-              nodeData.choices
-                ? { ...declared, choices: nodeData.choices }
-                : declared
-            const reduced = used > 0 && declared.max_connections != null
-            const key = `${node.id}:argument:${argIndex}${reduced ? ':output' : ''}`
-
-            const existing = freeConnectionsMap[key]
-            if (existing) {
-              existing.isFreeOutput = true
-            } else {
-              freeConnectionsMap[key] = {
-                nodeId: node.id,
-                argument: copyBoundaryArgument(
-                  reduced
-                    ? {
-                        ...arg,
-                        max_connections: declared.max_connections! - used,
-                      }
-                    : arg
-                ),
-                isFreeInput: false,
-                isFreeOutput: true,
-                inputHandles: [],
-                outputHandles: [sourceHandle],
-              }
-            }
-            existing?.outputHandles.push(sourceHandle)
-          }
-        }
-      })
-    }
-
-    // Instance ports retain their IDs across group boundaries.
-    const standardData = nodeData as StandardNodeDefinition
-    for (const exposure of parameterInputExposures(standardData)) {
-      const handle = parameterPortId(exposure, 'input')
-      const isConnected = currentEdges.some(
-        (edge) => edge.target === node.id && edge.targetHandle === handle
-      )
-      if (!isConnected && visible(handle, 'inputs')) {
-        registerFreeParameterPort(
-          node.id,
-          parameterExposureArgument(exposure),
-          handle,
-          'input',
-          exposure.path
-        )
-      }
-    }
-    for (const exposure of parameterOutputExposures(standardData)) {
-      const handle = parameterPortId(exposure, 'output')
-      const isConnected = currentEdges.some(
-        (edge) => edge.source === node.id && edge.sourceHandle === handle
-      )
-      if (visible(handle, 'outputs') && (!isConnected || exposed)) {
-        registerFreeParameterPort(
-          node.id,
-          parameterExposureArgument(exposure),
-          handle,
-          'output',
-          exposure.path
-        )
-      }
-    }
-  }
-
-  // Build the arguments array.
-  // Sort by node ID, then process to determine final connection_type
-  const sortedFreeConnections = Object.values(freeConnectionsMap).sort(
-    (a, b) => parseInt(a.nodeId) - parseInt(b.nodeId)
+  const internalHandleToNetworkInput: Record<string, string> =
+    Object.create(null)
+  const internalHandleToNetworkOutput: Record<string, string> =
+    Object.create(null)
+  const networkInputToInternalHandle: Record<string, ChildHandle> =
+    Object.create(null)
+  const networkOutputToInternalHandle: Record<string, ChildHandle> =
+    Object.create(null)
+  const sorted = [...lowerOverloadFamilies(currentNodes, currentEdges)].sort(
+    (a, b) => parseInt(a.id) - parseInt(b.id)
   )
-
-  const argumentsArray: StandardNodeDefinition['arguments'] = []
-  const inputsArray: number[] = []
-  const outputsArray: number[] = []
-  const internalHandleToNetworkInput: Record<string, number> = {}
-  const internalHandleToNetworkOutput: Record<string, number> = {}
-  const networkInputToInternalHandle: Record<
-    number,
-    { nodeId: string; handleId: string }
-  > = {}
-  const networkOutputToInternalHandle: Record<
-    number,
-    { nodeId: string; handleId: string }
-  > = {}
-
-  sortedFreeConnections.forEach((conn) => {
-    let finalConnectionType: ConnectionType
-
-    if (conn.isFreeInput && conn.isFreeOutput) {
-      // Both input and output → pass_through
-      finalConnectionType = ConnectionType.PASSTHROUGH
-    } else if (conn.isFreeInput) {
-      finalConnectionType = ConnectionType.INPUT
-    } else {
-      finalConnectionType = ConnectionType.OUTPUT
-    }
-
-    const currentIndex = argumentsArray.length
-    argumentsArray.push({
-      ...conn.argument,
-      connection_type: finalConnectionType,
-      ...(conn.argument.bases && { bases: [...conn.argument.bases] }),
-    })
-
-    // Build the inputs and outputs arrays.
-    if (
-      finalConnectionType === ConnectionType.INPUT ||
-      finalConnectionType === ConnectionType.PASSTHROUGH
+  for (const node of sorted) {
+    const data = node.data as NodeDefinitions
+    const standard = data as StandardNodeDefinition
+    const parameters = new Map<string, string>()
+    function expose(
+      direction: GroupPortDirection,
+      handle: string,
+      argument: Argument,
+      parameterPath?: string[]
     ) {
-      inputsArray.push(currentIndex)
-      const networkInputHandleIndex = inputsArray.length - 1
-      const firstInputHandle = conn.inputHandles[0]
-      if (firstInputHandle) {
-        networkInputToInternalHandle[networkInputHandleIndex] = {
-          nodeId: conn.nodeId,
-          handleId: firstInputHandle,
-        }
-      }
-      conn.inputHandles.forEach((handle) => {
-        internalHandleToNetworkInput[
-          groupPortKey({ id: conn.nodeId }, handle, 'inputs')
-        ] = networkInputHandleIndex
-      })
+      const key = groupPortKey(node, handle, direction)
+      if (exposed && !exposed.has(key)) return
+      const input = direction === 'inputs'
+      const used = currentEdges.filter((e) =>
+        input
+          ? e.target === node.id && e.targetHandle === handle
+          : e.source === node.id && edgeHandle(e, 'source') === handle
+      ).length
+      if (used && (input || !exposed)) return
+      if (!input && !isShareableGroupOutput(data, handle, used)) return
+      const endpoint = { node: data.stable_id ?? node.id, port: handle }
+      const id = exposed?.get(key) || JSON.stringify([endpoint.node, handle])
+      const ports = input ? inputs : outputs
+      if (Object.hasOwn(ports, id))
+        throw new Error('Duplicate group port: ' + id)
+      const copy = { ...argument }
+      delete copy.passthrough_input
+      if (copy.bases) copy.bases = [...copy.bases]
+      if (copy.configuration_path)
+        copy.configuration_path = [...copy.configuration_path]
+      if (copy.choices) copy.choices = [...copy.choices]
+      if (!input) {
+        if (standard.selection_source && standard.choices)
+          copy.choices = [...standard.choices]
+        if (used && copy.max_connections != null) copy.max_connections -= used
+        const source = parameterPath
+          ? parameters.get(JSON.stringify(parameterPath))
+          : argument.passthrough_input !== undefined
+            ? internalHandleToNetworkInput[
+                groupPortKey(node, argument.passthrough_input, 'inputs')
+              ]
+            : undefined
+        if (source !== undefined) copy.passthrough_input = source
+      } else if (parameterPath)
+        parameters.set(JSON.stringify(parameterPath), id)
+      ports[id] = copy
+      group_bindings[direction][id] = endpoint
+      const outward = input
+        ? internalHandleToNetworkInput
+        : internalHandleToNetworkOutput
+      const inward = input
+        ? networkInputToInternalHandle
+        : networkOutputToInternalHandle
+      outward[key] = id
+      inward[id] = { nodeId: node.id, handleId: handle }
     }
-
-    if (
-      finalConnectionType === ConnectionType.OUTPUT ||
-      finalConnectionType === ConnectionType.PASSTHROUGH
-    ) {
-      outputsArray.push(currentIndex)
-      const networkOutputHandleIndex = outputsArray.length - 1
-      const firstOutputHandle = conn.outputHandles[0]
-      if (firstOutputHandle) {
-        networkOutputToInternalHandle[networkOutputHandleIndex] = {
-          nodeId: conn.nodeId,
-          handleId: firstOutputHandle,
-        }
-      }
-      conn.outputHandles.forEach((handle) => {
-        internalHandleToNetworkOutput[
-          groupPortKey({ id: conn.nodeId }, handle, 'outputs')
-        ] = networkOutputHandleIndex
-      })
-    }
-  })
-
+    for (const [id, p] of Object.entries(data.inputs)) expose('inputs', id, p)
+    for (const exposure of parameterInputExposures(standard))
+      expose(
+        'inputs',
+        parameterPortId(exposure, 'input'),
+        parameterExposureArgument(exposure),
+        exposure.path
+      )
+    for (const [id, p] of Object.entries(data.outputs)) expose('outputs', id, p)
+    for (const exposure of parameterOutputExposures(standard))
+      expose(
+        'outputs',
+        parameterPortId(exposure, 'output'),
+        parameterExposureArgument(exposure),
+        exposure.path
+      )
+  }
   return {
-    argumentsArray,
-    inputsArray,
-    outputsArray,
+    inputs,
+    outputs,
+    group_bindings,
     internalHandleToNetworkInput,
     internalHandleToNetworkOutput,
     networkInputToInternalHandle,

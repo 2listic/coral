@@ -10,7 +10,7 @@ import {
 export function boundStage(
   group: SubGraphNodeDefinition,
   direction: GroupPortDirection,
-  index: number
+  index: string
 ):
   | {
       name: string
@@ -31,9 +31,8 @@ export function boundStage(
   const [id, node] = match
   const name = node.name || node.type
   if (isSubGraphNodeDefinition(node)) {
-    const portIndex = node.group_ports?.[direction].indexOf(endpoint.port)
-    if (portIndex !== undefined && portIndex >= 0) {
-      const child = boundStage(node, direction, portIndex)
+    if (node.group_bindings) {
+      const child = boundStage(node, direction, endpoint.port)
       if (child)
         return {
           ...child,
@@ -51,16 +50,16 @@ export function groupPortLabels(
 ) {
   if (!isSubGraphNodeDefinition(data) || !data.group_bindings) return []
 
-  const parameterLabels = data[direction].map((_, index) => {
-    const endpoint = data.group_bindings?.[direction][index]
-    const port = data.group_ports?.[direction][index]
+  const ids = Object.keys(data[direction])
+  const parameterLabels = ids.map((port) => {
+    const endpoint = data.group_bindings?.[direction][port]
     if (
       !endpoint ||
       (port !== endpoint.port && port !== `${endpoint.node}:${endpoint.port}`)
     )
       return undefined
 
-    const source = boundStage(data, direction, index)
+    const source = boundStage(data, direction, port)
     if (!source) return
     const exposed = parameterExposureForHandle(
       source.node,
@@ -69,25 +68,25 @@ export function groupPortLabels(
     )
     return exposed?.path.join(' / ')
   })
-  const ports = data[direction].map(
+  const ports = ids.map(
     (argument, index) =>
-      parameterLabels[index] ?? data.arguments[argument]?.name
+      parameterLabels[index] ?? data[direction][argument]?.name
   )
   const owners = ports.map((port, index) =>
     port && ports.indexOf(port) !== ports.lastIndexOf(port)
-      ? boundStage(data, direction, index)
+      ? boundStage(data, direction, ids[index])
       : undefined
   )
   return owners.map((owner, index) => {
-    const portId = data.group_ports?.[direction][index]
-    const endpoint = data.group_bindings?.[direction][index]
+    const portId = ids[index]
+    const endpoint = data.group_bindings?.[direction][portId]
     if (
       !parameterLabels[index] &&
       endpoint &&
       portId &&
       portId !== JSON.stringify([endpoint.node, endpoint.port])
     ) {
-      const stage = owner ?? boundStage(data, direction, index)
+      const stage = owner ?? boundStage(data, direction, ids[index])
       return {
         label: portId,
         title: stage ? `${stage.path} · ${ports[index]}` : portId,
@@ -96,7 +95,7 @@ export function groupPortLabels(
     if (!owner) {
       const label = parameterLabels[index]
       if (!label) return
-      const stage = boundStage(data, direction, index)
+      const stage = boundStage(data, direction, ids[index])
       return { label, title: stage ? `${stage.path} · ${label}` : label }
     }
     const peers = owners.filter(

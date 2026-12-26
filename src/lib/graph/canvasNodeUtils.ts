@@ -13,12 +13,9 @@ import { buildExportMeta } from './exportMeta'
 
 import type { Edge, Node, XYPosition } from '@xyflow/svelte'
 import {
-  ConnectionType,
-  getBaseTypes,
   isOverloadNodeDefinition,
   isTypeCompatible,
   NodeType,
-  SELF,
   type Argument,
   type NodeDefinitions,
   type StandardNodeDefinition,
@@ -28,7 +25,7 @@ import {
   primitiveConfiguration,
 } from '../parameters/primitiveConfiguration'
 import { getNextNodeId } from '../stores/nodeIdCounter.svelte'
-import { portIndex, portName } from './handleIds'
+import { port as namedPort } from './handleIds'
 import {
   configurationInputPath,
   isConfigurationInput,
@@ -78,8 +75,7 @@ export function selectionDomain(
       return parameterSelectionOptions(parent, leaf)
   }
   if (virtual) return virtual.choices
-  const port =
-    data.arguments?.[data[side]?.[portIndex(data, side, handle)] ?? -1]
+  const port = namedPort(data, side, handle)
   if (port?.type !== 'selection') return undefined
   return side === 'outputs' &&
     'selection_source' in data &&
@@ -145,22 +141,18 @@ const appendCompatibleNodeOption = (
   options.push(option)
 }
 
-/**
- * The label of an output handle in the connected-node picker: the argument's
- * name; for a SELF output the node's name, else its type; for a family its
- * `display_name`.
- */
-const outputConnectionName = (
-  data: NodeDefinitions,
-  handleIndex: number
-): string => {
-  const outputIndex = data.outputs?.[handleIndex]
-  if (isOverloadNodeDefinition(data)) {
-    return data.arguments[outputIndex ?? 0]?.name ?? data.display_name
-  }
-  if (outputIndex === SELF) return data.name?.trim() || data.type
-  return (outputIndex != null && data.arguments?.[outputIndex]?.name) || ''
+const outputConnectionName = (data: NodeDefinitions, id: string) => {
+  const output = namedPort(data, 'outputs', id)
+  if (isOverloadNodeDefinition(data)) return output?.name ?? data.display_name
+  return id === 'self' && output?.name === 'self'
+    ? data.name?.trim() || data.type
+    : (output?.name ?? '')
 }
+
+const clonePorts = (ports: NodeDefinitions['inputs']) =>
+  Object.fromEntries(
+    Object.entries(ports).map(([id, port]) => [id, { ...port }])
+  )
 
 /**
  * Shallow-clones a node definition so canvas node mutations don't affect the registry.
@@ -172,9 +164,8 @@ const cloneNodeDefinition = (
 ): NodeDefinitions => {
   const cloned = {
     ...nodeDefinition,
-    arguments: nodeDefinition.arguments.map((argument) => ({ ...argument })),
-    inputs: [...nodeDefinition.inputs],
-    outputs: [...nodeDefinition.outputs],
+    inputs: clonePorts(nodeDefinition.inputs),
+    outputs: clonePorts(nodeDefinition.outputs),
     ...('parameter_bindings' in nodeDefinition &&
       nodeDefinition.parameter_bindings && {
         parameter_bindings: {
@@ -190,9 +181,8 @@ const cloneNodeDefinition = (
     ...(isOverloadNodeDefinition(nodeDefinition) && {
       candidates: nodeDefinition.candidates.map((candidate) => ({
         ...candidate,
-        arguments: candidate.arguments.map((argument) => ({ ...argument })),
-        inputs: [...candidate.inputs],
-        outputs: [...candidate.outputs],
+        inputs: clonePorts(candidate.inputs),
+        outputs: clonePorts(candidate.outputs),
       })),
     }),
   } as NodeDefinitions
@@ -230,7 +220,7 @@ const cloneNodeDefinition = (
     cloned.selection_source &&
     !cloned.choices
   ) {
-    cloned.choices = [...(cloned.arguments[cloned.outputs[0]]?.choices ?? [])]
+    cloned.choices = [...(Object.values(cloned.outputs)[0]?.choices ?? [])]
   }
 
   return cloned
@@ -319,17 +309,17 @@ export const getOutputTypeAndName = (
       connectionName: parameterPathLabel(parameterExposure.path),
     }
   }
-  const handleIndex = portIndex(data, 'outputs', sourceHandle)
-  if (handleIndex < 0) {
+  const handleId = sourceHandle
+  if (!namedPort(data, 'outputs', handleId)) {
     console.warn('getOutputTypeAndName: invalid handle id', sourceHandle)
     return null
   }
 
-  const connectionTypes = resolveOutputTypeCandidates(data, handleIndex)
+  const connectionTypes = resolveOutputTypeCandidates(data, handleId)
   if (!connectionTypes.length) {
     console.warn(
-      'getOutputTypeAndName: no output at index',
-      handleIndex,
+      'getOutputTypeAndName: no output at port',
+      handleId,
       'for node',
       sourceNode.id
     )
@@ -339,7 +329,7 @@ export const getOutputTypeAndName = (
   return {
     connectionType: connectionTypes.join(' | '),
     ...(connectionTypes.length > 1 && { connectionTypes }),
-    connectionName: outputConnectionName(data, handleIndex),
+    connectionName: outputConnectionName(data, handleId),
   }
 }
 
@@ -359,19 +349,15 @@ export const findCompatibleTargetNodesAsOptions = (
   const sourceTypes = Array.isArray(sourceType) ? sourceType : [sourceType]
   for (const nodeDefinition of availableNodes) {
     if (nodeDefinition.node_type === NodeType.ABSTRACT) continue
-    for (
-      let handleIndex = 0;
-      handleIndex < nodeDefinition.inputs.length;
-      handleIndex++
-    ) {
-      const argument = resolveInputArgument(nodeDefinition, handleIndex)
+    for (const handleId of Object.keys(nodeDefinition.inputs)) {
+      const argument = resolveInputArgument(nodeDefinition, handleId)
       // A new instance of the source's type can still take its value.
       if (
         nodeDefinition.type === excludedNodeType &&
         !argument?.configuration_path
       )
         continue
-      const inputTypes = overloadInputTypes(nodeDefinition, handleIndex)
+      const inputTypes = overloadInputTypes(nodeDefinition, handleId)
       if (!argument && !inputTypes.length) continue
       if (
         !sourceTypes.some((source) =>
@@ -383,7 +369,7 @@ export const findCompatibleTargetNodesAsOptions = (
         continue
       appendCompatibleNodeOption(options, {
         nodeDefinition,
-        handleId: portName(nodeDefinition, 'inputs', handleIndex),
+        handleId,
         direction: 'inputs',
         argumentName: argument?.name ?? inputTypes.join(' | '),
       })
@@ -407,16 +393,14 @@ export const getInputTypeAndName = (
   connectionTypes?: string[]
 } | null => {
   const data = targetNode.data as NodeDefinitions
-  const handleIndex = portIndex(data, 'inputs', targetHandle)
-  if (isOverloadNodeDefinition(data) && handleIndex >= 0) {
-    const types = overloadInputTypes(data, handleIndex)
+  const handleId = targetHandle
+  if (isOverloadNodeDefinition(data) && namedPort(data, 'inputs', handleId)) {
+    const types = overloadInputTypes(data, handleId)
     if (!types.length) return null
     return {
       connectionType: types.join(' | '),
       connectionTypes: types,
-      connectionName:
-        data.arguments[data.inputs[handleIndex] ?? 0]?.name ??
-        data.display_name,
+      connectionName: data.inputs[handleId]?.name ?? data.display_name,
     }
   }
   const parameterExposure = parameterExposureForHandle(
@@ -430,16 +414,16 @@ export const getInputTypeAndName = (
       connectionName: parameterPathLabel(parameterExposure.path),
     }
   }
-  if (handleIndex < 0) {
+  if (!namedPort(data, 'inputs', handleId)) {
     console.warn('getInputTypeAndName: invalid handle id', targetHandle)
     return null
   }
 
-  const argument = resolveInputArgument(data, handleIndex)
+  const argument = resolveInputArgument(data, handleId)
   if (!argument) {
     console.warn(
       'getInputTypeAndName: no argument for input handle',
-      handleIndex,
+      handleId,
       'for node',
       targetNode.id
     )
@@ -502,10 +486,7 @@ export const compatibleNodeOptionLabel = (
   const { nodeDefinition, handleId } = option
   const name = returnNodeName(nodeDefinition, { showFilePath: false })
   const direction = option.direction ?? 'inputs'
-  const index =
-    nodeDefinition[direction]?.[portIndex(nodeDefinition, direction, handleId)]
-  const path =
-    index === undefined ? undefined : nodeDefinition.arguments[index]?.file_path
+  const path = namedPort(nodeDefinition, direction, handleId)?.file_path
   const port = option.argumentName?.trim()
   const suffix = path && ` · ${path}`
   const label =
@@ -545,12 +526,8 @@ export const findCompatibleSourceNodesAsOptions = (
       continue
     }
     if (nodeDefinition.type === excludedNodeType) continue
-    for (
-      let handleIndex = 0;
-      handleIndex < nodeDefinition.outputs.length;
-      handleIndex++
-    ) {
-      const outputTypes = overloadOutputTypes(nodeDefinition, handleIndex)
+    for (const handleId of Object.keys(nodeDefinition.outputs)) {
+      const outputTypes = overloadOutputTypes(nodeDefinition, handleId)
       if (!outputTypes.length) continue
       if (
         !outputTypes.some((output) =>
@@ -564,9 +541,9 @@ export const findCompatibleSourceNodesAsOptions = (
         continue
       appendCompatibleNodeOption(options, {
         nodeDefinition,
-        handleId: portName(nodeDefinition, 'outputs', handleIndex),
+        handleId,
         direction: 'outputs',
-        argumentName: resolveOutputName(nodeDefinition, handleIndex),
+        argumentName: resolveOutputName(nodeDefinition, handleId),
       })
     }
   }
@@ -590,16 +567,8 @@ export const acceptsConnectionSource = (
   isSubnetworkParameterOutput: () => boolean = () => false,
   definitionOf?: (type: string) => StandardNodeDefinition
 ): boolean => {
-  const output =
-    source.data.arguments?.[
-      source.data.outputs?.[portIndex(source.data, 'outputs', source.handle)] ??
-        -1
-    ]
-  const targetArgument =
-    target.data.arguments?.[
-      target.data.inputs?.[portIndex(target.data, 'inputs', target.handle)] ??
-        -1
-    ]
+  const output = namedPort(source.data, 'outputs', source.handle)
+  const targetArgument = namedPort(target.data, 'inputs', target.handle)
   const targetPath = configurationInputPath(target.data, target.handle)
   const runtime = output?.runtime_value === true
   const runtimeTarget =
@@ -608,11 +577,7 @@ export const acceptsConnectionSource = (
     targetPath[0] === 'value' &&
     Boolean(
       primitiveConfiguration(target.data) ||
-        groupLiteral(
-          target.data,
-          portIndex(target.data, 'inputs', target.handle),
-          definitionOf
-        )?.runtime
+        groupLiteral(target.data, target.handle, definitionOf)?.runtime
     )
   if (runtime && !runtimeTarget && !targetArgument?.runtime_input) return false
   if (!targetPath || runtimeTarget) return true
@@ -637,15 +602,12 @@ function connectionParameterPath(
     direction === 'inputs' ? 'input' : 'output'
   )
   if (exposed) return exposed.path
-  const index = data[direction]?.[portIndex(data, direction, handle)]
-  // A primitive's output, `-1` or its published `self` argument, carries its value.
-  return index !== undefined &&
+  const argument = namedPort(data, direction, handle)
+  return argument &&
     direction === 'outputs' &&
     elementaryValueConfiguration(data)
     ? ['value']
-    : index === undefined
-      ? undefined
-      : data.arguments[index]?.configuration_path
+    : argument?.configuration_path
 }
 
 function connectionFilePath(
@@ -654,27 +616,20 @@ function connectionFilePath(
   template: StandardNodeDefinition | undefined,
   direction: GroupPortDirection
 ) {
-  const index = data[direction]?.[portIndex(data, direction, handle)]
-  if (index === undefined) return
+  const argument = namedPort(data, direction, handle)
+  if (!argument) return
   const id = handle
   const instance = instanceFilePort(data, direction, id)
   if (instance !== undefined)
     return typeof instance === 'string' ? instance : instance.path
-  const argument = data.arguments[index]
   const configuredPath =
     argument && 'path_source' in data && data.path_source && data.configuration
       ? parameterAtPath(data.configuration, data.path_source.path)?.value
       : undefined
-  const registeredPort = template?.[direction].find((argumentIndex) => {
-    const port = template.arguments[argumentIndex]
-    return port && (port.port_id ?? port.name) === id
-  })
   return (
     configuredPath ??
-    argument?.file_path ??
-    (registeredPort === undefined
-      ? undefined
-      : template?.arguments[registeredPort]?.file_path)
+    argument.file_path ??
+    (template && namedPort(template, direction, id)?.file_path)
   )
 }
 
@@ -815,7 +770,7 @@ export const resolveConnectionAndCompatibleNodes = (
                 ? parameterValue
                 : domain[0],
           },
-          handleId: portName(definition, 'outputs', 0),
+          handleId: Object.keys(definition.outputs)[0],
           direction: 'outputs' as const,
           argumentName: connectionName,
         },
@@ -907,82 +862,21 @@ export const buildEdgeForNewNode = (
   }
 }
 
-/**
- * Resolves the argument corresponding to an input handle index on a node.
- * Follows the indirection: `inputs[handleIndex]` → `arguments[argumentIndex]`.
- * @param {NodeDefinitions} data - The node data containing `inputs` and `arguments` arrays.
- * @param {number} handleIndex - Zero-based index into the node's `inputs` array.
- * @returns The argument, or null if the index is out of range.
- */
 export const resolveInputArgument = (
   data: NodeDefinitions,
-  handleIndex: number
-): Argument | null => {
-  const argumentIndex = data.inputs?.[handleIndex]
-  if (argumentIndex == null) return null
-  return data.arguments?.[argumentIndex] ?? null
-}
+  id: string
+): Argument | null => namedPort(data, 'inputs', id) ?? null
 
-/**
- * Resolves every type that may be observed at an output handle.
- *
- * A self-output is usable as its type and every registered base, except a
- * function's `output_type`, which is its only type. A pass-through output
- * additionally preserves the concrete types resolved from its upstream input.
- *
- * @param data - The node definition containing the output metadata.
- * @param handleIndex - Zero-based index into the node's `outputs` array.
- * @param upstreamTypes - Concrete types propagated through a pass-through input.
- * @returns Unique output types, or an empty array for an invalid handle.
- */
-export const resolveOutputTypeCandidates = (
-  data: NodeDefinitions,
-  handleIndex: number,
-  upstreamTypes: string[] = []
-): string[] => {
-  if (isOverloadNodeDefinition(data)) {
-    return overloadOutputTypes(data, handleIndex, upstreamTypes)
-  }
-  const outputIndex = data.outputs?.[handleIndex]
-  if (outputIndex == null) return []
+/** Use the same named port declarations for concrete nodes and families. */
+export const resolveOutputTypeCandidates = overloadOutputTypes
 
-  const candidates: string[] = []
-  if (outputIndex === SELF) {
-    const standardData = data as StandardNodeDefinition
-    if (standardData.output_type) {
-      candidates.push(standardData.output_type)
-    } else {
-      candidates.push(...getBaseTypes(standardData), data.type)
-    }
-  } else {
-    const argument = data.arguments?.[outputIndex]
-    if (!argument) return []
-    candidates.push(...getBaseTypes(argument), argument.type)
-    if (argument.connection_type === ConnectionType.PASSTHROUGH) {
-      candidates.push(...upstreamTypes)
-    }
-  }
-
-  return [...new Set(candidates)]
-}
-
-/**
- * Resolves the display name for an output handle index on a node.
- * For the SELF case (`outputs[-1]`) no real argument exists, so the name is built
- * from `node.name` falling back to `node.type`.
- * @param {NodeDefinitions} data - The node data containing `outputs`, `arguments`, `type`, and optional `name`.
- * @param {number} handleIndex - Zero-based index into the node's `outputs` array.
- * @returns The display name, or null if the index is out of range.
- */
 export const resolveOutputName = (
   data: NodeDefinitions,
-  handleIndex: number
+  id: string
 ): string | null => {
-  const outputIndex = data.outputs?.[handleIndex]
-  if (outputIndex == null) return null
-  if (outputIndex === SELF) {
-    if (data.name?.trim()) return data.name.trim()
-    return returnNodeName(data)
-  }
-  return data.arguments?.[outputIndex]?.name ?? null
+  const output = namedPort(data, 'outputs', id)
+  if (!output) return null
+  return id === 'self' && output.name === 'self'
+    ? data.name?.trim() || returnNodeName(data)
+    : output.name
 }

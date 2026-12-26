@@ -1,28 +1,17 @@
 import { expect, it } from 'vitest'
 
-import {
-  edgeHandle,
-  portIndex,
-  portName,
-  protocolEdgeHandles,
-} from './handleIds'
+import { edgeHandle, port, protocolEdgeHandles } from './handleIds'
 
 import type { NodeDefinitions } from '../types/nodeTypes'
 const node = {
-  arguments: [
-    { port_id: 'input-0', name: 'Label' },
-    { port_id: 'mesh', name: 'Mesh' },
-    { port_id: 'self', name: 'self' },
-  ],
-  inputs: [1, 0],
-  outputs: [2],
-} as NodeDefinitions
+  inputs: { mesh: { name: 'Mesh' }, 'input-0': { name: 'Label' } },
+  outputs: { self: { name: 'self' } },
+} as unknown as NodeDefinitions
 
 it('treats even numeric-looking port IDs as names', () => {
-  expect(portIndex(node, 'inputs', 'input-0')).toBe(1)
-  expect(portIndex(node, 'inputs', 'input-1')).toBe(-1)
-  expect(portName(node, 'inputs', 0)).toBe('mesh')
-  expect(portName(node, 'outputs', 0)).toBe('self')
+  expect(port(node, 'inputs', 'input-0')?.name).toBe('Label')
+  expect(port(node, 'inputs', 'input-1')).toBeUndefined()
+  expect(port(node, 'inputs', 'constructor')).toBeUndefined()
 })
 it('refuses missing endpoints instead of guessing a default', () => {
   expect(() => edgeHandle({ sourceHandle: null }, 'source')).toThrow(

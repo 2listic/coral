@@ -1,3 +1,4 @@
+import { publishTemplate } from '../../../protocol/registry.mjs'
 import { expect, it } from 'vitest'
 import {
   editorDefinitions,
@@ -86,7 +87,7 @@ it('round-trips numbered Python file ports through a group boundary', () => {
   const { network } = openWorkflow(document, registry, true)
   const group = network.workflow.nodes['2']
   if (!isSubGraphNodeDefinition(group)) throw new Error('Expected a group')
-  expect(group.inputs.map((i) => group.arguments[i].name)).toEqual([
+  expect(Object.values(group.inputs).map((port) => port.name)).toEqual([
     'Input file 1 · z.csv',
     'Input file 2 · a.csv',
   ])
@@ -162,7 +163,7 @@ it('round-trips the numbered mesh input of a delegated CORAL stage', () => {
   const node = network.workflow.nodes['1']
   if (!isSubGraphNodeDefinition(node))
     throw new Error('Expected a delegated stage')
-  expect(node.inputs.map((i) => node.arguments[i].name)).toEqual([
+  expect(Object.values(node.inputs).map((port) => port.name)).toEqual([
     'Input file 1 · bulk-grid.vtk',
   ])
   expect(saveWorkflow(network, registry).workflow).toMatchObject(
@@ -218,7 +219,7 @@ it('resolves named scalar slots by stable ID across relabeling, reordering and o
   document.workflow.nodes['1'].instance_ports.inputs.reverse()
   const offline = editorDefinitions(document, { __backend: { id: 'signals' } })
   const { network } = openWorkflow(document, offline, true)
-  expect(network.workflow.edges['0'].target_input).toBe(1)
+  expect(network.workflow.edges['0'].target_handle).toBe('p3')
   expect(saveWorkflow(network, offline).workflow).toEqual(document.workflow)
   expect(() =>
     openWorkflow(document, {
@@ -254,7 +255,9 @@ it('carries finite output capacity through two group boundaries', async () => {
     const { network } = openWorkflow(document, registry, editor)
     const outer = network.workflow.nodes['0']
     if (!isSubGraphNodeDefinition(outer)) throw Error('Missing group')
-    expect(outer.arguments[outer.outputs[0]].max_connections).toBe(1)
+    expect(
+      Object.values(publishTemplate(outer).outputs)[0].max_connections
+    ).toBe(1)
     if (editor) {
       expect(saveWorkflow(network, registry).workflow.edges).toEqual(
         document.workflow.edges
@@ -325,9 +328,9 @@ it.each([null, 2])(
       const { network } = openWorkflow(document, registry, editor)
       const outer = network.workflow.nodes['0']
       if (!isSubGraphNodeDefinition(outer)) throw Error('Missing group')
-      expect(outer.arguments[outer.inputs[0]].max_connections).toBe(
-        limit === null ? null : 1
-      )
+      expect(
+        Object.values(publishTemplate(outer).inputs)[0].max_connections
+      ).toBe(limit === null ? null : 1)
       if (editor) {
         expect(saveWorkflow(network, registry).workflow.edges).toEqual(
           document.workflow.edges
