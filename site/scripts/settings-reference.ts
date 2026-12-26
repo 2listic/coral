@@ -30,7 +30,7 @@ function table(headers: string[], rows: string[][]) {
 const frontendRows = Object.entries(frontend.properties).map(
   ([field, spec]) => {
     const { description } = spec as { description?: string }
-    if (field === 'Shortcuts' && description)
+    if ((field === 'Shortcuts' || field === 'Dashboard') && description)
       return [`\`${field}\``, 'See below', description]
     const leaf = defaults[field]
     if (
@@ -73,6 +73,18 @@ const pages = [
       'Follow [desktop setup](/manual/platform/setup/) for the launch command and [configuration and profiles](/manual/platform/configuration/) for save destinations. See the [schema and example index](/manual/reference/formats/) for document structure.',
       '',
       ...table(['Setting', 'Default', 'Meaning'], frontendRows),
+      '## Dashboard',
+      '',
+      'These preferences affect the [dashboard player](/manual/platform/dashboards/) on this device. The editor and saved workflow keep their original layout.',
+      '',
+      ...table(
+        ['Setting', 'Default', 'Meaning'],
+        Object.entries(defaults.Dashboard!).map(([name, leaf]) => [
+          name,
+          leaf.default_value,
+          leaf.documentation,
+        ])
+      ),
       '## Shortcuts',
       '',
       'Mod is Command on macOS and Control on other systems. The desktop checks for conflicts with existing and reserved bindings.',

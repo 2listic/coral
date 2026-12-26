@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "operation": "import_workflow_source",
+  "configuration_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "source": "/bin/echo coral",
+  "language": "bash",
+  "options": {
+    "mode": "propose"
+  }
+}

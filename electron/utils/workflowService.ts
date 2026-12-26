@@ -1,3 +1,4 @@
+import { handleEditor } from './editorIpc.js'
 import {
   executionResponse,
   requireSettingsTarget,
@@ -6,15 +7,9 @@ import { backendTimeoutMs } from '../../protocol/workflowTimeouts.js'
 import { pythonExchange } from '../../protocol/workflowHttp.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { shell } from 'electron'
-import {
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  type OpenDialogOptions,
-} from 'electron/main'
+import { BrowserWindow, dialog, type OpenDialogOptions } from 'electron/main'
 import Ajv2020 from 'ajv/dist/2020.js'
 import {
   checkRegistryConfiguration,
@@ -38,7 +33,7 @@ import type {
   SettingsDraft,
   SettingsTarget,
 } from '../../src/lib/types/settingsFile.js'
-import { pickSettingsFile } from './settingsFiles.js'
+import { pickSettingsFile, readSettingsDocument } from './settingsFiles.js'
 import { downloadArtifact } from './downloadArtifact.js'
 import { localInputFile, stageLocalInput } from './dashboardInputFiles.js'
 import {
@@ -165,7 +160,7 @@ export function registerWorkflowService(
   }
   let switching = false
   let pendingMutations = 0
-  ipcMain.handle('workflow:enabled', () => Boolean(active))
+  handleEditor('workflow:enabled', () => Boolean(active))
 
   const ajv = new Ajv2020({ strictTypes: false })
   const configurationAjv = registryConfigurationValidator()
@@ -223,7 +218,7 @@ export function registerWorkflowService(
     return { parameters: document.configuration, target: document.backend }
   }
 
-  ipcMain.handle('workflow:import-configuration', async (event) => {
+  handleEditor('workflow:import-configuration', async (event) => {
     const session = active
     if (!session?.operations.includes('configure')) return null
     const selected = await pickSettingsFile(
@@ -242,35 +237,35 @@ export function registerWorkflowService(
     return workflowDirectory() || (file && dirname(file))
   }
 
-  ipcMain.handle('workflow:save-default', (_event, name: string) => {
+  handleEditor('workflow:save-default', (_event, name: string) => {
     if (typeof name !== 'string') throw new Error('Expected a workflow name')
     const directory = workflowPickerDirectory()
     return directory ? join(directory, basename(name)) : basename(name)
   })
 
-  ipcMain.handle('workflow:read-local', (_event, file: string) =>
+  handleEditor('workflow:read-local', (_event, file: string) =>
     readLocalWorkflow(file)
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:read-dashboard-csv',
     (_event, directory: string, path: string) =>
       readDashboardCsv(directory, path)
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:read-dashboard-video',
     (_event, directory: string, path: string) =>
       readDashboardVideo(directory, path)
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:save-local',
     (_event, target, content, expectedRevision) =>
       saveLocalWorkflow(target, content, expectedRevision)
   )
 
-  ipcMain.handle('workflow:open', async (event) => {
+  handleEditor('workflow:open', async (event) => {
     const session = active
     if (!session) throw new Error('No workflow backend is configured')
     const options: OpenDialogOptions = {
@@ -299,12 +294,12 @@ export function registerWorkflowService(
     return document as SavedWorkflow
   }
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:resolve-links',
     (_event, document: SavedWorkflow, origin?: LocalWorkflowTarget) =>
       resolveWorkflowLinks(document, origin, checkDocument)
   )
-  ipcMain.handle(
+  handleEditor(
     'workflow:insert-link',
     (
       _event,
@@ -314,7 +309,7 @@ export function registerWorkflowService(
       embed: boolean
     ) => createWorkflowLink(document, origin, source, embed, checkDocument)
   )
-  ipcMain.handle(
+  handleEditor(
     'workflow:save-link',
     (
       _event,
@@ -330,6 +325,14 @@ export function registerWorkflowService(
     const base = active
     const baseRevision = base?.revision
     const session = scoped ?? base
+    // A remote service describes paths on its own host. Only command and
+    // explicit local bridge sessions use the desktop filesystem.
+    if (
+      session &&
+      'http' in session.launch &&
+      session.launch.http.endpoint.startsWith('https:')
+    )
+      return
     const revision = session?.revision
     const generation = profileRevision
     const checkCurrent = () => {
@@ -364,7 +367,7 @@ export function registerWorkflowService(
     return target && { target, checkCurrent }
   }
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:input-file-status',
     async (_event, file: DashboardInputFile) => {
       const resolved = await inputTarget(file)
@@ -373,7 +376,7 @@ export function registerWorkflowService(
     }
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:choose-input-file',
     async (event, file: DashboardInputFile) => {
       const resolved = await inputTarget(file)
@@ -399,7 +402,7 @@ export function registerWorkflowService(
     }
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:open-input-file',
     async (_event, file: DashboardInputFile) => {
       const resolved = await inputTarget(file)
@@ -526,7 +529,7 @@ export function registerWorkflowService(
     return reply.result
   }
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:relative-file',
     (_event, target: LocalWorkflowTarget, file: string) => {
       const path = relative(target.directory, file)
@@ -542,9 +545,9 @@ export function registerWorkflowService(
 
   const backendProfileFile = () =>
     active && effectiveLaunch(active).configuration
-  ipcMain.handle('workflow:backend-profile-file', backendProfileFile)
+  handleEditor('workflow:backend-profile-file', backendProfileFile)
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:inspect-profile',
     async (
       event,
@@ -587,7 +590,7 @@ export function registerWorkflowService(
         if (!relativeWorkflowPath(association.path))
           throw new Error('Invalid backend profile path.')
         file = resolve(origin.directory, association.path)
-        document = JSON.parse(await readFile(file, 'utf8'))
+        document = await readSettingsDocument(file)
       } else {
         document = association
       }
@@ -598,7 +601,7 @@ export function registerWorkflowService(
     }
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:activate-profile',
     async (_event, document: unknown, blocked: boolean) => {
       if (switching || pendingMutations)
@@ -645,7 +648,7 @@ export function registerWorkflowService(
     }
   )
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:download-artifact',
     async (event, document: unknown) => {
       if (!requestSchema(document)) throw new Error('Invalid artifact request')
@@ -763,7 +766,7 @@ export function registerWorkflowService(
     setTimeout(() => void tick(), 250).unref()
   }
 
-  ipcMain.handle(
+  handleEditor(
     'workflow:exchange',
     async (
       event,

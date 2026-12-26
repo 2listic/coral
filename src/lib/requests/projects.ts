@@ -48,7 +48,7 @@ const updateProject = async (
 const getProjects = async () => {
   const baseUrl = frontendSettingsState.projectServerUrl
   return canvasActivityState.track('Loading projects', () =>
-    apiRequest(`${baseUrl}/api/projects/`, 'GET')
+    apiRequest(`${baseUrl}/api/projects`, 'GET')
   )
 }
 

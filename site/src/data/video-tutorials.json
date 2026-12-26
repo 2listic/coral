@@ -140,6 +140,46 @@
     "firstSteps": false
   },
   {
+    "id": "dashboard-style",
+    "area": "Runs and results",
+    "section": "Dashboards",
+    "title": "Present Sample analysis",
+    "description": "Switch from Scientific to Presentation and compare the same results.",
+    "spec": "tutorial-dashboard-player",
+    "test": "choose a dashboard style for Sample analysis",
+    "firstSteps": false
+  },
+  {
+    "id": "dashboard-numbers",
+    "area": "Runs and results",
+    "section": "Dashboards",
+    "title": "Read curves and numeric results",
+    "description": "Select High contrast and Engineering for the Sample analysis run.",
+    "spec": "tutorial-dashboard-player",
+    "test": "change Sample analysis numbers and curves",
+    "firstSteps": false
+  },
+  {
+    "id": "dashboard-focus",
+    "area": "Runs and results",
+    "section": "Dashboards",
+    "title": "Inspect a single panel",
+    "description": "Maximize a plot, restore it with Escape, then use Compact with larger text and expanded run details.",
+    "spec": "tutorial-dashboard-player",
+    "test": "inspect Sample analysis at different sizes",
+    "firstSteps": false
+  },
+  {
+    "id": "dashboard-layout",
+    "area": "Runs and results",
+    "section": "Dashboards",
+    "title": "Follow the reading order",
+    "description": "Choose Single column and scroll the Sample analysis results.",
+    "spec": "tutorial-dashboard-player",
+    "test": "adapt Sample analysis to a narrow window",
+    "firstSteps": false
+  },
+  {
     "id": "compare-thermal-scans",
     "area": "Runs and results",
     "section": "Dashboards",

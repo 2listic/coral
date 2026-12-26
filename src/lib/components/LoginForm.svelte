@@ -16,14 +16,14 @@
       const data = { username, password }
       try {
         await canvasActivityState.track('Logging in', () => login(data))
-      } catch (error) {
-        console.error('Login failed:', error)
-        password = ''
+      } catch {
         toastState.add({
-          message: 'Login was not succesfull. Please try again',
+          message: 'Login failed. Please try again.',
           type: 'error',
         })
         return
+      } finally {
+        password = ''
       }
       getModal(modalId)?.close()
       toastState.add({ message: 'Logged in' })

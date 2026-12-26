@@ -1,87 +1,42 @@
-/**
- * using property accessors as show here:
- * https://joyofcode.xyz/how-to-share-state-in-svelte-5#using-property-accessors-to-read-and-write-to-reactive-values
- *  */
+import { frontendSettingsState } from './frontendSettings.svelte'
 
-let token = $state<string | null>(null)
-let username = $state<string | null>(null)
+type ProjectSession = { server: string; token: string; username: string }
+let session = $state.raw<ProjectSession>()
+let revision = 0
 
-/**
- * Persists an auth value to electron-store.
- * @param key - The storage key to write.
- * @param value - The value to store, or null to clear.
- * @returns A promise that resolves when the write completes.
- */
-const persistAuthValue = async (
-  key: string,
-  value: string | null
-): Promise<void> => {
-  if (window.electron?.store) {
-    await window.electron.store.set(key, value)
-  } else {
-    console.warn(`Electron store not available while persisting '${key}'`)
-  }
+async function loadAuth() {
+  const store = globalThis.window?.electron?.store
+  if (!store) return
+  const start = revision
+  const saved = await store.get('project_session')
+  // An older read must never undo a login or logout.
+  if (start === revision) session = saved
 }
+void loadAuth()
 
-/**
- * Removes an auth value from electron-store.
- * @param key - The storage key to remove.
- * @returns A promise that resolves when the removal completes.
- */
-const removeAuthValue = async (key: string): Promise<void> => {
-  if (window.electron?.store) {
-    await window.electron.store.remove(key)
-  } else {
-    console.warn(`Electron store not available while removing '${key}'`)
-  }
+// Do not send an earlier session to a newly selected server, even if a
+// renderer update arrives before the corresponding sign-out completes.
+function activeSession() {
+  return session?.server === frontendSettingsState.projectServerUrl
+    ? session
+    : undefined
 }
-
-// Load initial values from electron-store
-const loadAuth = async (): Promise<void> => {
-  if (window.electron?.store) {
-    token = await window.electron.store.get('access_token')
-    username = await window.electron.store.get('username')
-  } else {
-    console.warn('Electron store not available (e.g., dev:vite mode)')
-  }
-}
-loadAuth()
 
 export const auth = {
-  get token(): string | null {
-    // auth.token will return the current value of token
-    // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/get
-    return token
+  get token() {
+    return activeSession()?.token ?? null
   },
-  get username(): string | null {
-    return username
+  get username() {
+    return activeSession()?.username ?? null
   },
-  /**
-   * Sets the JWT token and persists it to electron-store.
-   * @param newToken - The token string to store.
-   * @returns A promise that resolves when the write completes.
-   */
-  async setToken(newToken: string): Promise<void> {
-    token = newToken
-    await persistAuthValue('access_token', newToken)
+  async signIn(login: ProjectSession) {
+    const start = ++revision
+    await globalThis.window?.electron?.store?.set('project_session', login)
+    if (start === revision) session = login
   },
-  /**
-   * Sets the username and persists it to electron-store.
-   * @param newUsername - The username string to store.
-   * @returns A promise that resolves when the write completes.
-   */
-  async setUsername(newUsername: string): Promise<void> {
-    username = newUsername
-    await persistAuthValue('username', newUsername)
-  },
-  /**
-   * Clears the token and username from state and electron-store.
-   * @returns A promise that resolves when both values are removed.
-   */
-  async clearToken(): Promise<void> {
-    token = null
-    username = null
-    await removeAuthValue('access_token')
-    await removeAuthValue('username')
+  async clearToken() {
+    ++revision
+    session = undefined
+    await globalThis.window?.electron?.store?.remove('project_session')
   },
 }

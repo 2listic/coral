@@ -50,7 +50,7 @@ export function frontendDefaults({
     ),
     'VTK visualizer URL': leaf(
       visualizerUrl ?? '',
-      'HTTP(S) endpoint for the VTK visualizer.'
+      'Use the final VTK visualizer URL. If HTTP redirects to HTTPS, enter the HTTPS URL directly. The viewer blocks changes of scheme, host or port.'
     ),
     'Project server URL': leaf(
       projectServerUrl ?? '',

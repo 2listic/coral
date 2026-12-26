@@ -2,6 +2,7 @@ import {
   desktopTimeoutMs,
   socketTimeoutMs,
 } from '../../protocol/workflowTimeouts.js'
+import { isEditorFrame } from './editorIpc.js'
 import { ipcMain } from 'electron/main'
 import type { BrowserWindow } from 'electron/main'
 import { randomUUID } from 'node:crypto'
@@ -56,7 +57,8 @@ export function createWorkflowDesktop(
   >()
   ipcMain.on(channel + ':reply', (event, id: string, value: unknown) => {
     const call = pending.get(id)
-    if (call?.sender === event.sender.id) call.reply(value)
+    if (call?.sender === event.sender.id && isEditorFrame(event))
+      call.reply(value)
   })
   return async (command: {
     action?: string

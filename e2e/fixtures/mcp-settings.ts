@@ -54,6 +54,8 @@ export async function mcpSetup(info: TestInfo) {
         ...process.env,
         E2E_TEST: '1',
         ELECTRON_USERDATA: userData,
+        PI_CODING_AGENT_DIR: info.outputPath('pi-profile'),
+        OPENAI_API_KEY: '',
         XDG_CONFIG_HOME: info.outputPath('config'),
         XDG_STATE_HOME: info.outputPath('state'),
         CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, backend]),

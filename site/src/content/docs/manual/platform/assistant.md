@@ -23,6 +23,25 @@ controls the external client connection. Open chat in the Nodes panel.
 To provide it in a dashboard, add **AI Assistant** in the dashboard editor
 and save. That widget shares the desktop chat session.
 
+## Manage the chat while editing
+
+In the Nodes panel, **Minimize assistant** leaves the header visible. You can
+still press **Stop** while Pi is working. If an error or a proposal arrives,
+choose **Restore assistant** to read it. **Expand assistant** gives the chat
+the whole panel. Restoring the panel brings back your node filter and keeps
+your unsent message. Dashboard widgets keep their assigned size.
+
+While Pi replies, Coral shows plain text. Completed replies support lists,
+tables, quotations and code. HTML and images stay as text. For a web link,
+check the address in parentheses next to the label. It shows the destination
+origin, including the port when needed. The desktop opens the link in your
+default browser. Links that include credentials or use another protocol stay
+as text.
+
+In **Frontend Settings**, select **MCP connection** or **AI Assistant** to
+collapse or expand its card. If the heading shows **Error**, expand the card
+to read the message.
+
 ## Try a proposal and inspect the effect
 
 1. Open a small mock workflow and ask the assistant to add a node already in

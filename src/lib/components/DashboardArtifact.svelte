@@ -14,6 +14,7 @@
 
   let {
     source,
+    player = false,
     localVideo,
     localCsv,
     onopenvideo,
@@ -26,6 +27,7 @@
     onopen,
     plot,
   }: {
+    player?: boolean
     source?: ArtifactSource
     localVideo?: { directory: string; path: string }
     localCsv?: { directory: string; path: string }
@@ -135,11 +137,15 @@
   })
 
   $effect(() => {
+    // A result button can leave the viewport while the writer is running.
+    // Wait for the final file list before offering its revision again.
+    const finalButton = mode === 'open' && !active
+    if (finalButton) artifact = undefined
     if (
       !source ||
       localVideo ||
       localCsv ||
-      !visible ||
+      (!finalButton && !visible) ||
       !pageVisible ||
       !runId ||
       !canList ||
@@ -394,6 +400,7 @@
   {:else if mode === 'csv' && plot}
     {#if series}
       <DashboardCsvPlot
+        {player}
         series={series.curves}
         revision={series.revision}
         xColumn={plot.xColumn}

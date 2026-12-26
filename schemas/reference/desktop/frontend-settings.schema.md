@@ -716,7 +716,451 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts"></a>11. [Optional] Property Frontend settings > Shortcuts</strong>  
+<strong> <a id="Dashboard"></a>11. [Optional] Property Frontend settings > Dashboard</strong>  
+
+</summary>
+<blockquote>
+
+|                           |             |
+| ------------------------- | ----------- |
+| **Type**                  | `object`    |
+| **Required**              | No          |
+| **Additional properties** | Not allowed |
+
+**Description:** Personal display preferences for the dashboard player.
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Dashboard_style"></a>11.1. [Required] Property Frontend settings > Dashboard > Dashboard style</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | Yes              |
+| **Additional properties** | Any type allowed |
+
+**Description:** Choose typography and spacing in the dashboard player.
+
+<blockquote>
+
+| All of(Requirement)                           |
+| --------------------------------------------- |
+| [leaf](#Dashboard_Dashboard_style_allOf_i0)   |
+| [item 1](#Dashboard_Dashboard_style_allOf_i1) |
+
+<blockquote>
+
+#### <a id="Dashboard_Dashboard_style_allOf_i0"></a>11.1.1. Property `Frontend settings > Dashboard > Dashboard style > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+#### <a id="Dashboard_Dashboard_style_allOf_i1"></a>11.1.2. Property `Frontend settings > Dashboard > Dashboard style > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Dashboard_style_allOf_i1_value"></a>11.1.2.1. [Optional] Property Frontend settings > Dashboard > Dashboard style > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "Scientific"
+* "Presentation"
+* "Compact"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Font_scale"></a>11.2. [Required] Property Frontend settings > Dashboard > Font scale</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | Yes              |
+| **Additional properties** | Any type allowed |
+
+**Description:** Scale dashboard text from 80 to 150 percent.
+
+<blockquote>
+
+| All of(Requirement)                      |
+| ---------------------------------------- |
+| [leaf](#Dashboard_Font_scale_allOf_i0)   |
+| [item 1](#Dashboard_Font_scale_allOf_i1) |
+
+<blockquote>
+
+#### <a id="Dashboard_Font_scale_allOf_i0"></a>11.2.1. Property `Frontend settings > Dashboard > Font scale > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+#### <a id="Dashboard_Font_scale_allOf_i1"></a>11.2.2. Property `Frontend settings > Dashboard > Font scale > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Font_scale_allOf_i1_value"></a>11.2.2.1. [Optional] Property Frontend settings > Dashboard > Font scale > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+| Restrictions                      |                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Must match regular expression** | ```^(?:[89][0-9]\|1[0-4][0-9]\|150)$``` [Test](https://regex101.com/?regex=%5E%28%3F%3A%5B89%5D%5B0-9%5D%7C1%5B0-4%5D%5B0-9%5D%7C150%29%24) |
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Layout_adaptation"></a>11.3. [Required] Property Frontend settings > Dashboard > Layout adaptation</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | Yes              |
+| **Additional properties** | Any type allowed |
+
+**Description:** Switch to reading order when panels get narrow, keep the grid with scrolling, or always use one column.
+
+<blockquote>
+
+| All of(Requirement)                             |
+| ----------------------------------------------- |
+| [leaf](#Dashboard_Layout_adaptation_allOf_i0)   |
+| [item 1](#Dashboard_Layout_adaptation_allOf_i1) |
+
+<blockquote>
+
+#### <a id="Dashboard_Layout_adaptation_allOf_i0"></a>11.3.1. Property `Frontend settings > Dashboard > Layout adaptation > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+#### <a id="Dashboard_Layout_adaptation_allOf_i1"></a>11.3.2. Property `Frontend settings > Dashboard > Layout adaptation > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Layout_adaptation_allOf_i1_value"></a>11.3.2.1. [Optional] Property Frontend settings > Dashboard > Layout adaptation > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "Automatic"
+* "Preserve grid"
+* "Single column"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Run_details"></a>11.4. [Required] Property Frontend settings > Dashboard > Run details</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | Yes              |
+| **Additional properties** | Any type allowed |
+
+**Description:** Show the run identifier in an initially collapsed or expanded section. Errors stay visible.
+
+<blockquote>
+
+| All of(Requirement)                       |
+| ----------------------------------------- |
+| [leaf](#Dashboard_Run_details_allOf_i0)   |
+| [item 1](#Dashboard_Run_details_allOf_i1) |
+
+<blockquote>
+
+#### <a id="Dashboard_Run_details_allOf_i0"></a>11.4.1. Property `Frontend settings > Dashboard > Run details > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+#### <a id="Dashboard_Run_details_allOf_i1"></a>11.4.2. Property `Frontend settings > Dashboard > Run details > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Run_details_allOf_i1_value"></a>11.4.2.1. [Optional] Property Frontend settings > Dashboard > Run details > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "Collapsed"
+* "Expanded"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Plot_color_palette"></a>11.5. [Required] Property Frontend settings > Dashboard > Plot color palette</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | Yes              |
+| **Additional properties** | Any type allowed |
+
+**Description:** Choose CSV curve colors. Line patterns also distinguish the series.
+
+<blockquote>
+
+| All of(Requirement)                              |
+| ------------------------------------------------ |
+| [leaf](#Dashboard_Plot_color_palette_allOf_i0)   |
+| [item 1](#Dashboard_Plot_color_palette_allOf_i1) |
+
+<blockquote>
+
+#### <a id="Dashboard_Plot_color_palette_allOf_i0"></a>11.5.1. Property `Frontend settings > Dashboard > Plot color palette > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+#### <a id="Dashboard_Plot_color_palette_allOf_i1"></a>11.5.2. Property `Frontend settings > Dashboard > Plot color palette > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Plot_color_palette_allOf_i1_value"></a>11.5.2.1. [Optional] Property Frontend settings > Dashboard > Plot color palette > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "Automatic"
+* "Colorblind friendly"
+* "High contrast"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Number_format"></a>11.6. [Required] Property Frontend settings > Dashboard > Number format</strong>  
+
+</summary>
+<blockquote>
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `combining`      |
+| **Required**              | Yes              |
+| **Additional properties** | Any type allowed |
+
+**Description:** Display numeric results and plot ticks. Automatic keeps the original result text.
+
+<blockquote>
+
+| All of(Requirement)                         |
+| ------------------------------------------- |
+| [leaf](#Dashboard_Number_format_allOf_i0)   |
+| [item 1](#Dashboard_Number_format_allOf_i1) |
+
+<blockquote>
+
+#### <a id="Dashboard_Number_format_allOf_i0"></a>11.6.1. Property `Frontend settings > Dashboard > Number format > allOf > leaf`
+
+|                           |                                     |
+| ------------------------- | ----------------------------------- |
+| **Type**                  | `combining`                         |
+| **Required**              | No                                  |
+| **Additional properties** | Not allowed                         |
+| **Same definition as**    | [Backend command](#Backend_command) |
+
+</blockquote>
+<blockquote>
+
+#### <a id="Dashboard_Number_format_allOf_i1"></a>11.6.2. Property `Frontend settings > Dashboard > Number format > allOf > item 1`
+
+|                           |                  |
+| ------------------------- | ---------------- |
+| **Type**                  | `object`         |
+| **Required**              | No               |
+| **Additional properties** | Any type allowed |
+
+<details>
+<summary>
+<strong> <a id="Dashboard_Number_format_allOf_i1_value"></a>11.6.2.1. [Optional] Property Frontend settings > Dashboard > Number format > allOf > item 1 > value</strong>  
+
+</summary>
+<blockquote>
+
+|              |                    |
+| ------------ | ------------------ |
+| **Type**     | `enum (of string)` |
+| **Required** | No                 |
+
+Must be one of:
+* "Automatic"
+* "Decimal"
+* "Scientific"
+* "Engineering"
+
+</blockquote>
+</details>
+
+</blockquote>
+
+</blockquote>
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
+
+<details>
+<summary>
+<strong> <a id="Shortcuts"></a>12. [Optional] Property Frontend settings > Shortcuts</strong>  
 
 </summary>
 <blockquote>
@@ -731,7 +1175,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Undo"></a>11.1. [Optional] Property Frontend settings > Shortcuts > Undo</strong>  
+<strong> <a id="Shortcuts_Undo"></a>12.1. [Optional] Property Frontend settings > Shortcuts > Undo</strong>  
 
 </summary>
 <blockquote>
@@ -752,7 +1196,7 @@ Must be one of:
 
 <blockquote>
 
-#### <a id="Shortcuts_Undo_allOf_i0"></a>11.1.1. Property `Frontend settings > Shortcuts > Undo > allOf > leaf`
+#### <a id="Shortcuts_Undo_allOf_i0"></a>12.1.1. Property `Frontend settings > Shortcuts > Undo > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -764,7 +1208,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-#### <a id="Shortcuts_Undo_allOf_i1"></a>11.1.2. Property `Frontend settings > Shortcuts > Undo > allOf > item 1`
+#### <a id="Shortcuts_Undo_allOf_i1"></a>12.1.2. Property `Frontend settings > Shortcuts > Undo > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -774,7 +1218,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Undo_allOf_i1_value"></a>11.1.2.1. [Optional] Property Frontend settings > Shortcuts > Undo > allOf > item 1 > value</strong>  
+<strong> <a id="Shortcuts_Undo_allOf_i1_value"></a>12.1.2.1. [Optional] Property Frontend settings > Shortcuts > Undo > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -801,7 +1245,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Redo"></a>11.2. [Optional] Property Frontend settings > Shortcuts > Redo</strong>  
+<strong> <a id="Shortcuts_Redo"></a>12.2. [Optional] Property Frontend settings > Shortcuts > Redo</strong>  
 
 </summary>
 <blockquote>
@@ -818,7 +1262,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Delete"></a>11.3. [Optional] Property Frontend settings > Shortcuts > Delete</strong>  
+<strong> <a id="Shortcuts_Delete"></a>12.3. [Optional] Property Frontend settings > Shortcuts > Delete</strong>  
 
 </summary>
 <blockquote>
@@ -838,7 +1282,7 @@ Must be one of:
 
 <blockquote>
 
-#### <a id="Shortcuts_Delete_allOf_i0"></a>11.3.1. Property `Frontend settings > Shortcuts > Delete > allOf > leaf`
+#### <a id="Shortcuts_Delete_allOf_i0"></a>12.3.1. Property `Frontend settings > Shortcuts > Delete > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -850,7 +1294,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-#### <a id="Shortcuts_Delete_allOf_i1"></a>11.3.2. Property `Frontend settings > Shortcuts > Delete > allOf > item 1`
+#### <a id="Shortcuts_Delete_allOf_i1"></a>12.3.2. Property `Frontend settings > Shortcuts > Delete > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -860,7 +1304,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Delete_allOf_i1_value"></a>11.3.2.1. [Optional] Property Frontend settings > Shortcuts > Delete > allOf > item 1 > value</strong>  
+<strong> <a id="Shortcuts_Delete_allOf_i1_value"></a>12.3.2.1. [Optional] Property Frontend settings > Shortcuts > Delete > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -886,7 +1330,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Multi-select"></a>11.4. [Optional] Property Frontend settings > Shortcuts > Multi-select</strong>  
+<strong> <a id="Shortcuts_Multi-select"></a>12.4. [Optional] Property Frontend settings > Shortcuts > Multi-select</strong>  
 
 </summary>
 <blockquote>
@@ -907,7 +1351,7 @@ Must be one of:
 
 <blockquote>
 
-#### <a id="Shortcuts_Multi-select_allOf_i0"></a>11.4.1. Property `Frontend settings > Shortcuts > Multi-select > allOf > leaf`
+#### <a id="Shortcuts_Multi-select_allOf_i0"></a>12.4.1. Property `Frontend settings > Shortcuts > Multi-select > allOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -919,7 +1363,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-#### <a id="Shortcuts_Multi-select_allOf_i1"></a>11.4.2. Property `Frontend settings > Shortcuts > Multi-select > allOf > item 1`
+#### <a id="Shortcuts_Multi-select_allOf_i1"></a>12.4.2. Property `Frontend settings > Shortcuts > Multi-select > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -929,7 +1373,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Multi-select_allOf_i1_value"></a>11.4.2.1. [Optional] Property Frontend settings > Shortcuts > Multi-select > allOf > item 1 > value</strong>  
+<strong> <a id="Shortcuts_Multi-select_allOf_i1_value"></a>12.4.2.1. [Optional] Property Frontend settings > Shortcuts > Multi-select > allOf > item 1 > value</strong>  
 
 </summary>
 <blockquote>
@@ -956,7 +1400,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Shortcuts_Selection_box"></a>11.5. [Optional] Property Frontend settings > Shortcuts > Selection box</strong>  
+<strong> <a id="Shortcuts_Selection_box"></a>12.5. [Optional] Property Frontend settings > Shortcuts > Selection box</strong>  
 
 </summary>
 <blockquote>
@@ -976,7 +1420,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="VTK_visualizer_URL"></a>12. [Required] Property Frontend settings > VTK visualizer URL</strong>  
+<strong> <a id="VTK_visualizer_URL"></a>13. [Required] Property Frontend settings > VTK visualizer URL</strong>  
 
 </summary>
 <blockquote>
@@ -995,7 +1439,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Project_server_URL"></a>13. [Required] Property Frontend settings > Project server URL</strong>  
+<strong> <a id="Project_server_URL"></a>14. [Required] Property Frontend settings > Project server URL</strong>  
 
 </summary>
 <blockquote>
@@ -1014,7 +1458,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="Pi_profile_directory"></a>14. [Optional] Property Frontend settings > Pi profile directory</strong>  
+<strong> <a id="Pi_profile_directory"></a>15. [Optional] Property Frontend settings > Pi profile directory</strong>  
 
 </summary>
 <blockquote>
@@ -1033,7 +1477,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties"></a>15. Property Frontend settings > additionalProperties</strong>  
+<strong> <a id="additionalProperties"></a>16. Property Frontend settings > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -1053,7 +1497,7 @@ Must be one of:
 
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i0"></a>15.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
+### <a id="additionalProperties_anyOf_i0"></a>16.1. Property `Frontend settings > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -1065,7 +1509,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-### <a id="additionalProperties_anyOf_i1"></a>15.2. Property `Frontend settings > additionalProperties > anyOf > tree`
+### <a id="additionalProperties_anyOf_i1"></a>16.2. Property `Frontend settings > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -1076,7 +1520,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1___extra"></a>15.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
+<strong> <a id="additionalProperties_anyOf_i1___extra"></a>16.2.1. [Optional] Property Frontend settings > additionalProperties > anyOf > item 1 > __extra</strong>  
 
 </summary>
 <blockquote>
@@ -1094,7 +1538,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>15.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
+<strong> <a id="additionalProperties_anyOf_i1_additionalProperties"></a>16.2.2. Property Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -1114,7 +1558,7 @@ Must be one of:
 
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>15.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i0"></a>16.2.2.1. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > leaf`
 
 |                           |                                     |
 | ------------------------- | ----------------------------------- |
@@ -1126,7 +1570,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>15.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
+##### <a id="additionalProperties_anyOf_i1_additionalProperties_anyOf_i1"></a>16.2.2.2. Property `Frontend settings > additionalProperties > anyOf > item 1 > additionalProperties > anyOf > tree`
 
 |                           |                                                                                                            |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------- |

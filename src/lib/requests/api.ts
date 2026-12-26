@@ -1,4 +1,5 @@
 import { auth } from '../stores/auth.svelte'
+import { frontendSettingsState } from '../stores/frontendSettings.svelte'
 
 // Custom error class to carry API error details
 export class ApiError extends Error {
@@ -29,12 +30,16 @@ export async function apiRequest(
   }
 
   if (token) {
+    const server = frontendSettingsState.projectServerUrl
+    if (!server || !url.startsWith(`${server}/api/`))
+      throw new Error('Invalid project request destination.')
     headers['Authorization'] = `Bearer ${token}`
   }
 
   const response = await fetch(url, {
     method: method,
     ...options,
+    redirect: 'error',
     headers,
     body: body ? JSON.stringify(body) : null,
   })

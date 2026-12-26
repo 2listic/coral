@@ -145,11 +145,10 @@ contextBridge.exposeInMainWorld('electron', {
       return () => ipcRenderer.removeListener('workflow:status', handler)
     },
   },
-  send: (channel: string, data?: unknown) => ipcRenderer.send(channel, data),
-  on: (channel: string, func: (...args: unknown[]) => void) =>
-    ipcRenderer.on(channel, (_event, ...args) => func(...args)),
-  invoke: (channel: string, data?: unknown) =>
-    ipcRenderer.invoke(channel, data),
+  pickSavePath: (options: { defaultPath: string; title?: string }) =>
+    ipcRenderer.invoke('pick-save-path', options),
+  openWebLink: (url: string) => ipcRenderer.invoke('open-web-link', url),
+  openViewer: (url: string) => ipcRenderer.invoke('open-external-url', url),
   // Original example from the official docs at https://www.electronjs.org/docs/latest/breaking-changes#removed-filepath
   getFilePath(file: File): string {
     // It's best not to expose the full file path to the web content if possible.

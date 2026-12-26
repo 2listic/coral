@@ -105,7 +105,7 @@ export async function thermalDashboard(info: TestInfo, python = 'python3') {
       await start.click()
       if (last) await expect(status.locator('code')).not.toHaveText(last)
       await expect(status).toContainText('succeeded', { timeout: 30000 })
-      last = await status.locator('code').innerText()
+      last = (await status.locator('code').textContent())!
       await expect(
         dashboard.getByRole('img', { name: 'profile.csv', exact: true })
       ).toBeVisible()

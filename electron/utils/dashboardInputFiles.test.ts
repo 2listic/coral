@@ -3,6 +3,8 @@ import {
   mkdir,
   readFile,
   realpath,
+  rename,
+  symlink,
   rm,
   writeFile,
 } from 'node:fs/promises'
@@ -58,6 +60,82 @@ it('stages a missing file in the selected backend directory and preserves the or
     })
     expect(await readFile(staged!.existing!, 'utf8')).toBe('{"result":42}')
     expect(await readFile(available!.existing!, 'utf8')).toBe('{"result":17}')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+it('keeps remote targets and ambiguous mixed targets out of the local picker', async () => {
+  const leaf = (value: string) => ({
+    value,
+    default_value: value,
+    documentation: '',
+    pattern_description: '[Anything]',
+  })
+  const configuration = {
+    Hosts: {
+      desktop: { workdir: leaf(tmpdir()) },
+      cluster: {
+        workdir: leaf(tmpdir()),
+        address: leaf('cluster.example.org'),
+      },
+    },
+    Executables: {
+      echo: { target: leaf('desktop') },
+      solve: { target: leaf('cluster') },
+    },
+  }
+  const input = {
+    label: 'Mesh',
+    type: 'orchestrator::LocalFile',
+    path: 'input.vtu',
+    location: 'workdir',
+    target: 'solve',
+  }
+  await expect(localInputFile(configuration, input)).resolves.toBeUndefined()
+  await expect(
+    localInputFile(configuration, {
+      ...input,
+      type: 'orchestrator::RemoteFile',
+    })
+  ).resolves.toBeUndefined()
+  await expect(
+    localInputFile(configuration, {
+      ...input,
+      type: 'orchestrator::GenericFile',
+      target: 'auto',
+    })
+  ).resolves.toBeUndefined()
+  const local = await localInputFile(configuration, {
+    ...input,
+    target: 'echo',
+  })
+  expect(local?.root).toBe(await realpath(tmpdir()))
+})
+
+it('requires a new selection if the input directory was redirected with the picker open', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dashboard-input-test-'))
+  try {
+    const selected = join(directory, 'input.csv')
+    const root = join(await realpath(directory), 'workdir')
+    const previous = join(directory, 'previous')
+    await writeFile(selected, 'value')
+    await mkdir(root)
+    const target = {
+      root,
+      candidate: join(root, 'data.csv'),
+      existing: undefined,
+      prefix: '',
+      create: false,
+    }
+    await rename(root, previous)
+    await symlink(previous, root, 'junction')
+    await expect(stageLocalInput(target, selected)).rejects.toThrow(
+      'input directory changed'
+    )
+    await expect(readFile(join(previous, 'data.csv'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    })
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

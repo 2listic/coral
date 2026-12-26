@@ -8,17 +8,7 @@ const { leaf } = require('./definitions.cjs')
 
 test('each schema rejects a broken instance and every shipped example is classified', () => {
   const folder = join(__dirname, '../../schemas/examples')
-  const examples = {
-    'dashboard-v1': 'dashboard-v1',
-    'describe-reply': 'execution-service',
-    'network-executables': 'network',
-    'network-execution': 'network-execution',
-    'portable-workflow': 'workflow-v1',
-    'registry-coral-network': 'native-registry',
-    'registry-executables': 'registry',
-    registry: 'registry',
-    'workflow-v1': 'workflow-v1',
-  }
+  const examples = require('../conformance/example-schemas.cjs')
   assert.deepEqual(
     readdirSync(folder)
       .filter((n) => n.endsWith('.json'))

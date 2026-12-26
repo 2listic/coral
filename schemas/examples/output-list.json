@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "operation": "outputs",
+  "result": {
+    "run_id": "run-22222222222222222222222222222222",
+    "outputs": {
+      "stage-1": [
+        {
+          "name": "flow.vtu",
+          "media_type": "application/vnd.vtk",
+          "artifact_revision": "v1"
+        }
+      ]
+    },
+    "node_paths": {
+      "stage-1": ["fine", "generate"]
+    }
+  }
+}

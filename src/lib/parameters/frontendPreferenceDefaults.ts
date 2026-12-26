@@ -26,9 +26,45 @@ const notificationDurationDefaults = {
   ),
 }
 
+export function dashboardDefaults() {
+  return {
+    'Dashboard style': frontendPreference(
+      'Scientific',
+      'Choose typography and spacing in the dashboard player.',
+      '[Selection Scientific|Presentation|Compact ]'
+    ),
+    'Font scale': frontendPreference(
+      '100',
+      'Scale dashboard text from 80 to 150 percent.',
+      '[Integer range 80...150 (inclusive)]'
+    ),
+    'Layout adaptation': frontendPreference(
+      'Automatic',
+      'Switch to reading order when panels get narrow, keep the grid with scrolling, or always use one column.',
+      '[Selection Automatic|Preserve grid|Single column ]'
+    ),
+    'Run details': frontendPreference(
+      'Collapsed',
+      'Show the run identifier in an initially collapsed or expanded section. Errors stay visible.',
+      '[Selection Collapsed|Expanded ]'
+    ),
+    'Plot color palette': frontendPreference(
+      'Automatic',
+      'Choose CSV curve colors. Line patterns also distinguish the series.',
+      '[Selection Automatic|Colorblind friendly|High contrast ]'
+    ),
+    'Number format': frontendPreference(
+      'Automatic',
+      'Display numeric results and plot ticks. Automatic keeps the original result text.',
+      '[Selection Automatic|Decimal|Scientific|Engineering ]'
+    ),
+  }
+}
+
 export function sharedFrontendDefaults(theme: FrontendTheme = 'auto') {
   return {
     ...notificationDurationDefaults,
+    Dashboard: dashboardDefaults(),
     'Preview refresh interval': frontendPreference(
       '1000',
       'Milliseconds between checks for a new revision of a visible dashboard preview.',
@@ -67,9 +103,10 @@ export function migrateNotificationDurations(document: unknown) {
     if (Object.hasOwn(updated, name)) continue
 
     const seconds = (previous as Partial<ParameterLeaf> | null)?.value
-    const value = typeof seconds === 'string' && seconds !== ''
-      ? String(Number(seconds) * 1000)
-      : seconds
+    const value =
+      typeof seconds === 'string' && seconds !== ''
+        ? String(Number(seconds) * 1000)
+        : seconds
     updated[name] = { ...notificationDurationDefaults[name], value }
   }
   return updated

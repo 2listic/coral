@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "operation": "configure",
+  "result": {
+    "valid": false,
+    "problems": [
+      {
+        "path": ["Mesh", "Initial refinement"],
+        "message": "Enter a nonnegative integer."
+      }
+    ]
+  }
+}

@@ -35,6 +35,7 @@
   const availableNodes = $derived(getAvailableNodes())
   const storedNetworkNodes = $derived(getStoredNetworkNodes())
 
+  let panelSize = $state<'normal' | 'minimized' | 'maximized'>('normal')
   let searchQuery = $state('')
   const filteredAvailableNodes = $derived(
     availableNodes?.filter((node) => {
@@ -89,11 +90,16 @@
   }
 </script>
 
-<EditorPalette testid="sidebar" showLabels={showNodeNames}>
+<EditorPalette
+  testid="sidebar"
+  showLabels={showNodeNames}
+  showTiles={!showAssistant || !showNodeNames || panelSize !== 'maximized'}
+>
   {#snippet footer()}
     {#if showAssistant}
       <WorkflowAssistant
         expanded={showNodeNames}
+        bind:panelSize
         togglePalette={sideBarState.toggle}
       />
     {/if}

@@ -463,17 +463,7 @@ test('dashboard accepts named video previews and rejects unknown media kinds', (
   assert.equal(check({ ...video, kind: 'audio' }), false)
 })
 
-const shipped = {
-  'dashboard-v1': 'dashboard-v1',
-  'describe-reply': 'execution-service',
-  'network-executables': 'network',
-  'network-execution': 'network-execution',
-  'portable-workflow': 'workflow-v1',
-  'registry-coral-network': 'native-registry',
-  'registry-executables': 'registry',
-  registry: 'registry',
-  'workflow-v1': 'workflow-v1',
-}
+const shipped = require('./example-schemas.cjs')
 
 test('every shipped example has an assigned schema', () => {
   assert.deepEqual(

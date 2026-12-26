@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AssistantMarkdown from './AssistantMarkdown.svelte'
   import { tick } from 'svelte'
   import { workflowAssistant as assistant } from '../stores/workflowAssistant.svelte'
   import Button from './layout/Button.svelte'
@@ -6,16 +7,20 @@
 
   let {
     expanded = true,
+    panelSize = $bindable('normal'),
     togglePalette,
     label = 'AI Assistant',
   }: {
     expanded?: boolean
+    panelSize?: 'normal' | 'minimized' | 'maximized'
     togglePalette?: () => void
     label?: string
   } = $props()
 
   let message = $state('')
   let log = $state<HTMLDivElement>()
+  const minimized = $derived(panelSize === 'minimized')
+  const maximized = $derived(panelSize === 'maximized')
   const working = $derived(Boolean(assistant.activity || assistant.streaming))
 
   $effect(() => {
@@ -42,6 +47,7 @@
 <section
   class="assistant"
   class:expanded
+  class:maximized={expanded && maximized}
   aria-label={label}
   data-testid="workflow-assistant"
 >
@@ -60,18 +66,78 @@
       <span class="icon">{@render icon()}</span>
     {/if}
     {#if expanded}<h2>{label}</h2>{/if}
-    {#if expanded && assistant.messages.length}
+    {#if expanded && togglePalette}
+      <button
+        type="button"
+        class="icon size"
+        aria-label={minimized ? 'Restore assistant' : 'Minimize assistant'}
+        title={minimized ? 'Restore assistant' : 'Minimize assistant'}
+        onclick={() => (panelSize = minimized ? 'normal' : 'minimized')}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M3 8h10" />
+          {#if minimized}<path d="M8 3v10" />{/if}
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="icon size"
+        aria-label={maximized ? 'Restore assistant' : 'Expand assistant'}
+        title={maximized ? 'Restore assistant' : 'Expand assistant'}
+        onclick={() => (panelSize = maximized ? 'normal' : 'maximized')}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            d={maximized
+              ? 'M2 6h4V2m4 0v4h4m0 4h-4v4m-4 0v-4H2'
+              : 'M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4'}
+          />
+        </svg>
+      </button>
+    {/if}
+    {#if expanded && !minimized && assistant.messages.length}
       <Button
         size="xsmall"
         disabled={assistant.busy}
         onclick={() => assistant.reset()}>New chat</Button
       >
     {/if}
-    {#if expanded && window.electron?.nativePi}
+    {#if expanded && !minimized && window.electron?.nativePi}
       <Button size="xsmall" onclick={openNativePi}>Open Pi</Button>
     {/if}
+    {#if minimized && expanded && (assistant.proposal || assistant.busy || assistant.error)}
+      <div class="summary">
+        <span role="status"
+          >{assistant.proposal
+            ? 'Review proposed changes'
+            : assistant.busy
+              ? 'Working…'
+              : ''}</span
+        >
+        {#if assistant.error}<span class="error" role="alert"
+            >Assistant error</span
+          >{/if}
+        {#if working}<Button size="xsmall" onclick={() => assistant.stop()}
+            >Stop</Button
+          >{/if}
+      </div>
+    {/if}
   </header>
-  {#if expanded}
+  {#if expanded && !minimized}
     {#if assistant.status?.model}
       <div class="log" role="log" aria-label="Conversation" bind:this={log}>
         {#if !assistant.messages.length}
@@ -80,7 +146,11 @@
         {#each assistant.messages as entry (entry)}
           <article class:user={entry.role === 'You'}>
             <strong>{entry.role}</strong>
-            <p>{entry.text}</p>
+            {#if entry.role === 'Assistant'}
+              <AssistantMarkdown text={entry.text} />
+            {:else}
+              <p>{entry.text}</p>
+            {/if}
           </article>
         {/each}
         {#if assistant.streaming}
@@ -190,6 +260,17 @@
     align-items: center;
     flex-wrap: wrap;
   }
+  .summary {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    width: 100%;
+    font-size: 0.8rem;
+  }
+  .summary span:empty {
+    display: none;
+  }
   header h2 {
     font-size: 0.9rem;
     flex: 1;
@@ -205,6 +286,22 @@
     border-radius: 0.4rem;
     background: transparent;
   }
+  .icon.size {
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+  }
+  .maximized {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .maximized .log {
+    max-height: none;
+    min-height: 4rem;
+    flex: 1;
+    align-content: start;
+  }
   button.icon {
     cursor: pointer;
   }
@@ -217,6 +314,7 @@
   }
   .log {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
     max-height: min(23vh, 12rem);
     overflow: auto;
