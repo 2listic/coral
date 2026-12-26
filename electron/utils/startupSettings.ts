@@ -22,7 +22,8 @@ import { isValidAppSettings } from '../../src/lib/types/settingsTypes.js'
  */
 export function applyStartupSettings(): void {
   const preset = readPreset(
-    launchSetting('SETTINGS_PRESET') ?? process.env.CORAL_DEFAULT_SETTINGS_PRESET
+    launchSetting('SETTINGS_PRESET') ??
+      process.env.CORAL_DEFAULT_SETTINGS_PRESET
   )
   const stored = store.get('settings')
   if (stored !== undefined && !isValidAppSettings(stored)) {
@@ -31,16 +32,12 @@ export function applyStartupSettings(): void {
   }
 
   const lastSupplied = store.get('settings_supplied')
+  const previous = isValidAppSettings(lastSupplied) ? lastSupplied : undefined
   const supplied = buildSuppliedSettings(preset.settings)
-  store.set(
-    'settings',
-    applySuppliedSettings(
-      stored,
-      supplied,
-      isValidAppSettings(lastSupplied) ? lastSupplied : undefined
-    )
-  )
-  store.set('settings_supplied', supplied)
+  store.set('settings', applySuppliedSettings(stored, supplied, previous))
+  // Older desktops reject the entire baseline without its execution fields.
+  // Preserve those previous defaults separately from the user's overrides.
+  store.set('settings_supplied', { ...previous, ...supplied })
 }
 
 // ── Private helpers ──
