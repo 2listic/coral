@@ -426,7 +426,7 @@ def lower_coral_values(workflow, registry, workflow_inputs):
                 or ("value" not in node.get("configuration", {}) and "configuration_exposures" not in node)):
             continue
         qid = node["qualified_id"]
-        configuration = node.pop("configuration")
+        configuration = node.pop("configuration", {})
         kind = LITERAL_KINDS.get(node["type"], node["type"])
         inputs = [
             (edge_key, edge) for edge_key, edge in edges.items()
@@ -440,7 +440,11 @@ def lower_coral_values(workflow, registry, workflow_inputs):
             binding = exposure(node, provider, "input", "configuration_exposures")
             if binding["path"] != ["value"] or binding["type"] != kind:
                 raise Error("invalid_edge", f"{qid}: expected the typed value input", qualified_id=qid)
-            source = registry[nodes[str(provider["source"])]["type"]]
+            producer = nodes[str(provider["source"])]
+            source = node_registry(registry, producer).get(producer["type"], {})
+            if not source:
+                raise Error("unknown_node", f"{producer['type']} is unavailable",
+                            qualified_id=producer["qualified_id"])
             if "source_output" in provider and source.get("node_type") not in PRIMITIVE_NODE_TYPES:
                 output = argument_at(source, "outputs", provider["source_output"]) or {}
                 if "configuration_path" not in output and not output.get("runtime_value"):

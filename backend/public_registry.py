@@ -63,12 +63,27 @@ def python_input_orders(child):
     }
 
 
+def directional_argument(definition, index, side):
+    """A native mutable reference requires a provider, but may have no consumers.
+
+    The legacy argument is shared between directions. Preserve explicit
+    limits and do not change the stored definition or group interfaces.
+    """
+    argument = definition["arguments"][index]
+    if (side == "inputs" and argument.get("connection_type") == "pass_through"
+            and definition.get("node_type") in {"function", "void_function", "method", "void_method",
+                                                "const_method", "void_const_method", "constructor"}
+            and "min_connections" not in argument):
+        return {**argument, "min_connections": 1}
+    return argument
+
+
 def named_ports(definition, side):
     ports = {}
     for index in definition[side]:
         argument = (
             {"name": "self", "type": definition.get("output_type", definition["type"])}
-            if index == -1 else definition["arguments"][index]
+            if index == -1 else directional_argument(definition, index, side)
         )
         port_id = argument_id(argument, index)
         if port_id in ports:

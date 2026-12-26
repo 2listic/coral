@@ -5,7 +5,7 @@ from copy import deepcopy
 
 from canonical_workflow import resolve
 from parameter_files import lower_coral_values, parameter_handle
-from protocol import Error, check, identify
+from protocol import Error, check, identify, native_graph
 from public_registry import public_registry
 
 PRIMITIVE = {"type": "int", "node_type": "elementary_constructor", "arguments": [], "inputs": [], "outputs": [-1]}
@@ -108,6 +108,24 @@ class PrimitiveValuePortTest(unittest.TestCase):
         saved = document({"0": literal(4), "1": literal(2)}, {"0": edge("0", "1", VALUE_HANDLE)})
         with self.assertRaises(Error):
             resolve(saved, REGISTRY)
+
+
+class MutableReferenceTest(unittest.TestCase):
+    def test_only_the_input_requires_an_edge(self):
+        argument = {"type": "int", "name": "counter", "connection_type": "pass_through"}
+        registry = {**CHILD_REGISTRY, "bump": {"type": "bump", "node_type": "void_function",
+                                              "arguments": [argument], "inputs": [0], "outputs": [0]}}
+        entry = public_registry(registry)["bump"]
+        self.assertEqual(entry["inputs"]["counter"]["min_connections"], 1)
+        self.assertNotIn("min_connections", entry["outputs"]["counter"])
+        self.assertEqual(entry["outputs"]["counter"]["passthrough_input"], "counter")
+        self.assertNotIn("min_connections", argument)
+        workflow = {"nodes": {"0": {"type": "int", "qualified_id": "input", "value": "21"},
+                              "1": {"type": "bump", "qualified_id": "change"}}, "edges": {}}
+        with self.assertRaisesRegex(Error, "counter requires"):
+            native_graph({"workflow": workflow}, registry)
+        workflow["edges"]["0"] = {"source": 0, "source_output": 0, "target": 1, "target_input": 0}
+        native_graph({"workflow": workflow}, registry)
 
 
 class DelegatedStageInputTest(unittest.TestCase):
