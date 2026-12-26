@@ -272,7 +272,7 @@ describe('validateGraphData', () => {
       expect(invalidEdges).toHaveLength(0)
     })
 
-    it('keeps the concrete type when a derived value crosses a pass-through node', () => {
+    it('keeps the concrete type across a pass-through node with native or named endpoints', () => {
       const baseType = 'dealii::ParameterAcceptor'
       const derivedType = 'ImmersX::PoissonParameters<2,2>'
       const passThroughType = 'Initialize parameters'
@@ -294,6 +294,7 @@ describe('validateGraphData', () => {
             {
               connection_type: ConnectionType.PASSTHROUGH,
               name: 'parameter',
+              port_id: 'configured',
               type: baseType,
             },
           ],
@@ -307,6 +308,7 @@ describe('validateGraphData', () => {
             {
               connection_type: ConnectionType.INPUT,
               name: 'parameters',
+              port_id: 'required-parameters',
               type: derivedType,
             },
           ],
@@ -347,6 +349,43 @@ describe('validateGraphData', () => {
         Object.entries(passThroughGraph.workflow.edges).reverse()
       )
       expect(validateGraphData(passThroughGraph)[1]).toHaveLength(0)
+
+      const namedEdges = {
+        '1': {
+          source: 1,
+          target: 2,
+          source_handle: 'self',
+          target_handle: 'configured',
+        },
+        '2': {
+          source: 2,
+          target: 3,
+          source_handle: 'configured',
+          target_handle: 'required-parameters',
+        },
+      }
+      passThroughGraph.workflow.edges = namedEdges
+      expect(validateGraphData(passThroughGraph)[1]).toHaveLength(0)
+
+      // Old ordinals must not override stable port IDs on mixed metadata.
+      const mixedEdges = Object.fromEntries(
+        Object.entries(namedEdges).map(([id, edge]) => [
+          id,
+          { ...edge, source_output: 4, target_input: 8 },
+        ])
+      )
+      passThroughGraph.workflow.edges = mixedEdges
+      expect(validateGraphData(passThroughGraph)[1]).toHaveLength(0)
+
+      // A stale name is an error, even if a native ordinal still resolves.
+      mixedEdges['1'] = {
+        ...mixedEdges['1'],
+        source_output: 0,
+        source_handle: 'missing',
+      }
+      expect(() => validateGraphData(passThroughGraph)).toThrow(
+        "Source node 1 has no output at port 'missing'"
+      )
     })
   })
 
