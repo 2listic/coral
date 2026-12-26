@@ -3,6 +3,8 @@ title: Coral user manual
 description: Follow a workflow from the editor to execution and results, or integrate a runtime, viewer, project server or backend.
 ---
 
+New to Coral? [What is Coral?](/manual/what-is-coral/) explains how a graph, a dashboard and a run fit together.
+
 ## Start with a workflow
 
 [Try the browser demo](/manual/platform/browser/) to connect two outputs and
@@ -26,21 +28,6 @@ sharing the compute nodes’ scratch directory.
 - **Run your code** · [Register an executable](/platform/guides/run-executable-local/), [pass files](/manual/backend/files-and-parameters/) or [choose a scientific example](/manual/backend/scientific-workflows/).
 - **Inspect and share** · [Inspect results](/manual/platform/results-and-sharing/), [open VTK datasets](/manual/components/visualizer/) or [share a project](/manual/components/remote-server/).
 - **Automate and extend** · [Set up Pi](/manual/platform/assistant/), [connect MCP](/manual/extend/mcp-and-assistant/) or [implement a backend](/manual/extend/backend-contract/).
-
-## How the components fit together
-
-**Coral Platform** is the editor and dashboard player. The active workflow service publishes the available operations and tells Coral which types and ports to put in the palette. The same editor can connect to different services.
-
-**The Coral execution backend** is the Python orchestrator in the Coral repository.
-It runs standalone executables **locally or on remote hosts over SSH**.
-For each stage, it can launch the program directly or submit a job to **Slurm**.
-Both options support **serial execution and parallel execution with MPI**.
-Programs can exchange data through command-line arguments and files without a runtime plugin.
-
-The orchestrator can also delegate graphs to **Coral C++** and **Coral Python**.
-These runtimes expose typed operations from scientific libraries.
-
-**Coral Visualizer** opens scientific datasets and fields. **Coral Remote Server** manages accounts and shared projects. Compute jobs use the selected workflow service and its execution targets. A project server is optional for local authoring.
 
 ## Use the edition that matches your installation
 

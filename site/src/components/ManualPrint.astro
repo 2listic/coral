@@ -104,7 +104,18 @@ const sections = await Promise.all(edition.sections.map(async (section: {
     body { padding: 0; max-width: none; font-size: 10.5pt; line-height: 1.43; }
     :global(h1), :global(h2), :global(h3), :global(h4), :global(h5), :global(h6) { break-after: avoid; }
     :global(p), :global(li) { orphans: 3; widows: 3; }
+    nav { font-size: 10pt; line-height: 1.25; }
     .manual-part > h2 { margin-top: 0; }
     article :global(.manual-figure img) { max-height: 100mm; }
+    article[id="manual/what-is-coral"] { font-size: 10pt; line-height: 1.36; }
+    article[id="manual/what-is-coral"] :global(.level-h2 ~ .level-h2),
+    article[id="manual/what-is-coral"] + article { break-before: page; }
+    article[id="manual/what-is-coral"] :global(p) { margin: .65em 0; }
+    article[id="manual/what-is-coral"] :global(img) {
+      display: block;
+      margin-inline: auto;
+      max-height: 85mm;
+      width: auto;
+    }
   }
 </style>

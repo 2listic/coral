@@ -35,6 +35,7 @@ export default defineConfig({
       },
       pagination: false,
       sidebar: [
+        { slug: 'manual/what-is-coral' },
         { label: 'Start here', slug: 'manual' },
         { label: 'Scientific computing on a cluster', slug: 'manual/backend/scientific-computing' },
         { label: 'Video tutorials', slug: 'platform/tutorials' },

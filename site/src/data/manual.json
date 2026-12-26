@@ -3,7 +3,7 @@
     {
       "id": "start",
       "label": "Start here",
-      "chapters": ["manual"]
+      "chapters": ["manual/what-is-coral", "manual"]
     },
     {
       "id": "platform",
@@ -90,6 +90,11 @@
       "id": "remote-setup-ssh-host",
       "spec": "e2e/tutorial-backend-settings-destination.spec.ts",
       "test": "Save to workflow with an external profile available"
+    },
+    {
+      "id": "thermal-graph",
+      "spec": "e2e/tutorial-dashboard-file-input.spec.ts",
+      "test": "thermal inspection compares files and detection settings"
     },
     {
       "id": "thermal-dashboard",

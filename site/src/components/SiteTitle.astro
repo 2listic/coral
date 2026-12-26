@@ -1,7 +1,7 @@
 ---
 const base = import.meta.env.BASE_URL
 const sections = [
-  { title: 'Documentation', href: base + 'manual/' },
+  { title: 'Documentation', href: base + 'manual/what-is-coral/', activePrefix: base + 'manual/' },
   { title: 'Components', href: base + 'components/' },
   { title: 'Developers', href: base + 'developers/' },
   { title: 'About', href: base + 'about/' },
@@ -18,10 +18,10 @@ sections.splice(-1, 0, download)
   </a>
   <nav aria-label="Main">
     {
-      sections.map(({ title, href }) => (
+      sections.map(({ title, href, activePrefix }) => (
         <a
           href={href}
-          class:list={{ download: href === download.href, active: Astro.url.pathname.startsWith(href) }}
+          class:list={{ download: href === download.href, active: Astro.url.pathname.startsWith(activePrefix ?? href) }}
           aria-current={Astro.url.pathname === href ? 'page' : undefined}
         >{title}</a>
       ))

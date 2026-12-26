@@ -5,6 +5,16 @@ description: Capture figures from Playwright and publish the same chapters onlin
 
 Keep the English chapter in Markdown. The [manual catalog](https://github.com/2listic/coral/blob/main/site/src/data/manual.json) orders the chapters and maps figure IDs to existing Playwright tests. Keep platform instructions independent of the execution service. Put Coral backend procedures in their own chapters.
 
+## Update the introduction
+
+Edit [What is Coral?](../../manual/what-is-coral/) in `site/src/content/docs/manual/what-is-coral.md`.
+The blocks between `<!-- readme -->` and `<!-- /readme -->` also appear in
+the repository README. Use relative images from `site/src/assets/` in those
+blocks so GitHub can display them before the site is built. Keep generated
+Playwright snapshots outside them. Run `node site/scripts/sync-intro.mjs`
+from the repository root and commit both Markdown files together. Pages
+checks that the excerpt matches.
+
 ## Add a figure to a chapter
 
 1. Use a dedicated `e2e/tutorial-*.spec.ts` test that shares setup with the regression for that procedure. After the assertion that confirms the visible state, call `await manualSnapshot(page, 'figure-id')`. Pass a locator as the third argument to crop to one part of the window.
