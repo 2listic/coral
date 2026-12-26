@@ -149,44 +149,6 @@
         },
         "outputs": {
           "$ref": "common.schema.json#/$defs/outputs"
-        },
-        "base": {
-          "type": "string",
-          "minLength": 1
-        },
-        "bases": {
-          "$ref": "common.schema.json#/$defs/typeList"
-        },
-        "derived": {
-          "$ref": "common.schema.json#/$defs/typeList"
-        },
-        "display_name": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "variant_name": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "overload_group": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "operation": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "class_name": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "method_name": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "output_type": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "description": {
-          "$ref": "#/$defs/registryCopy"
-        },
-        "is_valid": {
-          "description": "Validity flag written by older editor releases; backends ignore it.",
-          "type": "boolean"
         }
       },
       "dependentRequired": {
@@ -201,7 +163,7 @@
           "if": {
             "properties": {
               "type": {
-                "enum": ["coral::Network", "network::coral"]
+                "const": "coral::Network"
               }
             },
             "required": ["type"]
@@ -241,10 +203,6 @@
           }
         }
       ]
-    },
-    "registryCopy": {
-      "description": "Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.",
-      "type": "string"
     },
     "edge": {
       "description": "Connects an output port of `source` to an input port of `target`. A port is a position in the node's `outputs` or `inputs`, or the handle of a parameter port.",

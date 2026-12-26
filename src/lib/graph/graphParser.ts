@@ -38,7 +38,6 @@ import {
   resolveOutputTypeCandidates,
 } from './canvasNodeUtils'
 import {
-  getBaseTypes,
   isSubGraphNodeDefinition,
   type BackendIdentity,
   type GroupPortDirection,
@@ -215,29 +214,22 @@ export function normalizeGroups(
       childNodes,
       edgesFromProtocolToFlow(workflow.edges, childNodes)
     )
-    // Native parent edges still address the original order once at import.
+    // Native outer edges refer to the declared order. Only the endpoint ID
+    // identifies a child port. Different children can share the same label.
     for (const direction of ['inputs', 'outputs'] as const) {
       const available = new Map(Object.entries(boundary[direction]))
-      const previous = Object.values(node[direction] ?? {})
-      const ordered = previous.map((declared) => {
-        const match = [...available].find(
-          ([, candidate]) =>
-            candidate.name === declared.name && candidate.type === declared.type
-        )
-        if (
-          !match &&
-          previous.length !== Object.keys(boundary[direction]).length
-        )
+      const ordered = Object.entries(node[direction]).map(([id, declared]) => {
+        const port = available.get(id)
+        if (!port || port.type !== declared.type)
           throw new Error(
             'Cannot resolve ' +
               node.name +
               ' port ' +
-              declared.name +
+              id +
               ' in the active registry.'
           )
-        const next = match ?? [...available][0]
-        available.delete(next[0])
-        return next
+        available.delete(id)
+        return [id, port] as const
       })
       boundary[direction] = Object.fromEntries([...ordered, ...available])
     }
@@ -274,18 +266,14 @@ const validationNodeData = (
   definitionFor: typeof getNodeData
 ): StandardNodeDefinition | SubGraphNodeDefinition => {
   if (isSubGraphNodeDefinition(node)) {
-    if (
-      node.type === TypeField.CORAL_NETWORK ||
-      node.type === TypeField.CORAL_BACKEND_NETWORK
-    ) {
-      return publishTemplate(node)
-    }
+    if (node.type === TypeField.CORAL_NETWORK) return publishTemplate(node)
     const definition = definitionFor(node.type)
     const instance = withInstanceFilePorts(definition, node)
     return {
       ...instance,
       ...node,
       ...withStageInputs(instance, node),
+      outputs: instance.outputs,
       workflow_inputs: definition.workflow_inputs,
     }
   }
@@ -293,8 +281,6 @@ const validationNodeData = (
   return {
     ...withInstanceFilePorts(definitionFor(node.type), node),
     ...('run_when' in node && node.run_when && { run_when: node.run_when }),
-    ...(node.base !== undefined && { base: node.base }),
-    ...(node.bases !== undefined && { bases: [...node.bases] }),
     ...(node.parameter_bindings && {
       parameter_bindings: node.parameter_bindings,
     }),
@@ -448,10 +434,7 @@ const mergeNodeData = (
   definitionOf?: typeof getNodeData
 ) => {
   if (isSubGraphNodeDefinition(protocolNode)) {
-    if (
-      protocolNode.type !== TypeField.CORAL_NETWORK &&
-      protocolNode.type !== TypeField.CORAL_BACKEND_NETWORK
-    ) {
+    if (protocolNode.type !== TypeField.CORAL_NETWORK) {
       const definition = withInstanceFilePorts(
         (definitionOf ?? getNodeData)(protocolNode.type),
         protocolNode
@@ -499,10 +482,6 @@ const mergeNodeData = (
       ...definition,
       position: protocolNode.position,
       ...(regularNode.name && { name: regularNode.name }),
-      ...(regularNode.base !== undefined && { base: regularNode.base }),
-      ...(regularNode.bases !== undefined && {
-        bases: [...regularNode.bases],
-      }),
       ...(regularNode.choices && { choices: regularNode.choices }),
       ...(regularNode.run_when && { run_when: regularNode.run_when }),
       ...(regularNode.value !== undefined && { value: regularNode.value }),
@@ -833,8 +812,6 @@ export const parseGraphToProtocol = (nodes: Node[], edges: Edge[]): Network => {
       if ('file_outputs' in data && data.file_outputs)
         node.file_outputs = [...data.file_outputs]
       if ('run_when' in data && data.run_when) node.run_when = data.run_when
-      const bases = getBaseTypes(data as StandardNodeDefinition)
-      if (bases.length) node.bases = bases
       if (data.name) node.name = data.name
       if ('choices' in data && data.choices) node.choices = [...data.choices]
       if (

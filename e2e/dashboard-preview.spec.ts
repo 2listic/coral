@@ -71,7 +71,7 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
         filePaths: [path],
       })
     }, file)
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await expect(page.locator('[data-class-name="Demo"]')).toBeAttached()
     await page
       .getByRole('complementary', { name: 'Workflow actions' })
       .getByRole('button', { name: 'File', exact: true })
@@ -339,7 +339,7 @@ test('opens artifact previews and controls inline MP4 playback', async ({}, info
         filePaths: [path],
       })
     }, file)
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await expect(page.locator('[data-class-name="Demo"]')).toBeAttached()
     await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('menu')
@@ -473,7 +473,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
   })
   try {
     const page = await app.firstWindow()
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await expect(page.locator('[data-class-name="Demo"]')).toBeAttached()
     const importWorkflow = async (path = file) => {
       await app.evaluate(({ dialog }, file) => {
         dialog.showOpenDialog = async () => ({
@@ -1186,7 +1186,7 @@ test('opens a linked dashboard view with a prepared MP4 before any run', async (
         filePaths: [path],
       })
     }, file)
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await expect(page.locator('[data-class-name="Demo"]')).toBeAttached()
     await page.getByRole('button', { name: 'File', exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })

@@ -9,7 +9,6 @@ if (process.argv.slice(2).join(' ') !== 'exchange') {
   const { operation } = request
   const types = {
     'sample::Inspect': {
-      type: 'sample::Inspect',
       inputs: {},
       outputs: {},
     },

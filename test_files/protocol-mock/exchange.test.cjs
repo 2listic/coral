@@ -32,7 +32,7 @@ test('the editor keeps declared group ports, including unwired ports, across sav
   const { openWorkflow, saveWorkflow } = await import(
     '../../protocol/workflow.mjs'
   )
-  const file = (name) => ({ name, type: 'string' })
+  const file = (name) => ({ port_id: name, name, type: 'string' })
   const inputNames = ['unused', 'connected', 'unwired']
   const registry = {
     __backend: { id: 'mock' },
@@ -66,7 +66,6 @@ test('the editor keeps declared group ports, including unwired ports, across sav
         0: { kind: 'registered', type: 'test::source' },
         1: {
           kind: 'group',
-          type: 'coral::Network',
           inputs: {
             second: { node: 'sink', port: 'unwired' },
             first: { node: 'sink', port: 'connected' },
@@ -110,8 +109,13 @@ test('the editor round-trips an orchestrator output shared across a group bounda
   const { openWorkflow, saveWorkflow } = await import(
     '../../protocol/workflow.mjs'
   )
-  const input = { name: 'Input files', type: 'orchestrator::file' }
+  const input = {
+    port_id: 'Input files',
+    name: 'Input files',
+    type: 'orchestrator::file',
+  }
   const output = {
+    port_id: 'Read by',
     name: 'Read by',
     type: 'orchestrator::file',
     file_path: 'shared.txt',
@@ -389,7 +393,7 @@ test('evaluates typed primitive literals before submitting any stages', (t) => {
     assert.deepEqual(definition.inputs, {
       value: { name: 'value', type, configuration_path: ['value'] },
     })
-    assert.deepEqual(definition.outputs, { self: { name: 'self', type } })
+    assert.deepEqual(definition.outputs, { result: { name: 'result', type } })
     assert.equal(definition.configuration, undefined)
   }
   assert.equal(registry.bool.display_name, 'Option')
@@ -688,7 +692,7 @@ function savedWorkflow(registry, nodes, edges) {
 }
 
 const savedEdge = (source, target, port) => ({
-  source: { node: source, port: 'self' },
+  source: { node: source, port: 'result' },
   target: { node: target, port },
 })
 
@@ -915,7 +919,7 @@ test('a stage input forwards a parent value to the child input it binds', (t) =>
     'invalid_request'
   )
   rejected(
-    network({ greeting, label: { node: '5', port: 'self' } }),
+    network({ greeting, label: { node: '5', port: 'result' } }),
     'invalid_edge',
     /must bind a configuration input/
   )
@@ -1366,7 +1370,7 @@ test('validate and submit check effective stage settings and static bindings aga
   const text = { kind: 'registered', type: 'std::string', value: '' }
   network.workflow.nodes[1] = text
   network.workflow.edges[0] = {
-    source: { node: '1', port: 'self' },
+    source: { node: '1', port: 'result' },
     target: { node: 'report', port: 'message' },
   }
   reject('configuration/message/value')
@@ -1473,7 +1477,11 @@ test('validates independent named scalar inputs and File outputs on a registered
   const signatures = Object.fromEntries(
     ['double', 'mock::Stage', 'mock::LocalFile'].map((type) => [
       type,
-      { inputs: registry[type].inputs, outputs: registry[type].outputs },
+      {
+        inputs: registry[type].inputs,
+        outputs: registry[type].outputs,
+        dynamic_ports: registry[type].dynamic_ports,
+      },
     ])
   )
   const network = {
@@ -1495,7 +1503,7 @@ test('validates independent named scalar inputs and File outputs on a registered
       },
       edges: {
         0: {
-          source: { node: '0', port: 'self' },
+          source: { node: '0', port: 'result' },
           target: { node: '1', port: 'p7' },
         },
         1: {
@@ -1554,7 +1562,8 @@ test('discover a function and explicitly apply the draft before it enters the re
   assert.deepEqual(client.result('describe'),before)
   assert.equal(before['mock::Gain'],undefined)
   const after = client.result('configure',{configuration_digest,configuration})
-  assert.equal(after['mock::Gain'].type,'mock::Gain')
+  assert.deepEqual(after['mock::Gain'], after['mock::Scale'])
+  assert.ok(!Object.hasOwn(after['mock::Gain'], 'type'))
   client.rejection('inspect_discovered_nodes',selection,'stale_configuration')
 })
 

@@ -194,7 +194,7 @@ class OrchestratorTest(unittest.TestCase):
 
         kind = "std::vector<double>"
         registry = {kind: {"type": kind, "node_type": "elementary_constructor",
-                           "arguments": [], "inputs": [], "outputs": [-1]}}
+                           "arguments": [{"port_id": "result", "name": "result", "type": kind, "connection_type": "output"}], "inputs": [], "outputs": [0]}}
         nodes = {
             "0": {"type": kind, "qualified_id": "0", "value": "[1.0]"},
             "1": {"type": kind, "qualified_id": "1", "value": "[]",
@@ -299,10 +299,10 @@ printf 'message to stderr' >&2
         self.assertEqual(self.invoke("validate", self.network), {"valid": True})
         result = self.invoke("run", self.network)
         for index, (_, _, expected) in enumerate(variants, start=2):
-            self.assertEqual(result["nodes"][str(index)]["output_value"], expected)
+            self.assertEqual(result["nodes"][str(index)]["port_values"]["Result"], expected)
         self.assertEqual(result["nodes"]["7"]["input_value"], 2.5)
-        self.assertEqual(result["nodes"]["8"]["output_value"], "pilot")
-        self.assertEqual(result["nodes"]["9"]["output_value"], 2.5)
+        self.assertEqual(result["nodes"]["8"]["port_values"]["result"], "pilot")
+        self.assertEqual(result["nodes"]["9"]["port_values"]["result"], 2.5)
 
         nodes["2"]["configuration"]["pointer"]["value"] = "/missing"
         self.write_graph(nodes, edges)
@@ -745,7 +745,7 @@ printf 'message to stderr' >&2
             return {
                 "type": kind, "node_type": "void_function", **fields,
                 "arguments": [
-                    {"name": "value", "type": kind, "connection_type": direction}
+                    {"port_id": "value", "name": "value", "type": kind, "connection_type": direction}
                 ],
                 "inputs": [0] if direction == "input" else [],
                 "outputs": [0] if direction == "output" else [],
@@ -777,7 +777,7 @@ printf 'message to stderr' >&2
 
         def definition(kind, direction, choices):
             return {"type": kind, "node_type": "void_function",
-                    "arguments": [{"name": "method", "type": "selection", "choices": choices,
+                    "arguments": [{"port_id": "method", "name": "method", "type": "selection", "choices": choices,
                                    "connection_type": direction}],
                     "inputs": [0] if direction == "input" else [],
                     "outputs": [0] if direction == "output" else []}
@@ -1052,7 +1052,7 @@ printf 'message to stderr' >&2
         self.assertNotIn("mpi_enabled", stage["configuration"])
         child = stage["value"]["registry"]
         self.assertEqual(child["__backend"]["type_matching"], "coral-python")
-        self.assertEqual(child["int"]["outputs"]["self"]["type"], "int")
+        self.assertEqual(child["int"]["outputs"]["result"]["type"], "int")
         self.assertEqual(child["print_number"]["inputs"]["value"]["type"], "float")
 
         header = registry["__backend"]
@@ -1109,7 +1109,7 @@ printf 'message to stderr' >&2
             with self.subTest(node=name):
                 key = f"orchestrator::{name}"
                 definition = registry[key]
-                self.assertEqual(definition["type"], key)
+                self.assertNotIn("type", definition)
                 self.assertEqual(definition["display_name"], name)
                 self.assertEqual(definition["palette_section"], "Orchestrator")
         self.assertTrue(registry["orchestrator::GenericFile"]["hidden"])
@@ -1297,7 +1297,7 @@ printf 'message to stderr' >&2
             return {"source": {"node": source, "port": output}, "target": {"node": target, "port": input_}}
         write(self.network, {
             "version": 1, "registry": "orchestrator",
-            "registries": {"orchestrator": {kind: {k: registry[kind][k] for k in ("inputs", "outputs")}
+            "registries": {"orchestrator": {kind: {k: registry[kind][k] for k in ("inputs", "outputs", "dynamic_ports") if k in registry[kind]}
                                             for kind in (file_type, script_type)}},
             "workflow": {"nodes": {
                 "0": {"kind": "registered", "type": file_type, "configuration": {"path": "input.txt", "input_file": True}},
@@ -1349,7 +1349,7 @@ printf 'message to stderr' >&2
         document = {
             "version": 1, "registry": "orchestrator",
             "registries": {"orchestrator": {
-                kind: {side: registry[kind][side] for side in ("inputs", "outputs")}
+                kind: {side: registry[kind][side] for side in ("inputs", "outputs", "dynamic_ports") if side in registry[kind]}
                 for kind in (file, python)
             }},
             "workflow": {
@@ -1405,7 +1405,8 @@ printf 'message to stderr' >&2
             "version": 1,
             "registry": "orchestrator",
             "registries": {"orchestrator": {
-                type_name: {side: registry[type_name][side] for side in ("inputs", "outputs")}
+                type_name: {side: registry[type_name][side] for side in ("inputs", "outputs", "dynamic_ports")
+                            if side in registry[type_name]}
                 for type_name in (artifact, writer, reader)
             }},
             "workflow": {
@@ -1479,7 +1480,7 @@ printf 'message to stderr' >&2
         document = {
             "version": 1, "registry": "orchestrator",
             "registries": {"orchestrator": {
-                kind: {direction: registry[kind][direction] for direction in ("inputs", "outputs")}
+                kind: {direction: registry[kind][direction] for direction in ("inputs", "outputs", "dynamic_ports") if direction in registry[kind]}
                 for kind in (file_type, reader)
             }},
             "workflow": {"nodes": nodes, "edges": edges},
@@ -1945,7 +1946,7 @@ printf 'message to stderr' >&2
             self.assertEqual(definition["inputs"], {
                 "value": {"name": "value", "type": type_name, "configuration_path": ["value"]},
             })
-            self.assertEqual(definition["outputs"], {"self": {"name": "self", "type": type_name}})
+            self.assertEqual(definition["outputs"], {"result": {"name": "result", "type": type_name}})
             self.assertEqual(definition["value"], default)
             self.assertEqual(definition["configuration"]["value"]["value"], default)
             path = ["parameters", port_type]
@@ -1970,7 +1971,7 @@ printf 'message to stderr' >&2
         self.assertEqual(result["state"], "succeeded")
         for index, value in enumerate((True, 3, -1.25e-3, "", 4294967295), 1):
             self.assertEqual(result["nodes"][str(index)], {
-                "qualified_id": str(index), "state": "succeeded", "input_value": value, "output_value": value,
+                "qualified_id": str(index), "state": "succeeded", "input_value": value, "port_values": {"result": value},
             })
         record = self.runs / result["run_id"]
         self.assertEqual(read(record / "plan.json")["parents"], {"0": []})
@@ -2005,7 +2006,7 @@ printf 'message to stderr' >&2
             "workflow": {
                 "nodes": {"0": {"kind": "registered", "type": "int", "id": "levels", "value": 4},
                           "1": {"kind": "registered", "type": "int", "id": "refinements", "value": 2}},
-                "edges": {"0": {"source": {"node": "levels", "port": "self"},
+                "edges": {"0": {"source": {"node": "levels", "port": "result"},
                                 "target": {"node": "refinements", "port": "value"}}},
             },
         }
@@ -2028,13 +2029,13 @@ printf 'message to stderr' >&2
                     "0": {"kind": "registered", "type": kind, "id": "levels", "value": 4294967295},
                     "1": {"kind": "group", "id": "mesh",
                           "inputs": {"refinements": {"node": "inside", "port": "value"}},
-                          "outputs": {"refinements": {"node": "inside", "port": "self"}},
+                          "outputs": {"refinements": {"node": "inside", "port": "result"}},
                           "workflow": {"nodes": {"0": {"kind": "registered", "type": kind, "id": "inside", "value": 0}},
                                        "edges": {}}},
                     "2": {"kind": "registered", "type": kind, "id": "received", "value": 0},
                 },
                 "edges": {
-                    "0": {"source": {"node": "levels", "port": "self"},
+                    "0": {"source": {"node": "levels", "port": "result"},
                           "target": {"node": "mesh", "port": "refinements"}},
                     "1": {"source": {"node": "mesh", "port": "refinements"},
                           "target": {"node": "received", "port": "value"}},
@@ -2099,7 +2100,7 @@ printf 'message to stderr' >&2
             with self.subTest(key=key):
                 for response in preview, result["nodes"], status:
                     self.assertEqual(response[key]["input_value"], input_value)
-                    self.assertEqual(response[key]["output_value"], output_value)
+                    self.assertEqual(response[key]["port_values"]["result"], output_value)
         nodes["5"]["configuration"]["output_value"]["value"] = "{value}.5"
         self.write_graph(nodes, edges)
         error = self.invoke("validate", self.network, success=False)
@@ -2152,11 +2153,14 @@ printf 'message to stderr' >&2
                           argv={"0": "{config.Case}"})
 
         def group(node_id, node, arguments, inputs, outputs):
+            child_ids = ({a["name"]: a["port_id"] for a in node["arguments"]}
+                         if "arguments" in node else {"Case": ["Case"], "result · copied.json": "result"})
             return {
                 "type": "coral::Network",
                 "node_type": "network",
                 "arguments": [
-                    {"name": name, "type": kind, "connection_type": direction}
+                    {"port_id": json.dumps([node_id, child_ids.get(name, name)], separators=(",", ":")),
+                     "name": name, "type": kind, "connection_type": direction}
                     for name, kind, direction in arguments
                 ],
                 "inputs": inputs,
@@ -2237,7 +2241,7 @@ printf 'message to stderr' >&2
             "std::string": {
                 "type": "std::string",
                 "node_type": "elementary_constructor",
-                "arguments": [], "inputs": [], "outputs": [-1], "value": "",
+                "arguments": [{"port_id": "result", "name": "result", "type": "std::string", "connection_type": "output"}], "inputs": [], "outputs": [0], "value": "",
             }
         }
         registry = describe(config, {
@@ -2269,7 +2273,7 @@ printf 'message to stderr' >&2
                       "inputs": {"start": {"node": "4", "port": "initial"}},
                       "workflow": {"nodes": {"4": child}, "edges": {}}},
             }, "edges": {"0": {
-                "source": {"node": "0", "port": "self"}, "target": {"node": "1", "port": "start"},
+                "source": {"node": "0", "port": "result"}, "target": {"node": "1", "port": "start"},
             }}},
         }
         document, _ = resolve(graph, registry)
@@ -2339,7 +2343,7 @@ printf 'message to stderr' >&2
         key = "orchestrator::Coral"
         native = {"std::string": {
             "type": "std::string", "node_type": "elementary_constructor",
-            "arguments": [], "inputs": [], "outputs": [-1], "value": "",
+            "arguments": [{"port_id": "result", "name": "result", "type": "std::string", "connection_type": "output"}], "inputs": [], "outputs": [0], "value": "",
         }}
         registry = describe(config, {name: native if name == key else {} for name in config.targets})
         templates = registry[key]["file_references"]
@@ -2362,7 +2366,8 @@ printf 'message to stderr' >&2
             "1": {"type": "std::string", "value": templates["outputs"].replace("{id}", "mesh")},
         }, "edges": {}}}
         stage_node = {"type": key, "node_type": "network", "value": child,
-                      "file_inputs": [{"id": "settings"}], "file_outputs": [{"id": "mesh"}]}
+                      "file_inputs": [{"id": "settings", "port_id": "keep"}],
+                      "file_outputs": [{"id": "mesh", "port_id": "out"}]}
         ports = instance_file_ports(registry[key], "inputs", stage_node["file_inputs"])
         ports = instance_file_ports(ports, "outputs", stage_node["file_outputs"])
         stage_node.update({field: ports[field] for field in ("arguments", "inputs", "outputs")})
@@ -2523,9 +2528,9 @@ printf 'message to stderr' >&2
         document = read(CLI.parent.parent / "test_files/group-output-capacity.json")
         registry = {"__backend": {"id": "test"},
                     "Emit": {"type": "Emit", "inputs": [], "outputs": [0],
-                             "arguments": [{"name": "out", "type": "double", "max_connections": 2}]},
+                             "arguments": [{"port_id": "out", "name": "out", "type": "double", "max_connections": 2}]},
                     "Sink": {"type": "Sink", "inputs": [0], "outputs": [],
-                             "arguments": [{"name": "in", "type": "double"}]}}
+                             "arguments": [{"port_id": "in", "name": "in", "type": "double"}]}}
         network, _ = resolve(document, registry)
         group = network["workflow"]["nodes"]["0"]
         self.assertEqual(group["arguments"][group["outputs"][0]]["max_connections"], 1)

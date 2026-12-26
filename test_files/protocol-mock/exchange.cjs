@@ -723,12 +723,8 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
             fail('unknown_file_target', 'Select a delegated fixture')
           const choices = []
           for (const side of ['inputs', 'outputs']) {
-            for (const [index, port] of (
-              request.connections['file_' + side] ?? []
-            ).entries()) {
-              const key =
-                port.port_id ?? side.slice(0, -1) + '-file-' + (index + 1)
-              for (const peer of request.connections[side][key] ?? []) {
+            for (const port of request.connections['file_' + side] ?? []) {
+              for (const peer of request.connections[side][port.port_id] ?? []) {
                 const name = port.id ?? peer.configuration?.path?.value
                 if (name)
                   choices.push({

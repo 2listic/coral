@@ -38,7 +38,7 @@ const definition = (
     ])
   ),
   outputs: { self: { name: 'self', type: outputType as Type } },
-  output_type: outputType,
+
   node_type: NodeType.FUNCTION,
 })
 

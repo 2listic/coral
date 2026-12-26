@@ -590,10 +590,6 @@
           "description": "The resolved input of a primitive, including a connected value when available.",
           "type": ["boolean", "number", "string"]
         },
-        "output_value": {
-          "description": "The typed result of a primitive's output expression.",
-          "type": ["boolean", "number", "string"]
-        },
         "port_values": {
           "description": "Typed values produced at the declared scalar output ports.",
           "type": "object",

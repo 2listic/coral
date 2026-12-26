@@ -26,7 +26,7 @@ test('each schema rejects a broken instance and every shipped example is classif
     ],
     parameters: [{ x: { ...leaf('4'), value: 4 } }],
     registry: [
-      { x: { type: 'x', inputs: {}, outputs: {}, supports_run_when: true } },
+      { x: { inputs: {}, outputs: {}, supports_run_when: true } },
     ],
     'native-registry': [{ x: { type: 'x', inputs: {}, outputs: {} } }],
     'network-execution': [
@@ -172,7 +172,7 @@ test('preflight and submission distinguish invalid graphs from static file feedb
       [
         stage('bad', {
           type: 'mock::Executable',
-          file_inputs: ['/absolute.csv'],
+          file_inputs: [{ port_id: 'source', path: '/absolute.csv' }],
         }),
       ],
     ],
@@ -284,7 +284,7 @@ test('delegated preflight uses child definitions and preserves exact path segmen
   network.registries.child = {
     'std::string': {
       inputs: {},
-      outputs: { self: { name: 'self', type: 'std::string' } },
+      outputs: { result: { name: 'result', type: 'std::string' } },
     },
   }
   const args = { network, ...revision(registry) }
@@ -372,7 +372,7 @@ function human(registry, mode = 'solve', outcome = 'success') {
     for (const node of [systemic, lung]) {
       node.instance_ports ??= { inputs: [] }
       node.instance_ports.inputs.push(expose(id, 'double'))
-      edges.push(edge(id, 'self', node.id, id))
+      edges.push(edge(id, 'result', node.id, id))
     }
   }
   function connect(writer, path, readers = []) {
@@ -797,13 +797,13 @@ test('runtime measurements arrive only after the producer and are recomputed on 
   const replay = client.result('replay', { run_id: submitted.run_id })
   assert.equal(replay.source_run_id, submitted.run_id)
   for (const state of [submitted, replay]) {
-    assert.equal(byPath(state, 'a').output_value, undefined)
+    assert.equal(byPath(state, 'a').port_values, undefined)
     assert.equal(byPath(state, 'b').input_value, undefined)
   }
   for (const state of [replayOf, finish(client, replay)]) {
     assert.deepEqual(byPath(state, 'a').port_values, { Duration: 0.5 })
     assert.equal(byPath(state, 'b').input_value, 0.5)
-    assert.equal(byPath(state, 'b').output_value, 3)
+    assert.equal(byPath(state, 'b').port_values.Result, 3)
   }
 })
 
@@ -1149,15 +1149,21 @@ test('nested group bindings retain the used port signature and omit inherited va
   assert.equal(existsSync(client.profile + '.runs'), false)
 })
 
-test('legacy file signatures without a recorded family still require valid live endpoints', (t) => {
+test('dynamic file ports require a saved family matching live discovery', (t) => {
   const client = fixture(t)
   const registry = client.result('describe')
   const network = read(join(__dirname, 'example-workflow.json'))
   const signature = network.registries.demo['mock::Executable']
   const family = signature.dynamic_ports
-  delete signature.dynamic_ports
   const args = { network, ...revision(registry) }
   assert.equal(client.result('validate', args).valid, true)
+  delete signature.dynamic_ports
+  for (const op of ['validate', 'submit'])
+    assert.deepEqual(
+      client.rejection(op, args, 'incompatible_port').node_path,
+      ['writer']
+    )
+  signature.dynamic_ports = family
 
   const writer = network.workflow.nodes[0]
   for (const entries of [
@@ -1175,7 +1181,6 @@ test('legacy file signatures without a recorded family still require valid live 
       )
   }
   writer.file_outputs = [{ port_id: 'signal', path: 'signal.csv' }]
-  signature.dynamic_ports = family
   signature.dynamic_ports.outputs.binding = 'alias'
   for (const op of ['validate', 'submit'])
     assert.deepEqual(

@@ -183,13 +183,12 @@
       }
     },
     "bool": {
-      "type": "bool",
       "scalar": "boolean",
       "node_type": "elementary_constructor",
       "inputs": {},
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "bool"
         }
       },
@@ -220,13 +219,12 @@
       "display_name": "Option"
     },
     "int": {
-      "type": "int",
       "scalar": "integer",
       "node_type": "elementary_constructor",
       "inputs": {},
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "int"
         }
       },
@@ -258,13 +256,12 @@
       }
     },
     "double": {
-      "type": "double",
       "scalar": "number",
       "node_type": "elementary_constructor",
       "inputs": {},
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "double"
         }
       },
@@ -294,13 +291,12 @@
       }
     },
     "std::string": {
-      "type": "std::string",
       "scalar": "string",
       "node_type": "elementary_constructor",
       "inputs": {},
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "std::string"
         }
       },
@@ -331,7 +327,6 @@
       "display_name": "string"
     },
     "orchestrator::ReadJsonDouble": {
-      "type": "orchestrator::ReadJsonDouble",
       "node_type": "void_function",
       "display_name": "Read JSON field",
       "supports_run_when": true,
@@ -365,7 +360,6 @@
       }
     },
     "orchestrator::ReadJsonInt": {
-      "type": "orchestrator::ReadJsonInt",
       "node_type": "void_function",
       "display_name": "Read JSON field",
       "supports_run_when": true,
@@ -399,7 +393,6 @@
       }
     },
     "orchestrator::ReadJsonBool": {
-      "type": "orchestrator::ReadJsonBool",
       "node_type": "void_function",
       "display_name": "Read JSON field",
       "supports_run_when": true,
@@ -433,7 +426,6 @@
       }
     },
     "orchestrator::ReadJsonString": {
-      "type": "orchestrator::ReadJsonString",
       "node_type": "void_function",
       "display_name": "Read JSON field",
       "supports_run_when": true,
@@ -467,7 +459,6 @@
       }
     },
     "orchestrator::ReadJsonSelection": {
-      "type": "orchestrator::ReadJsonSelection",
       "node_type": "void_function",
       "display_name": "Read JSON field",
       "supports_run_when": true,
@@ -512,7 +503,6 @@
       }
     },
     "orchestrator::GenericFile": {
-      "type": "orchestrator::GenericFile",
       "palette_section": "Orchestrator",
       "node_type": "void_function",
       "inputs": {
@@ -605,7 +595,6 @@
       "hidden": true
     },
     "orchestrator::LocalFile": {
-      "type": "orchestrator::LocalFile",
       "palette_section": "Orchestrator",
       "node_type": "void_function",
       "inputs": {
@@ -708,7 +697,6 @@
       "configuration_exposable": true
     },
     "orchestrator::RemoteFile": {
-      "type": "orchestrator::RemoteFile",
       "palette_section": "Orchestrator",
       "node_type": "void_function",
       "inputs": {
@@ -811,7 +799,6 @@
       "configuration_exposable": true
     },
     "orchestrator::Transfer": {
-      "type": "orchestrator::Transfer",
       "palette_section": "Orchestrator",
       "node_type": "void_function",
       "inputs": {
@@ -844,7 +831,6 @@
       }
     },
     "orchestrator::Selection": {
-      "type": "orchestrator::Selection",
       "palette_section": "Orchestrator",
       "display_name": "Selection",
       "selection_source": true,
@@ -860,7 +846,6 @@
       }
     },
     "orchestrator::CountLines": {
-      "type": "orchestrator::CountLines",
       "display_name": "CountLines",
       "node_type": "void_function",
       "supports_run_when": true,

@@ -227,7 +227,8 @@
           "$ref": "#/$defs/choices"
         },
         "name": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "type": {
           "type": "string",
@@ -262,20 +263,16 @@
           },
           "minItems": 1
         },
-        "base": {
-          "type": "string",
-          "minLength": 1
-        },
         "bases": {
           "$ref": "#/$defs/typeList"
         },
         "port_id": {
           "type": "string",
           "minLength": 1,
-          "description": "Stable identifier within a direction; the argument name is used when omitted."
+          "description": "Stable identifier within a direction, independent of the label."
         }
       },
-      "required": ["name", "type", "connection_type"],
+      "required": ["port_id", "name", "type", "connection_type"],
       "dependentSchemas": {
         "configuration_path": {
           "properties": {
@@ -297,11 +294,11 @@
       "uniqueItems": true
     },
     "outputs": {
-      "description": "Indices into `arguments`, one per output port; -1 is the node itself (SELF).",
+      "description": "Indices into `arguments`, one per output port.",
       "type": "array",
       "items": {
         "type": "integer",
-        "minimum": -1
+        "minimum": 0
       },
       "uniqueItems": true
     },

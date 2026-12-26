@@ -42,13 +42,11 @@ it.each(['live', 'saved'])(
           : {
               Stage: {
                 ...stage,
-                type: 'Stage',
                 node_type: 'network',
                 value: {
                   registry: {
                     [type]: {
                       ...signature,
-                      type,
                       node_type: 'elementary_constructor',
                       value: '0',
                     },

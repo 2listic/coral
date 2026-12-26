@@ -1,3 +1,9 @@
+function isMetadata(key) {
+  if (key.startsWith('__') && key !== '__backend')
+    throw new Error('Unknown registry metadata: ' + key)
+  return key === '__backend'
+}
+
 function copyPorts(ports) {
   return Object.fromEntries(
     Object.entries(ports).map(([id, port]) => [id, { ...port }])
@@ -8,7 +14,7 @@ function copyPorts(ports) {
 export function canvasRegistry(registry) {
   return Object.fromEntries(
     Object.entries(registry).map(([key, entry]) => {
-      if (key.startsWith('__')) return [key, entry]
+      if (isMetadata(key)) return [key, entry]
       for (const output of Object.values(entry.outputs)) {
         if (
           output.passthrough_input !== undefined &&
@@ -21,6 +27,7 @@ export function canvasRegistry(registry) {
       const node = {
         node_type: 'function',
         ...entry,
+        type: key,
         inputs: copyPorts(entry.inputs),
         outputs: copyPorts(entry.outputs),
         type_matching: registry.__backend?.type_matching ?? 'exact',
@@ -34,9 +41,9 @@ export function canvasRegistry(registry) {
   )
 }
 
-// The native adapter and canvas can share a declaration only when a
+// The native adapter can share an argument index only when a
 // pass-through's input and output metadata agree, including their limits.
-export function sharedPort(inputs, id, port) {
+function sharedPort(inputs, id, port) {
   const { passthrough_input, ...output } = port
   const input = inputs[id]
   return (
@@ -55,10 +62,11 @@ export function sharedPort(inputs, id, port) {
 export function nativeRegistry(registry) {
   return Object.fromEntries(
     Object.entries(registry).map(([key, entry]) => {
-      if (key.startsWith('__')) return [key, entry]
+      if (isMetadata(key)) return [key, entry]
       const node = {
         node_type: 'function',
         ...entry,
+        type: key,
         type_matching: registry.__backend?.type_matching ?? 'exact',
         arguments: [],
         inputs: [],
@@ -100,38 +108,50 @@ export function nativeRegistry(registry) {
 export function publicRegistry(registry) {
   return Object.fromEntries(
     Object.entries(registry).map(([key, entry]) => {
-      if (key.startsWith('__')) return [key, entry]
-      // eslint-disable-next-line no-unused-vars
-      const { arguments: args, type_matching: _scope, ...node } = entry
+      if (isMetadata(key)) return [key, entry]
+      const { arguments: args, ...node } = entry
+      delete node.type
+      delete node.type_matching
       for (const side of ['inputs', 'outputs']) {
         const ids = new Set()
         node[side] = Object.fromEntries(
           entry[side].map((index) => {
-            const argument =
-              index === -1
-                ? { name: 'self', type: entry.output_type ?? entry.type }
-                : args[index]
-            const { connection_type, port_id, ...port } = argument
-            const id = port_id || port.name || `arg-${index}`
+            const argument = args[index]
+            if (!argument?.port_id || !argument.name)
+              throw new Error(
+                `Invalid ${side} port on ${entry.type} at ${index}`
+              )
+            const { connection_type, port_id: id, ...port } = argument
             if (ids.has(id))
               throw new Error(`Duplicate ${side} port on ${entry.type}: ${id}`)
             ids.add(id)
-            port.name ||= id
+            if (
+              side === 'inputs' &&
+              connection_type === 'pass_through' &&
+              [
+                'function',
+                'void_function',
+                'method',
+                'void_method',
+                'const_method',
+                'void_const_method',
+                'constructor',
+              ].includes(entry.node_type)
+            )
+              port.min_connections ??= 1
             if (
               side === 'outputs' &&
               entry.inputs.includes(index) &&
               connection_type === 'pass_through'
             )
               port.passthrough_input = id
-            if (index === -1 && !entry.output_type) {
-              if (entry.bases) port.bases = entry.bases
-              if (entry.base) port.base = entry.base
-            }
             if (entry.selection_source) delete port.configuration_path
             return [id, port]
           })
         )
       }
+      if (['abstract', 'output_only'].includes(entry.node_type))
+        node.hidden = true
       const value = primitiveValuePort(entry)
       if (value) {
         if (Object.hasOwn(node.inputs, 'value'))
@@ -161,28 +181,16 @@ export function primitiveValuePort(definition) {
   if (!PRIMITIVE_NODE_TYPES.includes(definition.node_type)) return undefined
   return {
     name: 'value',
-    type: definition.output_type ?? definition.type,
+    type: definition.type,
     configuration_path: [...PRIMITIVE_VALUE_PATH],
   }
 }
 
-// Native network templates and native graph imports predate published discovery.
-// Preserve their original endpoint order only while deriving their named ports.
+/** Expose native templates using their declared port IDs. */
 export function publishTemplate(entry) {
   if (!Array.isArray(entry.inputs)) return entry
-  // A native group's labels need not be unique. Keep each argument distinct
-  // until normalizeGroups can name the ports by their child endpoints.
-  const node =
-    entry.type === 'coral::Network' && entry.value?.workflow
-      ? {
-          ...entry,
-          arguments: entry.arguments?.map((argument, index) => ({
-            ...argument,
-            port_id: 'arg-' + index,
-          })),
-        }
-      : entry
-  const result = publicRegistry({ node }).node
+  const node = entry
+  const result = { ...publicRegistry({ node }).node, type: entry.type }
   if (entry.value?.workflow) {
     const { workflow } = entry.value
     const nodes = Object.fromEntries(

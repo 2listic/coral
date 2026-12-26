@@ -1,5 +1,5 @@
 import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
-import { publicRegistry } from '../../../protocol/registry.mjs'
+import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
@@ -20,7 +20,9 @@ it('round-trips an offline graph using its native registry fixture', async () =>
     await readFile(join(fixture, 'registry.json'), 'utf8')
   )
   expect(protocolErrors('native-registry', registry)).toEqual([])
-  expect(setServiceRegistry(publicRegistry(registry))).toEqual([])
+  const published = publicRegistry(registry)
+  expect(published['mock::sink']).not.toHaveProperty('type')
+  expect(setServiceRegistry(canvasRegistry(published))).toEqual([])
 
   const graph = JSON.parse(
     await readFile(join(fixture, 'network.json'), 'utf8')

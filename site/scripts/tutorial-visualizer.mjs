@@ -62,11 +62,15 @@ export async function withVisualizer(record) {
     }
     throw error
   } finally {
-    try {
-      docker('stop', '--timeout', '2', container)
-    } catch (cleanup) {
-      if (!failed) throw cleanup
-      console.error('Cannot stop Visualizer:', cleanup)
-    }
+    stopVisualizer(container, failed)
+  }
+}
+
+function stopVisualizer(container, failed) {
+  try {
+    docker('stop', '--timeout', '2', container)
+  } catch (cleanup) {
+    if (!failed) throw cleanup
+    console.error('Cannot stop Visualizer:', cleanup)
   }
 }

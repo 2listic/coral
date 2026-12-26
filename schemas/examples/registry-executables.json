@@ -10,36 +10,33 @@
     "inputs": {},
     "node_type": "elementary_constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "std::string"
       }
     },
-    "type": "std::string",
     "value": ""
   },
   "unsigned int": {
     "inputs": {},
     "node_type": "elementary_constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "unsigned int"
       }
     },
-    "type": "unsigned int",
     "value": "0"
   },
   "double": {
     "inputs": {},
     "node_type": "elementary_constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "double"
       }
     },
-    "type": "double",
     "value": "0.0"
   },
   "demo::generate_parameters": {
@@ -64,8 +61,7 @@
         "type": "std::string",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "demo::generate_parameters"
+    }
   },
   "demo::serial_solver": {
     "inputs": {
@@ -102,8 +98,7 @@
         "type": "std::string",
         "passthrough_input": "residuals_file"
       }
-    },
-    "type": "demo::serial_solver"
+    }
   },
   "demo::parallel_solver": {
     "inputs": {
@@ -144,7 +139,6 @@
         "type": "std::string",
         "passthrough_input": "timings_file"
       }
-    },
-    "type": "demo::parallel_solver"
+    }
   }
 }

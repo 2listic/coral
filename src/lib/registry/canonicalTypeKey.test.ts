@@ -14,7 +14,8 @@ describe('Coral canonical_type_key parity', () => {
     canonical,
   ])('matches %s', (spelling) => {
     expect(canonicalTypeKey(spelling)).toBe(canonical)
-    expect(isTypeCompatible(spelling, canonical)).toBe(true)
+    expect(isTypeCompatible(spelling, canonical, 'coral-cpp')).toBe(true)
+    expect(isTypeCompatible(spelling, canonical)).toBe(spelling === canonical)
   })
 
   it('preserves identifier substrings and matches Coral monostate removal', () => {

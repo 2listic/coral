@@ -30,8 +30,8 @@
           }
         },
         "outputs": {
-          "self": {
-            "name": "self",
+          "result": {
+            "name": "result",
             "type": "int"
           }
         }
@@ -69,7 +69,7 @@
             "0": {
               "source": {
                 "node": "0",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "1",

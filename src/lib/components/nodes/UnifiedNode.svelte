@@ -105,7 +105,6 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
-  import { sharedPort } from '../../../../protocol/registry.mjs'
   import { groupLiteral } from '../../graph/groupLiteral'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
@@ -123,8 +122,8 @@
   } from '../../parameters/parameterFileFormat'
   import { workflowService } from '../../stores/workflowService.svelte'
   import {
-    openLegacyParameterResource,
-    legacyParameterResourceUnavailable,
+    openParameterResource,
+    parameterResourceUnavailable,
   } from '../../parameters/parameterNodeActions'
   import {
     isOverloadNodeDefinition,
@@ -185,7 +184,7 @@
   )
   let valueSource = $derived(valueHandle ? primitiveValueSource(id) : undefined)
   let connectedPrimitive = $derived(Boolean(valueSource))
-  let hasLegacyParameterResource = $derived(
+  let hasParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
       (isLiteral &&
         !isBooleanLiteral &&
@@ -245,26 +244,24 @@
   })
   let inputIds = $derived(Object.keys(data.inputs))
   let outputIds = $derived(Object.keys(data.outputs))
-  // Only matching pass-through declarations share a row. A differently named
-  // output or one with a different limit still needs its own label.
+  // The declared input determines the visual link. Each side keeps its
+  // own label and connection limits. Only one output fits on an input row.
   let argumentPortRows = $derived.by(() => {
     const inputs = new Map(inputIds.map((id, i) => [id, i]))
     let count = inputIds.length
     const passthrough: number[] = []
     const outputs = new Map(
       outputIds.map((id) => {
-        const row = inputs.get(id)
-        if (
-          row !== undefined &&
-          sharedPort(data.inputs, id, data.outputs[id])
-        ) {
+        const input = data.outputs[id].passthrough_input
+        const row = input === undefined ? undefined : inputs.get(input)
+        if (row !== undefined && !passthrough.includes(row)) {
           passthrough.push(row)
           return [id, row] as const
         }
         return [id, count++] as const
       })
     )
-    return { inputs, outputs, count, passthrough }
+    return { outputs, count, passthrough }
   })
   let portRowCount = $derived(Math.max(1, argumentPortRows.count))
   const inputPortTypes = (id: string) =>
@@ -346,7 +343,7 @@
           ? (data.configuration ?? {})
           : undefined) ??
           (!isBooleanLiteral &&
-          !(isLiteral && hasLegacyParameterResource) &&
+          !(isLiteral && hasParameterResource) &&
           'configuration' in data &&
           (hasNodeConfiguration(data.type) ||
             ('configuration_exposures' in data &&
@@ -355,8 +352,8 @@
             : undefined))
   )
   let configurationUnavailable = $derived(
-    !configuration && hasLegacyParameterResource
-      ? legacyParameterResourceUnavailable()
+    !configuration && hasParameterResource
+      ? parameterResourceUnavailable()
       : undefined
   )
   let vtkFile = $derived.by(() => {
@@ -365,7 +362,9 @@
       ? path.value
       : isLiteral && [Type.STRING, Type.STR].includes(literalType as Type)
         ? primitive
-          ? (primitiveValues?.output_value ??
+          ? ((outputIds.length === 1
+              ? primitiveValues?.port_values?.[outputIds[0]]
+              : undefined) ??
             (!connectedPrimitive && primitive.output_value.value === '{value}'
               ? primitive.value.value
               : undefined))
@@ -409,7 +408,7 @@
     isLiteral &&
       [Type.STRING, Type.STR, 'string'].includes(literalType) &&
       !connectedPrimitive &&
-      !hasLegacyParameterResource &&
+      !hasParameterResource &&
       workflowService.parameterOperations.includes('resolve_files')
       ? delegatedFileReferences()
       : undefined
@@ -473,8 +472,8 @@
       return
     }
     if (!configuration) {
-      if (hasLegacyParameterResource)
-        void openLegacyParameterResource(id, data as StandardNodeDefinition)
+      if (hasParameterResource)
+        void openParameterResource(id, data as StandardNodeDefinition)
       return
     }
     parameterNodeEditorState.openConfiguration(
@@ -701,7 +700,7 @@
       {/if}
     </div>
     <div class="node-buttons">
-      {#if configuration || hasLegacyParameterResource || ('selection_source' in data && data.selection_source)}
+      {#if configuration || hasParameterResource || ('selection_source' in data && data.selection_source)}
         <NodeActionButton
           action="configure"
           title={configurationUnavailable ?? 'Configure node'}
@@ -781,20 +780,14 @@
       {#each inputIds as handle, index (handle)}
         {@const isValueInput = valueHandle === handle}
         {@const groupEditor = groupEditors[index]}
-        <div
-          class="port-label input-port"
-          style="grid-row: {(argumentPortRows.inputs.get(handle) ?? index) +
-            1};"
-        >
+        <div class="port-label input-port" style="grid-row: {index + 1};">
           <GroupPortHandle
             nodeId={id}
             id={handle}
             type="target"
             position={Position.Left}
             portType={inputPortTypes(handle).join(' | ')}
-            className={argumentPortRows.passthrough.includes(
-              argumentPortRows.outputs.get(handle) ?? -1
-            )
+            className={argumentPortRows.passthrough.includes(index)
               ? 'passthrough-handle'
               : undefined}
             tooltip={isValueInput
@@ -822,26 +815,19 @@
       {/each}
 
       {#each outputIds as handle, index (handle)}
+        {@const row = argumentPortRows.outputs.get(handle) ?? index}
         {@const output = outputPortInfo(handle)}
         {@const selection = configurationSelection(handle)}
         {@const runtimePort = data.outputs[handle]}
-        {@const namedRuntimeValue = primitiveValues?.port_values?.[handle]}
-        {@const runtimeValue =
-          namedRuntimeValue ?? primitiveValues?.output_value}
-        <div
-          class="port-label output-port"
-          style="grid-row: {(argumentPortRows.outputs.get(handle) ?? index) +
-            1};"
-        >
+        {@const runtimeValue = primitiveValues?.port_values?.[handle]}
+        <div class="port-label output-port" style="grid-row: {row + 1};">
           <GroupPortHandle
             nodeId={id}
             id={handle}
             type="source"
             position={Position.Right}
             portType={output?.types.join(' | ') ?? ''}
-            className={argumentPortRows.passthrough.includes(
-              argumentPortRows.outputs.get(handle) ?? -1
-            )
+            className={argumentPortRows.passthrough.includes(row)
               ? 'passthrough-handle'
               : undefined}
           />
@@ -888,11 +874,7 @@
                 {groupOutputLabels[index]?.label ?? output.name}
               </div>
               {#if runtimePort?.runtime_value && runtimeValue !== undefined}
-                <output
-                  aria-label={namedRuntimeValue === undefined
-                    ? 'Read JSON field result'
-                    : output.name}>{String(runtimeValue)}</output
-                >
+                <output aria-label={output.name}>{String(runtimeValue)}</output>
               {/if}
             {/if}
             {#each output.types as portType (portType)}
@@ -945,7 +927,7 @@
             : undefined}
           class:vtk-file-input={Boolean(vtkFile)}
           value={field.value}
-          readonly={hasLegacyParameterResource}
+          readonly={hasParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {

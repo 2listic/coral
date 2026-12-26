@@ -87,7 +87,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       inputs: {
         value: { name: 'value', type: 'int', configuration_path: ['value'] },
       },
-      outputs: { self: { type: 'int', name: 'self' } },
+      outputs: { result: { type: 'int', name: 'result' } },
     },
   }
   await write(child, childDocument)
@@ -307,7 +307,6 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
         nodes: {
           0: {
             kind: 'group',
-            type: 'coral::Network',
             id: 'native',
             name: 'Native 4C setup',
             inputs: {},
@@ -347,7 +346,7 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
               configuration_path: ['value'],
             },
           },
-          outputs: { self: { name: 'self', type: 'int' } },
+          outputs: { result: { name: 'result', type: 'int' } },
         },
         [type]: {
           inputs: {
@@ -771,7 +770,7 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
       )[0].workflow!
     const document = exposed.structuredContent?.document as LinkedDocument
     const connectedEdge = {
-      source: { node: 'dimension', port: 'self' },
+      source: { node: 'dimension', port: 'result' },
       target: {
         node: 'deck',
         port: 'dim',

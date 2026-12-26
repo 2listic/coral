@@ -121,7 +121,7 @@ class HardeningTest(unittest.TestCase):
         examples = CLI.parent / "examples"
         config = profile_configuration(read(examples / "backend.config.json"))
         child = {"int": {"type": "int", "node_type": "elementary_constructor",
-                         "inputs": [], "outputs": [-1], "arguments": [], "value": "0"}}
+                         "arguments": [{"port_id": "result", "name": "result", "type": "int", "connection_type": "output"}], "inputs": [], "outputs": [0], "value": "0"}}
         registry = describe(config, {key: child if target.plugin else {}
                                      for key, target in config.targets.items()})
         prepared = BACKEND["preparation"](read(examples / "network.json"), config, registry)
@@ -142,7 +142,7 @@ class HardeningTest(unittest.TestCase):
 
         target["run_when"] = {**condition, "equals": "if_missing"}
         doc = self.document(registry, [node("int", value=2), target],
-                            [edge(0, "self", target["id"], "After")])
+                            [edge(0, "result", target["id"], "After")])
         self.rejected(doc, registry, "invalid_edge", [target["id"]])
 
     def test_nested_unavailability_checks_structure_and_preserves_partial_reconnect(self):
@@ -180,10 +180,10 @@ class HardeningTest(unittest.TestCase):
         registry_file = self.root / "native.json"
         write(registry_file, {
             "Sink": {"type": "Sink", "node_type": "void_function", "inputs": [0], "outputs": [],
-                     "arguments": [{"name": "required", "type": "int", "connection_type": "input",
+                     "arguments": [{"port_id": "required", "name": "required", "type": "int", "connection_type": "input",
                                     "min_connections": 1}]},
             "int": {"type": "int", "node_type": "elementary_constructor",
-                    "arguments": [], "inputs": [], "outputs": [-1], "value": "0"},
+                    "arguments": [{"port_id": "result", "name": "result", "type": "int", "connection_type": "output"}], "inputs": [], "outputs": [0], "value": "0"},
         })
         binary = self.executable("Child", f'if [ "$3" = register ]; then cp "{registry_file}" node_types.json; fi',
                                  plugin=setting(registry_file), plugin_id=setting("fixture"))
@@ -200,7 +200,7 @@ class HardeningTest(unittest.TestCase):
         self.rejected(doc, registry, "invalid_edge", ["native", "group", "leaf"])
         child.pop("metadata")
         child.pop("run_when")
-        child["workflow"]["edges"] = {"0": edge(1, "self", "group", "required")}
+        child["workflow"]["edges"] = {"0": edge(1, "result", "group", "required")}
         self.assertTrue(self.send("validate", network=doc, **self.publication(registry))["result"]["valid"])
         child["file_inputs"] = [{"port_id": "wrong-family", "path": "local.txt"}]
         self.rejected(doc, registry, "incompatible_port", ["native"])
@@ -255,7 +255,7 @@ class HardeningTest(unittest.TestCase):
         self.rejected(doc, registry, "invalid_parameters", ["typed"])
 
     def test_named_ports_survive_a_renamed_leaf_and_export_the_effective_value(self):
-        edges = [edge("input", "self", "solver", "degree"),
+        edges = [edge("input", "result", "solver", "degree"),
                  edge("solver", "degree", "output", "value")]
         for section, name in (("Mesh", "Degree"), ("Space", "Order")):
             config = {section: {name: 2}}

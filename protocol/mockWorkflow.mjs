@@ -291,7 +291,7 @@ function prepare(network, registry, resource, checks) {
       for (const side of ['inputs', 'outputs']) {
         if (definition.dynamic_ports?.[side]?.binding !== 'path') continue
         for (const entry of item['file_' + side] ?? []) {
-          const path = typeof entry === 'string' ? entry : entry.path
+          const path = entry.path
           if (!path || path.startsWith('/') || path.split('/').includes('..'))
             fail(
               'incompatible_port',
@@ -429,7 +429,7 @@ function prepare(network, registry, resource, checks) {
         const into = interfaces[edge.target]
         const output = out.outputs[edge.source_output]
         const input = into.inputs[edge.target_input]
-        const type = output === -1 ? source.type : out.arguments[output]?.type
+        const type = out.arguments[output]?.type
         if (into.arguments[input]?.type === 'selection')
           checkDomain(
             domains[edge.source] ?? out.arguments[output]?.choices,
@@ -526,15 +526,15 @@ function prepare(network, registry, resource, checks) {
               'Parameter binding types or paths are incompatible'
             )
           runtime.push(edge)
-          runtimeInputs[prefix + key] = prefix + edge.source
+          runtimeInputs[prefix + key] = {
+            source: prefix + edge.source,
+            port: output.port_id,
+            result:
+              interfaces[key].arguments[interfaces[key].outputs[0]].port_id,
+          }
           continue
         }
-        let sourceType =
-          parameterType[output?.type] ??
-          output?.type ??
-          (definition.outputs[edge.source_output] === -1
-            ? source.type
-            : undefined)
+        let sourceType = parameterType[output?.type] ?? output?.type
         const path = output?.path ?? output?.configuration_path
         const offered =
           domains[edge.source] ??
@@ -633,7 +633,10 @@ function prepare(network, registry, resource, checks) {
         ...(outcome && { outcome }),
         ...(Object.hasOwn(inputValues, key) && {
           input_value: inputValues[key],
-          output_value: inputValues[key],
+          port_values: {
+            [interfaces[key].arguments[interfaces[key].outputs[0]].port_id]:
+              inputValues[key],
+          },
         }),
       }
       effective[qualified_id] = parameters[key]
@@ -688,7 +691,14 @@ function prepare(network, registry, resource, checks) {
             'Expected a numeric factor and offset',
             qualified_id
           )
-        scales[qualified_id] = { source: prefix + input.source, factor, offset }
+        scales[qualified_id] = {
+          source: prefix + input.source,
+          port: interfaces[input.source].arguments[
+            interfaces[input.source].outputs[input.source_output]
+          ].port_id,
+          factor,
+          offset,
+        }
       }
       if (file) {
         if (produced) {
@@ -726,7 +736,10 @@ function prepare(network, registry, resource, checks) {
         const id = prefix + edge[side]
         if (!executables[id] || !isFile(graphNodes[edge[peer]].type)) continue
         const def = interfaces[edge[side]]
-        const port = def.arguments[def[field][edge[index]]].port_id
+        // Aggregate file ports accept multiple files keyed by path. Members
+        // of a dynamic family have a binding and an individual settings key.
+        const argument = def.arguments[def[field][edge[index]]]
+        const port = argument.binding ? argument.port_id : undefined
         const connections = connectionsByStage.get(id) ?? {
           inputs: [],
           outputs: [],

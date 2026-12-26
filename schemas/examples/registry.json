@@ -7,12 +7,11 @@
     "inputs": {},
     "node_type": "elementary_constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "std::string"
       }
     },
-    "type": "std::string",
     "value": ""
   }
 }

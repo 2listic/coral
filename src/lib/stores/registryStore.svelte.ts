@@ -257,7 +257,7 @@ const canonicalRegistryKeys = $derived.by(() => {
   const keys: Record<string, string> = Object.create(null)
   for (const key of Object.keys(activeRegistry().nodes)) {
     const matching = activeRegistry().nodes[key].type_matching
-    if (matching === 'exact' || matching === 'coral-python') continue
+    if (matching !== 'coral-cpp') continue
     const canonical = canonicalTypeKey(key)
     if (!Object.hasOwn(keys, canonical)) keys[canonical] = key
   }

@@ -210,16 +210,22 @@ it('checks all choices against each connected input before saving a selector', (
 
 it('removes only the selected file ports and keeps later wires connected to the same files', () => {
   const definition = {
-    file_inputs: [{ id: 'first_input' }, { id: 'keep_input' }],
-    file_outputs: [{ id: 'first_output' }, { id: 'keep_output' }],
+    file_inputs: [
+      { id: 'first_input', port_id: 'source-a' },
+      { id: 'keep_input', port_id: 'source-b' },
+    ],
+    file_outputs: [
+      { id: 'first_output', port_id: 'dest-a' },
+      { id: 'keep_output', port_id: 'dest-b' },
+    ],
 
     inputs: {
-      'input-file-1': { name: 'first input', type: 'orchestrator::file' },
-      'input-file-2': { name: 'second input', type: 'orchestrator::file' },
+      'source-a': { name: 'first input', type: 'orchestrator::file' },
+      'source-b': { name: 'second input', type: 'orchestrator::file' },
     },
     outputs: {
-      'output-file-1': { name: 'first output', type: 'orchestrator::file' },
-      'output-file-2': { name: 'second output', type: 'orchestrator::file' },
+      'dest-a': { name: 'first output', type: 'orchestrator::file' },
+      'dest-b': { name: 'second output', type: 'orchestrator::file' },
     },
   }
   const position = { x: 0, y: 0 }
@@ -230,26 +236,26 @@ it('removes only the selected file ports and keeps later wires connected to the 
       source: 'a',
       sourceHandle: 'self',
       target: 'stage',
-      targetHandle: 'input-file-1',
+      targetHandle: 'source-a',
     },
     {
       id: 'keep input',
       source: 'b',
       sourceHandle: 'self',
       target: 'stage',
-      targetHandle: 'input-file-2',
+      targetHandle: 'source-b',
     },
     {
       id: 'remove output',
       source: 'stage',
-      sourceHandle: 'output-file-1',
+      sourceHandle: 'dest-a',
       target: 'c',
       targetHandle: 'in',
     },
     {
       id: 'keep output',
       source: 'stage',
-      sourceHandle: 'output-file-2',
+      sourceHandle: 'dest-b',
       target: 'd',
       targetHandle: 'in',
     },
@@ -260,16 +266,16 @@ it('removes only the selected file ports and keeps later wires connected to the 
     {
       file_inputs: [definition.file_inputs[1]],
       file_outputs: [definition.file_outputs[1]],
-      inputs: { 'input-file-1': definition.inputs['input-file-2'] as Argument },
+      inputs: { 'source-b': definition.inputs['source-b'] as Argument },
       outputs: {
-        'output-file-1': definition.outputs['output-file-2'] as Argument,
+        'dest-b': definition.outputs['dest-b'] as Argument,
       },
     }
   )
 
   expect(edges).toHaveLength(2)
-  expect(edges[0]).toMatchObject({ source: 'b', targetHandle: 'input-file-1' })
-  expect(edges[1]).toMatchObject({ sourceHandle: 'output-file-1', target: 'd' })
+  expect(edges[0]).toMatchObject({ source: 'b', targetHandle: 'source-b' })
+  expect(edges[1]).toMatchObject({ sourceHandle: 'dest-b', target: 'd' })
 })
 
 it('requires disconnecting the aggregate input before replacing it with a named file', () => {
@@ -281,11 +287,11 @@ it('requires disconnecting the aggregate input before replacing it with a named 
   const firstFile = {
     ...aggregate,
     name: 'Input file 1 · mox.json',
-    port_id: 'input-file-1',
+    port_id: 'source-a',
   }
   const filePorts = {
-    file_inputs: ['mox.json'],
-    inputs: { 'input-file-1': firstFile as Argument },
+    file_inputs: [{ port_id: 'source-a', path: 'mox.json' }],
+    inputs: { 'source-a': firstFile as Argument },
     outputs: {},
   }
   nodes = [
@@ -308,35 +314,44 @@ it('requires disconnecting the aggregate input before replacing it with a named 
   expect(edges).toEqual([edge])
   edges = []
   saveNodeConfiguration('stage', {}, filePorts)
-  expect(nodes[0].data.file_inputs).toEqual(['mox.json'])
+  expect(nodes[0].data.file_inputs).toEqual([
+    { port_id: 'source-a', path: 'mox.json' },
+  ])
 })
 
-it('keeps connected files bound to their paths when two ordered inputs swap positions', () => {
-  const paths = ['mox.json', 'large.json']
-  const definition = (files: string[]) => ({
+it('keeps wires bound by ID when paths and display order change', () => {
+  const paths = [
+    { port_id: 'source-a', path: 'mox.json' },
+    { port_id: 'source-b', path: 'large.json' },
+  ]
+  const definition = (files: typeof paths) => ({
     file_inputs: files,
     inputs: Object.fromEntries(
-      files.map((name, i) => [
-        'input-file-' + (i + 1),
-        { name, type: 'orchestrator::file' } as Argument,
+      files.map(({ port_id, path }) => [
+        port_id,
+        { name: path, type: 'orchestrator::file' } as Argument,
       ])
     ),
     outputs: {},
   })
   nodes = [{ id: 'stage', position: { x: 0, y: 0 }, data: definition(paths) }]
-  edges = paths.map((source, i) => ({
-    id: source,
-    source,
+  edges = paths.map(({ port_id, path }) => ({
+    id: path,
+    source: path,
     target: 'stage',
-    sourceHandle: 'self',
-    targetHandle: `input-file-${i + 1}`,
+    sourceHandle: 'result',
+    targetHandle: port_id,
   }))
-  saveNodeConfiguration('stage', {}, definition([...paths].reverse()))
+  saveNodeConfiguration(
+    'stage',
+    {},
+    definition([paths[1], { ...paths[0], path: 'renamed.json' }])
+  )
   expect(
     edges.map(({ source, targetHandle }) => [source, targetHandle])
   ).toEqual([
-    ['mox.json', 'input-file-2'],
-    ['large.json', 'input-file-1'],
+    ['mox.json', 'source-a'],
+    ['large.json', 'source-b'],
   ])
 })
 

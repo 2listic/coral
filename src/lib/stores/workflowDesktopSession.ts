@@ -59,7 +59,7 @@ import {
   parameterPortId,
   configurationInputPath,
   findParameterExposure,
-  legacyParameterResource,
+  parameterResourceForNode,
   nodeParameterExposures,
 } from '../parameters/parameterPorts'
 import { inheritedParameters } from '../parameters/configurationPreview'
@@ -378,7 +378,7 @@ async function desktopInstance(
   const context = contexts.at(-1)!
   const data = node.data as StandardNodeDefinition
   const backend = workflowService.parameterCapabilities(context)
-  const resource = legacyParameterResource(
+  const resource = parameterResourceForNode(
     data,
     graphStackState.getExecutionNodeType(contexts)
   )

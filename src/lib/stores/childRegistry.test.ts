@@ -17,7 +17,7 @@ it('uses the registered CORAL palette inside each instance and restores its pare
   const ports = { inputs: {}, outputs: {} }
   const innerType = 'child::literal'
   const outerType = 'parent::operation'
-  const networkType = 'network::coral'
+  const networkType = 'parent::Stage'
 
   setServiceRegistry({
     [outerType]: { ...ports, type: outerType, node_type: 'void_function' },
@@ -27,6 +27,7 @@ it('uses the registered CORAL palette inside each instance and restores its pare
       node_type: 'network',
       value: {
         registry: {
+          __backend: { id: 'child' },
           [innerType]: {
             ...ports,
             type: innerType,
@@ -57,7 +58,7 @@ it('uses the registered CORAL palette inside each instance and restores its pare
   const saved = parseGraphWithQualifiedIds(getNodesSnapshot(), [])
   const { nodes } = saved.workflow
   expect(nodes[first.id].value).toMatchObject({
-    backend: { id: 'coral' },
+    backend: { id: 'child' },
     workflow: { nodes: expect.any(Object) },
   })
   const child = nodes[first.id].value as { workflow: { nodes: object } }

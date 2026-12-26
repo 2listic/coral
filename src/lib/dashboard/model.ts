@@ -1,6 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020.js'
 import schema from '../../../schemas/dashboard-v1.schema.json'
-import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
 import {
   isSubGraphNodeDefinition,
   ORCHESTRATOR_FILE_NODES,
@@ -225,10 +224,9 @@ function collectArtifacts(
     const node_path = [...parents, id]
     const nodeName = node.name || node.type
     const pathLabels = [...labels, nodeName]
-    const entries = (node.file_outputs ?? []).flatMap((port, index) => {
-      if (endpoint && endpoint.port !== instancePortId(port, 'outputs', index))
-        return []
-      const name = typeof port === 'string' ? port : port.path
+    const entries = (node.file_outputs ?? []).flatMap((port) => {
+      if (endpoint && endpoint.port !== port.port_id) return []
+      const name = port.path
       return name
         ? [
             {

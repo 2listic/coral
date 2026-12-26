@@ -89,24 +89,23 @@ export function advance(run, now, evaluate) {
             ([, value]) => typeof value === 'number'
           )
         )
-        if (typeof values.self === 'number') {
-          node.input_value = values.self
-          node.output_value = values.self
+        if (literal !== undefined) {
+          const [value] = Object.values(node.port_values)
+          if (value !== undefined) node.input_value = value
         }
       }
       if (plan.executables?.[active]) {
-        node.output_value = plan.executables[active].duration
-        node.port_values = { Duration: node.output_value }
+        node.port_values = { Duration: plan.executables[active].duration }
       }
       if (Object.hasOwn(plan.scales ?? {}, active)) {
-        const { source, factor, offset } = plan.scales[active]
-        node.input_value = status.nodes[source].output_value
-        node.output_value = factor * node.input_value + offset
-        node.port_values = { Result: node.output_value }
+        const { source, port, factor, offset } = plan.scales[active]
+        node.input_value = status.nodes[source].port_values[port]
+        node.port_values = { Result: factor * node.input_value + offset }
       }
       if (Object.hasOwn(plan.runtimeInputs ?? {}, active)) {
-        node.input_value = status.nodes[plan.runtimeInputs[active]].output_value
-        node.output_value = node.input_value
+        const { source, port, result } = plan.runtimeInputs[active]
+        node.input_value = status.nodes[source].port_values[port]
+        node.port_values = { [result]: node.input_value }
       }
       if (
         status.source_run_id &&

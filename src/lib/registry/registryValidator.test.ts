@@ -9,10 +9,11 @@ it('keeps offline ports in the published shape without sharing mutable declarati
   const name = 'Triangulation<2>::refine_global'
   const method = bundledCanvasNodes()[name]
   expect(method).not.toHaveProperty('arguments')
+  expect(method.type_matching).toBe('coral-cpp')
   expect(Object.keys(method.inputs)).toEqual(['triangulation', 'n_refinements'])
   expect(method.outputs.triangulation.passthrough_input).toBe('triangulation')
-  expect(defaultRegistry['PoissonSolver<1, 1>'].outputs.self).toMatchObject({
-    name: 'self',
+  expect(defaultRegistry['PoissonSolver<1, 1>'].outputs.result).toMatchObject({
+    name: 'result',
     type: 'PoissonSolver<1, 1>',
   })
   method.inputs.n_refinements.name = 'Renamed'
@@ -33,10 +34,10 @@ describe('filterValidNodes', () => {
     )
   })
 
-  it('ignores metadata keys without reporting them', () => {
+  it('accepts only __backend as registry metadata', () => {
     const data = {
       ...defaultRegistry,
-      __backend_name: 'dealii',
+      __unexpected: 'dealii',
       __backend: { id: 'coral', version: '1' },
     }
 
@@ -44,8 +45,8 @@ describe('filterValidNodes', () => {
       data as Record<string, unknown>
     )
 
-    expect(skipped).toEqual([])
-    expect(filtered).not.toHaveProperty('__backend_name')
+    expect(skipped).toEqual(['__unexpected'])
+    expect(filtered).not.toHaveProperty('__unexpected')
     expect(filtered).not.toHaveProperty('__backend')
     expect(Object.keys(filtered)).toHaveLength(
       Object.keys(defaultRegistry).length
@@ -67,9 +68,8 @@ describe('filterValidNodes', () => {
     const data = {
       ...defaultRegistry,
       broken_node: {
-        arguments: [],
-        inputs: [],
-        outputs: [-1],
+        inputs: {},
+        outputs: {},
         type: 'broken_node',
       },
     }
@@ -85,7 +85,7 @@ describe('filterValidNodes', () => {
       broken_node: {
         node_type: 'constructor',
         inputs: [],
-        outputs: [-1],
+        outputs: [0],
         type: 'broken_node',
       },
     }
@@ -100,8 +100,7 @@ describe('filterValidNodes', () => {
       ...defaultRegistry,
       broken_node: {
         node_type: 'constructor',
-        arguments: [],
-        outputs: [-1],
+        outputs: {},
         type: 'broken_node',
       },
     }
@@ -116,8 +115,7 @@ describe('filterValidNodes', () => {
       ...defaultRegistry,
       broken_node: {
         node_type: 'constructor',
-        arguments: [],
-        inputs: [],
+        inputs: {},
         type: 'broken_node',
       },
     }

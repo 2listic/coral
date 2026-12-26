@@ -32,7 +32,6 @@ const capabilities = [
   'artifact',
 ]
 const metadata = {
-  type,
   display_name: 'Preview writer',
   class_name: 'Demo',
   node_type: 'void_function',
@@ -54,7 +53,7 @@ const stablePath = (nodes, prefix = []) =>
     if (
       node.type === type &&
       node.file_outputs?.some(
-        (output) => (output.path ?? output) === 'preview.png'
+        (output) => output.port_id && output.path === 'preview.png'
       )
     )
       return [path]

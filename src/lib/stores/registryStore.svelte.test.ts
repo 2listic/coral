@@ -11,6 +11,7 @@ import {
 const node = (type: string) => ({
   type,
   node_type: 'constructor',
+  type_matching: 'coral-cpp',
 
   inputs: {},
   outputs: { self: { name: 'self', type: type as Type } },
@@ -22,6 +23,10 @@ describe('the current graph registry', () => {
       'Initialize parameters::std::function<void(dealii::ParameterAcceptor&,const std::__cxx11::basic_string<char>&)>'
     const imported =
       'Initialize parameters::std::function<void (dealii::ParameterAcceptor &, const std::string &)>'
+    setServiceRegistry({
+      [registered]: { ...node(registered), type_matching: undefined },
+    })
+    expect(isNodeInRegistry(imported)).toBe(false)
     setServiceRegistry({ [registered]: node(registered) })
     expect(isNodeInRegistry(imported)).toBe(true)
     expect(getNodeData(imported).type).toBe(registered)

@@ -8,7 +8,7 @@ import {
 import type { SavedWorkflow } from '../types/executionService'
 import { isSubGraphNodeDefinition } from '../types/nodeTypes'
 
-it('round-trips numbered Python file ports through a group boundary', () => {
+it('round-trips named Python file ports through a group boundary', () => {
   const file = 'orchestrator::RemoteFile'
   const stage = 'orchestrator::Python'
   const fileType = 'orchestrator::file'
@@ -18,6 +18,14 @@ it('round-trips numbered Python file ports through a group boundary', () => {
       outputs: { 'Read by': { name: 'Read by', type: fileType } },
     },
     [stage]: {
+      dynamic_ports: {
+        inputs: {
+          type: fileType,
+          label: 'Input file',
+          binding: 'path',
+          replace: ['Input files'],
+        },
+      },
       inputs: {
         'Input files': {
           name: 'Input file',
@@ -30,23 +38,12 @@ it('round-trips numbered Python file ports through a group boundary', () => {
   }
   const registry = {
     __backend: { id: 'orchestrator' },
-    [file]: { type: file, ...ports[file] },
-    [stage]: {
-      type: stage,
-      ...ports[stage],
-      dynamic_ports: {
-        inputs: {
-          type: fileType,
-          label: 'Input file',
-          binding: 'path',
-          replace: ['Input files'],
-        },
-      },
-    },
+    [file]: ports[file],
+    [stage]: ports[stage],
   }
   const bindings = {
-    first: { node: '0', port: 'input-file-1' },
-    second: { node: '0', port: 'input-file-2' },
+    first: { node: '0', port: 'zeta' },
+    second: { node: '0', port: 'alpha' },
   }
   const document: SavedWorkflow = {
     version: 1,
@@ -65,7 +62,10 @@ it('round-trips numbered Python file ports through a group boundary', () => {
               '0': {
                 kind: 'registered',
                 type: stage,
-                file_inputs: ['z.csv', 'a.csv'],
+                file_inputs: [
+                  { port_id: 'zeta', path: 'z.csv' },
+                  { port_id: 'alpha', path: 'a.csv' },
+                ],
               },
             },
             edges: {},
@@ -96,13 +96,21 @@ it('round-trips numbered Python file ports through a group boundary', () => {
   )
 })
 
-it('round-trips the numbered mesh input of a delegated CORAL stage', () => {
+it('round-trips the named mesh input of a delegated CORAL stage', () => {
   const stage = 'orchestrator::CoralImmersX'
   const childScope = JSON.stringify(['orchestrator', stage])
   const file = 'orchestrator::RemoteFile'
   const fileType = 'orchestrator::file'
   const ports = {
     [stage]: {
+      dynamic_ports: {
+        inputs: {
+          type: fileType,
+          label: 'Input file',
+          binding: 'path',
+          replace: ['Input files'],
+        },
+      },
       inputs: {
         'Input files': {
           name: 'Input files',
@@ -121,19 +129,10 @@ it('round-trips the numbered mesh input of a delegated CORAL stage', () => {
     __backend: { id: 'orchestrator' },
     [stage]: {
       ...ports[stage],
-      type: stage,
       node_type: 'network',
-      dynamic_ports: {
-        inputs: {
-          type: fileType,
-          label: 'Input file',
-          binding: 'path',
-          replace: ['Input files'],
-        },
-      },
       value: { registry: { __backend: { id: 'coral', plugin: 'immersx' } } },
     },
-    [file]: { type: file, ...ports[file] },
+    [file]: ports[file],
   }
   const document: SavedWorkflow = {
     version: 1,
@@ -146,19 +145,34 @@ it('round-trips the numbered mesh input of a delegated CORAL stage', () => {
           kind: 'delegated',
           type: stage,
           registry: childScope,
-          file_inputs: ['bulk-grid.vtk'],
+          file_inputs: [{ port_id: 'grid', path: 'bulk-grid.vtk' }],
           workflow: { nodes: {}, edges: {} },
         },
       },
       edges: {
         '0': {
           source: { node: '0', port: 'Read by' },
-          target: { node: '1', port: 'input-file-1' },
+          target: { node: '1', port: 'grid' },
         },
       },
     },
   }
 
+  const incomplete = structuredClone(document)
+  const signatures = incomplete.registries.orchestrator as typeof ports
+  Reflect.deleteProperty(signatures[stage], 'dynamic_ports')
+  expect(() => openWorkflow(incomplete, registry)).toThrow(
+    /Incompatible instance inputs/
+  )
+  for (const entry of ['bulk-grid.vtk', { path: 'bulk-grid.vtk' }]) {
+    const invalid = structuredClone(document)
+    Object.assign(invalid.workflow.nodes['1'] as object, {
+      file_inputs: [entry],
+    })
+    expect(() => openWorkflow(invalid, registry)).toThrow(
+      /Incompatible instance inputs/
+    )
+  }
   const { network } = openWorkflow(document, registry, true)
   const node = network.workflow.nodes['1']
   if (!isSubGraphNodeDefinition(node))
@@ -186,8 +200,7 @@ it('resolves named scalar slots by stable ID across relabeling, reordering and o
   }
   const registry = {
     __backend: { id: 'signals' },
-    [send]: { type: send, ...signatures[send] },
-    [receive]: { type: receive, ...signatures[receive] },
+    ...signatures,
   }
   const first = { port_id: 'p7', name: 'First reading', type: 'double' }
   const second = { port_id: 'p3', name: 'Outlet pressure', type: 'double' }
@@ -241,12 +254,10 @@ it('carries finite output capacity through two group boundaries', async () => {
   const registry = {
     __backend: { id: 'test' },
     Emit: {
-      type: 'Emit',
       inputs: {},
       outputs: { out: { name: 'out', type: 'double', max_connections: 2 } },
     },
     Sink: {
-      type: 'Sink',
       inputs: { in: { name: 'in', type: 'double' } },
       outputs: {},
     },
@@ -289,8 +300,7 @@ it.each([null, 2])(
     }
     const registry = {
       __backend: { id: 'test' },
-      Emit: { type: 'Emit', ...signatures.Emit },
-      Sink: { type: 'Sink', ...signatures.Sink },
+      ...signatures,
     }
     const emit = { kind: 'registered', type: 'Emit' }
     const edge = (source: string, target: string, port: string) => ({

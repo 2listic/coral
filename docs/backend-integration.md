@@ -57,6 +57,27 @@ Expect a single JSON reply with `version` equal to `1`, `operation` equal to `de
 | **3. Validate and submit**  | Accept the canonical workflow with the revisions from discovery. Resolve named endpoints against the live scoped registry and check features, types, directions, connection limits and cycles at every depth, including delegated graphs. `validate` starts no execution. `submit` retains the accepted snapshot and returns a run ID. A repeated `request_key` for the same request returns the same run ID. Reusing the key for different inputs yields a conflict.                                                                                                                                             |
 | **4. Report execution**     | Let a new exchange process read `status` with the run ID. Number snapshots with a monotonic run-scoped revision. Report each node’s phase, outcome and snapshot path. Attach diagnostics to the affected node when possible. Keep terminal outcomes stable so the desktop can reopen a known run.                                                                                                                                                                                                                                                                                                                 |
 
+### One operation from discovery to execution
+
+Suppose a child scope publishes an operation under `mesh.refine`. Give its
+input a stable ID such as `mesh` and a user-facing name such as “Domain”.
+An instance stores `"type": "mesh.refine"`. An edge refers to the instance
+ID and port ID. A label change has no effect on existing edges.
+
+* Publish each definition once under its registry key. Supply explicit
+  maps for both directions, including empty maps. Put the result type on
+  its output and declare accepted base classes in `bases`.
+* A mutable reference can publish an output with `passthrough_input` set
+  to `mesh`. A consumer may use that output to order two mutations.
+  Requiring the incoming object does not require an outgoing connection.
+* Offer configuration defaults and dynamic port families through discovery.
+  The editor and MCP tools write scoped signatures for offline use. On a
+  live run, resolve IDs against the current installation before launching.
+* Return scalar results in `port_values` using exactly the advertised IDs.
+  Keep scientific objects inside the runtime. No special port identifies
+  a large object, a constructor or a primary return value.
+
+
 ## Publish a selection input
 
 These two entries belong to the same registry. Dropping the solver’s Method input on the canvas creates a literal with `choices: ["CG", "GMRES"]`. The user edits the instance’s `value` from the dropdown.

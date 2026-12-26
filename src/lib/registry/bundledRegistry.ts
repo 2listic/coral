@@ -10,7 +10,5 @@ export const bundledBackend = published.__backend
  */
 export function bundledCanvasNodes() {
   const [nodes] = filterValidNodes(canvasRegistry(published))
-  // Offline workflows may use a different compiler spelling for the same C++ type.
-  for (const node of Object.values(nodes)) delete node.type_matching
   return nodes
 }

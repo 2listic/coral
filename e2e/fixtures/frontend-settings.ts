@@ -31,7 +31,7 @@ export async function frontendSetup(info: TestInfo) {
       const result = {
         __backend: { id: 'settings-test', version: 'test', configuration_digest, registry_digest, operations: ['describe', 'configure'], configuration: {}, configuration_file: true },
         [id + '::Check']: {
-          type: id + '::Check', node_type: 'void_function', inputs: {}, outputs: {},
+          node_type: 'void_function', inputs: {}, outputs: {},
           display_name: 'Check', class_name: id,
         },
       }

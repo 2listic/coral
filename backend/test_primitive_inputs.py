@@ -8,7 +8,7 @@ from parameter_files import lower_coral_values, parameter_handle
 from protocol import Error, check, identify, native_graph
 from public_registry import public_registry
 
-PRIMITIVE = {"type": "int", "node_type": "elementary_constructor", "arguments": [], "inputs": [], "outputs": [-1]}
+PRIMITIVE = {"type": "int", "node_type": "elementary_constructor", "arguments": [{"port_id": "result", "name": "result", "type": "int", "connection_type": "output"}], "inputs": [], "outputs": [0]}
 CHILD_REGISTRY = {"int": PRIMITIVE}
 REGISTRY = {
     "__backend": {"id": "test"},
@@ -26,7 +26,7 @@ def literal(value, **fields):
 
 
 def edge(source, target, port):
-    return {"source": {"node": source, "port": "self"}, "target": {"node": target, "port": port}}
+    return {"source": {"node": source, "port": "result"}, "target": {"node": target, "port": port}}
 
 
 def document(nodes, edges):
@@ -55,15 +55,34 @@ class PrimitiveValuePortTest(unittest.TestCase):
     def test_delegated_discovery_publishes_child_only_primitive(self):
         registry = deepcopy(REGISTRY)
         child = registry["Stage"]["value"]["registry"]
-        child["unsigned int"] = {**PRIMITIVE, "type": "unsigned int", "value": "0"}
+        child["unsigned int"] = {**PRIMITIVE, "type": "unsigned int", "value": "0",
+                                 "arguments": [{**PRIMITIVE["arguments"][0], "type": "unsigned int"}]}
         published = public_registry(registry)
         self.assertNotIn("unsigned int", published)
         literal = published["Stage"]["value"]["registry"]["unsigned int"]
         self.assertEqual(literal["inputs"]["value"], {
             "name": "value", "type": "unsigned int", "configuration_path": ["value"],
         })
-        self.assertEqual(literal["outputs"]["self"]["type"], "unsigned int")
+        self.assertEqual(literal["outputs"]["result"]["type"], "unsigned int")
         self.assertEqual(child["unsigned int"]["inputs"], [])
+
+    def test_saved_signatures_cannot_create_or_retype_live_ports(self):
+        saved = deepcopy(document({"0": literal(4), "1": literal(2)}, {"0": edge("0", "1", "value")}))
+        output = saved["registries"]["root"]["int"]["outputs"]["result"]
+        output["name"] = "A label from another installation"
+        resolve(saved, REGISTRY)
+        output["type"] = "double"
+        with self.assertRaisesRegex(Error, "Incompatible outputs port result"):
+            resolve(saved, REGISTRY)
+
+        output["type"] = "int"
+        registry = deepcopy(REGISTRY)
+        registry["int"]["arguments"][0]["port_id"] = "self"
+        with self.assertRaisesRegex(Error, "Incompatible outputs port result"):
+            resolve(saved, registry)
+        public = public_registry(registry)["int"]
+        self.assertNotIn("type", public)
+        self.assertEqual(list(public["outputs"]), ["self"])
 
     def test_a_connection_to_the_value_port_binds_the_configuration_leaf(self):
         network, _ = resolve(document({"0": literal(4), "1": literal(2)}, {"0": edge("0", "1", "value")}), REGISTRY)
@@ -95,7 +114,7 @@ class PrimitiveValuePortTest(unittest.TestCase):
         inner = network["workflow"]["nodes"]["0"]["value"]
         identify(inner, "0_", set())
         inner["workflow"]["nodes"]["4"] = {"type": "F", "qualified_id": "0_4"}
-        registry = {**CHILD_REGISTRY, "F": {"node_type": "function", "outputs": [-1]}}
+        registry = {**CHILD_REGISTRY, "F": {**PRIMITIVE, "type": "F", "node_type": "function"}}
         with self.assertRaisesRegex(Error, "requires a literal"):
             lower_coral_values(inner["workflow"], registry, {})
 
@@ -127,7 +146,7 @@ class NativeTypeTest(unittest.TestCase):
 
 class MutableReferenceTest(unittest.TestCase):
     def test_only_the_input_requires_an_edge(self):
-        argument = {"type": "int", "name": "counter", "connection_type": "pass_through"}
+        argument = {"port_id": "counter", "type": "int", "name": "counter", "connection_type": "pass_through"}
         registry = {**CHILD_REGISTRY, "bump": {"type": "bump", "node_type": "void_function",
                                               "arguments": [argument], "inputs": [0], "outputs": [0]}}
         entry = public_registry(registry)["bump"]
@@ -168,7 +187,7 @@ class DelegatedStageInputTest(unittest.TestCase):
             resolve(saved, REGISTRY)
 
     def test_a_stage_input_must_bind_a_configuration_input(self):
-        saved = document({"1": stage({"refinements": {"node": "3", "port": "self"}})}, {})
+        saved = document({"1": stage({"refinements": {"node": "3", "port": "result"}})}, {})
         with self.assertRaises(Error):
             resolve(saved, REGISTRY)
 

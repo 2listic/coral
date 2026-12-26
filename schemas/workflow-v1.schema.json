@@ -232,9 +232,6 @@
           "items": {
             "oneOf": [
               {
-                "$ref": "#/$defs/identifier"
-              },
-              {
                 "type": "object",
                 "properties": {
                   "id": {
@@ -245,7 +242,7 @@
                     "$ref": "#/$defs/identifier"
                   }
                 },
-                "required": ["id"],
+                "required": ["id", "port_id"],
                 "additionalProperties": false
               },
               {
@@ -288,13 +285,6 @@
         "parameter_resource": {
           "description": "The literal value identifies a parameter resource owned by the enclosing delegated stage.",
           "const": true
-        },
-        "bases": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
         }
       },
       "dependentSchemas": {
@@ -363,20 +353,9 @@
           "type": "string",
           "minLength": 1
         },
-        "bases": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
         "metadata": {
           "type": "object",
           "description": "Native child document metadata interpreted by its adapter."
-        },
-        "type": {
-          "type": "string",
-          "minLength": 1
         }
       },
       "required": ["kind", "inputs", "outputs"],
@@ -443,13 +422,6 @@
         "id": {
           "type": "string",
           "minLength": 1
-        },
-        "bases": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
         },
         "metadata": {
           "type": "object",

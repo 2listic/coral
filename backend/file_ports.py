@@ -15,10 +15,10 @@ def instance_file_declarations(side, entries):
     """Named ports whose paths come from a connected File."""
     result = {}
     names = set()
-    for order, entry in enumerate(entries, start=1):
-        if not isinstance(entry, dict) or "id" not in entry:
+    for entry in entries:
+        if not isinstance(entry, dict) or "id" not in entry or not entry.get("port_id"):
             raise ValueError(f"{side}: use a named File port connected to a File node")
-        port_id = entry.get("port_id", f"{side[:-1]}-file-{order}")
+        port_id = entry["port_id"]
         name = entry["id"]
         if port_id.startswith(("parameter-input-", "parameter-output-")):
             raise ValueError(f"Reserved instance port ID: {port_id}")
@@ -34,13 +34,8 @@ def instance_file_ports(definition, side, paths):
     if not family:
         raise ValueError(f"{definition['type']} does not accept instance {side}")
     arguments = list(definition["arguments"])
-    def port_id(index):
-        if index == -1:
-            return "self"
-        arg = arguments[index]
-        return arg.get("port_id") or arg["name"] or f"arg-{index}"
     indices = list(definition[side])
-    fixed = {port_id(index) for index in indices}
+    fixed = {arguments[index]["port_id"] for index in indices}
     direction = side[:-1]
     for order, (key, entry) in enumerate(instance_file_declarations(side, paths).items(), 1):
         if key in fixed:

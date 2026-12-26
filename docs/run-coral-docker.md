@@ -8,6 +8,8 @@ A public/private SSH key pair. The public key is injected into the container at 
 
 ## Build and start the containers
 
+[Update the C++ runtime](../README.md#use-the-latest-c-runtime) before building the image. Docker copies the local `coral-cpp` checkout.
+
 Create a `.env` file in the repo root by copying the provided example (`.env` is gitignored):
 
 ```bash

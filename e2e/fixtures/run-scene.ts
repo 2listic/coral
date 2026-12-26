@@ -45,11 +45,11 @@ export async function launchRun(
       case 'describe':
         result = { __backend: { id: 'independent', version: 'test', configuration_digest, registry_digest,
           operations: profile.operations ?? ['describe', 'validate', 'submit', 'outputs', 'status', 'export_run_bash', 'replay', 'cancel', 'pause', 'resume'] },
-          GenerateMesh: { type: 'GenerateMesh', display_name: 'Generate mesh', node_type: 'void_function',
+          GenerateMesh: { display_name: 'Generate mesh', node_type: 'void_function',
             inputs: {}, outputs: { mesh } },
-          InspectMesh: { type: 'InspectMesh', display_name: 'Inspect mesh', node_type: 'void_function',
+          InspectMesh: { display_name: 'Inspect mesh', node_type: 'void_function',
             inputs: { mesh }, outputs: {} },
-          SolveFlow: { type: 'SolveFlow', display_name: 'Solve flow', node_type: 'void_function',
+          SolveFlow: { display_name: 'Solve flow', node_type: 'void_function',
             inputs: { mesh }, outputs: { flow: { name: 'flow', type: 'VTU' } } },
         }
         break

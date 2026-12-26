@@ -984,7 +984,7 @@ def public_status(state):
     result["nodes"] = {
         node_id: {
             key: node[key]
-            for key in ("qualified_id", "state", "outcome", "error", "reused", "waiting_for", "input_value", "output_value", "port_values")
+            for key in ("qualified_id", "state", "outcome", "error", "reused", "waiting_for", "input_value", "port_values")
             if key in node
         }
         for node_id, node in state["nodes"].items()

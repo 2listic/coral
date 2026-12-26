@@ -78,7 +78,11 @@ files and will report permission errors in edit mode.
 
 ## Step 5 — build and start the containers
 
+On the remote host, update `coral-cpp` from `main` before Docker copies it into the image.
+
 ```bash
+git submodule update --init --remote -- coral-cpp
+git -C coral-cpp submodule update --init --recursive
 docker compose up -d --build
 ```
 

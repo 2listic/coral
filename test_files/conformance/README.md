@@ -72,7 +72,7 @@ registry. SCOPE-01 builds a workflow from discovered signatures, validates it,
 submits it, reconnects by run ID and checks logical paths and terminal states.
 SCOPE-02 checks that both validation and submission reject incompatible child
 types. SCOPE-03 checks that a primitive in the child registry exposes a typed
-`value` input bound to `["value"]` and a matching `self` output. It uses
+`value` input bound to `["value"]` and a matching `result` output. It uses
 `unsigned int` for coral-cpp and `int` for coral-python.
 
 | Scope        | Accepted connection                               | Rejected connection     |
@@ -89,7 +89,7 @@ accuracy and visual rendering belong to separate integration tests.
 Register the shared scenarios with a fresh `exchange(request)` function that
 returns a decoded response, required operations and fixture data. Use a
 disposable workspace because the scenarios submit work and exercise writes.
-The default graph requires an `int` node with a `value` input and a `self`
+The default graph requires an `int` node with a `value` input and a `result`
 output. A profile can provide a clock through `advance()` and an artifact
 workflow through `artifactGraph()`. Keep service-specific setup in the
 profile and observable assertions in the shared scenarios.

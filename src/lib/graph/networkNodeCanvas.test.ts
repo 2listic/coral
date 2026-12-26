@@ -132,31 +132,31 @@ describe('networkNodeCanvas utilities', () => {
       expect.arrayContaining([
         expect.objectContaining({
           source: '0',
-          sourceHandle: 'self',
+          sourceHandle: 'result',
           target: '100',
           targetHandle: 'triangulation',
         }),
         expect.objectContaining({
           source: '1',
-          sourceHandle: 'self',
+          sourceHandle: 'result',
           target: '100',
           targetHandle: 'grid_generator_function_name',
         }),
         expect.objectContaining({
           source: '2',
-          sourceHandle: 'self',
+          sourceHandle: 'result',
           target: '100',
           targetHandle: 'grid_generator_function_arguments',
         }),
         expect.objectContaining({
           source: '6',
-          sourceHandle: 'self',
+          sourceHandle: 'result',
           target: '101',
           targetHandle: 'n_refinements',
         }),
         expect.objectContaining({
           source: '9',
-          sourceHandle: 'self',
+          sourceHandle: 'result',
           target: '103',
           targetHandle: 'file_name',
         }),
@@ -184,7 +184,7 @@ describe('networkNodeCanvas utilities', () => {
       ),
     ]
     const selectionEdges = [
-      makeEdge('9', 'self', '12', Object.keys(step1Definition.inputs)[4]),
+      makeEdge('9', 'result', '12', Object.keys(step1Definition.inputs)[4]),
     ]
 
     let nextId = 99
@@ -205,7 +205,7 @@ describe('networkNodeCanvas utilities', () => {
       expect.arrayContaining([
         expect.objectContaining({
           source: '9',
-          sourceHandle: 'self',
+          sourceHandle: 'result',
           target: '103',
           targetHandle: 'file_name',
         }),

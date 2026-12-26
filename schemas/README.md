@@ -2,6 +2,18 @@
 
 The [v1 contract](workflow-contract-v1.md) defines the editor–service boundary. Editors save and submit the [canonical workflow](workflow-v1.schema.json). Its [example](examples/workflow-v1.json) shows named ports in two registry scopes. Execution services translate this document to their own representation.
 
+The public registry uses its map keys as node type IDs. Store the key in
+the workflow instance's `type` and connect named ports. Only the native
+registry used between an executable and its adapter includes a per-entry
+`type` and directional arrays indexing `arguments`. For installed plugin
+definitions the adapter checks that the key matches that native type.
+Native group libraries can name their templates separately.
+
+A result always has an explicit port. The native index must be nonnegative
+and the native argument must declare `port_id`. Scalar run results are
+available through `port_values[port_id]`. The editor and MCP generate saved
+signatures for offline inspection. The live registry controls execution.
+
 The following reference formats also cover native CORAL interchange and the reference services’ optional operations.
 
 | Schema                                                                         | Document                                                                 | Examples                                                                                                        | Reference                                             |

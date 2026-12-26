@@ -1,10 +1,11 @@
 {
-  "GridGenerator::generate_from_name_and_arguments<1,2>::std::function<void(dealii::Triangulation<1, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>": {
+  "GridGenerator::generate_from_name_and_arguments<1,2>": {
     "class_name": "GridGenerator",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 2>"
+        "type": "dealii::Triangulation<1, 2>",
+        "min_connections": 1
       },
       "grid_generator_function_name": {
         "name": "grid_generator_function_name",
@@ -24,15 +25,15 @@
         "type": "dealii::Triangulation<1, 2>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "GridGenerator::generate_from_name_and_arguments<1,2>::std::function<void(dealii::Triangulation<1, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>"
+    }
   },
-  "GridGenerator::generate_from_name_and_arguments<1,3>::std::function<void(dealii::Triangulation<1, 3>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>": {
+  "GridGenerator::generate_from_name_and_arguments<1,3>": {
     "class_name": "GridGenerator",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 3>"
+        "type": "dealii::Triangulation<1, 3>",
+        "min_connections": 1
       },
       "grid_generator_function_name": {
         "name": "grid_generator_function_name",
@@ -52,15 +53,15 @@
         "type": "dealii::Triangulation<1, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "GridGenerator::generate_from_name_and_arguments<1,3>::std::function<void(dealii::Triangulation<1, 3>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>"
+    }
   },
-  "GridGenerator::generate_from_name_and_arguments<1>::std::function<void(dealii::Triangulation<1, 1>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>": {
+  "GridGenerator::generate_from_name_and_arguments<1>": {
     "class_name": "GridGenerator",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 1>"
+        "type": "dealii::Triangulation<1, 1>",
+        "min_connections": 1
       },
       "grid_generator_function_name": {
         "name": "grid_generator_function_name",
@@ -80,15 +81,15 @@
         "type": "dealii::Triangulation<1, 1>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "GridGenerator::generate_from_name_and_arguments<1>::std::function<void(dealii::Triangulation<1, 1>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>"
+    }
   },
-  "GridGenerator::generate_from_name_and_arguments<2,3>::std::function<void(dealii::Triangulation<2, 3>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>": {
+  "GridGenerator::generate_from_name_and_arguments<2,3>": {
     "class_name": "GridGenerator",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<2, 3>"
+        "type": "dealii::Triangulation<2, 3>",
+        "min_connections": 1
       },
       "grid_generator_function_name": {
         "name": "grid_generator_function_name",
@@ -108,15 +109,15 @@
         "type": "dealii::Triangulation<2, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "GridGenerator::generate_from_name_and_arguments<2,3>::std::function<void(dealii::Triangulation<2, 3>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>"
+    }
   },
-  "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>": {
+  "GridGenerator::generate_from_name_and_arguments<2>": {
     "class_name": "GridGenerator",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<2, 2>"
+        "type": "dealii::Triangulation<2, 2>",
+        "min_connections": 1
       },
       "grid_generator_function_name": {
         "name": "grid_generator_function_name",
@@ -136,15 +137,15 @@
         "type": "dealii::Triangulation<2, 2>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>"
+    }
   },
-  "GridGenerator::generate_from_name_and_arguments<3>::std::function<void(dealii::Triangulation<3, 3>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>": {
+  "GridGenerator::generate_from_name_and_arguments<3>": {
     "class_name": "GridGenerator",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<3, 3>"
+        "type": "dealii::Triangulation<3, 3>",
+        "min_connections": 1
       },
       "grid_generator_function_name": {
         "name": "grid_generator_function_name",
@@ -164,8 +165,7 @@
         "type": "dealii::Triangulation<3, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "GridGenerator::generate_from_name_and_arguments<3>::std::function<void(dealii::Triangulation<3, 3>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>"
+    }
   },
   "GridOut::write_vtk<1,2>": {
     "class_name": "GridOut",
@@ -175,7 +175,11 @@
         "name": "triangulation",
         "type": "dealii::Triangulation<1, 2>"
       },
-      "output_file": { "name": "output_file", "type": "std::ostream" }
+      "output_file": {
+        "name": "output_file",
+        "type": "std::ostream",
+        "min_connections": 1
+      }
     },
     "method_name": "write_vtk<1,2>",
     "node_type": "void_const_method",
@@ -186,8 +190,7 @@
         "type": "std::ostream",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "GridOut::write_vtk<1,2>"
+    }
   },
   "GridOut::write_vtk<1,3>": {
     "class_name": "GridOut",
@@ -197,7 +200,11 @@
         "name": "triangulation",
         "type": "dealii::Triangulation<1, 3>"
       },
-      "output_file": { "name": "output_file", "type": "std::ostream" }
+      "output_file": {
+        "name": "output_file",
+        "type": "std::ostream",
+        "min_connections": 1
+      }
     },
     "method_name": "write_vtk<1,3>",
     "node_type": "void_const_method",
@@ -208,8 +215,7 @@
         "type": "std::ostream",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "GridOut::write_vtk<1,3>"
+    }
   },
   "GridOut::write_vtk<1>": {
     "class_name": "GridOut",
@@ -219,7 +225,11 @@
         "name": "triangulation",
         "type": "dealii::Triangulation<1, 1>"
       },
-      "output_file": { "name": "output_file", "type": "std::ostream" }
+      "output_file": {
+        "name": "output_file",
+        "type": "std::ostream",
+        "min_connections": 1
+      }
     },
     "method_name": "write_vtk<1>",
     "node_type": "void_const_method",
@@ -230,8 +240,7 @@
         "type": "std::ostream",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "GridOut::write_vtk<1>"
+    }
   },
   "GridOut::write_vtk<2,3>": {
     "class_name": "GridOut",
@@ -241,7 +250,11 @@
         "name": "triangulation",
         "type": "dealii::Triangulation<2, 3>"
       },
-      "output_file": { "name": "output_file", "type": "std::ostream" }
+      "output_file": {
+        "name": "output_file",
+        "type": "std::ostream",
+        "min_connections": 1
+      }
     },
     "method_name": "write_vtk<2,3>",
     "node_type": "void_const_method",
@@ -252,8 +265,7 @@
         "type": "std::ostream",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "GridOut::write_vtk<2,3>"
+    }
   },
   "GridOut::write_vtk<2>": {
     "class_name": "GridOut",
@@ -263,7 +275,11 @@
         "name": "triangulation",
         "type": "dealii::Triangulation<2, 2>"
       },
-      "output_file": { "name": "output_file", "type": "std::ostream" }
+      "output_file": {
+        "name": "output_file",
+        "type": "std::ostream",
+        "min_connections": 1
+      }
     },
     "method_name": "write_vtk<2>",
     "node_type": "void_const_method",
@@ -274,8 +290,7 @@
         "type": "std::ostream",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "GridOut::write_vtk<2>"
+    }
   },
   "GridOut::write_vtk<3>": {
     "class_name": "GridOut",
@@ -285,7 +300,11 @@
         "name": "triangulation",
         "type": "dealii::Triangulation<3, 3>"
       },
-      "output_file": { "name": "output_file", "type": "std::ostream" }
+      "output_file": {
+        "name": "output_file",
+        "type": "std::ostream",
+        "min_connections": 1
+      }
     },
     "method_name": "write_vtk<3>",
     "node_type": "void_const_method",
@@ -296,15 +315,15 @@
         "type": "std::ostream",
         "passthrough_input": "output_file"
       }
-    },
-    "type": "GridOut::write_vtk<3>"
+    }
   },
   "LaplaceProblem::make_grid_from_file<1,2>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "file_name": { "name": "file_name", "type": "std::string" },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
@@ -318,15 +337,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_file<1,2>"
+    }
   },
   "LaplaceProblem::make_grid_from_file<1,3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "file_name": { "name": "file_name", "type": "std::string" },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
@@ -340,15 +359,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_file<1,3>"
+    }
   },
   "LaplaceProblem::make_grid_from_file<1>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "file_name": { "name": "file_name", "type": "std::string" },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
@@ -362,15 +381,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_file<1>"
+    }
   },
   "LaplaceProblem::make_grid_from_file<2,3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<2>"
+        "type": "LaplaceProblem<2>",
+        "min_connections": 1
       },
       "file_name": { "name": "file_name", "type": "std::string" },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
@@ -384,15 +403,15 @@
         "type": "LaplaceProblem<2>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_file<2,3>"
+    }
   },
   "LaplaceProblem::make_grid_from_file<2>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<2>"
+        "type": "LaplaceProblem<2>",
+        "min_connections": 1
       },
       "file_name": { "name": "file_name", "type": "std::string" },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
@@ -406,15 +425,15 @@
         "type": "LaplaceProblem<2>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_file<2>"
+    }
   },
   "LaplaceProblem::make_grid_from_file<3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<3>"
+        "type": "LaplaceProblem<3>",
+        "min_connections": 1
       },
       "file_name": { "name": "file_name", "type": "std::string" },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
@@ -428,15 +447,15 @@
         "type": "LaplaceProblem<3>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_file<3>"
+    }
   },
   "LaplaceProblem::make_grid_from_generator<1,2>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "generator_name": { "name": "generator_name", "type": "std::string" },
       "generator_arguments": {
@@ -454,15 +473,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_generator<1,2>"
+    }
   },
   "LaplaceProblem::make_grid_from_generator<1,3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "generator_name": { "name": "generator_name", "type": "std::string" },
       "generator_arguments": {
@@ -480,15 +499,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_generator<1,3>"
+    }
   },
   "LaplaceProblem::make_grid_from_generator<1>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "generator_name": { "name": "generator_name", "type": "std::string" },
       "generator_arguments": {
@@ -506,15 +525,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_generator<1>"
+    }
   },
   "LaplaceProblem::make_grid_from_generator<2,3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<2>"
+        "type": "LaplaceProblem<2>",
+        "min_connections": 1
       },
       "generator_name": { "name": "generator_name", "type": "std::string" },
       "generator_arguments": {
@@ -532,15 +551,15 @@
         "type": "LaplaceProblem<2>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_generator<2,3>"
+    }
   },
   "LaplaceProblem::make_grid_from_generator<2>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<2>"
+        "type": "LaplaceProblem<2>",
+        "min_connections": 1
       },
       "generator_name": { "name": "generator_name", "type": "std::string" },
       "generator_arguments": {
@@ -558,15 +577,15 @@
         "type": "LaplaceProblem<2>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_generator<2>"
+    }
   },
   "LaplaceProblem::make_grid_from_generator<3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<3>"
+        "type": "LaplaceProblem<3>",
+        "min_connections": 1
       },
       "generator_name": { "name": "generator_name", "type": "std::string" },
       "generator_arguments": {
@@ -584,15 +603,15 @@
         "type": "LaplaceProblem<3>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::make_grid_from_generator<3>"
+    }
   },
   "LaplaceProblem::run<1,2>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "n_cycles": { "name": "n_cycles", "type": "unsigned int" },
       "rhs": { "name": "rhs", "type": "std::string" },
@@ -611,15 +630,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::run<1,2>"
+    }
   },
   "LaplaceProblem::run<1,3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "n_cycles": { "name": "n_cycles", "type": "unsigned int" },
       "rhs": { "name": "rhs", "type": "std::string" },
@@ -638,15 +657,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::run<1,3>"
+    }
   },
   "LaplaceProblem::run<1>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<1>"
+        "type": "LaplaceProblem<1>",
+        "min_connections": 1
       },
       "n_cycles": { "name": "n_cycles", "type": "unsigned int" },
       "rhs": { "name": "rhs", "type": "std::string" },
@@ -665,15 +684,15 @@
         "type": "LaplaceProblem<1>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::run<1>"
+    }
   },
   "LaplaceProblem::run<2,3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<2>"
+        "type": "LaplaceProblem<2>",
+        "min_connections": 1
       },
       "n_cycles": { "name": "n_cycles", "type": "unsigned int" },
       "rhs": { "name": "rhs", "type": "std::string" },
@@ -692,15 +711,15 @@
         "type": "LaplaceProblem<2>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::run<2,3>"
+    }
   },
   "LaplaceProblem::run<2>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<2>"
+        "type": "LaplaceProblem<2>",
+        "min_connections": 1
       },
       "n_cycles": { "name": "n_cycles", "type": "unsigned int" },
       "rhs": { "name": "rhs", "type": "std::string" },
@@ -719,15 +738,15 @@
         "type": "LaplaceProblem<2>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::run<2>"
+    }
   },
   "LaplaceProblem::run<3>": {
     "class_name": "LaplaceProblem",
     "inputs": {
       "laplace_problem": {
         "name": "laplace_problem",
-        "type": "LaplaceProblem<3>"
+        "type": "LaplaceProblem<3>",
+        "min_connections": 1
       },
       "n_cycles": { "name": "n_cycles", "type": "unsigned int" },
       "rhs": { "name": "rhs", "type": "std::string" },
@@ -746,33 +765,30 @@
         "type": "LaplaceProblem<3>",
         "passthrough_input": "laplace_problem"
       }
-    },
-    "type": "LaplaceProblem::run<3>"
+    }
   },
   "LaplaceProblem<1>": {
     "inputs": {},
     "node_type": "empty_constructor",
-    "outputs": { "self": { "name": "self", "type": "LaplaceProblem<1>" } },
-    "type": "LaplaceProblem<1>"
+    "outputs": { "result": { "name": "result", "type": "LaplaceProblem<1>" } }
   },
   "LaplaceProblem<2>": {
     "inputs": {},
     "node_type": "empty_constructor",
-    "outputs": { "self": { "name": "self", "type": "LaplaceProblem<2>" } },
-    "type": "LaplaceProblem<2>"
+    "outputs": { "result": { "name": "result", "type": "LaplaceProblem<2>" } }
   },
   "LaplaceProblem<3>": {
     "inputs": {},
     "node_type": "empty_constructor",
-    "outputs": { "self": { "name": "self", "type": "LaplaceProblem<3>" } },
-    "type": "LaplaceProblem<3>"
+    "outputs": { "result": { "name": "result", "type": "LaplaceProblem<3>" } }
   },
   "PoissonSolver::solve<1,2>": {
     "class_name": "PoissonSolver",
     "inputs": {
       "poisson_solver": {
         "name": "poisson_solver",
-        "type": "PoissonSolver<1, 2>"
+        "type": "PoissonSolver<1, 2>",
+        "min_connections": 1
       }
     },
     "method_name": "solve<1,2>",
@@ -784,15 +800,15 @@
         "type": "PoissonSolver<1, 2>",
         "passthrough_input": "poisson_solver"
       }
-    },
-    "type": "PoissonSolver::solve<1,2>"
+    }
   },
   "PoissonSolver::solve<1,3>": {
     "class_name": "PoissonSolver",
     "inputs": {
       "poisson_solver": {
         "name": "poisson_solver",
-        "type": "PoissonSolver<1, 3>"
+        "type": "PoissonSolver<1, 3>",
+        "min_connections": 1
       }
     },
     "method_name": "solve<1,3>",
@@ -804,15 +820,15 @@
         "type": "PoissonSolver<1, 3>",
         "passthrough_input": "poisson_solver"
       }
-    },
-    "type": "PoissonSolver::solve<1,3>"
+    }
   },
   "PoissonSolver::solve<1>": {
     "class_name": "PoissonSolver",
     "inputs": {
       "poisson_solver": {
         "name": "poisson_solver",
-        "type": "PoissonSolver<1, 1>"
+        "type": "PoissonSolver<1, 1>",
+        "min_connections": 1
       }
     },
     "method_name": "solve<1>",
@@ -824,15 +840,15 @@
         "type": "PoissonSolver<1, 1>",
         "passthrough_input": "poisson_solver"
       }
-    },
-    "type": "PoissonSolver::solve<1>"
+    }
   },
   "PoissonSolver::solve<2,3>": {
     "class_name": "PoissonSolver",
     "inputs": {
       "poisson_solver": {
         "name": "poisson_solver",
-        "type": "PoissonSolver<2, 3>"
+        "type": "PoissonSolver<2, 3>",
+        "min_connections": 1
       }
     },
     "method_name": "solve<2,3>",
@@ -844,15 +860,15 @@
         "type": "PoissonSolver<2, 3>",
         "passthrough_input": "poisson_solver"
       }
-    },
-    "type": "PoissonSolver::solve<2,3>"
+    }
   },
   "PoissonSolver::solve<2>": {
     "class_name": "PoissonSolver",
     "inputs": {
       "poisson_solver": {
         "name": "poisson_solver",
-        "type": "PoissonSolver<2, 2>"
+        "type": "PoissonSolver<2, 2>",
+        "min_connections": 1
       }
     },
     "method_name": "solve<2>",
@@ -864,15 +880,15 @@
         "type": "PoissonSolver<2, 2>",
         "passthrough_input": "poisson_solver"
       }
-    },
-    "type": "PoissonSolver::solve<2>"
+    }
   },
   "PoissonSolver::solve<3>": {
     "class_name": "PoissonSolver",
     "inputs": {
       "poisson_solver": {
         "name": "poisson_solver",
-        "type": "PoissonSolver<3, 3>"
+        "type": "PoissonSolver<3, 3>",
+        "min_connections": 1
       }
     },
     "method_name": "solve<3>",
@@ -884,8 +900,7 @@
         "type": "PoissonSolver<3, 3>",
         "passthrough_input": "poisson_solver"
       }
-    },
-    "type": "PoissonSolver::solve<3>"
+    }
   },
   "PoissonSolver<1, 1>": {
     "inputs": {
@@ -917,8 +932,7 @@
       }
     },
     "node_type": "constructor",
-    "outputs": { "self": { "name": "self", "type": "PoissonSolver<1, 1>" } },
-    "type": "PoissonSolver<1, 1>"
+    "outputs": { "result": { "name": "result", "type": "PoissonSolver<1, 1>" } }
   },
   "PoissonSolver<1, 2>": {
     "inputs": {
@@ -950,8 +964,7 @@
       }
     },
     "node_type": "constructor",
-    "outputs": { "self": { "name": "self", "type": "PoissonSolver<1, 2>" } },
-    "type": "PoissonSolver<1, 2>"
+    "outputs": { "result": { "name": "result", "type": "PoissonSolver<1, 2>" } }
   },
   "PoissonSolver<1, 3>": {
     "inputs": {
@@ -983,8 +996,7 @@
       }
     },
     "node_type": "constructor",
-    "outputs": { "self": { "name": "self", "type": "PoissonSolver<1, 3>" } },
-    "type": "PoissonSolver<1, 3>"
+    "outputs": { "result": { "name": "result", "type": "PoissonSolver<1, 3>" } }
   },
   "PoissonSolver<2, 2>": {
     "inputs": {
@@ -1016,8 +1028,7 @@
       }
     },
     "node_type": "constructor",
-    "outputs": { "self": { "name": "self", "type": "PoissonSolver<2, 2>" } },
-    "type": "PoissonSolver<2, 2>"
+    "outputs": { "result": { "name": "result", "type": "PoissonSolver<2, 2>" } }
   },
   "PoissonSolver<2, 3>": {
     "inputs": {
@@ -1049,8 +1060,7 @@
       }
     },
     "node_type": "constructor",
-    "outputs": { "self": { "name": "self", "type": "PoissonSolver<2, 3>" } },
-    "type": "PoissonSolver<2, 3>"
+    "outputs": { "result": { "name": "result", "type": "PoissonSolver<2, 3>" } }
   },
   "PoissonSolver<3, 3>": {
     "inputs": {
@@ -1082,15 +1092,15 @@
       }
     },
     "node_type": "constructor",
-    "outputs": { "self": { "name": "self", "type": "PoissonSolver<3, 3>" } },
-    "type": "PoissonSolver<3, 3>"
+    "outputs": { "result": { "name": "result", "type": "PoissonSolver<3, 3>" } }
   },
   "Triangulation<1,2>::refine_global": {
     "class_name": "Triangulation",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 2>"
+        "type": "dealii::Triangulation<1, 2>",
+        "min_connections": 1
       },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
     },
@@ -1103,15 +1113,15 @@
         "type": "dealii::Triangulation<1, 2>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "Triangulation<1,2>::refine_global"
+    }
   },
   "Triangulation<1,3>::refine_global": {
     "class_name": "Triangulation",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 3>"
+        "type": "dealii::Triangulation<1, 3>",
+        "min_connections": 1
       },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
     },
@@ -1124,15 +1134,15 @@
         "type": "dealii::Triangulation<1, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "Triangulation<1,3>::refine_global"
+    }
   },
   "Triangulation<1>::refine_global": {
     "class_name": "Triangulation",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 1>"
+        "type": "dealii::Triangulation<1, 1>",
+        "min_connections": 1
       },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
     },
@@ -1145,15 +1155,15 @@
         "type": "dealii::Triangulation<1, 1>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "Triangulation<1>::refine_global"
+    }
   },
   "Triangulation<2,3>::refine_global": {
     "class_name": "Triangulation",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<2, 3>"
+        "type": "dealii::Triangulation<2, 3>",
+        "min_connections": 1
       },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
     },
@@ -1166,15 +1176,15 @@
         "type": "dealii::Triangulation<2, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "Triangulation<2,3>::refine_global"
+    }
   },
   "Triangulation<2>::refine_global": {
     "class_name": "Triangulation",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<2, 2>"
+        "type": "dealii::Triangulation<2, 2>",
+        "min_connections": 1
       },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
     },
@@ -1187,15 +1197,15 @@
         "type": "dealii::Triangulation<2, 2>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "Triangulation<2>::refine_global"
+    }
   },
   "Triangulation<3>::refine_global": {
     "class_name": "Triangulation",
     "inputs": {
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<3, 3>"
+        "type": "dealii::Triangulation<3, 3>",
+        "min_connections": 1
       },
       "n_refinements": { "name": "n_refinements", "type": "unsigned int" }
     },
@@ -1208,8 +1218,7 @@
         "type": "dealii::Triangulation<3, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "Triangulation<3>::refine_global"
+    }
   },
   "bool": {
     "inputs": {
@@ -1220,15 +1229,13 @@
       }
     },
     "node_type": "elementary_constructor",
-    "outputs": { "self": { "name": "self", "type": "bool" } },
-    "type": "bool",
+    "outputs": { "result": { "name": "result", "type": "bool" } },
     "value": "false"
   },
   "coral::Network": {
     "inputs": {},
     "node_type": "network",
     "outputs": {},
-    "type": "coral::Network",
     "value": {}
   },
   "dealii::DoFHandler<1, 1>": {
@@ -1240,9 +1247,8 @@
     },
     "node_type": "constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::DoFHandler<1, 1>" }
-    },
-    "type": "dealii::DoFHandler<1, 1>"
+      "result": { "name": "result", "type": "dealii::DoFHandler<1, 1>" }
+    }
   },
   "dealii::DoFHandler<1, 2>": {
     "inputs": {
@@ -1253,9 +1259,8 @@
     },
     "node_type": "constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::DoFHandler<1, 2>" }
-    },
-    "type": "dealii::DoFHandler<1, 2>"
+      "result": { "name": "result", "type": "dealii::DoFHandler<1, 2>" }
+    }
   },
   "dealii::DoFHandler<1, 3>": {
     "inputs": {
@@ -1266,9 +1271,8 @@
     },
     "node_type": "constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::DoFHandler<1, 3>" }
-    },
-    "type": "dealii::DoFHandler<1, 3>"
+      "result": { "name": "result", "type": "dealii::DoFHandler<1, 3>" }
+    }
   },
   "dealii::DoFHandler<2, 2>": {
     "inputs": {
@@ -1279,9 +1283,8 @@
     },
     "node_type": "constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::DoFHandler<2, 2>" }
-    },
-    "type": "dealii::DoFHandler<2, 2>"
+      "result": { "name": "result", "type": "dealii::DoFHandler<2, 2>" }
+    }
   },
   "dealii::DoFHandler<2, 3>": {
     "inputs": {
@@ -1292,9 +1295,8 @@
     },
     "node_type": "constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::DoFHandler<2, 3>" }
-    },
-    "type": "dealii::DoFHandler<2, 3>"
+      "result": { "name": "result", "type": "dealii::DoFHandler<2, 3>" }
+    }
   },
   "dealii::DoFHandler<3, 3>": {
     "inputs": {
@@ -1305,183 +1307,163 @@
     },
     "node_type": "constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::DoFHandler<3, 3>" }
-    },
-    "type": "dealii::DoFHandler<3, 3>"
+      "result": { "name": "result", "type": "dealii::DoFHandler<3, 3>" }
+    }
   },
   "dealii::FE_Q<1, 1>": {
-    "bases": ["dealii::FiniteElement<1, 1>"],
     "inputs": { "fe_degree": { "name": "fe_degree", "type": "unsigned int" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "dealii::FE_Q<1, 1>",
         "bases": ["dealii::FiniteElement<1, 1>"]
       }
-    },
-    "type": "dealii::FE_Q<1, 1>"
+    }
   },
   "dealii::FE_Q<1, 2>": {
-    "bases": ["dealii::FiniteElement<1, 2>"],
     "inputs": { "fe_degree": { "name": "fe_degree", "type": "unsigned int" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "dealii::FE_Q<1, 2>",
         "bases": ["dealii::FiniteElement<1, 2>"]
       }
-    },
-    "type": "dealii::FE_Q<1, 2>"
+    }
   },
   "dealii::FE_Q<1, 3>": {
-    "bases": ["dealii::FiniteElement<1, 3>"],
     "inputs": { "fe_degree": { "name": "fe_degree", "type": "unsigned int" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "dealii::FE_Q<1, 3>",
         "bases": ["dealii::FiniteElement<1, 3>"]
       }
-    },
-    "type": "dealii::FE_Q<1, 3>"
+    }
   },
   "dealii::FE_Q<2, 2>": {
-    "bases": ["dealii::FiniteElement<2, 2>"],
     "inputs": { "fe_degree": { "name": "fe_degree", "type": "unsigned int" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "dealii::FE_Q<2, 2>",
         "bases": ["dealii::FiniteElement<2, 2>"]
       }
-    },
-    "type": "dealii::FE_Q<2, 2>"
+    }
   },
   "dealii::FE_Q<2, 3>": {
-    "bases": ["dealii::FiniteElement<2, 3>"],
     "inputs": { "fe_degree": { "name": "fe_degree", "type": "unsigned int" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "dealii::FE_Q<2, 3>",
         "bases": ["dealii::FiniteElement<2, 3>"]
       }
-    },
-    "type": "dealii::FE_Q<2, 3>"
+    }
   },
   "dealii::FE_Q<3, 3>": {
-    "bases": ["dealii::FiniteElement<3, 3>"],
     "inputs": { "fe_degree": { "name": "fe_degree", "type": "unsigned int" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "dealii::FE_Q<3, 3>",
         "bases": ["dealii::FiniteElement<3, 3>"]
       }
-    },
-    "type": "dealii::FE_Q<3, 3>"
+    }
   },
   "dealii::FiniteElement<1, 1>": {
     "derived": ["dealii::FE_Q<1, 1>"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "dealii::FiniteElement<1, 1>"
+    "hidden": true
   },
   "dealii::FiniteElement<1, 2>": {
     "derived": ["dealii::FE_Q<1, 2>"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "dealii::FiniteElement<1, 2>"
+    "hidden": true
   },
   "dealii::FiniteElement<1, 3>": {
     "derived": ["dealii::FE_Q<1, 3>"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "dealii::FiniteElement<1, 3>"
+    "hidden": true
   },
   "dealii::FiniteElement<2, 2>": {
     "derived": ["dealii::FE_Q<2, 2>"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "dealii::FiniteElement<2, 2>"
+    "hidden": true
   },
   "dealii::FiniteElement<2, 3>": {
     "derived": ["dealii::FE_Q<2, 3>"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "dealii::FiniteElement<2, 3>"
+    "hidden": true
   },
   "dealii::FiniteElement<3, 3>": {
     "derived": ["dealii::FE_Q<3, 3>"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "dealii::FiniteElement<3, 3>"
+    "hidden": true
   },
   "dealii::GridOut": {
     "inputs": {},
     "node_type": "empty_constructor",
-    "outputs": { "self": { "name": "self", "type": "dealii::GridOut" } },
-    "type": "dealii::GridOut"
+    "outputs": { "result": { "name": "result", "type": "dealii::GridOut" } }
   },
   "dealii::Triangulation<1, 1>": {
     "inputs": {},
     "node_type": "empty_constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::Triangulation<1, 1>" }
-    },
-    "type": "dealii::Triangulation<1, 1>"
+      "result": { "name": "result", "type": "dealii::Triangulation<1, 1>" }
+    }
   },
   "dealii::Triangulation<1, 2>": {
     "inputs": {},
     "node_type": "empty_constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::Triangulation<1, 2>" }
-    },
-    "type": "dealii::Triangulation<1, 2>"
+      "result": { "name": "result", "type": "dealii::Triangulation<1, 2>" }
+    }
   },
   "dealii::Triangulation<1, 3>": {
     "inputs": {},
     "node_type": "empty_constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::Triangulation<1, 3>" }
-    },
-    "type": "dealii::Triangulation<1, 3>"
+      "result": { "name": "result", "type": "dealii::Triangulation<1, 3>" }
+    }
   },
   "dealii::Triangulation<2, 2>": {
     "inputs": {},
     "node_type": "empty_constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::Triangulation<2, 2>" }
-    },
-    "type": "dealii::Triangulation<2, 2>"
+      "result": { "name": "result", "type": "dealii::Triangulation<2, 2>" }
+    }
   },
   "dealii::Triangulation<2, 3>": {
     "inputs": {},
     "node_type": "empty_constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::Triangulation<2, 3>" }
-    },
-    "type": "dealii::Triangulation<2, 3>"
+      "result": { "name": "result", "type": "dealii::Triangulation<2, 3>" }
+    }
   },
   "dealii::Triangulation<3, 3>": {
     "inputs": {},
     "node_type": "empty_constructor",
     "outputs": {
-      "self": { "name": "self", "type": "dealii::Triangulation<3, 3>" }
-    },
-    "type": "dealii::Triangulation<3, 3>"
+      "result": { "name": "result", "type": "dealii::Triangulation<3, 3>" }
+    }
   },
   "dealii::read_grid<1,2>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<1, 2>&)>": {
     "class_name": "dealii",
@@ -1489,7 +1471,8 @@
       "file_name": { "name": "file_name", "type": "std::string" },
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 2>"
+        "type": "dealii::Triangulation<1, 2>",
+        "min_connections": 1
       }
     },
     "method_name": "read_grid<1,2>",
@@ -1501,8 +1484,7 @@
         "type": "dealii::Triangulation<1, 2>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "dealii::read_grid<1,2>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<1, 2>&)>"
+    }
   },
   "dealii::read_grid<1,3>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<1, 3>&)>": {
     "class_name": "dealii",
@@ -1510,7 +1492,8 @@
       "file_name": { "name": "file_name", "type": "std::string" },
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 3>"
+        "type": "dealii::Triangulation<1, 3>",
+        "min_connections": 1
       }
     },
     "method_name": "read_grid<1,3>",
@@ -1522,8 +1505,7 @@
         "type": "dealii::Triangulation<1, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "dealii::read_grid<1,3>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<1, 3>&)>"
+    }
   },
   "dealii::read_grid<1>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<1, 1>&)>": {
     "class_name": "dealii",
@@ -1531,7 +1513,8 @@
       "file_name": { "name": "file_name", "type": "std::string" },
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<1, 1>"
+        "type": "dealii::Triangulation<1, 1>",
+        "min_connections": 1
       }
     },
     "method_name": "read_grid<1>",
@@ -1543,8 +1526,7 @@
         "type": "dealii::Triangulation<1, 1>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "dealii::read_grid<1>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<1, 1>&)>"
+    }
   },
   "dealii::read_grid<2,3>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<2, 3>&)>": {
     "class_name": "dealii",
@@ -1552,7 +1534,8 @@
       "file_name": { "name": "file_name", "type": "std::string" },
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<2, 3>"
+        "type": "dealii::Triangulation<2, 3>",
+        "min_connections": 1
       }
     },
     "method_name": "read_grid<2,3>",
@@ -1564,8 +1547,7 @@
         "type": "dealii::Triangulation<2, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "dealii::read_grid<2,3>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<2, 3>&)>"
+    }
   },
   "dealii::read_grid<2>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<2, 2>&)>": {
     "class_name": "dealii",
@@ -1573,7 +1555,8 @@
       "file_name": { "name": "file_name", "type": "std::string" },
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<2, 2>"
+        "type": "dealii::Triangulation<2, 2>",
+        "min_connections": 1
       }
     },
     "method_name": "read_grid<2>",
@@ -1585,8 +1568,7 @@
         "type": "dealii::Triangulation<2, 2>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "dealii::read_grid<2>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<2, 2>&)>"
+    }
   },
   "dealii::read_grid<3>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<3, 3>&)>": {
     "class_name": "dealii",
@@ -1594,7 +1576,8 @@
       "file_name": { "name": "file_name", "type": "std::string" },
       "triangulation": {
         "name": "triangulation",
-        "type": "dealii::Triangulation<3, 3>"
+        "type": "dealii::Triangulation<3, 3>",
+        "min_connections": 1
       }
     },
     "method_name": "read_grid<3>",
@@ -1606,8 +1589,7 @@
         "type": "dealii::Triangulation<3, 3>",
         "passthrough_input": "triangulation"
       }
-    },
-    "type": "dealii::read_grid<3>::std::function<void(const std::__cxx11::basic_string<char>&, dealii::Triangulation<3, 3>&)>"
+    }
   },
   "double": {
     "inputs": {
@@ -1618,8 +1600,7 @@
       }
     },
     "node_type": "elementary_constructor",
-    "outputs": { "self": { "name": "self", "type": "double" } },
-    "type": "double",
+    "outputs": { "result": { "name": "result", "type": "double" } },
     "value": "0.0"
   },
   "int": {
@@ -1631,29 +1612,26 @@
       }
     },
     "node_type": "elementary_constructor",
-    "outputs": { "self": { "name": "self", "type": "int" } },
-    "type": "int",
+    "outputs": { "result": { "name": "result", "type": "int" } },
     "value": "0"
   },
   "std::ofstream": {
-    "bases": ["std::ostream"],
     "inputs": { "file_name": { "name": "file_name", "type": "std::string" } },
     "node_type": "constructor",
     "outputs": {
-      "self": {
-        "name": "self",
+      "result": {
+        "name": "result",
         "type": "std::ofstream",
         "bases": ["std::ostream"]
       }
-    },
-    "type": "std::ofstream"
+    }
   },
   "std::ostream": {
     "derived": ["std::ofstream"],
     "inputs": {},
     "node_type": "abstract",
     "outputs": {},
-    "type": "std::ostream"
+    "hidden": true
   },
   "std::set<unsigned int>": {
     "inputs": {
@@ -1664,8 +1642,9 @@
       }
     },
     "node_type": "elementary_constructor",
-    "outputs": { "self": { "name": "self", "type": "std::set<unsigned int>" } },
-    "type": "std::set<unsigned int>",
+    "outputs": {
+      "result": { "name": "result", "type": "std::set<unsigned int>" }
+    },
     "value": "[]"
   },
   "std::string": {
@@ -1677,8 +1656,7 @@
       }
     },
     "node_type": "elementary_constructor",
-    "outputs": { "self": { "name": "self", "type": "std::string" } },
-    "type": "std::string",
+    "outputs": { "result": { "name": "result", "type": "std::string" } },
     "value": ""
   },
   "unsigned int": {
@@ -1690,9 +1668,8 @@
       }
     },
     "node_type": "elementary_constructor",
-    "outputs": { "self": { "name": "self", "type": "unsigned int" } },
-    "type": "unsigned int",
+    "outputs": { "result": { "name": "result", "type": "unsigned int" } },
     "value": "0"
   },
-  "__backend": { "id": "coral" }
+  "__backend": { "id": "coral", "type_matching": "coral-cpp" }
 }

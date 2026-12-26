@@ -123,7 +123,10 @@ it('includes a subnetwork file only when every enclosing group exposes it', () =
       0: {
         type: 'solver',
         stable_id: 'solver',
-        file_outputs: [{ path: 'image.png', port_id: 'image' }, 'private.csv'],
+        file_outputs: [
+          { path: 'image.png', port_id: 'image' },
+          { path: 'private.csv', port_id: 'private' },
+        ],
       },
     },
     'solver',

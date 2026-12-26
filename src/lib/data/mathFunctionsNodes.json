@@ -1,58 +1,102 @@
 {
   "int": {
-    "arguments": [],
-    "value": "",
+    "arguments": [
+      {
+        "connection_type": "output",
+        "type": "int",
+        "port_id": "result",
+        "name": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "node_type": "primitive",
-    "type": "int"
+    "type": "int",
+    "value": ""
   },
   "float": {
-    "arguments": [],
-    "value": "",
+    "arguments": [
+      {
+        "connection_type": "output",
+        "type": "float",
+        "port_id": "result",
+        "name": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "node_type": "primitive",
-    "type": "float"
+    "type": "float",
+    "value": ""
   },
   "str": {
-    "arguments": [],
-    "value": "",
+    "arguments": [
+      {
+        "connection_type": "output",
+        "type": "str",
+        "port_id": "result",
+        "name": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "node_type": "primitive",
-    "type": "str"
+    "type": "str",
+    "value": ""
   },
   "bool": {
-    "arguments": [],
-    "value": "",
+    "arguments": [
+      {
+        "connection_type": "output",
+        "type": "bool",
+        "port_id": "result",
+        "name": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "node_type": "primitive",
-    "type": "bool"
+    "type": "bool",
+    "value": "false"
   },
   "any": {
-    "arguments": [],
-    "value": "",
+    "arguments": [
+      {
+        "connection_type": "output",
+        "type": "any",
+        "port_id": "result",
+        "name": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "node_type": "primitive",
-    "type": "any"
+    "type": "any",
+    "value": ""
   },
   "none": {
-    "arguments": [],
-    "value": "",
+    "arguments": [
+      {
+        "connection_type": "output",
+        "type": "none",
+        "port_id": "result",
+        "name": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "node_type": "primitive",
-    "type": "none"
+    "type": "none",
+    "value": ""
   },
   "print_result": {
     "arguments": [
       {
         "connection_type": "input",
         "type": "any",
-        "name": "value"
+        "name": "value",
+        "port_id": "value",
+        "min_connections": 1
       }
     ],
     "inputs": [0],
@@ -65,17 +109,22 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "a"
+        "port_id": "a",
+        "name": "a",
+        "min_connections": 1
       },
       {
         "connection_type": "input",
         "type": "float",
-        "name": "b"
+        "port_id": "b",
+        "name": "b",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0, 1],
@@ -88,17 +137,22 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "a"
+        "port_id": "a",
+        "name": "a",
+        "min_connections": 1
       },
       {
         "connection_type": "input",
         "type": "float",
-        "name": "b"
+        "port_id": "b",
+        "name": "b",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0, 1],
@@ -111,12 +165,15 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "x"
+        "port_id": "x",
+        "name": "x",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0],
@@ -129,12 +186,15 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "x"
+        "port_id": "x",
+        "name": "x",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0],
@@ -147,12 +207,15 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "x"
+        "port_id": "x",
+        "name": "x",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0],
@@ -165,17 +228,22 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "x"
+        "port_id": "x",
+        "name": "x",
+        "min_connections": 1
       },
       {
         "connection_type": "input",
         "type": "float",
-        "name": "y"
+        "port_id": "y",
+        "name": "y",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0, 1],
@@ -188,27 +256,34 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "x"
+        "port_id": "x",
+        "name": "x",
+        "min_connections": 1
       },
       {
         "connection_type": "input",
         "type": "float",
-        "name": "y"
+        "port_id": "y",
+        "name": "y",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "sum",
+        "name": "sum"
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "product",
+        "name": "product"
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "difference",
+        "name": "difference"
       }
     ],
     "inputs": [0, 1],
@@ -221,11 +296,19 @@
       {
         "connection_type": "input",
         "type": "float",
-        "name": "initial_value"
+        "port_id": "initial_value",
+        "name": "initial_value",
+        "min_connections": 1
+      },
+      {
+        "connection_type": "output",
+        "type": "Calculator",
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0],
-    "outputs": [-1],
+    "outputs": [1],
     "node_type": "constructor",
     "type": "Calculator"
   },
@@ -233,18 +316,23 @@
     "arguments": [
       {
         "connection_type": "input",
-        "type": "any",
-        "name": "self"
+        "type": "Calculator",
+        "port_id": "self",
+        "name": "self",
+        "min_connections": 1
       },
       {
         "connection_type": "input",
         "type": "float",
-        "name": "amount"
+        "port_id": "amount",
+        "name": "amount",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0, 1],
@@ -256,13 +344,16 @@
     "arguments": [
       {
         "connection_type": "input",
-        "type": "any",
-        "name": "self"
+        "type": "Calculator",
+        "port_id": "self",
+        "name": "self",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0],
@@ -274,18 +365,23 @@
     "arguments": [
       {
         "connection_type": "input",
-        "type": "any",
-        "name": "self"
+        "type": "Calculator",
+        "port_id": "self",
+        "name": "self",
+        "min_connections": 1
       },
       {
         "connection_type": "input",
         "type": "float",
-        "name": "factor"
+        "port_id": "factor",
+        "name": "factor",
+        "min_connections": 1
       },
       {
         "connection_type": "output",
         "type": "float",
-        "name": ""
+        "port_id": "result",
+        "name": "result"
       }
     ],
     "inputs": [0, 1],

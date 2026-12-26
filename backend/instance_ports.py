@@ -30,7 +30,7 @@ def configuration_ports(item, node, definition, qid):
     if resource and not isinstance(item.get("value"), str):
         invalid("A parameter resource requires a file name")
     if not resource and definition.get("node_type") in PRIMITIVE_NODE_TYPES:
-        invalid("Use the primitive's declared value input and self output")
+        invalid("Use the primitive's declared value input and declared output")
     exposures = {}
     for side in handles:
         direction = side[:-1]

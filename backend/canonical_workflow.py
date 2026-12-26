@@ -7,7 +7,7 @@ from instance_ports import configuration_ports, expose_configuration_input
 from parameter_files import parameter_handle, parameter_handle_path
 from public_registry import named_ports
 from protocol import JSON_SELECTION_READER, Error, check, leaf
-from workflow_groups import GROUP_TYPES, boundary
+from workflow_groups import GROUP_TYPE, boundary
 
 SIDES = (("source", "outputs", "source_output"), ("target", "inputs", "target_input"))
 
@@ -94,9 +94,7 @@ def resolve(document, registry, *, linked_registries=None):
                               qualified_id=qid)
                 error.node_path = paths[qid]
                 raise error
-            typename = item.get("type", "coral::Network")
-            if kind == "group" and typename not in GROUP_TYPES:
-                typename = "coral::Network"
+            typename = GROUP_TYPE if kind == "group" else item["type"]
             definition = (
                 {"type": typename} if kind == "group" else definitions.get(typename)
             )
@@ -127,7 +125,7 @@ def resolve(document, registry, *, linked_registries=None):
                     continue
                 recorded = signatures.get(typename, {}).get("dynamic_ports", {}).get(side)
                 family = definition.get("dynamic_ports", {}).get(side, {})
-                if recorded and any(recorded[key] != family.get(key) for key in ("type", "binding")):
+                if not recorded or any(recorded[key] != family.get(key) for key in ("type", "binding")):
                     raise Error("incompatible_port", f"{qid}: incompatible instance {side}", qualified_id=qid)
                 try:
                     declared = instance_file_declarations(side, entries)
@@ -143,7 +141,6 @@ def resolve(document, registry, *, linked_registries=None):
                 "position",
                 "configuration",
                 "run_when",
-                "bases",
                 "choices",
             ):
                 if field in item:
@@ -234,11 +231,6 @@ def resolve(document, registry, *, linked_registries=None):
                         for side, direction, index in SIDES
                     }
                     native_ports = boundary(node, child_definitions, populate=True)
-                    if any(
-                        binding not in native_ports[side]
-                        for side, ports in bindings.items() for binding in ports.values()
-                    ):
-                        native_ports = boundary(node, child_definitions, populate=True, shared_ports=True)
                     group_ports = {}
                     for side, direction, _ in SIDES:
                         free = native_ports[side]

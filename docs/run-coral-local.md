@@ -18,10 +18,11 @@ sudo apt install libdeal.ii-dev
 
 ## Build coral-cpp
 
-From the Coral checkout, initialize the submodules and build [coral-cpp](https://github.com/2listic/coral-cpp):
+From the Coral checkout, update [coral-cpp](https://github.com/2listic/coral-cpp) from `main` and build it with its dependencies.
 
 ```bash
-git submodule update --init --recursive coral-cpp
+git submodule update --init --remote -- coral-cpp
+git -C coral-cpp submodule update --init --recursive
 cmake -S coral-cpp -B coral-cpp/build -DCMAKE_BUILD_TYPE=Release
 cmake --build coral-cpp/build -j4
 ```

@@ -287,13 +287,14 @@ by the input, even when the current value is accepted by both ports.
 The root palette provides **Option** (`bool`), `int`, `double` and
 `std::string`. Set `configuration.value` as the local input. A connection to
 the declared `value` input takes precedence. The node evaluates
-`configuration.output_value` and sends its typed result through `self`. The expression defaults to
+`configuration.output_value` and sends its typed result through `result`. The expression defaults to
 `{value}`. For example, `{input_node1.config.filename}_{value}.pvd` reads
 `filename` from the configuration of the directly connected producer.
 Booleans allow `|` and scalar `==`, as in
 `{value} | {input_node1.config.filename} == "ciao"`. Expressions cannot read
-an unconnected node or the runtime output of a solver. A workflow with the
-older instance `value` still uses it as the local input.
+an unconnected node or the runtime output of a solver. The node reports its effective input as
+`input_value` and its result as `port_values.result`. JSON readers use
+their own declared output ID, `Result`.
 
 **Read JSON field** takes one File input and has variants for double, int,
 bool, string and selection. Its gear exposes a JSON Pointer, such as

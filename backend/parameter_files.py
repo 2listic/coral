@@ -382,7 +382,7 @@ def bind_configuration(workflow, registry, *, canonical=False):
                 if nodes[target]["type"] not in LITERAL_DEFAULTS or path != ("value",) or child is not None:
                     raise Error("invalid_edge", f"{qid}: connect a runtime value to a typed primitive input",
                                 qualified_id=qid)
-                runtime_inputs[target] = (source, output.get("port_id") if output else None)
+                runtime_inputs[target] = (source, output["port_id"])
                 continue
             if value is None:
                 value = entry(
@@ -408,7 +408,8 @@ def bind_configuration(workflow, registry, *, canonical=False):
             expression = current["output_value"]["value"]
             result = evaluate_expression(expression, value, kind, upstream, qid)
             literals[target] = current["value"]["value"] if kind == "double" and expression == "{value}" else scalar_text(result)
-            primitive_values[qid] = {"input_value": value, "output_value": result}
+            port = argument_at(definitions[target], "outputs", 0)["port_id"]
+            primitive_values[qid] = {"input_value": value, "port_values": {port: result}}
     return choices, execution_edges, workflow_bindings, primitive_values, runtime_inputs, domains
 
 

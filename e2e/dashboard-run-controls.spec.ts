@@ -45,7 +45,7 @@ test('fits the run buttons in a narrow dashboard panel', async ({}, info) => {
   })
   try {
     const page = await app.firstWindow()
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
+    await expect(page.locator('[data-class-name="Demo"]')).toBeAttached()
     await app.evaluate(({ dialog }, path) => {
       dialog.showOpenDialog = async () => ({
         canceled: false,

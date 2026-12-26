@@ -13,23 +13,26 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
     network,
     JSON.stringify({
       version: 1,
-      backend: { id: 'independent' },
+      registry: 'independent',
+      registries: {
+        independent: {
+          bool: {
+            inputs: {},
+            outputs: { flag: { name: 'Result', type: 'bool' } },
+          },
+          'independent::Check': { inputs: {}, outputs: {} },
+        },
+      },
       workflow: {
         nodes: {
           0: {
+            kind: 'registered',
             type: 'bool',
-            configuration: {
-              value: {
-                value: 'true',
-                default_value: 'false',
-                documentation: '',
-                pattern: '[Bool]',
-                pattern_description: '[Bool]',
-              },
-            },
+            configuration: { value: 'true' },
             position: { x: 50, y: 70 },
           },
           1: {
+            kind: 'registered',
             type: 'independent::Check',
             position: { x: 350, y: 70 },
             instance_ports: {
@@ -46,10 +49,8 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
         },
         edges: {
           0: {
-            source: 0,
-            source_output: 0,
-            target: 1,
-            target_handle: targetHandle,
+            source: { node: '0', port: 'flag' },
+            target: { node: '1', port: targetHandle },
           },
         },
       },
@@ -66,14 +67,14 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
         __backend: { id: 'independent', version: 'test', operations: ['describe', 'validate', 'submit', 'status'],
           configuration_digest: '',
           registry_digest: 'sha256:' + '2'.repeat(64) },
-        bool: { type: 'bool', display_name: 'bool', scalar: 'boolean', node_type: 'elementary_constructor',
-          value: 'false', inputs: {}, outputs: { self: { name: 'self', type: 'bool' } },
+        bool: { display_name: 'bool', scalar: 'boolean', node_type: 'elementary_constructor',
+          value: 'false', inputs: {}, outputs: { flag: { name: 'Result', type: 'bool' } },
           configuration: {
             value: { value: 'false', default_value: 'false', documentation: '',
               pattern: '[Bool]', pattern_description: '[Bool]' },
           },
         },
-        'independent::Check': { type: 'independent::Check', node_type: 'void_function',
+        'independent::Check': { node_type: 'void_function',
           inputs: {}, outputs: {},
           configuration_exposable: true,
           configuration: {
@@ -85,9 +86,11 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
       }
     } else if (operation === 'submit') {
       const { nodes, edges } = request.network.workflow
+      const [edge] = Object.values(edges)
       if (nodes['0'].name !== 'Enable check' || nodes['0'].configuration?.value !== 'false' ||
           nodes['1'].instance_ports?.inputs[0].configuration_path[0]!=='Active' ||
-          Object.values(edges)[0]?.target.port !== ${JSON.stringify(targetHandle)}) {
+          Object.keys(edges).length !== 1 || edge?.source.port !== 'flag' ||
+          edge.target.port !== ${JSON.stringify(targetHandle)}) {
         throw Error('Expected the updated bool wired to the boolean input')
       }
       result = { run_id: 'run-' + '3'.repeat(32), revision: 1, state: 'succeeded', nodes: {} }

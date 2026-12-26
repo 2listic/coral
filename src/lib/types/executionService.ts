@@ -138,7 +138,6 @@ export type NodeRunStatus = {
   waiting_for?: string
   reused?: boolean
   input_value?: string | number | boolean
-  output_value?: string | number | boolean
   port_values?: Record<string, string | number | boolean>
   error?: ExecutionDiagnostic
 }

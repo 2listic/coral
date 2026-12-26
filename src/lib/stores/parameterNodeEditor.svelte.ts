@@ -1,7 +1,4 @@
-import {
-  explicitFilePorts,
-  instanceFileName,
-} from '../../../protocol/dynamicPorts.mjs'
+import { instanceFileName } from '../../../protocol/dynamicPorts.mjs'
 import { configurationPreviewConnections } from '../graph/fileConnections'
 import {
   isParameterTree,
@@ -333,7 +330,7 @@ export const parameterNodeEditorState = {
     // Never reuse an ID removed in the same gear session: its wires still exist until Save.
     const port_id = crypto.randomUUID()
     document.filePorts[field] = [
-      ...explicitFilePorts(ports, side),
+      ...ports,
       binding === 'path' ? { path: id, port_id } : { id, port_id },
     ]
     document.editedFilePorts = true
@@ -361,12 +358,9 @@ export const parameterNodeEditorState = {
       required.includes(instanceFileName(ports[next]))
     )
       return
-    const pinned = explicitFilePorts(
-      ports,
-      field === 'file_inputs' ? 'inputs' : 'outputs'
-    )
-    pinned.splice(next, 0, ...pinned.splice(index, 1))
-    document.filePorts[field] = pinned
+    const reordered = [...ports]
+    reordered.splice(next, 0, ...reordered.splice(index, 1))
+    document.filePorts[field] = reordered
     document.editedFilePorts = true
     document.edited = true
   },
@@ -382,10 +376,7 @@ export const parameterNodeEditorState = {
         document.requiredInputs?.includes(instanceFileName(ports[index])))
     )
       return
-    document.filePorts[field] = explicitFilePorts(
-      ports,
-      field === 'file_inputs' ? 'inputs' : 'outputs'
-    ).filter((_, i) => i !== index)
+    document.filePorts[field] = ports.filter((_, i) => i !== index)
     document.editedFilePorts = true
     document.edited = true
   },

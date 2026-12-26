@@ -25,7 +25,7 @@ it('drops primitive previews after an edit while preserving the node status', as
       () => undefined,
       () => false
     )
-  const node = { ...ready, input_value: false, output_value: true }
+  const node = { ...ready, input_value: false, port_values: { result: true } }
   await canvasRunState.track(1, 'workflow', 'validate', async () => ({
     valid: true,
     nodes: { 11: node },

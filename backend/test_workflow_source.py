@@ -16,11 +16,11 @@ class SourceTest(unittest.TestCase):
     def setUp(self):
         self.profile = configuration(compile_tree(dict(runs_directory="/records", Hosts={}, Executables={})))
         self.target = "orchestrator::Python"
-        number = {"name": "self", "type": "int"}
+        number = {"name": "result", "type": "int"}
         arg = {"name": "x", "type": "float"}
         child = {
             "__backend": {"type_matching": "coral-python"},
-            "int": {"node_type": "primitive", "inputs": {}, "outputs": {"self": number}},
+            "int": {"node_type": "primitive", "inputs": {}, "outputs": {"result": number}},
             "math.square": {"node_type": "function", "inputs": {"x": arg}, "outputs": {"out": arg}},
             "show": {"node_type": "function", "inputs": {"x": arg}, "outputs": {}},
         }

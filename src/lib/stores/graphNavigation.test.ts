@@ -144,7 +144,7 @@ it('locks native bindings and remaps surviving edges identically on save and Bac
 
 it('keeps declared positions when the active registry adds a free value input', async () => {
   const group = nativeGroup()
-  group.inputs = { n: input }
+  group.inputs = { '["setting","n"]': input }
   expect((await importNative(group, 0)).invalidEdges).toEqual([])
   expect(getNodesSnapshot()[1].data.group_bindings).toMatchObject({
     inputs: {
@@ -204,12 +204,10 @@ it('keeps a group edge to a family with a matching variant', async () => {
 
     inputs: {},
     outputs: { self: { name: 'self', type: 'SpaceView<2>' as Type } },
-    output_type: 'SpaceView<2>',
   }
   setServiceRegistry({ ...registry, Space: space })
   const fieldCandidate = (dim: number) => ({
     type: `field<${dim}>`,
-    output_type: `Field<${dim}>`,
 
     inputs: { space: { name: 'space', type: `SpaceView<${dim}>` as Type } },
     outputs: { self: { name: 'self', type: `Field<${dim}>` as Type } },
@@ -242,7 +240,7 @@ it('keeps a group edge to a family with a matching variant', async () => {
 it('resolves a nested native group against its delegated registry', async () => {
   const stage = {
     ...nativeGroup(),
-    type: 'network::coral',
+    type: 'parent::Stage',
     value: { ...header, workflow: { nodes: { 0: nativeGroup() }, edges: {} } },
   }
   setServiceRegistry({

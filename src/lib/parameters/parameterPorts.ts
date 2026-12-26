@@ -252,7 +252,8 @@ export const parameterInputExposures = (
 ): ParameterExposure[] =>
   nodeParameterExposures(data).filter((exposure) => exposure.input)
 
-export function legacyParameterResource(
+/** Resolve a registry resource or a parameter file owned by the enclosing stage. */
+export function parameterResourceForNode(
   data: StandardNodeDefinition,
   stageType?: string
 ) {

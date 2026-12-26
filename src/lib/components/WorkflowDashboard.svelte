@@ -515,10 +515,7 @@
     if (!run || active) return undefined
     const status = statusesByPath.get(JSON.stringify(source.node_path))
     if (status?.state !== 'succeeded') return undefined
-    return (
-      status.port_values?.[source.port] ??
-      (source.port === 'self' ? status.output_value : undefined)
-    )
+    return status.port_values?.[source.port]
   }
 
   function inputFile(path: string[]): DashboardInputFile | undefined {

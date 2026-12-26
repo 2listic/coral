@@ -120,7 +120,7 @@ describe('browser demo workflows', () => {
           state: 'succeeded',
           nodes: {
             '1': { port_values: { [port]: expected } },
-            '2': { input_value: expected, output_value: expected },
+            '2': { input_value: expected, port_values: { result: expected } },
           },
         },
       })
@@ -239,9 +239,9 @@ describe('browser demo workflows', () => {
     expect(
       ports.flatMap(({ outputs }) => outputs.map(({ label }) => label))
     ).toEqual([
-      'Raw mean · self',
-      'Filtered mean · self',
-      'Sample count · self',
+      'Raw mean · result',
+      'Filtered mean · result',
+      'Sample count · result',
     ])
   })
 
@@ -322,9 +322,9 @@ describe('browser demo workflows', () => {
     })
     if (!('result' in status) || status.operation !== 'status')
       throw new Error(JSON.stringify(status))
-    expect(status.result.nodes['4_2'].output_value).toBe(0)
-    expect(status.result.nodes['4_1'].output_value).toBeUndefined()
-    expect(status.result.nodes['4_1'].port_values).not.toHaveProperty('self')
+    expect(status.result.nodes['4_2'].port_values?.result).toBe(0)
+    expect(status.result.nodes['4_1'].port_values?.result).toBeUndefined()
+    expect(status.result.nodes['4_1'].port_values).not.toHaveProperty('result')
   })
 
   it('returns completed scalar results for the selected threshold', async () => {
@@ -345,9 +345,9 @@ describe('browser demo workflows', () => {
       result: {
         state: 'succeeded',
         nodes: {
-          '4_0': { node_path: ['4', '0'], port_values: { self: 0.5 } },
-          '4_1': { node_path: ['4', '1'], port_values: { self: 0.8125 } },
-          '4_2': { node_path: ['4', '2'], port_values: { self: 2 } },
+          '4_0': { node_path: ['4', '0'], port_values: { result: 0.5 } },
+          '4_1': { node_path: ['4', '1'], port_values: { result: 0.8125 } },
+          '4_2': { node_path: ['4', '2'], port_values: { result: 2 } },
         },
       },
     })
@@ -362,7 +362,7 @@ describe('browser demo workflows', () => {
       },
     })
     document.workflow.edges['1'] = {
-      source: { node: '1', port: 'self' },
+      source: { node: '1', port: 'result' },
       target: { node: '3', port: 'samples' },
     }
     await expect(submit(document)).resolves.toMatchObject({
@@ -417,13 +417,13 @@ describe('browser demo workflows', () => {
       .sort()
     expect(nodes).toHaveLength(61)
     expect(edges).toHaveLength(81)
-    // The fingerprint is from the ungrouped upstream graph after resolving its
-    // compiler-specific type spellings, using original node IDs and port indices.
+    // The fingerprint comes from the native coupled_poisson_2d.json, using
+    // registered operation IDs, original node IDs and directional port indices.
     expect(
       createHash('sha256')
         .update(JSON.stringify({ nodes, edges }))
         .digest('hex')
-    ).toBe('c38c3068958d563e42019e626153c8e7e94e296233635f52ac6aa8dcbd724250')
+    ).toBe('6996709742d3c21d4270f140159e1603a3ad08b9abcb1607456f859cb900145c')
     await expect(validate(document)).resolves.toMatchObject({
       result: { valid: true },
     })

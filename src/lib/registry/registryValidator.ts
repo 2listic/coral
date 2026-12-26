@@ -23,7 +23,7 @@ const logicalId = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 /**
  * Filters a registry object, separating valid nodes from non-compliant ones.
  * A valid node must be an object with a node type and named input and output ports.
- * Metadata keys (prefix `__`) are neither kept nor reported as skipped.
+ * The only accepted metadata key is __backend. It is not a node.
  * @param registry - Raw dictionary that may contain both valid node entries and non-compliant nodes
  * @returns Tuple of [filtered valid registry, list of skipped keys]
  */
@@ -34,9 +34,7 @@ export const filterValidNodes = (
   const filtered: RegisteredNodes = {}
   for (const [key, value] of Object.entries(registry)) {
     if (key.startsWith(REGISTRY_METADATA_PREFIX)) {
-      if (key === '__backend' && !registryBackend(registry)) skipped.push(key)
-      if (key === '__backend_name' && typeof value !== 'string')
-        skipped.push(key)
+      if (key !== '__backend' || !registryBackend(registry)) skipped.push(key)
       continue
     }
     if (
@@ -115,8 +113,7 @@ export const definitionInRegistry = (
     ? type
     : Object.keys(registry).find(
         (key) =>
-          registry[key].type_matching !== 'exact' &&
-          registry[key].type_matching !== 'coral-python' &&
+          registry[key].type_matching === 'coral-cpp' &&
           canonicalTypeKey(key) === canonical
       )
   if (key === undefined)

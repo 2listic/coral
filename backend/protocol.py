@@ -761,9 +761,9 @@ def describe(config, discovery, progress=None, *, rejected=None):
                 "double": "number", "std::string": "string",
             }[type_name],
             "node_type": "elementary_constructor",
-            "arguments": [],
+            "arguments": [{"port_id": "result", "name": "result", "type": type_name, "connection_type": "output"}],
             "inputs": [],
-            "outputs": [-1],
+            "outputs": [0],
             "value": value,
             "configuration_exposable": True,
             "configuration": {
@@ -780,8 +780,8 @@ def describe(config, discovery, progress=None, *, rejected=None):
             "supports_run_when": True,
             "palette_section": "Orchestrator", "overload_group": "Read JSON field", "variant_name": name,
             "arguments": [
-                {"name": "Input file", "type": FILE_PORT, "connection_type": "input"},
-                {"name": "Result", "type": output, "connection_type": "output", "runtime_value": True,
+                {"port_id": "Input file", "name": "Input file", "type": FILE_PORT, "connection_type": "input"},
+                {"port_id": "Result", "name": "Result", "type": output, "connection_type": "output", "runtime_value": True,
                  **({"choices": list(config.json_selection_choices)} if output == "selection" else {})},
             ],
             "inputs": [0], "outputs": [1],
@@ -797,8 +797,8 @@ def describe(config, discovery, progress=None, *, rejected=None):
         "palette_section": "Orchestrator",
         "node_type": "void_function",
         "arguments": [
-            {"name": "Produced by", "type": FILE_PORT, "connection_type": "input"},
-            {"name": "Read by", "type": FILE_PORT, "connection_type": "output"},
+            {"port_id": "Produced by", "name": "Produced by", "type": FILE_PORT, "connection_type": "input"},
+            {"port_id": "Read by", "name": "Read by", "type": FILE_PORT, "connection_type": "output"},
         ],
         "inputs": [0],
         "outputs": [1],
@@ -854,9 +854,9 @@ def describe(config, discovery, progress=None, *, rejected=None):
         **file_definition,
         "type": TRANSFER_TYPE,
         "arguments": [
-            {"name": "Source file", "type": FILE_PORT, "connection_type": "input"},
+            {"port_id": "Source file", "name": "Source file", "type": FILE_PORT, "connection_type": "input"},
             {
-                "name": "Destination file",
+                "port_id": "Destination file", "name": "Destination file",
                 "type": FILE_PORT,
                 "connection_type": "output",
                 "max_connections": 1,
@@ -877,7 +877,7 @@ def describe(config, discovery, progress=None, *, rejected=None):
         "value": "first",
         "node_type": "void_function",
         "arguments": [{
-            "name": "Selected value", "type": "selection", "choices": ["first", "second"], "connection_type": "output",
+            "port_id": "Selected value", "name": "Selected value", "type": "selection", "choices": ["first", "second"], "connection_type": "output",
             "configuration_path": ["choice"],
         }],
         "inputs": [],
@@ -935,10 +935,10 @@ def describe_target(config, key, discovered):
     inputs, outputs = [], []
     if target.dependency_ports:
         inputs.append(len(arguments))
-        arguments.append({"name": "After", "type": CONTROL, "connection_type": "input",
+        arguments.append({"port_id": "After", "name": "After", "type": CONTROL, "connection_type": "input",
                           "max_connections": None})
         outputs.append(len(arguments))
-        arguments.append({"name": "Completed", "type": CONTROL, "connection_type": "output"})
+        arguments.append({"port_id": "Completed", "name": "Completed", "type": CONTROL, "connection_type": "output"})
     if target.parameter_generator:
         inputs.append(len(arguments))
         arguments.append({"port_id": "template", "name": "Template", "type": FILE_PORT,
@@ -1311,7 +1311,7 @@ def native_graph(network, registry, *, offline_children=None):
 
         definition = definitions[key]
         for index, argument in enumerate(definition["outputs"]):
-            if argument >= 0 and definition["arguments"][argument]["connection_type"] == "pass_through":
+            if definition["arguments"][argument]["connection_type"] == "pass_through":
                 if argument in feeds:
                     resolved[key, "source_output", index] = feeds[argument]
 
@@ -1330,6 +1330,7 @@ class Stage:
     scalar_source: str | None = None
     scalar_configuration: dict | None = None
     scalar_source_port: str | None = None
+    scalar_output_port: str | None = None
     scalar_arguments: dict = dataclass_field(default_factory=dict)
     scalar_dependencies: dict = dataclass_field(default_factory=dict)
     file_arguments: dict = dataclass_field(default_factory=dict)
@@ -1567,7 +1568,7 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
                                      in_port["choices"], consumer.qid)
             source_qid = nodes[source]["qualified_id"]
             if source_qid in primitive_values and ports[0] == 0:
-                consumer.scalar_arguments[in_id] = scalar_text(primitive_values[source_qid]["output_value"])
+                consumer.scalar_arguments[in_id] = scalar_text(primitive_values[source_qid]["port_values"][out_id])
             elif type_name == SELECTION_TYPE and ports[0] == 0:
                 consumer.scalar_arguments[in_id] = configuration_bindings[source]["choice"]["value"]
             elif producer and (
@@ -1879,7 +1880,8 @@ def plan(network, config, registry, discover_child, skipped=None, excluded=None,
             stages[key] = Stage(key, qid, replace(local_file_target(profile), dependency_ports=False),
                                 node, choices, (False, 1, 1, "", ""), scalar_source=source,
                                 scalar_configuration=configuration_bindings.get(source) if source else None,
-                                scalar_source_port=port)
+                                scalar_source_port=port,
+                                scalar_output_port=argument_at(registry[node["type"]], "outputs", 0)["port_id"])
             continue
         if node["type"] == TRANSFER_TYPE:
             if (

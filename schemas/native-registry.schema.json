@@ -7,16 +7,12 @@
   "properties": {
     "__backend": {
       "$ref": "common.schema.json#/$defs/registryBackend"
-    },
-    "__backend_name": {
-      "description": "Backend name CORAL writes when its registry header is switched on.",
-      "type": "string"
     }
   },
   "propertyNames": {
     "anyOf": [
       {
-        "enum": ["__backend", "__backend_name"]
+        "const": "__backend"
       },
       {
         "not": {
@@ -88,16 +84,8 @@
         "method_name": {
           "type": "string"
         },
-        "output_type": {
-          "type": "string"
-        },
         "description": {
           "type": "string"
-        },
-        "base": {
-          "description": "Single base type written by older CORAL releases.",
-          "type": "string",
-          "minLength": 1
         },
         "bases": {
           "$ref": "common.schema.json#/$defs/typeList"

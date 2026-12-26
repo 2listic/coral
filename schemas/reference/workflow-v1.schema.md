@@ -1418,26 +1418,14 @@ Must be one of:
 
 <blockquote>
 
-| One of(Option)                                                                                 |
-| ---------------------------------------------------------------------------------------------- |
-| [identifier](#registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0) |
-| [item 1](#registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1)     |
-| [item 2](#registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2)     |
+| One of(Option)                                                                             |
+| ------------------------------------------------------------------------------------------ |
+| [item 0](#registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0) |
+| [item 1](#registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1) |
 
 <blockquote>
 
-###### <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0"></a>6.1.1.2.1.1. Property `Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > identifier`
-
-|                        |                                                       |
-| ---------------------- | ----------------------------------------------------- |
-| **Type**               | `string`                                              |
-| **Required**           | No                                                    |
-| **Same definition as** | [extensions_propertyNames](#extensions_propertyNames) |
-
-</blockquote>
-<blockquote>
-
-###### <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1"></a>6.1.1.2.1.2. Property `Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1`
+###### <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0"></a>6.1.1.2.1.1. Property `Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 0`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -1447,7 +1435,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_id"></a>6.1.1.2.1.2.1. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > id</strong>  
+<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0_id"></a>6.1.1.2.1.1.1. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 0 > id</strong>  
 
 </summary>
 <blockquote>
@@ -1466,7 +1454,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_port_id"></a>6.1.1.2.1.2.2. [Optional] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
+<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0_port_id"></a>6.1.1.2.1.1.2. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 0 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -1474,7 +1462,7 @@ Must be one of:
 |                        |                                                       |
 | ---------------------- | ----------------------------------------------------- |
 | **Type**               | `string`                                              |
-| **Required**           | No                                                    |
+| **Required**           | Yes                                                   |
 | **Same definition as** | [extensions_propertyNames](#extensions_propertyNames) |
 
 </blockquote>
@@ -1483,7 +1471,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-###### <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2"></a>6.1.1.2.1.3. Property `Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 2`
+###### <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1"></a>6.1.1.2.1.2. Property `Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -1493,7 +1481,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2_path"></a>6.1.1.2.1.3.1. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 2 > path</strong>  
+<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_path"></a>6.1.1.2.1.2.1. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > path</strong>  
 
 </summary>
 <blockquote>
@@ -1509,7 +1497,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2_port_id"></a>6.1.1.2.1.3.2. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 2 > port_id</strong>  
+<strong> <a id="registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_port_id"></a>6.1.1.2.1.2.2. [Required] Property Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -2377,26 +2365,14 @@ Specific value: `"registered"`
 
 <blockquote>
 
-| One of(Option)                                                                         |
-| -------------------------------------------------------------------------------------- |
-| [identifier](#workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0) |
-| [item 1](#workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1)     |
-| [item 2](#workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2)     |
+| One of(Option)                                                                     |
+| ---------------------------------------------------------------------------------- |
+| [item 0](#workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0) |
+| [item 1](#workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1) |
 
 <blockquote>
 
-###### <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0"></a>7.1.1.1.8.1.1. Property `Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > identifier`
-
-|                        |                                                       |
-| ---------------------- | ----------------------------------------------------- |
-| **Type**               | `string`                                              |
-| **Required**           | No                                                    |
-| **Same definition as** | [extensions_propertyNames](#extensions_propertyNames) |
-
-</blockquote>
-<blockquote>
-
-###### <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1"></a>7.1.1.1.8.1.2. Property `Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1`
+###### <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0"></a>7.1.1.1.8.1.1. Property `Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 0`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -2406,7 +2382,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_id"></a>7.1.1.1.8.1.2.1. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > id</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0_id"></a>7.1.1.1.8.1.1.1. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 0 > id</strong>  
 
 </summary>
 <blockquote>
@@ -2425,7 +2401,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_port_id"></a>7.1.1.1.8.1.2.2. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0_port_id"></a>7.1.1.1.8.1.1.2. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 0 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -2433,7 +2409,7 @@ Specific value: `"registered"`
 |                        |                                                       |
 | ---------------------- | ----------------------------------------------------- |
 | **Type**               | `string`                                              |
-| **Required**           | No                                                    |
+| **Required**           | Yes                                                   |
 | **Same definition as** | [extensions_propertyNames](#extensions_propertyNames) |
 
 </blockquote>
@@ -2442,7 +2418,7 @@ Specific value: `"registered"`
 </blockquote>
 <blockquote>
 
-###### <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2"></a>7.1.1.1.8.1.3. Property `Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 2`
+###### <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1"></a>7.1.1.1.8.1.2. Property `Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -2452,7 +2428,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2_path"></a>7.1.1.1.8.1.3.1. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 2 > path</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_path"></a>7.1.1.1.8.1.2.1. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > path</strong>  
 
 </summary>
 <blockquote>
@@ -2468,7 +2444,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2_port_id"></a>7.1.1.1.8.1.3.2. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 2 > port_id</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_port_id"></a>7.1.1.1.8.1.2.2. [Required] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -2689,44 +2665,6 @@ Specific value: `true`
 </blockquote>
 </details>
 
-<details>
-<summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i0_bases"></a>7.1.1.1.14. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > bases</strong>  
-
-</summary>
-<blockquote>
-
-|              |                   |
-| ------------ | ----------------- |
-| **Type**     | `array of string` |
-| **Required** | No                |
-
-|                      | Array restrictions |
-| -------------------- | ------------------ |
-| **Min items**        | N/A                |
-| **Max items**        | N/A                |
-| **Items unicity**    | False              |
-| **Additional items** | False              |
-| **Tuple validation** | See below          |
-
-| Each item of this array must be                                          | Description |
-| ------------------------------------------------------------------------ | ----------- |
-| [bases items](#workflow_nodes_additionalProperties_oneOf_i0_bases_items) | -           |
-
-###### <a id="autogenerated_heading_38"></a>7.1.1.1.14.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > bases > bases items
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
 </blockquote>
 <blockquote>
 
@@ -2756,7 +2694,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_39"></a>7.1.1.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_38"></a>7.1.1.2.1.1. The following properties are required
 * workflow
 
 </blockquote>
@@ -2770,7 +2708,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_40"></a>7.1.1.2.2.1. The following properties are required
+###### <a id="autogenerated_heading_39"></a>7.1.1.2.2.1. The following properties are required
 * link
 
 </blockquote>
@@ -2966,7 +2904,7 @@ Specific value: `"group"`
 
 **Description:** Stable port ID in the endpoint direction.
 
-###### <a id="autogenerated_heading_41"></a>7.1.1.2.8.1.2.1. Must **not** be
+###### <a id="autogenerated_heading_40"></a>7.1.1.2.8.1.2.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -3045,45 +2983,7 @@ Specific value: `"group"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i1_bases"></a>7.1.1.2.11. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > bases</strong>  
-
-</summary>
-<blockquote>
-
-|              |                   |
-| ------------ | ----------------- |
-| **Type**     | `array of string` |
-| **Required** | No                |
-
-|                      | Array restrictions |
-| -------------------- | ------------------ |
-| **Min items**        | N/A                |
-| **Max items**        | N/A                |
-| **Items unicity**    | False              |
-| **Additional items** | False              |
-| **Tuple validation** | See below          |
-
-| Each item of this array must be                                          | Description |
-| ------------------------------------------------------------------------ | ----------- |
-| [bases items](#workflow_nodes_additionalProperties_oneOf_i1_bases_items) | -           |
-
-###### <a id="autogenerated_heading_42"></a>7.1.1.2.11.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > bases > bases items
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i1_metadata"></a>7.1.1.2.12. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > metadata</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i1_metadata"></a>7.1.1.2.11. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > metadata</strong>  
 
 </summary>
 <blockquote>
@@ -3095,25 +2995,6 @@ Specific value: `"group"`
 | **Additional properties** | Any type allowed |
 
 **Description:** Native child document metadata interpreted by its adapter.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i1_type"></a>7.1.1.2.13. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > type</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
 
 </blockquote>
 </details>
@@ -3280,7 +3161,7 @@ Specific value: `"delegated"`
 | ------------------------------------------------------------------------------- | ----------- |
 | [identifier](#workflow_nodes_additionalProperties_oneOf_i2_run_when_path_items) | -           |
 
-###### <a id="autogenerated_heading_43"></a>7.1.1.3.6.1.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > run_when > path > identifier
+###### <a id="autogenerated_heading_41"></a>7.1.1.3.6.1.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > run_when > path > identifier
 
 |                        |                                                       |
 | ---------------------- | ----------------------------------------------------- |
@@ -3487,45 +3368,7 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_bases"></a>7.1.1.3.14. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases</strong>  
-
-</summary>
-<blockquote>
-
-|              |                   |
-| ------------ | ----------------- |
-| **Type**     | `array of string` |
-| **Required** | No                |
-
-|                      | Array restrictions |
-| -------------------- | ------------------ |
-| **Min items**        | N/A                |
-| **Max items**        | N/A                |
-| **Items unicity**    | False              |
-| **Additional items** | False              |
-| **Tuple validation** | See below          |
-
-| Each item of this array must be                                          | Description |
-| ------------------------------------------------------------------------ | ----------- |
-| [bases items](#workflow_nodes_additionalProperties_oneOf_i2_bases_items) | -           |
-
-###### <a id="autogenerated_heading_44"></a>7.1.1.3.14.1. Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases > bases items
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_metadata"></a>7.1.1.3.15. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > metadata</strong>  
+<strong> <a id="workflow_nodes_additionalProperties_oneOf_i2_metadata"></a>7.1.1.3.14. [Optional] Property Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > metadata</strong>  
 
 </summary>
 <blockquote>

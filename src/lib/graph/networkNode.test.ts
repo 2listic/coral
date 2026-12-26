@@ -253,11 +253,19 @@ describe('networkNode utilities', () => {
 
     const mesh = '["5","triangulation"]'
     expect(networkNode.inputs).toEqual({
-      [mesh]: { name: 'triangulation', type: 'dealii::Triangulation<2, 2>' },
+      [mesh]: {
+        name: 'triangulation',
+        type: 'dealii::Triangulation<2, 2>',
+        min_connections: 1,
+      },
       '["5","n_refinements"]': { name: 'n_refinements', type: 'unsigned int' },
     })
     expect(networkNode.outputs).toEqual({
-      [mesh]: { ...networkNode.inputs[mesh], passthrough_input: mesh },
+      [mesh]: {
+        name: 'triangulation',
+        type: 'dealii::Triangulation<2, 2>',
+        passthrough_input: mesh,
+      },
     })
     expect(internalHandleToNetworkInput).toEqual({
       '5::["inputs","triangulation"]': '["5","triangulation"]',
@@ -268,7 +276,7 @@ describe('networkNode utilities', () => {
     })
   })
 
-  it('exposes dangling SELF outputs as network outputs', () => {
+  it('exposes dangling result ports as network outputs', () => {
     const triData = defaultRegistry['dealii::Triangulation<2, 2>']
     const triNode = makeCanvasNode('4', triData, NodeType.EMPTY_CONSTRUCTOR, {
       x: 20,
@@ -279,7 +287,7 @@ describe('networkNode utilities', () => {
 
     expect(networkNode.inputs).toEqual({})
     expect(networkNode.outputs).toEqual({
-      '["4","self"]': { name: 'self', type: 'dealii::Triangulation<2, 2>' },
+      '["4","result"]': { name: 'result', type: 'dealii::Triangulation<2, 2>' },
     })
   })
 
@@ -356,7 +364,6 @@ describe('networkNode utilities', () => {
   describe('a family inside a subnetwork', () => {
     const viewCandidate = (dim: number): StandardNodeDefinition => ({
       type: `view<${dim}>`,
-      output_type: `SpaceView<${dim}>`,
 
       inputs: {
         [`space${dim}`]: { name: `space${dim}`, type: `Space<${dim}>` as Type },
@@ -377,7 +384,7 @@ describe('networkNode utilities', () => {
       viewCandidate(3),
     ])
 
-    it('takes the ports and SELF output type of the variant an edge resolves', () => {
+    it('takes the ports and result port type of the variant an edge resolves', () => {
       const networkNode = createNetworkNodeDefinition(
         'View2',
         [makeCanvasNode('1', space2), makeCanvasNode('2', family)],
@@ -390,7 +397,7 @@ describe('networkNode utilities', () => {
       expect(networkNode.value.workflow.nodes['2'].type).toBe('view<2>')
     })
 
-    it('takes the SELF output type of the finalized variant', () => {
+    it('takes the result port type of the finalized variant', () => {
       const networkNode = createNetworkNodeDefinition(
         'View3',
         [
@@ -478,7 +485,11 @@ describe('networkNode utilities', () => {
       expect(Object.values(networkNode[side])).toEqual(
         expected[side].map((i) => {
           const { name, type } = expected.arguments[i]
-          return { name, type }
+          return {
+            name,
+            type,
+            ...(name === 'triangulation' && { min_connections: 1 }),
+          }
         })
       )
     }

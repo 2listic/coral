@@ -66,7 +66,7 @@ test('edits a nested literal on its group and restores it when disconnected', as
 }) => {
   const signature = (type: string) => ({
     inputs: { value: { name: 'value', type, configuration_path: ['value'] } },
-    outputs: { self: { name: 'self', type } },
+    outputs: { result: { name: 'result', type } },
   })
   const workflow = {
     version: 1,
