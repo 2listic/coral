@@ -4,8 +4,8 @@ import unittest
 from copy import deepcopy
 
 from canonical_workflow import resolve
-from parameter_files import parameter_handle
-from protocol import Error
+from parameter_files import lower_coral_values, parameter_handle
+from protocol import Error, check, identify
 from public_registry import public_registry
 
 PRIMITIVE = {"type": "int", "node_type": "elementary_constructor", "arguments": [], "inputs": [], "outputs": [-1]}
@@ -73,6 +73,31 @@ class PrimitiveValuePortTest(unittest.TestCase):
         self.assertEqual(workflow["nodes"]["1"]["configuration_exposures"]["exposures"],
                          [{"path": ["value"], "type": "int", "input": True, "output": False}])
         self.assertNotIn("configuration_exposures", workflow["nodes"]["0"])
+
+    def test_materialize_delegated_value_with_inline_fallback(self):
+        child = stage(edges={"0": edge("4", "3", "value")})
+        network, _ = resolve(document({"0": child}, {}), REGISTRY)
+        inner = network["workflow"]["nodes"]["0"]["value"]
+        workflow = inner["workflow"]
+        workflow["nodes"]["5"] = {"type": "Consumer"}
+        workflow["edges"]["1"] = {"source": 3, "source_output": 0, "target": 5, "target_input": 0}
+        identify(inner, "0_", set())
+        lower_coral_values(workflow, CHILD_REGISTRY, {})
+        check("network-execution", inner, "invalid_network")
+        self.assertEqual(workflow["edges"], {
+            "1": {"source": 4, "source_output": 0, "target": 5, "target_input": 0},
+        })
+        self.assertEqual(workflow["nodes"]["4"]["value"], "5")
+
+    def test_ordinary_function_output_cannot_supply_a_configuration_input(self):
+        child = stage(edges={"0": edge("4", "3", "value")})
+        network, _ = resolve(document({"0": child}, {}), REGISTRY)
+        inner = network["workflow"]["nodes"]["0"]["value"]
+        identify(inner, "0_", set())
+        inner["workflow"]["nodes"]["4"] = {"type": "F", "qualified_id": "0_4"}
+        registry = {**CHILD_REGISTRY, "F": {"node_type": "function", "outputs": [-1]}}
+        with self.assertRaisesRegex(Error, "requires a literal"):
+            lower_coral_values(inner["workflow"], registry, {})
 
     def test_a_saved_value_exposure_is_rejected(self):
         exposures = {"exposures": [{"path": ["value"], "type": "int", "input": True, "output": False}]}

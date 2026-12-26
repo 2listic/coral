@@ -10,6 +10,7 @@ from urllib.parse import quote, unquote
 from executable_ports import argument_at
 from json_values import selection_options
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
+from public_registry import PRIMITIVE_NODE_TYPES
 from registry_scopes import node_registry
 from protocol import (
     JSON_READERS,
@@ -418,8 +419,11 @@ def lower_coral_values(workflow, registry, workflow_inputs):
     for key in order:
         node = nodes[key]
         definition = registry.get(node["type"], {})
-        if (definition.get("node_type") not in {"elementary_constructor", "primitive"}
-                or "parameter_bindings" in node or "value" not in node.get("configuration", {})):
+        # A v1 literal can store its fallback directly in value, leaving
+        # configuration empty even when the value input is connected.
+        if (definition.get("node_type") not in PRIMITIVE_NODE_TYPES
+                or "parameter_bindings" in node
+                or ("value" not in node.get("configuration", {}) and "configuration_exposures" not in node)):
             continue
         qid = node["qualified_id"]
         configuration = node.pop("configuration")
@@ -436,6 +440,12 @@ def lower_coral_values(workflow, registry, workflow_inputs):
             binding = exposure(node, provider, "input", "configuration_exposures")
             if binding["path"] != ["value"] or binding["type"] != kind:
                 raise Error("invalid_edge", f"{qid}: expected the typed value input", qualified_id=qid)
+            source = registry[nodes[str(provider["source"])]["type"]]
+            if "source_output" in provider and source.get("node_type") not in PRIMITIVE_NODE_TYPES:
+                output = argument_at(source, "outputs", provider["source_output"]) or {}
+                if "configuration_path" not in output and not output.get("runtime_value"):
+                    raise Error("invalid_edge", f"{qid}: the value input requires a literal, configuration "
+                                "output or runtime value", qualified_id=qid)
             del edges[edge_key]
             for edge in edges.values():
                 if str(edge["source"]) == key and edge.get("source_output") == 0:
