@@ -3,20 +3,29 @@ title: Coral user manual
 description: Follow a workflow from the editor to execution and results, or integrate a runtime, viewer, project server or backend.
 ---
 
-## Choose your starting point
+## Start with a workflow
 
-| Your task                                     | Start here                                                                                                                                                                                                           |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Open, build or run a workflow                 | [Set up Coral](/manual/platform/setup/) and [find and connect nodes](/manual/workflow-canvas/).                                                                                                                      |
-| Run a prepared workflow through a form        | [Use a dashboard](/manual/platform/dashboards/) and [follow a run](/manual/platform/runs/).                                                                                                                          |
-| Automate file-based post-processing           | [Build the thermal inspection dashboard](/manual/backend/thermal-dashboard/) with the Coral execution backend.                                                                                                       |
-| Use a library, view results or share projects | Open the guide for [Coral C++](/manual/components/cpp/), [Coral Python](/manual/components/python/), [Coral Visualizer](/manual/components/visualizer/) or [Coral Remote Server](/manual/components/remote-server/). |
-| Run local programs from the web app           | [Start the Python backend with Docker Compose](/manual/backend/profiles/#run-the-python-backend-with-docker-compose) or [download compose.yaml](/manual/examples/compose.yaml).                                      |
-| Install a backend for a user                  | [Connect an installed service](/manual/platform/setup/#select-a-backend-directory) or [install the Python orchestrator](/manual/backend/profiles/#install-the-python-orchestrator).                                  |
-| Deploy services on a cluster                  | [Set up SSH and Slurm](/manual/backend/remote-and-hpc/) and [operate the project server](/manual/components/remote-server/).                                                                                         |
-| Connect an MCP client or configure Pi         | [Connect MCP clients](/manual/extend/mcp-and-assistant/) and [configure AI Assistant](/manual/platform/assistant/).                                                                                                  |
-| Build and distribute a backend                | [Implement a workflow service](/manual/extend/backend-contract/) and [prepare a distribution](/manual/extend/backend-contract/#prepare-a-distribution).                                                              |
-| Maintain Coral                                | [Run the development checks](/manual/extend/contributing/).                                                                                                                                                          |
+[Try the browser demo](/manual/platform/browser/) to connect two outputs and
+run a dashboard with simulated data. For your first real calculation,
+[install Coral Desktop](/platform/installation/) and [build a thermal
+inspection dashboard](/manual/backend/thermal-dashboard/). Start with a scan
+and check the measured areas, CSV profile and image overlay.
+
+## Scientific computing on a cluster
+
+[From a laptop to a cluster](/manual/backend/scientific-computing/) follows
+one solver from a small local case to an MPI job under Slurm. Keep the
+orchestrator on your workstation and inspect the solution on a GPU server
+sharing the compute nodes’ scratch directory.
+
+## Find a task
+
+- **Run a workflow** · [Use a dashboard](/manual/platform/dashboards/), [validate and submit](/manual/platform/runs/) or [recover a run](/manual/platform/runs/#recover-or-compare).
+- **Build a workflow** · [Connect nodes](/manual/workflow-canvas/), [reuse a subnetwork](/manual/platform/reuse/) and [connect stages](/platform/guides/pipelines/).
+- **Connect a backend** · [Choose a service](/manual/platform/setup/), [save a profile](/manual/platform/configuration/) or [start a local bridge with Compose](/manual/backend/profiles/#run-the-python-backend-with-docker-compose).
+- **Run your code** · [Register an executable](/platform/guides/run-executable-local/), [pass files](/manual/backend/files-and-parameters/) or [choose a scientific example](/manual/backend/scientific-workflows/).
+- **Inspect and share** · [Inspect results](/manual/platform/results-and-sharing/), [open VTK datasets](/manual/components/visualizer/) or [share a project](/manual/components/remote-server/).
+- **Automate and extend** · [Set up Pi](/manual/platform/assistant/), [connect MCP](/manual/extend/mcp-and-assistant/) or [implement a backend](/manual/extend/backend-contract/).
 
 ## How the components fit together
 

@@ -28,6 +28,6 @@ sharing a profile or log.
 
 - [Workflow contract](/platform/reference/workflow-contract/) and [schema index](/platform/reference/schemas/) for document and wire formats.
 - [Orchestrator options](/platform/reference/python-orchestrator/) for profile keys, ports, resource and execution behavior.
-- [Existing platform guides](/platform/) for concrete Docker, local execution, workflow service and integration examples.
+- [Local executable test](/platform/guides/run-executable-local/), [SSH checks](/platform/guides/remote-setup/) and [Docker lab](/platform/guides/run-coral-docker/) for isolating execution failures.
 - [Component references](/components/) for upstream installation details, APIs and tutorials.
 - [Release notes](/platform/releases/changelog/) for support changes and the release history.

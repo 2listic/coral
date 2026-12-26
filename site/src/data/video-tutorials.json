@@ -93,8 +93,8 @@
     "id": "add-a-new-node",
     "area": "Workflow editor",
     "section": "Canvas",
-    "title": "Add a new node",
-    "description": "Add a new node",
+    "title": "Set an integer value",
+    "description": "Drag an int node onto the canvas and set its value to 5.",
     "spec": "tutorial-add-a-new-node",
     "test": "Add a new node",
     "firstSteps": false

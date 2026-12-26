@@ -1,15 +1,18 @@
 ---
 title: Installation
-description: Download the desktop editor, build it from source, or try the containerized tutorial.
+description: Choose a desktop and backend from the same release or build both from source.
 ---
 
 ## Desktop release
 
-[Download Coral](../../download/) for Linux (Debian or Ubuntu x64), macOS (Apple silicon) or Windows (x64). See the [latest GitHub release](https://github.com/2listic/coral/releases/latest) for release notes and available installers.
+For Coral 2.0, use the [download page](../../download/) to pair the desktop
+installer with a backend from the same release. Check the [release assets](https://github.com/2listic/coral/releases)
+for your OS and architecture. If the release lacks a matching pair, use the source
+build below and the [Python orchestrator from that checkout](../../manual/backend/profiles/#install-the-python-orchestrator).
 
-To [connect an existing backend](../reference/backend-integration/#select-a-backend-in-coral), open **Settings → Frontend Settings → Select backend…**, choose the directory containing `bin/` and click **Save**. You can also [download the standalone Python backend](../../download/#python-backend-only) for Linux or macOS.
-
-Choose an execution mode in [Using Coral](../#choose-an-execution-mode) to configure the runtime and working directory. To try the editor, the coral-cpp backend and the visualizer together, follow the [ImmersX tutorial stack](../guides/tutorial-stack/).
+After installation, [select a backend directory](../../manual/platform/setup/#select-a-backend-directory)
+and [run your first program](../guides/run-executable-local/). For a simulated
+workflow, [open the browser demo](../../manual/platform/browser/).
 
 ## Build from source
 

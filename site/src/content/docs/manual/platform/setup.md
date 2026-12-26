@@ -7,7 +7,7 @@ description: Install Coral, connect a workflow service and verify what it suppor
 
 Use a package from [Coral Releases](https://github.com/2listic/coral/releases) that matches your OS and architecture. Check the release notes for available packages. The [installation guide](/platform/installation/) covers packaged and source builds. Building from source needs Git, Node.js and the project dependencies. Use the Node version from the checkout's CI configuration if you build the application.
 
-Start without a workflow to learn the canvas. For a solver-free developer exercise, use the [JavaScript protocol mock](/platform/reference/protocol-mock/). It is a fixture for testing editor and service behavior. For a real local workflow, begin with [thermal inspection](/manual/backend/thermal-dashboard/).
+To learn the canvas, [try the browser demo](/manual/platform/browser/). For a solver-free developer exercise, use the [JavaScript protocol mock](/platform/reference/protocol-mock/). It is a fixture for testing editor and service behavior. For a real local workflow, begin with [thermal inspection](/manual/backend/thermal-dashboard/).
 
 ## Select a backend directory
 
@@ -42,13 +42,3 @@ See the [complete frontend settings reference](/manual/reference/frontend-settin
 If there is no registry, check the command with the backend's own discovery or registration procedure and inspect stderr. If the editor connects with one profile but rejects another, check that the profile belongs to that service, its configured paths exist, and the user launching Coral can access them. A different registry can expose different versions of the same operation. Resolve missing types before opening a run for editing.
 
 Next, [wire your first nodes](/manual/workflow-canvas/) and [check the save and run cycle](/manual/platform/runs/).
-
-## Try the browser preview where available
-
-On a site build with **Live demo**, use **Examples** to load a sample graph.
-The sample analysis reports simulated run states. The ImmersX Coupled
-Poisson exercise checks graph structure only. Look for its validation-only
-label before expecting numerical results. Use the desktop for procedures
-that depend on native dialogs or installed services. If your deployment
-offers a real browser connector, follow its setup instructions and verify
-the active backend before submitting.

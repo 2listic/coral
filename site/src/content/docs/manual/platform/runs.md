@@ -5,16 +5,20 @@ description: Interpret run states, reconnect by run ID, replay a run or export i
 
 ## Prepare an identifiable run
 
-**Run** can submit the current graph with one click. On a Slurm backend
-this can queue a job and consume time from your allocation when it starts.
-Before selecting **Run**, check the target cluster, partition, requested
-resources and time limit. Use **Validate** when available to check the
-workflow without submitting a job.
+In the graph editor, **Run** sends a submission immediately. The Python
+orchestrator checks the workflow before admitting it. A valid graph can
+queue a Slurm job and consume allocation time. Check the target, partition,
+rank count and time limit first.
+
+Use **Validate** for a separate check. If the editor asks **Run available
+nodes?**, select **Abort** to stop there. **Proceed** submits a partial run
+even when you started from **Validate**. In the dashboard, **Start run**
+performs a separate validation first when the service offers it.
 
 1. Open the graph at its root. Verify that the palette shows the expected backend and that the graph has the intended inputs.
-2. Save the workflow. Choose **Validate** if the backend offers preflight. Review the diagnostics attached to each stage. A good preflight checks what the service can resolve before submission. A program can still fail on input contents or numerical conditions.
+2. Save the workflow. Choose **Validate** if the backend offers preflight. Review the diagnostics attached to each stage. A program can still fail on input contents or numerical conditions.
 3. Choose **Run**. If the service offers partial execution, review which steps will be unavailable before you proceed. Keep the run ID and the saved input set.
-4. Follow the run in the job table and expand stages for logs. Open **View latest outputs** once the backend reports results. Check that the selected run ID matches the intended input.
+4. Follow the run in the job table and expand stages for logs. Open **Latest run → View latest outputs** once the backend reports results. Check that the selected run ID matches the intended input.
 
 | Signal            | What to check                                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -26,13 +30,11 @@ workflow without submitting a job.
 
 ## Recover or compare
 
-Choose an action from **Run** according to what you want to reproduce.
-The menu shows the operations offered by the active backend.
+Use **Latest run** to reconnect, inspect, replay or export. The menu shows the operations offered by the active backend. **Run** submits the graph currently in the editor.
 
 | Goal                                    | Action                   | What happens                                                                                |
 | --------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------- |
 | Follow an existing job                  | **Reconnect to run**     | Open the original root workflow and enter the run ID. Coral resumes tracking it.            |
-| Try an edited graph or new inputs       | **Run**          | Coral submits the current graph.                                                            |
 | Repeat a successful run under Coral     | **Replay latest run**    | The backend checks the saved context and starts a new run. Consumers receive fresh results. |
 | Inspect or reuse commands outside Coral | **Export replay script** | Coral downloads a Bash script for the latest run once it succeeds. Export starts no jobs.   |
 

@@ -1,30 +1,21 @@
 ---
-title: Using Coral
-description: Install the editor, choose an execution target, and explore the workflow formats.
+title: Use Coral
+description: Choose a first exercise and see where your workflow will run.
 ---
 
-import { CardGrid, LinkCard } from '@astrojs/starlight/components'
+Start with the [Coral user manual](../manual/). You can [try the editor](../manual/platform/browser/)
+without installing anything or [install Coral Desktop](installation/) for local orchestration.
 
-The editor connects nodes exposed by a CORAL registry into a graph. It also opens parameter files for standalone executables and can queue multiple graph or executable runs as a pipeline.
+## Where will my code run?
 
-<CardGrid>
-  <LinkCard title="Installation" href="installation/" description="Install a desktop release, build from source, or start the container tutorial." />
-  <LinkCard title="ImmersX tutorial" href="guides/tutorial-stack/" description="Run a Poisson example and change its parameters from the platform." />
-  <LinkCard title="Pipelines" href="guides/pipelines/" description="Order graph and executable stages and monitor their jobs." />
-  <LinkCard title="Workflow contract" href="reference/workflow-contract/" description="Read the versioned interchange specification for editor and backend implementers." />
-</CardGrid>
+**Frontend Settings** selects a workflow service. The service supplies the palette
+and determines how a workflow runs. With the Python orchestrator, **Backend Settings**
+registers the hosts, programs and runtimes available to individual stages.
 
-## Choose an execution mode
+- [Run a program on your workstation](guides/run-executable-local/) and verify its output.
+- [Build a dashboard around a real analysis](../manual/backend/thermal-dashboard/) with image and CSV results.
+- [Move a solver to a cluster](../manual/backend/scientific-computing/) while the orchestrator stays on the laptop.
+- [Connect several stages](guides/pipelines/) using file and data dependencies.
 
-| Target | coral-cpp workflows | Standalone executables |
-| --- | --- | --- |
-| Workstation | [coral-cpp locally](guides/run-coral-local/) | [Executable locally](guides/run-executable-local/) |
-| Remote host | [Remote setup](guides/remote-setup/) or [Docker with SSH and Slurm](guides/run-coral-docker/) | [Executable over SSH](guides/run-executable-remote/) |
-
-See [Parameter files in runs](guides/parameter-files/) for how the app prepares inputs for separate runs. Consult [Schemas and examples](reference/schemas/) when implementing a backend or working with saved workflow formats.
-
-## Examples and releases
-
-- [Example graphs](https://github.com/2listic/coral/tree/main/examples/graphs), [parameter files](https://github.com/2listic/coral/tree/main/examples/parameters), and the [deal.II step-70 executable](https://github.com/2listic/coral/tree/main/examples/executables/step-70)
-- [Changelog](releases/changelog/) and [desktop releases](https://github.com/2listic/coral/releases)
-- [Development guide](development/) for building, testing, debugging, and contributing
+For a saved workflow, check the selected profile, the locations of its inputs
+and the resources requested by each stage [before submission](../manual/platform/runs/).

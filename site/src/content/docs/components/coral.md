@@ -3,18 +3,7 @@ title: coral-cpp
 description: Build and execute typed computational graphs in C++.
 ---
 
-coral-cpp is the C++ library and command-line runner for computational graphs. A graph connects callable nodes through typed ports. Plugins make library types and operations available at runtime, and the platform reads the resulting registry when populating the editor.
-
-## Build the runner
-
-```bash
-git clone --recurse-submodules https://github.com/2listic/coral-cpp.git
-cd coral-cpp
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-```
-
-The build includes the core library and the CLI. The optional deal.II plugin requires a deal.II installation discoverable by CMake. Follow [CORAL locally](../../platform/guides/run-coral-local/) to configure the executable and plugin in the editor and to try a graph.
+[Build the runtime with deal.II](../../platform/guides/run-coral-local/) or [run a C++ graph](../../manual/components/cpp/). Match the plugin to the runtime build.
 
 ## Extend CORAL
 

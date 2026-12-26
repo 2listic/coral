@@ -17,7 +17,8 @@ description: The terms used by the platform, runtime and execution guides.
 | Plugin | A library or package that makes runtime types and operations available for registration. |
 | Project | A stored document managed by Coral Remote Server with project-level permissions. |
 | Registry | A set of available node types and interfaces reported by a workflow service or runtime. |
-| Run ID | The service identifier for a submitted workflow execution and its record. |
+| Run ID | The service identifier for a submitted workflow and its record. A single run can have several Slurm job IDs. |
+| Scratch directory | A working area on the cluster. Files may expire under site policy. Check which hosts share it. |
 | Stage | An executable step in a workflow, such as a program launch, parameter file generator, or runtime graph. |
 | Target | An installed program or service configuration exposed as an operation. In a Coral backend profile it points to an execution host. |
 | Workflow | A document that describes operations, bindings, connections, settings and optional child workflows or dashboard views. |

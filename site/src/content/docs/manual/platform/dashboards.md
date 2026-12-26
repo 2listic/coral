@@ -5,6 +5,9 @@ description: Build operator views, bind workflow inputs and outputs, and compare
 
 ## Open a prepared dashboard
 
+For practice, use the [desktop mock exercise](/platform/guides/workflow-dashboard/)
+with `dashboard-mock.json` or the [browser example](/manual/platform/browser/) with simulated samples.
+
 1. Open the workflow and choose **Dashboard** from the view controls. If the button is disabled, use its tooltip and return to the required graph level.
 2. Set the fields presented for this case. If the backend and input binding support a chooser, select a required file when prompted.
 3. Select **Start run**. Inspect the progress and stage diagnostics. Compare results by selecting the run ID corresponding to the chosen inputs. The operator's draft values apply to the submitted run.
@@ -62,7 +65,7 @@ With **Layout adaptation** set to **Automatic**, a short window scrolls vertical
 4. Add result items from the exposed outputs. For a CSV chart, use the exact column headers and numeric X and Y data. For an image or supported video, select the matching preview. Add a result button when the operator also needs to inspect or download bytes.
 5. Rename the views, preview the result, save the workflow, and reopen it. Test a valid input, a missing input, and a second run with different inputs.
 
-Dashboards can contain buttons that navigate to another named dashboard. You can reuse dashboards from embedded or linked workflows if their bindings resolve in the current graph. Check the destinations after replacing a child workflow. Reuse an existing view where appropriate and keep enough panels visible at the intended viewport size.
+Dashboards can contain buttons that navigate to another named dashboard. Under **Subnetwork dashboard templates**, drop a child dashboard onto its parent to keep a live link. Changes to that view update the child file. Choose **Embed a copy** to keep an independent layout in the parent while the graph stays linked. Check result bindings and relative media paths after reopening.
 
 To include chat in a player, place an [AI Assistant](/manual/platform/assistant/) item in the desired view and save. Check the widget after reopening the dashboard.
 
@@ -70,12 +73,9 @@ To include chat in a player, place an [AI Assistant](/manual/platform/assistant/
 
 A missing control can indicate an input that is internal, connected, reserved by a different control or incompatible with the selected widget. A missing result can indicate an unavailable operation, a pending artifact, an unmatched filename or a different producing node. Distinguish a stale preview from a stale run by checking the run ID and the available artifact revision. See the [dashboard editor walkthrough](/platform/guides/workflow-dashboard-editor/) and the [complete thermal example](/manual/backend/thermal-dashboard/).
 
-## Compare two layouts on a laptop
+## Check the layout on a laptop
 
-Both captures show **Sample analysis** at 1366 × 768 with the same inputs. The earlier demo used five of twelve rows for the controls and results. The bottom of the map fell below the panel edge.
+At 1366 × 768, check that the map, plot axes and preview buttons are
+visible together. Adjust panel heights in the editor before sharing the workflow.
 
-![Earlier layout at 1366 × 768 with a partially visible map.](../../../../assets/sample-analysis-before.png)
-
-The demo now gives four rows to the controls and results and eight to the figures. The complete map, axes and preview buttons fit alongside the plot. This change to the example leaves existing workflows untouched.
-
-![Scientific at 1366 × 768 with both figures and their controls visible.](../../../../assets/sample-analysis-after.png)
+![Sample analysis at 1366 × 768 with both figures and their controls visible.](../../../../assets/sample-analysis-after.png)

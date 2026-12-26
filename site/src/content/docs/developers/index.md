@@ -1,7 +1,9 @@
 ---
-title: Developers & contributors
-description: Develop the desktop platform and contribute to its documentation.
+title: Develop and test Coral
+description: Find the editor build, workflow protocol, backend checks and publishing tools.
 ---
 
-- [Platform development guide](../platform/development/) covers the local development setup and test suites.
-- [Create a video tutorial](./video-tutorials/) explains how to turn a Playwright test into a short walkthrough.
+- [Build and debug the desktop editor](../platform/development/) and [run the development checks](../manual/extend/contributing/).
+- [Implement a backend](../manual/extend/backend-contract/) and check it against the [contract](../platform/reference/workflow-contract/) and [schemas](../platform/reference/schemas/).
+- [Connect an MCP client](../manual/extend/mcp-and-assistant/) and [check the action catalog fixtures](action-catalog-fixtures/).
+- [Maintain the web and PDF manual](manual/) or [record a video tutorial](video-tutorials/).
