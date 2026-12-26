@@ -16,7 +16,6 @@
           "x": 352,
           "y": 0
         },
-        "bases": ["dealii::ParameterAcceptor"],
         "qualified_id": "1"
       },
       "2": {
@@ -44,7 +43,7 @@
         }
       },
       "3": {
-        "type": "Initialize parameters::std::function<void(dealii::ParameterAcceptor&, const std::__cxx11::basic_string<char>&)>",
+        "type": "ImmersX::initialize_parameters<1>",
         "position": {
           "x": 866,
           "y": 55.25

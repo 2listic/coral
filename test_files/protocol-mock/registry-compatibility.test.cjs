@@ -50,20 +50,10 @@ function builds(t, name, reference) {
   return versions
 }
 
-// Only the two sample graphs use explicit ID mappings.
-// Never silently select another overload by its display name.
-function importExample(t, graph, registry, index, alias, inputs) {
-  const source = structuredClone(graph)
+// Require the shipped IDs to work unchanged against the discovered registry.
+function importExample(source, registry, index, inputs) {
   const target = source.workflow.nodes[index]
-  if (!Object.hasOwn(registry, target.type)) {
-    t.diagnostic(
-      'Native example requires an explicit ID mapping: ' +
-        target.type +
-        ' -> ' +
-        alias
-    )
-    target.type = alias
-  }
+  assert.ok(Object.hasOwn(registry, target.type), target.type)
   assert.deepEqual(ports(registry[target.type].inputs), inputs)
   const live = {
     ...registry,
@@ -85,12 +75,10 @@ function checkGroup(registries, type, port, expected) {
   const child = (registry) => ({
     __backend: { id: 'root' },
     [type]: {
-      type,
       inputs: { [port]: { name: port, type: 'int' } },
       outputs: {},
     },
     stage: {
-      type: 'stage',
       node_type: 'network',
       inputs: {},
       outputs: {},
@@ -142,18 +130,11 @@ test('the disconnected refinement input keeps its CORAL child type', (t) => {
   const versions = builds(t, 'CORAL_DEALII_REGISTRIES', coral)
   const example = require('../../examples/graphs/poisson-step4-solution.json')
   for (const registry of versions)
-    importExample(
-      t,
-      example,
-      registry,
-      0,
-      'GridGenerator::generate_from_name_and_arguments<2>',
-      {
-        triangulation: 'dealii::Triangulation<2, 2>',
-        grid_generator_function_name: 'std::string',
-        grid_generator_function_arguments: 'std::string',
-      }
-    )
+    importExample(example, registry, 0, {
+      triangulation: 'dealii::Triangulation<2, 2>',
+      grid_generator_function_name: 'std::string',
+      grid_generator_function_arguments: 'std::string',
+    })
   checkGroup(
     versions,
     'Triangulation<2>::refine_global',
@@ -173,26 +154,22 @@ test('the ImmersX child uses its own Poisson signatures and native overloads', (
     )
   const native = versions.slice(1)
   if (!native.length) return
-  const example = require('../../examples/graphs/immersx-poisson-2d-parameter-file.json')
-  for (const registry of native)
-    importExample(
-      t,
-      example,
-      registry,
-      3,
-      'Initialize parameters::std::function<void (dealii::ParameterAcceptor &, const std::string &)>',
-      {
+  for (const example of [
+    require('../../examples/graphs/immersx-poisson-2d-parameter-file.json'),
+    require('../../examples/graphs/immersx-poisson-2d-chained-parameter-files.json'),
+  ])
+    for (const registry of native)
+      importExample(example, registry, 3, {
         parameter_1: 'dealii::ParameterAcceptor',
         parameter_file: 'std::string',
-      }
-    )
+      })
   checkOverloads(native)
 })
 
 function checkOverloads(native) {
   for (const registry of native) {
     const overloads = Object.keys(registry).filter((id) =>
-      id.startsWith('Dirichlet boundary condition::')
+      id.startsWith('ImmersX::dirichlet<')
     )
     assert.ok(overloads.length >= 2)
     for (const type of overloads)
@@ -202,10 +179,9 @@ function checkOverloads(native) {
 
 test('checks every native Dirichlet overload regardless of registry order', () => {
   const definition = (id, type = 'unsigned int') => {
-    const name = 'Dirichlet boundary condition::' + id
+    const name = 'ImmersX::dirichlet<' + id + '>'
     return {
       [name]: {
-        type: name,
         inputs: { boundary_id: { name: 'Boundary ID', type } },
         outputs: {},
       },
@@ -294,7 +270,7 @@ test('the mock executes a reopened graph with a typed child input and named File
     target: { node: 'producer', port: 'seed' },
   }
   edges[0] = {
-    source: { node: '0', port: 'self' },
+    source: { node: '0', port: 'result' },
     target: { node: 'producer', port: 'count' },
   }
   edges[1] = {

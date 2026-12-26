@@ -111,8 +111,8 @@ class PublicContractTest(unittest.TestCase):
         document = {
             "version": 1, "registry": "root",
             "registries": {"root": {
-                source["type"]: {"inputs": {}, "outputs": {output_id: output}},
-                stage["type"]: {"inputs": {}, "outputs": {}},
+                selection["type"]: {"inputs": {}, "outputs": {output_id: output}},
+                consumer["type"]: {"inputs": {}, "outputs": {}},
             }},
             "workflow": {"nodes": {"0": selection, "1": consumer}, "edges": {"0": {
                 "source": {"node": "0", "port": output_id},

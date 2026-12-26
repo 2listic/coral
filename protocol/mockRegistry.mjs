@@ -15,6 +15,7 @@ export function taskRegistry(published) {
     result[type] = {
       node_type: 'function',
       ...task,
+      type,
       type_matching: published.__backend?.type_matching ?? 'exact',
       arguments: slots,
       inputs: allocate(task.inputs, 'input'),
@@ -27,13 +28,12 @@ export function taskRegistry(published) {
 }
 
 export function portAt(definition, index) {
-  if (index === -1)
-    return { name: 'self', type: definition.output_type ?? definition.type }
   return definition.arguments[index]
 }
 
 export function portId(port, slot) {
-  return port.port_id || port.name || 'arg-' + slot
+  if (!port?.port_id) throw new Error('Missing port ID at ' + slot)
+  return port.port_id
 }
 
 export function describeMock(definitions) {
@@ -44,6 +44,7 @@ export function describeMock(definitions) {
       continue
     }
     const published = { ...definition }
+    delete published.type
     delete published.arguments
     for (const side of ['inputs', 'outputs']) {
       const ports = new Map()
@@ -63,7 +64,7 @@ export function describeMock(definitions) {
     if (definition.node_type === 'elementary_constructor')
       published.inputs.value = {
         name: 'value',
-        type: definition.output_type ?? type,
+        type: type,
         configuration_path: ['value'],
       }
     if (definition.selection_source) {

@@ -168,11 +168,11 @@ export async function executableSetup(info: TestInfo) {
           ],
         },
         'independent::Check': {
-          type: 'independent::Check', node_type: 'void_function',
+          node_type: 'void_function',
           inputs: {}, outputs: {}, class_name: value,
         },
         'independent::QueueExample': {
-          type: 'independent::QueueExample', node_type: 'void_function',
+          node_type: 'void_function',
           inputs: {}, outputs: {}, display_name: 'Queue example', class_name: 'Queue example',
           configuration: { Catalog: { Queues: { short: {}, long: {} } }, Queue: ${JSON.stringify(leaf('short'))} },
           configuration_schema: {
@@ -180,7 +180,7 @@ export async function executableSetup(info: TestInfo) {
           },
         },
         'independent::BrokenTemplate': {
-          type: 'independent::BrokenTemplate', node_type: 'void_function',
+          node_type: 'void_function',
           inputs: {}, outputs: {}, class_name: 'Broken template',
           configuration: { Label: configuration.Label },
           configuration_schema: { required: ['Unknown'] },

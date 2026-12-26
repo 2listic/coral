@@ -47,7 +47,7 @@ class RunDirectoryTest(unittest.TestCase):
             "9": group("iheart", {
                 "0": group("simulator", {
                     "4": {"type": "orchestrator::LifeX", "qualified_id": "heart"},
-                }, kind="network::coral"),
+                }),
                 "1": {"type": "orchestrator::Filter", "qualified_id": "filter"},
                 "2": {"type": "orchestrator::LocalFile", "qualified_id": "input"},
             }),

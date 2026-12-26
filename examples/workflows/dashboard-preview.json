@@ -26,7 +26,6 @@
     "nodes": {
       "0": {
         "kind": "group",
-        "type": "coral::Network",
         "id": "circulation",
         "name": "Circulation",
         "inputs": {},

@@ -3,70 +3,144 @@
     "nodes": {
       "0": {
         "type": "dealii::Triangulation<2, 2>",
-        "position": { "x": 153.69630112491112, "y": 160.05298526270877 },
+        "position": {
+          "x": 153.69630112491112,
+          "y": 160.05298526270877
+        },
         "qualified_id": "0"
       },
       "1": {
         "type": "std::string",
-        "position": { "x": 196.77935374072024, "y": 252.33953477647702 },
+        "position": {
+          "x": 196.77935374072024,
+          "y": 252.33953477647702
+        },
         "value": "hyper_cube",
         "qualified_id": "1"
       },
       "2": {
         "type": "std::string",
-        "position": { "x": 226.58351413548948, "y": 394.1625891347088 },
+        "position": {
+          "x": 226.58351413548948,
+          "y": 394.1625891347088
+        },
         "value": "0: 1: false",
         "qualified_id": "2"
       },
       "3": {
-        "type": "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>",
-        "position": { "x": 625.9912578937875, "y": 240.8466024945473 },
+        "type": "GridGenerator::generate_from_name_and_arguments<2>",
+        "position": {
+          "x": 625.9912578937875,
+          "y": 240.8466024945473
+        },
         "qualified_id": "3"
       },
       "5": {
         "type": "Triangulation<2>::refine_global",
-        "position": { "x": 1292.6537264622873, "y": 404.74132044143096 },
+        "position": {
+          "x": 1292.6537264622873,
+          "y": 404.74132044143096
+        },
         "qualified_id": "5"
       },
       "6": {
         "type": "unsigned int",
-        "position": { "x": 924.6316196908587, "y": 494.4522310208398 },
+        "position": {
+          "x": 924.6316196908587,
+          "y": 494.4522310208398
+        },
         "value": "2",
         "qualified_id": "6"
       },
       "8": {
         "type": "dealii::GridOut",
-        "position": { "x": 696.7456324270305, "y": 646.0977060400126 },
+        "position": {
+          "x": 696.7456324270305,
+          "y": 646.0977060400126
+        },
         "qualified_id": "8"
       },
       "9": {
         "type": "std::string",
-        "position": { "x": 709.0481811728362, "y": 769.3800519906857 },
+        "position": {
+          "x": 709.0481811728362,
+          "y": 769.3800519906857
+        },
         "value": "grid-1.vtk",
         "qualified_id": "9"
       },
       "10": {
         "type": "std::ofstream",
-        "position": { "x": 759.4506318169646, "y": 900.9714692153324 },
-        "base": "std::ostream",
+        "position": {
+          "x": 759.4506318169646,
+          "y": 900.9714692153324
+        },
         "qualified_id": "10"
       },
       "11": {
         "type": "GridOut::write_vtk<2>",
-        "position": { "x": 1176.502434409381, "y": 674.7886764587851 },
+        "position": {
+          "x": 1176.502434409381,
+          "y": 674.7886764587851
+        },
         "qualified_id": "11"
       }
     },
     "edges": {
-      "0": { "source": 0, "target": 3, "source_output": 0, "target_input": 0 },
-      "1": { "source": 1, "target": 3, "source_output": 0, "target_input": 1 },
-      "2": { "source": 2, "target": 3, "source_output": 0, "target_input": 2 },
-      "3": { "source": 3, "target": 5, "source_output": 0, "target_input": 0 },
-      "4": { "source": 6, "target": 5, "source_output": 0, "target_input": 1 },
-      "5": { "source": 9, "target": 10, "source_output": 0, "target_input": 0 },
-      "6": { "source": 8, "target": 11, "source_output": 0, "target_input": 0 },
-      "7": { "source": 5, "target": 11, "source_output": 0, "target_input": 1 },
-      "8": { "source": 10, "target": 11, "source_output": 0, "target_input": 2 }
+      "0": {
+        "source": 0,
+        "target": 3,
+        "source_output": 0,
+        "target_input": 0
+      },
+      "1": {
+        "source": 1,
+        "target": 3,
+        "source_output": 0,
+        "target_input": 1
+      },
+      "2": {
+        "source": 2,
+        "target": 3,
+        "source_output": 0,
+        "target_input": 2
+      },
+      "3": {
+        "source": 3,
+        "target": 5,
+        "source_output": 0,
+        "target_input": 0
+      },
+      "4": {
+        "source": 6,
+        "target": 5,
+        "source_output": 0,
+        "target_input": 1
+      },
+      "5": {
+        "source": 9,
+        "target": 10,
+        "source_output": 0,
+        "target_input": 0
+      },
+      "6": {
+        "source": 8,
+        "target": 11,
+        "source_output": 0,
+        "target_input": 0
+      },
+      "7": {
+        "source": 5,
+        "target": 11,
+        "source_output": 0,
+        "target_input": 1
+      },
+      "8": {
+        "source": 10,
+        "target": 11,
+        "source_output": 0,
+        "target_input": 2
+      }
     }
   },
   "version": 1,

@@ -3,30 +3,45 @@
     "nodes": {
       "0": {
         "type": "dealii::Triangulation<2, 2>",
-        "position": { "x": 153.69630112491112, "y": 160.05298526270877 },
+        "position": {
+          "x": 153.69630112491112,
+          "y": 160.05298526270877
+        },
         "qualified_id": "0"
       },
       "1": {
         "type": "std::string",
-        "position": { "x": 196.77935374072024, "y": 252.33953477647702 },
+        "position": {
+          "x": 196.77935374072024,
+          "y": 252.33953477647702
+        },
         "value": "hyper_cube",
         "qualified_id": "1"
       },
       "2": {
         "type": "std::string",
-        "position": { "x": 226.58351413548948, "y": 394.1625891347088 },
+        "position": {
+          "x": 226.58351413548948,
+          "y": 394.1625891347088
+        },
         "value": "0: 1: false",
         "qualified_id": "2"
       },
       "6": {
         "type": "unsigned int",
-        "position": { "x": 924.6316196908587, "y": 494.4522310208398 },
+        "position": {
+          "x": 924.6316196908587,
+          "y": 494.4522310208398
+        },
         "value": "2",
         "qualified_id": "6"
       },
       "9": {
         "type": "std::string",
-        "position": { "x": 709.0481811728362, "y": 769.3800519906857 },
+        "position": {
+          "x": 709.0481811728362,
+          "y": 769.3800519906857
+        },
         "value": "grid-1.vtk",
         "qualified_id": "9"
       },
@@ -38,32 +53,38 @@
           {
             "connection_type": "input",
             "name": "triangulation",
-            "type": "dealii::Triangulation<2, 2>"
+            "type": "dealii::Triangulation<2, 2>",
+            "port_id": "[\"3\",\"triangulation\"]"
           },
           {
             "connection_type": "input",
             "name": "grid_generator_function_name",
-            "type": "std::string"
+            "type": "std::string",
+            "port_id": "[\"3\",\"grid_generator_function_name\"]"
           },
           {
             "connection_type": "input",
             "name": "grid_generator_function_arguments",
-            "type": "std::string"
+            "type": "std::string",
+            "port_id": "[\"3\",\"grid_generator_function_arguments\"]"
           },
           {
             "connection_type": "input",
             "name": "n_refinements",
-            "type": "unsigned int"
+            "type": "unsigned int",
+            "port_id": "[\"5\",\"n_refinements\"]"
           },
           {
             "connection_type": "input",
             "name": "file_name",
-            "type": "std::string"
+            "type": "std::string",
+            "port_id": "[\"10\",\"file_name\"]"
           },
           {
             "connection_type": "output",
             "name": "output_file",
-            "type": "std::ostream"
+            "type": "std::ostream",
+            "port_id": "[\"11\",\"output_file\"]"
           }
         ],
         "inputs": [0, 1, 2, 3, 4],
@@ -72,8 +93,11 @@
           "workflow": {
             "nodes": {
               "3": {
-                "type": "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>",
-                "position": { "x": 625.9912578937875, "y": 240.8466024945473 },
+                "type": "GridGenerator::generate_from_name_and_arguments<2>",
+                "position": {
+                  "x": 625.9912578937875,
+                  "y": 240.8466024945473
+                },
                 "qualified_id": "12_3"
               },
               "5": {
@@ -86,18 +110,26 @@
               },
               "8": {
                 "type": "dealii::GridOut",
-                "position": { "x": 696.7456324270305, "y": 646.0977060400126 },
+                "position": {
+                  "x": 696.7456324270305,
+                  "y": 646.0977060400126
+                },
                 "qualified_id": "12_8"
               },
               "10": {
                 "type": "std::ofstream",
-                "position": { "x": 759.4506318169646, "y": 900.9714692153324 },
-                "base": "std::ostream",
+                "position": {
+                  "x": 759.4506318169646,
+                  "y": 900.9714692153324
+                },
                 "qualified_id": "12_10"
               },
               "11": {
                 "type": "GridOut::write_vtk<2>",
-                "position": { "x": 1176.502434409381, "y": 674.7886764587851 },
+                "position": {
+                  "x": 1176.502434409381,
+                  "y": 674.7886764587851
+                },
                 "qualified_id": "12_11"
               }
             },
@@ -132,16 +164,44 @@
           "author": "Coral",
           "date_time_utc": "2026-02-11T13:19:41.409Z"
         },
-        "position": { "x": 1514.7281315009873, "y": 116.32489440676909 },
+        "position": {
+          "x": 1514.7281315009873,
+          "y": 116.32489440676909
+        },
         "qualified_id": "12"
       }
     },
     "edges": {
-      "0": { "source": 0, "target": 12, "source_output": 0, "target_input": 0 },
-      "1": { "source": 1, "target": 12, "source_output": 0, "target_input": 1 },
-      "2": { "source": 2, "target": 12, "source_output": 0, "target_input": 2 },
-      "3": { "source": 6, "target": 12, "source_output": 0, "target_input": 3 },
-      "4": { "source": 9, "target": 12, "source_output": 0, "target_input": 4 }
+      "0": {
+        "source": 0,
+        "target": 12,
+        "source_output": 0,
+        "target_input": 0
+      },
+      "1": {
+        "source": 1,
+        "target": 12,
+        "source_output": 0,
+        "target_input": 1
+      },
+      "2": {
+        "source": 2,
+        "target": 12,
+        "source_output": 0,
+        "target_input": 2
+      },
+      "3": {
+        "source": 6,
+        "target": 12,
+        "source_output": 0,
+        "target_input": 3
+      },
+      "4": {
+        "source": 9,
+        "target": 12,
+        "source_output": 0,
+        "target_input": 4
+      }
     }
   },
   "version": 1,

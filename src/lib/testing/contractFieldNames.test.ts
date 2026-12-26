@@ -7,7 +7,7 @@ const CONTRACT = 'schemas/workflow-contract-v1.md'
 
 // Backticked words of the contract that are not schema fields, with the reason for each.
 const NOT_FIELDS: Record<string, string> = {
-  self: 'declared primitive output ID',
+  self: 'example of a user-declared port ID',
   true: 'JSON literal',
   false: 'JSON literal',
   null: 'JSON literal',

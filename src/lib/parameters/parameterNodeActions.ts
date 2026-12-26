@@ -3,24 +3,24 @@ import { parameterNodeEditorState } from '../stores/parameterNodeEditor.svelte'
 import { workflowService } from '../stores/workflowService.svelte'
 import { graphStackState } from '../stores/graphStack.svelte'
 import { toastState } from '../stores/toastsStore.svelte'
-import { legacyParameterResource } from './parameterPorts'
+import { parameterResourceForNode } from './parameterPorts'
 
-export const legacyParameterResourceUnavailable = (): string | undefined => {
+export const parameterResourceUnavailable = (): string | undefined => {
   if (!workflowService.enabled)
     return 'Configure a backend to open this parameter resource'
   if (!workflowService.parameterOperations.includes('read_parameters'))
     return 'The active backend does not support parameter editing'
 }
 
-/** Keeps explicitly bound resources in earlier workflows editable. */
-export const openLegacyParameterResource = async (
+/** Open the resource declared by discovery or bound on this workflow instance. */
+export const openParameterResource = async (
   nodeId: string,
   data: StandardNodeDefinition
 ): Promise<void> => {
   try {
-    const reason = legacyParameterResourceUnavailable()
+    const reason = parameterResourceUnavailable()
     if (reason) throw new Error(reason)
-    const resource = legacyParameterResource(
+    const resource = parameterResourceForNode(
       data,
       graphStackState.getExecutionNodeType()
     )

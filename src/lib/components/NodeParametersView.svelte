@@ -1,8 +1,5 @@
 <script lang="ts">
-  import {
-    instanceFileName,
-    instancePortId,
-  } from '../../../protocol/dynamicPorts.mjs'
+  import { instanceFileName } from '../../../protocol/dynamicPorts.mjs'
   import Button from './layout/Button.svelte'
   import PlusIcon from './icons/PlusIcon.svelte'
   import Modal, { getModal } from './layout/Modal.svelte'
@@ -216,11 +213,14 @@
                 : 'on this node'}.
             {/if}
           </span>
-          {#if evaluated?.output_value !== undefined && !document.edited}
-            <span
-              >Evaluated output <output>{String(evaluated.output_value)}</output
-              ></span
-            >
+          {#if !document.edited && evaluated?.port_values}
+            {#each Object.entries(evaluated.port_values) as [id, value] (id)}
+              <span
+                >Evaluated output <output aria-label={id}
+                  >{String(value)}</output
+                ></span
+              >
+            {/each}
           {/if}
         </div>
         <Button onclick={closeEditor}>{readOnly ? 'Close' : 'Cancel'}</Button>
@@ -290,18 +290,10 @@
                 <div role="alert">{portErrors[direction.field]}</div>
               {/if}
               <ul>
-                {#each document.filePorts[direction.field] ?? [] as entry, index (JSON.stringify(entry))}
+                {#each document.filePorts[direction.field] ?? [] as entry, index (entry.port_id)}
                   {@const name = instanceFileName(entry)}
                   <li>
-                    <code
-                      title={instancePortId(
-                        entry,
-                        direction.field === 'file_inputs'
-                          ? 'inputs'
-                          : 'outputs',
-                        index
-                      )}>{name}</code
-                    >
+                    <code title={entry.port_id}>{name}</code>
                     {#if (!family?.actions || family.actions.includes('reorder')) && (document.filePorts[direction.field]?.length ?? 0) > 1}
                       {#each [-1, 1] as offset (offset)}
                         {@const neighbor =

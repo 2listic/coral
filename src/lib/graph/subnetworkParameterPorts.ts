@@ -22,7 +22,8 @@ export function isSubnetworkParameterOutput(
   if (!source || isSubGraphNodeDefinition(source.node)) return false
   const inner = { ...definitionOf(source.node.type), ...source.node }
   return (
-    (source.port === 'self' && Boolean(elementaryValueConfiguration(inner))) ||
+    (Object.hasOwn(inner.outputs, source.port) &&
+      Boolean(elementaryValueConfiguration(inner))) ||
     Boolean(parameterExposureForHandle(inner, source.port, 'output'))
   )
 }

@@ -144,9 +144,7 @@ const appendCompatibleNodeOption = (
 const outputConnectionName = (data: NodeDefinitions, id: string) => {
   const output = namedPort(data, 'outputs', id)
   if (isOverloadNodeDefinition(data)) return output?.name ?? data.display_name
-  return id === 'self' && output?.name === 'self'
-    ? data.name?.trim() || data.type
-    : (output?.name ?? '')
+  return output?.name ?? ''
 }
 
 const clonePorts = (ports: NodeDefinitions['inputs']) =>
@@ -191,17 +189,13 @@ const cloneNodeDefinition = (
     cloned.node_type === 'network'
       ? embeddedRegistry(cloned as StandardNodeDefinition)
       : undefined
-  if (
-    childRegistry ||
-    (cloned.type === 'network::coral' && cloned.node_type === 'network')
-  ) {
+  if (childRegistry) {
+    const backend = registryBackend(childRegistry)
     return {
       ...cloned,
-      name: cloned.name ?? (childRegistry ? cloned.type : 'CORAL'),
+      name: cloned.name ?? cloned.type,
       value: {
-        backend: (childRegistry && registryBackend(childRegistry)) || {
-          id: 'coral',
-        },
+        ...(backend && { backend }),
         workflow: { nodes: {}, edges: {} },
         ...buildExportMeta(),
       },
@@ -876,7 +870,5 @@ export const resolveOutputName = (
 ): string | null => {
   const output = namedPort(data, 'outputs', id)
   if (!output) return null
-  return id === 'self' && output.name === 'self'
-    ? data.name?.trim() || returnNodeName(data)
-    : output.name
+  return output.name
 }

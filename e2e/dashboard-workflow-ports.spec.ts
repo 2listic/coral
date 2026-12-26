@@ -79,7 +79,7 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await add('std::string', 0.65, 0.65)
     await connectHandles(
       page,
-      source.locator('[data-handleid="self"]'),
+      source.locator('[data-handleid="result"]'),
       sink.locator('[data-handleid="value"]')
     )
     await expect(page.locator('.svelte-flow__edge')).toHaveCount(1)
@@ -113,7 +113,7 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await expect(groupOutputs.getByRole('button')).toHaveCount(3)
 
     await groupOutputs
-      .getByRole('button', { name: 'Nested readout · self', exact: true })
+      .getByRole('button', { name: 'Nested readout · result', exact: true })
       .click()
     await page.getByRole('button', { name: 'Add item', exact: true }).click()
     await groupInputs
@@ -147,12 +147,12 @@ test('authors dashboard ports at their visible level and reads a completed outpu
       dialog.getByRole('button', { name: 'Dashboard editor', exact: true })
     await dashboardEditor().click()
     const rootOutput = palette.getByRole('button', {
-      name: /^int · self$/i,
+      name: /^int · result$/i,
     })
     await rootOutput.click()
     await page.getByRole('button', { name: 'Add item', exact: true }).click()
     await expect(
-      dialog.getByRole('button', { name: /^Delete int · self$/i })
+      dialog.getByRole('button', { name: /^Delete int · result$/i })
     ).toBeVisible()
 
     await dialog
@@ -163,14 +163,14 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await expect(rootNode).toHaveCount(0)
 
     await dashboardView.click()
-    await expect(dialog.getByLabel(/^int · self$/i)).toHaveCount(0)
+    await expect(dialog.getByLabel(/^int · result$/i)).toHaveCount(0)
     await expect(
-      dialog.getByLabel('Nested readout · self', { exact: true })
+      dialog.getByLabel('Nested readout · result', { exact: true })
     ).toBeVisible()
     await dashboardEditor().click()
     await expect(rootOutput).toHaveCount(0)
     await expect(
-      dialog.getByRole('button', { name: /^Delete int · self$/i })
+      dialog.getByRole('button', { name: /^Delete int · result$/i })
     ).toHaveCount(0)
 
     await dialog
@@ -180,7 +180,7 @@ test('authors dashboard ports at their visible level and reads a completed outpu
     await page.getByRole('button', { name: 'Undo', exact: true }).click()
     await expect(rootNode).toBeVisible()
     await dashboardView.click()
-    await expect(dialog.getByLabel(/^int · self$/i)).toBeVisible()
+    await expect(dialog.getByLabel(/^int · result$/i)).toBeVisible()
   } finally {
     await app.close()
   }

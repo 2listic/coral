@@ -2,21 +2,18 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/2listic/dealiiX-platform/schemas/registry.schema.json",
   "title": "registry",
-  "description": "Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.",
+  "description": "Node definitions keyed by stable, case-sensitive type ID within the owning scope. Keys starting with `__` carry registry metadata.",
   "type": "object",
   "properties": {
     "__backend": {
       "$ref": "common.schema.json#/$defs/registryBackend"
-    },
-    "__backend_name": {
-      "description": "Backend name CORAL writes when its registry header is switched on.",
-      "type": "string"
     }
   },
   "propertyNames": {
+    "minLength": 1,
     "anyOf": [
       {
-        "enum": ["__backend", "__backend_name"]
+        "const": "__backend"
       },
       {
         "not": {
@@ -42,11 +39,6 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "type": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Stable case-sensitive type ID within the owning scope."
-        },
         "extensions": {
           "type": "object",
           "description": "Optional backend-specific metadata keyed by namespace."
@@ -104,16 +96,8 @@
           "description": "Editable scalar representation. The wire type is the port type ID.",
           "enum": ["string", "integer", "number", "boolean"]
         },
-        "output_type": {
-          "type": "string"
-        },
         "description": {
           "type": "string"
-        },
-        "base": {
-          "description": "Single base type written by older CORAL releases.",
-          "type": "string",
-          "minLength": 1
         },
         "bases": {
           "$ref": "common.schema.json#/$defs/typeList"
@@ -168,7 +152,7 @@
           "$ref": "common.schema.json#/$defs/pathSource"
         }
       },
-      "required": ["type", "inputs", "outputs"],
+      "required": ["inputs", "outputs"],
       "dependentRequired": {
         "configuration_schema": ["configuration"]
       },

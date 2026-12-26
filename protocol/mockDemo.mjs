@@ -14,8 +14,8 @@ function ports(types) {
   )
 }
 
-function task(type, display_name, inputs = {}, outputs = {}) {
-  return { type, display_name, inputs: ports(inputs), outputs: ports(outputs) }
+function task(display_name, inputs = {}, outputs = {}) {
+  return { display_name, inputs: ports(inputs), outputs: ports(outputs) }
 }
 
 function scalarLeaf(value) {
@@ -28,16 +28,16 @@ function scalarLeaf(value) {
   }
 }
 
-function measurement(type, label, name, valueType) {
+function measurement(label, name, valueType) {
   return {
-    ...task(type, label, { samples }),
+    ...task(label, { samples }),
     outputs: { [name]: { name, type: valueType, runtime_value: true } },
   }
 }
 
 function scalar(type, label, kind) {
   return {
-    ...task(type, label, {}, { self: type }),
+    ...task(label, {}, { result: type }),
     node_type: 'elementary_constructor',
     scalar: kind,
     value: '0',
@@ -55,7 +55,7 @@ export const boardScan = 'demo::ThermalScan'
 
 export const mockDefinitions = {
   [boardScan]: {
-    ...task(boardScan, 'Board A · prepared thermal scan'),
+    ...task('Board A · prepared thermal scan'),
     outputs: {
       profile: {
         name: 'Profile',
@@ -70,21 +70,20 @@ export const mockDefinitions = {
     },
   },
   'demo::SampleStatistics': {
-    ...task('demo::SampleStatistics', 'Sample statistics'),
+    ...task('Sample statistics'),
     outputs: {
       mean: { name: 'Sample mean', type: double, runtime_value: true },
       count: { name: 'Sample count', type: integer, runtime_value: true },
     },
   },
-  'demo::Sample': task('demo::Sample', 'Generate samples', {}, { samples }),
+  'demo::Sample': task('Generate samples', {}, { samples }),
   'demo::Filter': task(
-    'demo::Filter',
     'Filter samples',
     { samples, threshold: double },
     { samples }
   ),
-  'demo::Mean': measurement('demo::Mean', 'Sample mean', 'mean', double),
-  'demo::Count': measurement('demo::Count', 'Sample count', 'count', integer),
+  'demo::Mean': measurement('Sample mean', 'mean', double),
+  'demo::Count': measurement('Sample count', 'count', integer),
   double: scalar(double, 'Double', 'number'),
   int: scalar(integer, 'Integer', 'integer'),
 }
@@ -106,7 +105,7 @@ function simulate(type, inputs, configuredValue) {
         ? value
         : Number(configuredValue)
       return typeof scalar === 'number' && Number.isFinite(scalar)
-        ? { self: scalar }
+        ? { result: scalar }
         : {}
     }
     case 'demo::SampleStatistics':

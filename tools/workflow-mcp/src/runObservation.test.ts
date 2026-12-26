@@ -9,7 +9,6 @@ describe('run observations', () => {
       waiting_for: ['upstream'],
       reused: true,
       outcome: 'succeeded',
-      output_value: 11,
       port_values: { count: 11 },
     }
     const result = {

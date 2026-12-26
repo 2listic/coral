@@ -1,18 +1,32 @@
 {
-  "__backend": { "id": "protocol-test-mock" },
+  "__backend": {
+    "id": "protocol-test-mock"
+  },
   "std::string": {
     "type": "std::string",
     "node_type": "elementary_constructor",
-    "arguments": [],
+    "arguments": [
+      {
+        "connection_type": "output",
+        "name": "result",
+        "type": "std::string",
+        "port_id": "result"
+      }
+    ],
     "inputs": [],
-    "outputs": [-1],
+    "outputs": [0],
     "value": ""
   },
   "mock::sink": {
     "type": "mock::sink",
     "node_type": "void_function",
     "arguments": [
-      { "name": "message", "type": "std::string", "connection_type": "input" }
+      {
+        "name": "message",
+        "type": "std::string",
+        "connection_type": "input",
+        "port_id": "message"
+      }
     ],
     "inputs": [0],
     "outputs": []

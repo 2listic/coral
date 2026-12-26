@@ -46,7 +46,7 @@ const doubleFunction = (
 
   inputs: { field: { name: 'field', type: inputType as Type } },
   outputs: { self: { name: 'self', type: Type.DOUBLE as Type } },
-  output_type: Type.DOUBLE,
+
   node_type: NodeType.FUNCTION,
 })
 
@@ -211,6 +211,7 @@ describe('isValidConnection', () => {
       }),
       canvasNode('native', {
         ...literal(Type.STRING, 'iterations.prm'),
+        type_matching: 'coral-python',
         parameter_bindings: { exposures: [integer] },
       })
     )
@@ -420,11 +421,11 @@ describe('declared port limits', () => {
   })
 })
 
-describe('isValidConnection with a function output_type and bases', () => {
-  /** A function whose SELF output is `Derived`, registered with base `Base`. */
+describe('isValidConnection with a function output port type and bases', () => {
+  /** A function whose result port is `Derived`, registered with base `Base`. */
   const derivedFunction = (type: string): StandardNodeDefinition => ({
     ...doubleFunction(type, Type.STRING),
-    output_type: 'Derived' as Type,
+
     outputs: { self: { name: 'self', type: 'Derived' as Type } },
     bases: ['Base'],
   })
@@ -457,12 +458,12 @@ describe('isValidConnection with a function output_type and bases', () => {
     clearConnectionCache()
   })
 
-  it('accepts the output_type and refuses its base', () => {
+  it('accepts the output port type and refuses its base', () => {
     expect(connect('function', 'derived', 'value')).toBe(true)
     expect(connect('function', 'base', 'value')).toBe(false)
   })
 
-  it('accepts the output_type and refuses its base from a family', () => {
+  it('accepts the output port type and refuses its base from a family', () => {
     expect(connect('functionFamily', 'derived', 'value')).toBe(true)
     expect(connect('functionFamily', 'base', 'value')).toBe(false)
   })

@@ -2,7 +2,7 @@
   "workflow": {
     "nodes": {
       "0": {
-        "type": "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>",
+        "type": "GridGenerator::generate_from_name_and_arguments<2>",
         "position": {
           "x": 349,
           "y": 285
@@ -58,7 +58,6 @@
           "x": 320.5236019111856,
           "y": 750.2268762279346
         },
-        "base": "dealii::FiniteElement<2, 2>",
         "qualified_id": "7"
       },
       "8": {

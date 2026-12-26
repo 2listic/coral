@@ -61,12 +61,28 @@ test('a checkout without the client can discover, validate and reject saved work
   }
 })
 
-test('legacy positional groups still route dependencies to the child', () => {
+test('native group slots resolve only declared child endpoints', () => {
   const registry = definitions({ Greeting: leaf('hello') })
   const task = { type: 'mock::Executable' }
   const group = {
     type: 'coral::Network',
     node_type: 'network',
+    arguments: [
+      {
+        port_id: '["3","After"]',
+        name: 'Before',
+        type: 'mock::dependency',
+        connection_type: 'input',
+      },
+      {
+        port_id: '["3","Completed"]',
+        name: 'Done',
+        type: 'mock::dependency',
+        connection_type: 'output',
+      },
+    ],
+    inputs: [0],
+    outputs: [1],
     value: { workflow: { nodes: { 3: task }, edges: {} } },
   }
   const workflow = {
@@ -79,4 +95,8 @@ test('legacy positional groups still route dependencies to the child', () => {
   const plan = prepare({ workflow }, registry, {})
   assert.deepEqual(plan.work, ['0', '1_3', '2'])
   assert.deepEqual(plan.dependents, { 0: ['1_3'], '1_3': ['2'] })
+  group.arguments[0].port_id = '["3","missing"]'
+  assert.throws(() => prepare({ workflow }, registry, {}), {
+    code: 'invalid_edge',
+  })
 })

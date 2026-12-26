@@ -96,10 +96,6 @@ const toCanvasNodeFromProtocol = (
       position,
       ...(protocolNode.name && { name: protocolNode.name }),
       ...(protocolNode.value !== undefined && { value: protocolNode.value }),
-      ...(protocolNode.base !== undefined && { base: protocolNode.base }),
-      ...(protocolNode.bases !== undefined && {
-        bases: [...protocolNode.bases],
-      }),
       ...(protocolNode.parameter_bindings && {
         parameter_bindings: normalizeParameterFile(
           protocolNode.parameter_bindings

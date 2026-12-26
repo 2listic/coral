@@ -83,12 +83,13 @@ ports through discovery. The MCP server uses its existing tools for every
 registered operation.
 
 1. Call `describe_node` for the stage type and use its `child_scope` in
-   `search_nodes` and `describe_node`. Select the exact returned type,
-   including the signature for an overloaded function.
+   `search_nodes` and `describe_node`. Use the registry key as the type ID.
+   Each overload has its own key. The server includes the port signatures
+   automatically when saving the edited workflow.
 2. Insert the stage with `add_workflow_node`. To edit its child graph,
    pass the stage instance ID in `path`. Use the keys in `inputs` and
    `outputs` for connections. Their `name` fields are display labels.
-3. A function output named `self` carries the returned type and any
+3. Read the actual output ID (default `result`), its type and any
    declared bases. A mutable argument requires an incoming value and may
    forward that object through an unused output. Abstract and output-only
    types are hidden from search and rejected as executable nodes.

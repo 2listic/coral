@@ -244,13 +244,25 @@ alongside the available palette.
 
 ### Type IDs and ports
 
-Each registry publishes stable,
-case-sensitive type IDs within its scope, including a distinct ID for each
-overload. Labels and C++ signatures are presentation metadata. Each definition declares its ports and may supply a configuration template or a child registry.
-A node definition reserves `extensions` for optional, namespaced metadata. Unknown top-level fields on a node definition are invalid.
+Each registry key identifies one node type within its scope. IDs are
+case-sensitive. An overload has its own ID. Discovery rejects a repeated
+`type` inside a definition. A registered or delegated workflow instance
+stores that ID as `type`. A transparent group binds endpoints in its
+parent scope. Use `extensions` for namespaced metadata. Unknown top-level
+definition fields are invalid.
 
-Discovery publishes `inputs` and `outputs` as objects keyed by stable port ID. Each entry describes its label (`name`), data type and connection limit. An output may name its corresponding `passthrough_input` for display. Native argument arrays, indices, and implicit return values are private to the adapter.
-A port `type` is an opaque type ID: the contract gives meaning only to `selection`, and clients compare types as [Type matching](#type-matching) describes.
+The keys of `inputs` and `outputs` identify ports within one direction.
+Their `name` fields are display labels. Use each port's `type` and optional
+`bases` for [type matching](#type-matching). The `selection` type also
+requires domain checks. An output that forwards an input identifies it
+by `passthrough_input`. Native argument indices stay inside the adapter.
+
+Constructors, literals and function results use ordinary output ports.
+Coral C++ and Coral Python default to `result`. Other IDs, including
+`self`, work only when explicitly declared. A client never derives a
+value's type, storage cost or lifetime from a port ID. For example, an
+edge from a mesh constructor carries the mesh's declared type. The
+backend can keep the actual mesh in memory and pass it by reference.
 
 Compare the [published registry](examples/registry.json) with the [executable registry](examples/registry-executables.json).
 
@@ -332,10 +344,13 @@ and explicit parameter overrides.
 
 A primitive may declare a typed `configuration.value` and a string
 `configuration.output_value`. A connected `value` input takes precedence
-over the local value. Its declared `self` output carries the effective result at
-runtime. Neither port needs an instance declaration. The backend evaluates the expression
-before scheduling and returns the input and result as typed JSON scalars
-in the node's `input_value` and `output_value` status fields. A client never
+over the local value. Neither port needs an instance declaration.
+The backend evaluates the expression once its inputs are available. It
+reports the effective input in `input_value` and the typed results in
+`port_values`, keyed by declared output ID. For example, a successful
+integer primitive can report `{"input_value": 21, "port_values": {"result": 42}}`.
+An absent key means no result was reported. Preserve zero, false and
+empty strings. A client never
 presents a value for a connected input that its backend has not reported for
 the current workflow. It may identify the connected source instead. Expression references are restricted to the effective
 input and the effective configuration of the node connected to it.
@@ -347,6 +362,13 @@ Discovery and parameter-resource reads expose the same editor hints for the same
 The [saved workflow schema](workflow-v1.schema.json) describes the canonical
 graph. Each graph refers to a registry scope. Persist the public signatures
 of the types used in that scope so the editor can display the graph offline.
+The editor and MCP tools generate these signatures from discovery. Include
+the dynamic family for every direction with instance file ports. At validation
+and submission, resolve each used endpoint against the live scoped registry.
+Reject missing and incompatible ports. A saved signature cannot authorize
+execution, supply new capabilities or override the current implementation.
+If a target is unavailable, its signature supports inspection and structural
+checks only.
 Each endpoint names a stable port ID within its direction. The adapter maps
 IDs to native indices. An added optional port or a reordered definition
 leaves graphs using compatible ports executable.
@@ -481,9 +503,8 @@ Edges and group bindings refer to `sensor-a`. Order and display name can change
 independently. The saved type is checked against discovery before execution.
 
 File entries use `{"port_id":"arterial-trace","path":"arteries.csv"}` or
-`{"port_id":"volume","id":"mesh"}`. Older string paths and objects containing
-only `id` have positional IDs such as `input-file-1`. The editor records
-explicit IDs when modifying these lists. Discovery may publish required file
+`{"port_id":"volume","id":"mesh"}`. Both forms require a stable `port_id`.
+Clients retain the ID when renaming, reordering or editing a file entry. Discovery may publish required file
 entries as defaults. The backend interprets their binding to executable
 arguments. Optional families and defaults are also included in saved
 signatures so a client can open a workflow offline.
@@ -602,7 +623,7 @@ A connection into an input with a `configuration_path` MUST come from a literal,
 
 An output marked `runtime_value` becomes available when its stage succeeds. The backend MUST make it available before an input connected to it is consumed; how it schedules and materializes the value is the backend's choice. Preflight leaves those values unresolved. Run status reports the produced value in the producer's `port_values` and the connected primitive's input in `input_value`.
 
-The [portable workflow](examples/portable-workflow.json) stores an integer literal with a named `self` output.
+The [portable workflow](examples/portable-workflow.json) stores an integer literal with a named `result` output.
 
 ## Validate and submit
 

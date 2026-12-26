@@ -40,7 +40,7 @@ const workflow = {
         inputs: {
           value: { name: 'value', type: 'int', configuration_path: ['value'] },
         },
-        outputs: { self: { name: 'self', type: 'int' } },
+        outputs: { result: { name: 'result', type: 'int' } },
       },
       [fileType]: {
         inputs: {

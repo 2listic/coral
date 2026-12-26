@@ -22,7 +22,6 @@ test('the canvas selection edits the saved choice and keeps the configuration ed
       registry_digest: 'sha256:' + '2'.repeat(64),
     },
     [selectionType]: {
-      type: selectionType,
       node_type: 'void_function',
       inputs: {},
       outputs: {

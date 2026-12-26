@@ -12,7 +12,7 @@ import { NodeType, Type } from '../types/nodeTypes'
 import validQualifiedGraph from '../../../test_files/network-mwe-simplified-qualified.json'
 import validQualifiedGraphNetworkNode from '../../../test_files/network-mwe-simplified-network-node-qualified.json'
 import { bundledCanvasNodes } from '../registry/bundledRegistry'
-import { publicRegistry } from '../../../protocol/registry.mjs'
+import { canvasRegistry, publicRegistry } from '../../../protocol/registry.mjs'
 import validGraphMathFunctions from '../../../test_files/network-math-functions.json'
 import mathFunctionsRegistry from '../data/mathFunctionsNodes.json'
 import validGraphCollectionsMath from '../../../test_files/network-collections-math.json'
@@ -47,6 +47,7 @@ import {
   addQualifiedIds,
   removeQualifiedIds,
   parseGraphToProtocol,
+  normalizeGroups,
   importGraphFromProtocol,
   snapshotCanvasWorkflow,
   parseGraphWithQualifiedIds,
@@ -96,7 +97,7 @@ describe('validateGraphData', () => {
     }
     const registry = {
       __backend: { id: 'test' },
-      refine: { type: 'refine', ...signature },
+      refine: signature,
     }
     const document = {
       version: 1 as const,
@@ -129,6 +130,7 @@ describe('validateGraphData', () => {
     })
     group.inputs = { steps: group.inputs.steps, data: group.inputs.data }
     const saved = saveWorkflow(network, registry)
+    expect(saved.workflow.nodes[0]).not.toHaveProperty('type')
     expect(saved.workflow.nodes[0]).toMatchObject({
       inputs: document.workflow.nodes[0].inputs,
       outputs: document.workflow.nodes[0].outputs,
@@ -183,14 +185,14 @@ describe('validateGraphData', () => {
       expect(invalidEdges).toEqual([])
     })
 
-    it('keeps instance inheritance on the self port when importing a native graph', async () => {
+    it('keeps inheritance on the declaring port when importing a native graph', async () => {
       mockStore.nodeDataByType = {
         Derived: {
           type: 'Derived',
           node_type: NodeType.CONSTRUCTOR,
           inputs: {},
           outputs: {
-            self: { name: 'self', type: 'Derived' as Type },
+            self: { name: 'self', type: 'Derived' as Type, bases: ['Base'] },
             other: { name: 'other', type: 'Derived' as Type },
           },
         },
@@ -203,7 +205,7 @@ describe('validateGraphData', () => {
       }
       graph.workflow = {
         nodes: {
-          0: { type: 'Derived', base: 'Base' },
+          0: { type: 'Derived' },
           1: { type: 'consume' },
           2: { type: 'consume' },
         },
@@ -218,11 +220,11 @@ describe('validateGraphData', () => {
       expect(Object.values(workflow.edges)).toMatchObject([
         { source_handle: 'self', target_handle: 'value' },
       ])
-      expect(workflow.nodes['0']).toMatchObject({ bases: ['Base'] })
+      expect(workflow.nodes['0']).not.toHaveProperty('bases')
       expect(validateGraphData({ workflow })[1]).toEqual([])
     })
 
-    it('round-trips the Coral bases metadata', () => {
+    it('keeps ancestors in the registry and out of workflow instances', () => {
       const type = 'Derived'
       const bases = ['Base', 'Root']
       mockStore.nodeDataByType = {
@@ -237,13 +239,12 @@ describe('validateGraphData', () => {
       }
 
       const [node] = nodesFromProtocolToFlow({
-        '1': { type, bases },
+        '1': { type },
       })
 
       expect(node.data.bases).toEqual(bases)
       expect(parseGraphToProtocol([node], []).workflow.nodes['1']).toEqual({
         type,
-        bases,
         position: { x: 0, y: 0 },
       })
     })
@@ -311,7 +312,7 @@ describe('validateGraphData', () => {
       expect(invalidEdges[0].edgeId).toBe('1')
     })
 
-    it('uses output_type when validating a function SELF output', () => {
+    it('uses output port type when validating a function result output', () => {
       const sourceType =
         'Finite element space::std::function<ImmersX::FiniteElementSpaceView<2, 2> (const ImmersX::ElasticStaticProblem<2, 2> &)>'
       const targetType =
@@ -334,7 +335,6 @@ describe('validateGraphData', () => {
               type: 'ImmersX::FiniteElementSpaceView<2,2>' as Type,
             },
           },
-          output_type: 'ImmersX::FiniteElementSpaceView<2,2>',
         },
         [targetType]: {
           type: targetType,
@@ -350,7 +350,6 @@ describe('validateGraphData', () => {
           outputs: {
             self: { name: 'self', type: 'ImmersX::Field<2,2,Scalar>' as Type },
           },
-          output_type: 'ImmersX::Field<2,2,Scalar>',
         },
       } as unknown as RegisteredNodes
 
@@ -390,9 +389,13 @@ describe('validateGraphData', () => {
 
           inputs: {},
           outputs: {
-            self: { name: 'self', type: derivedType as Type, base: baseType },
+            self: {
+              name: 'self',
+              type: derivedType as Type,
+              bases: [baseType],
+            },
           },
-          base: baseType,
+          bases: [baseType],
         },
         [passThroughType]: {
           type: passThroughType,
@@ -492,10 +495,12 @@ describe('validateGraphData', () => {
 
   describe('lean graph with an "any"-typed input', () => {
     beforeEach(() => {
-      mockStore.nodeDataByType = publicRegistry({
-        ...mathFunctionsRegistry,
-        __backend: { id: 'math' },
-      }) as unknown as RegisteredNodes
+      mockStore.nodeDataByType = canvasRegistry(
+        publicRegistry({
+          ...mathFunctionsRegistry,
+          __backend: { id: 'math', type_matching: 'coral-python' },
+        })
+      ) as unknown as RegisteredNodes
       vi.spyOn(console, 'warn').mockImplementation(() => {})
     })
 
@@ -514,10 +519,12 @@ describe('validateGraphData', () => {
 
   describe('graph with an "any"-typed output feeding a concrete input', () => {
     beforeEach(() => {
-      mockStore.nodeDataByType = publicRegistry({
-        ...collectionsMathRegistry,
-        __backend: { id: 'collections' },
-      }) as unknown as RegisteredNodes
+      mockStore.nodeDataByType = canvasRegistry(
+        publicRegistry({
+          ...collectionsMathRegistry,
+          __backend: { id: 'collections', type_matching: 'coral-python' },
+        })
+      ) as unknown as RegisteredNodes
       vi.spyOn(console, 'warn').mockImplementation(() => {})
     })
 
@@ -562,7 +569,11 @@ describe('validateGraphData', () => {
         type: 'coral::Network',
         node_type: NodeType.NETWORK,
         name: 'Pair',
-        arguments: [0, 1].map(() => ({ ...result, connection_type: 'output' })),
+        arguments: ['4', '3'].map((node) => ({
+          ...result,
+          port_id: JSON.stringify([node, 'result']),
+          connection_type: 'output',
+        })),
         inputs: [],
         outputs: [0, 1],
         value: {
@@ -595,9 +606,13 @@ describe('validateGraphData', () => {
         },
       })
       expect(Object.values(workflow.edges)).toMatchObject([
-        { source_handle: '["4","result"]', target: 1 },
-        { source_handle: '["3","result"]', target: 2 },
+        { source_handle: '["3","result"]', target: 1 },
+        { source_handle: '["4","result"]', target: 2 },
       ])
+      group.arguments[0].port_id = 'missing'
+      expect(() =>
+        normalizeGroups({ 0: group as unknown as SubGraphNodeDefinition })
+      ).toThrow('Cannot resolve Pair port missing')
     })
 
     it('rebuilds an omitted network interface before validating its outer edges', async () => {
@@ -866,7 +881,7 @@ describe('parameter-node graph persistence', () => {
           node_type: 'elementary_constructor',
 
           inputs: {},
-          outputs: { self: { name: 'self', type: 'std::string' as Type } },
+          outputs: { result: { name: 'result', type: 'std::string' as Type } },
           value: 'poisson_2d.prm',
           parameter_bindings: {
             exposures: [
@@ -890,7 +905,7 @@ describe('parameter-node graph persistence', () => {
           node_type: 'elementary_constructor',
 
           inputs: {},
-          outputs: { self: { name: 'self', type: 'double' as Type } },
+          outputs: { result: { name: 'result', type: 'double' as Type } },
           value: '0.01',
         },
       },
@@ -910,7 +925,7 @@ describe('parameter-node graph persistence', () => {
       {
         id: 'input',
         source: '2',
-        sourceHandle: 'self',
+        sourceHandle: 'result',
         target: '1',
         targetHandle: inputHandle,
       },

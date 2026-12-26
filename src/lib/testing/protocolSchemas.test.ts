@@ -88,14 +88,17 @@ describe('protocol schemas', () => {
     const native = read(nativeDefault) as Record<string, unknown>
     const registry = read(publishedDefault)
     expect(registry).toEqual(
-      publicRegistry({ ...native, __backend: { id: 'coral' } })
+      publicRegistry({
+        ...native,
+        __backend: { id: 'coral', type_matching: 'coral-cpp' },
+      })
     )
     expect(registry).toMatchObject({
       'Triangulation<2>::refine_global': {
         outputs: { triangulation: { passthrough_input: 'triangulation' } },
       },
       'PoissonSolver<1, 1>': {
-        outputs: { self: { type: 'PoissonSolver<1, 1>' } },
+        outputs: { result: { type: 'PoissonSolver<1, 1>' } },
       },
       int: { inputs: { value: { configuration_path: ['value'] } } },
     })
@@ -159,7 +162,7 @@ describe('protocol schemas', () => {
   })
 
   it('reserves extensions and accepts portable editors without native patterns', () => {
-    const node = { type: 'opaque', inputs: {}, outputs: {} }
+    const node = { inputs: {}, outputs: {} }
     expect(
       protocolErrors('registry', {
         opaque: { ...node, supports_run_whem: true },
@@ -297,7 +300,7 @@ describe('protocol schemas', () => {
   })
 
   it('allows configuration ports only when the node has a configuration template', () => {
-    const node = { type: 'demo', inputs: {}, outputs: {} }
+    const node = { inputs: {}, outputs: {} }
     expect(
       protocolErrors('registry', {
         demo: { ...node, configuration_exposable: true },
@@ -311,7 +314,7 @@ describe('protocol schemas', () => {
   })
 
   it('requires a usable target for each editor capability', () => {
-    const node = { type: 'stage', inputs: {}, outputs: {} }
+    const node = { inputs: {}, outputs: {} }
     const check = (fields: object) =>
       protocolErrors('registry', { stage: { ...node, ...fields } })
     expect(check({ supports_run_when: false })).toEqual([])
@@ -337,7 +340,6 @@ describe('protocol schemas', () => {
   it('publishes selection domains on named ports and rejects positional registries', () => {
     const port = { name: 'Solver', type: 'selection', choices: ['CG', 'GMRES'] }
     const node = {
-      type: 'choose',
       value: 'CG',
       selection_source: true,
       inputs: {},
@@ -345,6 +347,7 @@ describe('protocol schemas', () => {
     }
     expect(protocolErrors('registry', { choose: node })).toEqual([])
     for (const invalid of [
+      { ...node, type: 'choose' },
       { ...node, arguments: [] },
       { ...node, inputs: [] },
       { ...node, outputs: {} },

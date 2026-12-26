@@ -10,12 +10,11 @@
       },
       "node_type": "elementary_constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "std::string"
         }
       },
-      "type": "std::string",
       "value": ""
     },
     "ImmersX::PoissonParameters<2,2>": {
@@ -23,102 +22,110 @@
       "inputs": {
         "subsection": {
           "name": "subsection",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "node_type": "constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::PoissonParameters<2,2>",
           "bases": ["dealii::ParameterAcceptor"]
         }
-      },
-      "type": "ImmersX::PoissonParameters<2,2>"
+      }
     },
     "ImmersX::PoissonParameters<1,2>": {
       "bases": ["dealii::ParameterAcceptor"],
       "inputs": {
         "subsection": {
           "name": "subsection",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "node_type": "constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::PoissonParameters<1,2>",
           "bases": ["dealii::ParameterAcceptor"]
         }
-      },
-      "type": "ImmersX::PoissonParameters<1,2>"
+      }
     },
     "ImmersX::FiniteElementSpaceParameters<1,2>": {
       "bases": ["dealii::ParameterAcceptor"],
       "inputs": {
         "subsection": {
           "name": "subsection",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "node_type": "constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::FiniteElementSpaceParameters<1,2>",
           "bases": ["dealii::ParameterAcceptor"]
         }
-      },
-      "type": "ImmersX::FiniteElementSpaceParameters<1,2>"
+      }
     },
     "ImmersX::LinearAdapterParameters": {
       "bases": ["dealii::ParameterAcceptor"],
       "inputs": {
         "subsection": {
           "name": "subsection",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "node_type": "constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::LinearAdapterParameters",
           "bases": ["dealii::ParameterAcceptor"]
         }
-      },
-      "type": "ImmersX::LinearAdapterParameters"
+      }
     },
-    "Initialize parameters::std::function<void(dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, const std::__cxx11::basic_string<char>&)>": {
+    "ImmersX::initialize_parameters<5>": {
+      "class_name": "ImmersX",
       "description": "Initialize all live ParameterAcceptor objects from a parameter file.",
       "display_name": "Initialize parameters",
       "inputs": {
         "parameter_1": {
           "name": "parameter_1",
-          "type": "dealii::ParameterAcceptor"
+          "type": "dealii::ParameterAcceptor",
+          "min_connections": 1
         },
         "parameter_2": {
           "name": "parameter_2",
-          "type": "dealii::ParameterAcceptor"
+          "type": "dealii::ParameterAcceptor",
+          "min_connections": 1
         },
         "parameter_3": {
           "name": "parameter_3",
-          "type": "dealii::ParameterAcceptor"
+          "type": "dealii::ParameterAcceptor",
+          "min_connections": 1
         },
         "parameter_4": {
           "name": "parameter_4",
-          "type": "dealii::ParameterAcceptor"
+          "type": "dealii::ParameterAcceptor",
+          "min_connections": 1
         },
         "parameter_5": {
           "name": "parameter_5",
-          "type": "dealii::ParameterAcceptor"
+          "type": "dealii::ParameterAcceptor",
+          "min_connections": 1
         },
         "parameter_file": {
           "name": "parameter_file",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
+      "method_name": "initialize_parameters<5>",
       "node_type": "void_function",
       "operation": "Initialize parameters",
       "outputs": {
@@ -148,31 +155,49 @@
           "passthrough_input": "parameter_5"
         }
       },
-      "type": "Initialize parameters::std::function<void(dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, const std::__cxx11::basic_string<char>&)>",
       "variant_name": "5 parameter objects"
+    },
+    "ImmersX::OutputHandlerParameters": {
+      "bases": ["dealii::ParameterAcceptor"],
+      "inputs": {
+        "subsection": {
+          "name": "subsection",
+          "type": "std::string",
+          "min_connections": 1
+        }
+      },
+      "node_type": "constructor",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::OutputHandlerParameters",
+          "bases": ["dealii::ParameterAcceptor"]
+        }
+      }
     },
     "ImmersX::Poisson<2,2>": {
       "inputs": {
         "parameters": {
           "name": "parameters",
-          "type": "ImmersX::PoissonParameters<2,2>"
+          "type": "ImmersX::PoissonParameters<2,2>",
+          "min_connections": 1
         }
       },
       "node_type": "constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::Poisson<2,2>"
         }
-      },
-      "type": "ImmersX::Poisson<2,2>"
+      }
     },
     "ImmersX::Poisson<2,2>::make_grid": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<2,2>"
+          "type": "ImmersX::Poisson<2,2>",
+          "min_connections": 1
         }
       },
       "method_name": "make_grid",
@@ -184,15 +209,15 @@
           "type": "ImmersX::Poisson<2,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<2,2>::make_grid"
+      }
     },
     "ImmersX::Poisson<2,2>::setup_fe": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<2,2>"
+          "type": "ImmersX::Poisson<2,2>",
+          "min_connections": 1
         }
       },
       "method_name": "setup_fe",
@@ -204,15 +229,15 @@
           "type": "ImmersX::Poisson<2,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<2,2>::setup_fe"
+      }
     },
     "ImmersX::Poisson<2,2>::setup_system": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<2,2>"
+          "type": "ImmersX::Poisson<2,2>",
+          "min_connections": 1
         }
       },
       "method_name": "setup_system",
@@ -224,15 +249,15 @@
           "type": "ImmersX::Poisson<2,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<2,2>::setup_system"
+      }
     },
     "ImmersX::Poisson<2,2>::assemble_system": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<2,2>"
+          "type": "ImmersX::Poisson<2,2>",
+          "min_connections": 1
         }
       },
       "method_name": "assemble_system",
@@ -244,31 +269,53 @@
           "type": "ImmersX::Poisson<2,2>",
           "passthrough_input": "problem"
         }
+      }
+    },
+    "ImmersX::Poisson<2,2>::space": {
+      "class_name": "FiniteElementSpace",
+      "description": "Extract the finite element space from the Poisson problem.",
+      "display_name": "Finite element space",
+      "inputs": {
+        "problem": {
+          "name": "problem",
+          "type": "ImmersX::Poisson<2,2>",
+          "min_connections": 1
+        }
       },
-      "type": "ImmersX::Poisson<2,2>::assemble_system"
+      "method_name": "view",
+      "node_type": "function",
+      "operation": "Finite element space",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::FiniteElementSpaceView<2,2>"
+        }
+      },
+      "variant_name": "Poisson. 2D"
     },
     "ImmersX::Poisson<1,2>": {
       "inputs": {
         "parameters": {
           "name": "parameters",
-          "type": "ImmersX::PoissonParameters<1,2>"
+          "type": "ImmersX::PoissonParameters<1,2>",
+          "min_connections": 1
         }
       },
       "node_type": "constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::Poisson<1,2>"
         }
-      },
-      "type": "ImmersX::Poisson<1,2>"
+      }
     },
     "ImmersX::Poisson<1,2>::make_grid": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<1,2>"
+          "type": "ImmersX::Poisson<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "make_grid",
@@ -280,15 +327,15 @@
           "type": "ImmersX::Poisson<1,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<1,2>::make_grid"
+      }
     },
     "ImmersX::Poisson<1,2>::setup_fe": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<1,2>"
+          "type": "ImmersX::Poisson<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "setup_fe",
@@ -300,15 +347,15 @@
           "type": "ImmersX::Poisson<1,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<1,2>::setup_fe"
+      }
     },
     "ImmersX::Poisson<1,2>::setup_system": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<1,2>"
+          "type": "ImmersX::Poisson<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "setup_system",
@@ -320,15 +367,15 @@
           "type": "ImmersX::Poisson<1,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<1,2>::setup_system"
+      }
     },
     "ImmersX::Poisson<1,2>::assemble_system": {
       "class_name": "ImmersX::Poisson",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<1,2>"
+          "type": "ImmersX::Poisson<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "assemble_system",
@@ -340,398 +387,373 @@
           "type": "ImmersX::Poisson<1,2>",
           "passthrough_input": "problem"
         }
-      },
-      "type": "ImmersX::Poisson<1,2>::assemble_system"
+      }
     },
-    "Finite element space::std::function<ImmersX::FiniteElementSpaceView<2, 2>(const ImmersX::PoissonSolver<2, 2>&)>": {
+    "ImmersX::Poisson<1,2>::space": {
       "class_name": "FiniteElementSpace",
       "description": "Extract the finite element space from the Poisson problem.",
       "display_name": "Finite element space",
       "inputs": {
         "problem": {
           "name": "problem",
-          "type": "ImmersX::Poisson<2,2>"
+          "type": "ImmersX::Poisson<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "view",
       "node_type": "function",
       "operation": "Finite element space",
-      "output_type": "ImmersX::FiniteElementSpaceView<2,2>",
       "outputs": {
-        "self": {
-          "name": "self",
-          "type": "ImmersX::FiniteElementSpaceView<2,2>"
-        }
-      },
-      "type": "Finite element space::std::function<ImmersX::FiniteElementSpaceView<2, 2>(const ImmersX::PoissonSolver<2, 2>&)>",
-      "variant_name": "Poisson. 2D"
-    },
-    "Finite element space::std::function<ImmersX::FiniteElementSpaceView<1, 2>(const ImmersX::PoissonSolver<1, 2>&)>": {
-      "class_name": "FiniteElementSpace",
-      "description": "Extract the finite element space from the Poisson problem.",
-      "display_name": "Finite element space",
-      "inputs": {
-        "problem": {
-          "name": "problem",
-          "type": "ImmersX::Poisson<1,2>"
-        }
-      },
-      "method_name": "view",
-      "node_type": "function",
-      "operation": "Finite element space",
-      "output_type": "ImmersX::FiniteElementSpaceView<1,2>",
-      "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::FiniteElementSpaceView<1,2>"
         }
       },
-      "type": "Finite element space::std::function<ImmersX::FiniteElementSpaceView<1, 2>(const ImmersX::PoissonSolver<1, 2>&)>",
       "variant_name": "Poisson. 1D in 2D"
     },
-    "Create finite element space::std::function<std::shared_ptr<ImmersX::FiniteElementSpace<1, 2> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::FiniteElementSpaceParameters<1, 2>&)>": {
+    "ImmersX::space_from_view<1,2>": {
       "class_name": "FiniteElementSpace",
       "description": "Create an owning finite element space on an existing geometry.",
       "display_name": "Create finite element space",
       "inputs": {
         "source": {
           "name": "source",
-          "type": "ImmersX::FiniteElementSpaceView<1,2>"
+          "type": "ImmersX::FiniteElementSpaceView<1,2>",
+          "min_connections": 1
         },
         "parameters": {
           "name": "parameters",
-          "type": "ImmersX::FiniteElementSpaceParameters<1,2>"
+          "type": "ImmersX::FiniteElementSpaceParameters<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "create",
       "node_type": "function",
       "operation": "Create finite element space",
-      "output_type": "ImmersX::OwnedFiniteElementSpace<1,2>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::OwnedFiniteElementSpace<1,2>"
         }
       },
-      "type": "Create finite element space::std::function<std::shared_ptr<ImmersX::FiniteElementSpace<1, 2> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::FiniteElementSpaceParameters<1, 2>&)>",
       "variant_name": "From finite element space view. 1,2"
     },
-    "Finite element space::std::function<ImmersX::FiniteElementSpaceView<1, 2>(const std::shared_ptr<ImmersX::FiniteElementSpace<1, 2> >&)>": {
+    "ImmersX::space_view<1,2>": {
       "class_name": "FiniteElementSpace",
       "description": "Expose the non-owning view of an owning finite element space.",
       "display_name": "Finite element space",
       "inputs": {
         "space": {
           "name": "space",
-          "type": "ImmersX::OwnedFiniteElementSpace<1,2>"
+          "type": "ImmersX::OwnedFiniteElementSpace<1,2>",
+          "min_connections": 1
         }
       },
       "method_name": "view",
       "node_type": "function",
       "operation": "Finite element space",
-      "output_type": "ImmersX::FiniteElementSpaceView<1,2>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::FiniteElementSpaceView<1,2>"
         }
       },
-      "type": "Finite element space::std::function<ImmersX::FiniteElementSpaceView<1, 2>(const std::shared_ptr<ImmersX::FiniteElementSpace<1, 2> >&)>",
       "variant_name": "Owning space view. 1,2"
     },
-    "Create linear execution::std::function<std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >(const ImmersX::LinearAdapterParameters&)>": {
-      "class_name": "LinearExecution",
-      "description": "Create the generic execution adapter for a composed linear system.",
-      "display_name": "Linear execution",
-      "inputs": {
-        "parameters": {
-          "name": "parameters",
-          "type": "ImmersX::LinearAdapterParameters"
-        }
-      },
-      "method_name": "create",
-      "node_type": "function",
-      "operation": "Create linear execution",
-      "output_type": "ImmersX::LinearExecution",
-      "outputs": {
-        "self": {
-          "name": "self",
-          "type": "ImmersX::LinearExecution"
-        }
-      },
-      "type": "Create linear execution::std::function<std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >(const ImmersX::LinearAdapterParameters&)>",
-      "variant_name": "LinearAdapter"
-    },
-    "Add problem to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<2, 2> >(std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const ImmersX::PoissonSolver<2, 2>&, const std::__cxx11::basic_string<char>&)>": {
-      "class_name": "LinearExecution",
-      "description": "Add a generic assembled Problem to a LinearAdapter.",
-      "display_name": "Add problem",
-      "inputs": {
-        "adapter": {
-          "name": "adapter",
-          "type": "ImmersX::LinearExecution"
-        },
-        "problem": {
-          "name": "problem",
-          "type": "ImmersX::Poisson<2,2>"
-        },
-        "prefix": {
-          "name": "prefix",
-          "type": "std::string"
-        }
-      },
-      "method_name": "add_problem",
-      "node_type": "function",
-      "operation": "Add problem to linear execution",
-      "output_type": "ImmersX::LinearProblemHandle<2,2>",
-      "outputs": {
-        "adapter": {
-          "name": "adapter",
-          "type": "ImmersX::LinearExecution",
-          "passthrough_input": "adapter"
-        },
-        "self": {
-          "name": "self",
-          "type": "ImmersX::LinearProblemHandle<2,2>"
-        }
-      },
-      "type": "Add problem to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<2, 2> >(std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const ImmersX::PoissonSolver<2, 2>&, const std::__cxx11::basic_string<char>&)>",
-      "variant_name": "Poisson problem. 2,2"
-    },
-    "Add problem to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<1, 2> >(std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const ImmersX::PoissonSolver<1, 2>&, const std::__cxx11::basic_string<char>&)>": {
-      "class_name": "LinearExecution",
-      "description": "Add a generic assembled Problem to a LinearAdapter.",
-      "display_name": "Add problem",
-      "inputs": {
-        "adapter": {
-          "name": "adapter",
-          "type": "ImmersX::LinearExecution"
-        },
-        "problem": {
-          "name": "problem",
-          "type": "ImmersX::Poisson<1,2>"
-        },
-        "prefix": {
-          "name": "prefix",
-          "type": "std::string"
-        }
-      },
-      "method_name": "add_problem",
-      "node_type": "function",
-      "operation": "Add problem to linear execution",
-      "output_type": "ImmersX::LinearProblemHandle<1,2>",
-      "outputs": {
-        "adapter": {
-          "name": "adapter",
-          "type": "ImmersX::LinearExecution",
-          "passthrough_input": "adapter"
-        },
-        "self": {
-          "name": "self",
-          "type": "ImmersX::LinearProblemHandle<1,2>"
-        }
-      },
-      "type": "Add problem to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<1, 2> >(std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const ImmersX::PoissonSolver<1, 2>&, const std::__cxx11::basic_string<char>&)>",
-      "variant_name": "Poisson problem. 1,2"
-    },
-    "Problem solution field::std::function<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<2, 2> >&)>": {
-      "class_name": "PoissonProblem",
-      "description": "Return the semantic solution field registered by a Problem handle.",
-      "display_name": "Problem solution field",
-      "inputs": {
-        "handle": {
-          "name": "handle",
-          "type": "ImmersX::LinearProblemHandle<2,2>"
-        }
-      },
-      "method_name": "solution_field",
-      "node_type": "function",
-      "operation": "Problem solution field",
-      "output_type": "ImmersX::Field<2,2,Scalar>",
-      "outputs": {
-        "self": {
-          "name": "self",
-          "type": "ImmersX::Field<2,2,Scalar>"
-        }
-      },
-      "type": "Problem solution field::std::function<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<2, 2> >&)>",
-      "variant_name": "Poisson solution. 2,2"
-    },
-    "Problem solution field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<1, 2> >&)>": {
-      "class_name": "PoissonProblem",
-      "description": "Return the semantic solution field registered by a Problem handle.",
-      "display_name": "Problem solution field",
-      "inputs": {
-        "handle": {
-          "name": "handle",
-          "type": "ImmersX::LinearProblemHandle<1,2>"
-        }
-      },
-      "method_name": "solution_field",
-      "node_type": "function",
-      "operation": "Problem solution field",
-      "output_type": "ImmersX::Field<1,2,Scalar>",
-      "outputs": {
-        "self": {
-          "name": "self",
-          "type": "ImmersX::Field<1,2,Scalar>"
-        }
-      },
-      "type": "Problem solution field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<1, 2> >&)>",
-      "variant_name": "Poisson solution. 1,2"
-    },
-    "Scalar field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::FiniteElementSpaceView<1, 2>&, const std::__cxx11::basic_string<char>&)>": {
+    "ImmersX::scalar_field<1,2>": {
       "class_name": "Field",
       "description": "Describe a generic Scalar field over the finite element space.",
       "display_name": "Scalar field",
       "inputs": {
         "space": {
           "name": "space",
-          "type": "ImmersX::FiniteElementSpaceView<1,2>"
+          "type": "ImmersX::FiniteElementSpaceView<1,2>",
+          "min_connections": 1
         },
         "name": {
           "name": "name",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "method_name": "scalar",
       "node_type": "function",
       "operation": "Scalar field",
-      "output_type": "ImmersX::Field<1,2,Scalar>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::Field<1,2,Scalar>"
         }
       },
-      "type": "Scalar field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::FiniteElementSpaceView<1, 2>&, const std::__cxx11::basic_string<char>&)>",
       "variant_name": "Scalar field. 1D in 2D"
     },
-    "Continuity constraint::std::function<ImmersX::Constraint<ImmersX::ConstraintSum<ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>, ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>>> (const ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar> &, const ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> &, const ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> &)>": {
+    "ImmersX::create_linear_execution": {
+      "class_name": "LinearExecution",
+      "description": "Create the generic execution adapter for a composed linear system.",
+      "display_name": "Linear execution",
+      "inputs": {
+        "parameters": {
+          "name": "parameters",
+          "type": "ImmersX::LinearAdapterParameters",
+          "min_connections": 1
+        }
+      },
+      "method_name": "create",
+      "node_type": "function",
+      "operation": "Create linear execution",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::LinearExecution"
+        }
+      },
+      "variant_name": "LinearAdapter"
+    },
+    "ImmersX::add_poisson<2,2>": {
+      "class_name": "LinearExecution",
+      "description": "Add a generic assembled Problem to a LinearAdapter.",
+      "display_name": "Add problem",
+      "inputs": {
+        "adapter": {
+          "name": "adapter",
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
+        },
+        "problem": {
+          "name": "problem",
+          "type": "ImmersX::Poisson<2,2>",
+          "min_connections": 1
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "std::string",
+          "min_connections": 1
+        }
+      },
+      "method_name": "add_problem",
+      "node_type": "function",
+      "operation": "Add problem to linear execution",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::LinearProblemHandle<2,2>"
+        },
+        "adapter": {
+          "name": "adapter",
+          "type": "ImmersX::LinearExecution",
+          "passthrough_input": "adapter"
+        }
+      },
+      "variant_name": "Poisson problem. 2,2"
+    },
+    "ImmersX::add_poisson<1,2>": {
+      "class_name": "LinearExecution",
+      "description": "Add a generic assembled Problem to a LinearAdapter.",
+      "display_name": "Add problem",
+      "inputs": {
+        "adapter": {
+          "name": "adapter",
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
+        },
+        "problem": {
+          "name": "problem",
+          "type": "ImmersX::Poisson<1,2>",
+          "min_connections": 1
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "std::string",
+          "min_connections": 1
+        }
+      },
+      "method_name": "add_problem",
+      "node_type": "function",
+      "operation": "Add problem to linear execution",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::LinearProblemHandle<1,2>"
+        },
+        "adapter": {
+          "name": "adapter",
+          "type": "ImmersX::LinearExecution",
+          "passthrough_input": "adapter"
+        }
+      },
+      "variant_name": "Poisson problem. 1,2"
+    },
+    "ImmersX::solution_field<2,2>": {
+      "class_name": "PoissonProblem",
+      "description": "Return the semantic solution field registered by a Problem handle.",
+      "display_name": "Problem solution field",
+      "inputs": {
+        "handle": {
+          "name": "handle",
+          "type": "ImmersX::LinearProblemHandle<2,2>",
+          "min_connections": 1
+        }
+      },
+      "method_name": "solution_field",
+      "node_type": "function",
+      "operation": "Problem solution field",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::Field<2,2,Scalar>"
+        }
+      },
+      "variant_name": "Poisson solution. 2,2"
+    },
+    "ImmersX::solution_field<1,2>": {
+      "class_name": "PoissonProblem",
+      "description": "Return the semantic solution field registered by a Problem handle.",
+      "display_name": "Problem solution field",
+      "inputs": {
+        "handle": {
+          "name": "handle",
+          "type": "ImmersX::LinearProblemHandle<1,2>",
+          "min_connections": 1
+        }
+      },
+      "method_name": "solution_field",
+      "node_type": "function",
+      "operation": "Problem solution field",
+      "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::Field<1,2,Scalar>"
+        }
+      },
+      "variant_name": "Poisson solution. 1,2"
+    },
+    "ImmersX::continuity_constraint": {
       "class_name": "Constraint",
       "description": "Build a generic Lagrange-multiplier continuity Constraint.",
       "display_name": "Continuity constraint",
       "inputs": {
         "left_field": {
           "name": "left_field",
-          "type": "ImmersX::Field<2,2,Scalar>"
+          "type": "ImmersX::Field<2,2,Scalar>",
+          "min_connections": 1
         },
         "right_field": {
           "name": "right_field",
-          "type": "ImmersX::Field<1,2,Scalar>"
+          "type": "ImmersX::Field<1,2,Scalar>",
+          "min_connections": 1
         },
         "multiplier_field": {
           "name": "multiplier_field",
-          "type": "ImmersX::Field<1,2,Scalar>"
+          "type": "ImmersX::Field<1,2,Scalar>",
+          "min_connections": 1
         }
       },
       "method_name": "continuity",
       "node_type": "function",
       "operation": "Continuity constraint",
-      "output_type": "ImmersX::ContinuityConstraint<2>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::ContinuityConstraint<2>"
         }
       },
-      "type": "Continuity constraint::std::function<ImmersX::Constraint<ImmersX::ConstraintSum<ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>, ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>>> (const ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar> &, const ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> &, const ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> &)>",
       "variant_name": "Scalar fields"
     },
-    "Add constraint to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::ConstraintFields<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>>> (std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>> &, const ImmersX::Constraint<ImmersX::ConstraintSum<ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>, ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>>> &, const std::string &)>": {
+    "ImmersX::add_constraint": {
       "class_name": "LinearExecution",
       "description": "Add an Interaction or Constraint to a LinearAdapter.",
       "display_name": "Add constraint",
       "inputs": {
         "adapter": {
           "name": "adapter",
-          "type": "ImmersX::LinearExecution"
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
         },
         "constraint": {
           "name": "constraint",
-          "type": "ImmersX::ContinuityConstraint<2>"
+          "type": "ImmersX::ContinuityConstraint<2>",
+          "min_connections": 1
         },
         "prefix": {
           "name": "prefix",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "method_name": "add_constraint",
       "node_type": "function",
       "operation": "Add constraint to linear execution",
-      "output_type": "ImmersX::LinearConstraintHandle",
       "outputs": {
+        "result": {
+          "name": "result",
+          "type": "ImmersX::LinearConstraintHandle"
+        },
         "adapter": {
           "name": "adapter",
           "type": "ImmersX::LinearExecution",
           "passthrough_input": "adapter"
-        },
-        "self": {
-          "name": "self",
-          "type": "ImmersX::LinearConstraintHandle"
         }
       },
-      "type": "Add constraint to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::ConstraintFields<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>>> (std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>> &, const ImmersX::Constraint<ImmersX::ConstraintSum<ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>, ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>>> &, const std::string &)>",
       "variant_name": "Lagrange-multiplier Constraint"
     },
-    "Constraint multiplier field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::ConstraintFields<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> > >&)>": {
+    "ImmersX::multiplier_field": {
       "class_name": "Constraint",
       "description": "Return the semantic multiplier field registered by a Constraint.",
       "display_name": "Constraint multiplier field",
       "inputs": {
         "handle": {
           "name": "handle",
-          "type": "ImmersX::LinearConstraintHandle"
+          "type": "ImmersX::LinearConstraintHandle",
+          "min_connections": 1
         }
       },
       "method_name": "multiplier_field",
       "node_type": "function",
       "operation": "Constraint multiplier field",
-      "output_type": "ImmersX::Field<1,2,Scalar>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::Field<1,2,Scalar>"
         }
       },
-      "type": "Constraint multiplier field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::ConstraintFields<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> > >&)>",
       "variant_name": "Lagrange multiplier"
     },
-    "Create linear state::std::function<dealii::TrilinosWrappers::MPI::BlockVector(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&)>": {
+    "ImmersX::create_linear_state": {
       "class_name": "LinearExecution",
       "description": "Allocate the execution state owned by a LinearAdapter.",
       "display_name": "Linear state",
       "inputs": {
         "adapter": {
           "name": "adapter",
-          "type": "ImmersX::LinearExecution"
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
         }
       },
       "method_name": "create_state",
       "node_type": "function",
       "operation": "Create linear state",
-      "output_type": "ImmersX::LinearState",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::LinearState"
         }
       },
-      "type": "Create linear state::std::function<dealii::TrilinosWrappers::MPI::BlockVector(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&)>",
       "variant_name": "Global block vector"
     },
-    "Solve linear state::std::function<void(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, dealii::TrilinosWrappers::MPI::BlockVector&)>": {
+    "ImmersX::solve_linear_state": {
       "class_name": "LinearExecution",
       "description": "Solve the composed linear system.",
       "display_name": "Solve",
       "inputs": {
         "adapter": {
           "name": "adapter",
-          "type": "ImmersX::LinearExecution"
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
         },
         "state": {
           "name": "state",
-          "type": "ImmersX::LinearState"
+          "type": "ImmersX::LinearState",
+          "min_connections": 1
         }
       },
       "method_name": "solve",
@@ -744,25 +766,27 @@
           "passthrough_input": "state"
         }
       },
-      "type": "Solve linear state::std::function<void(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, dealii::TrilinosWrappers::MPI::BlockVector&)>",
       "variant_name": "LinearAdapter"
     },
-    "Evaluate linear residual::std::function<void(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, dealii::TrilinosWrappers::MPI::BlockVector&)>": {
+    "ImmersX::evaluate_residual": {
       "class_name": "LinearExecution",
       "description": "Evaluate the residual of a composed state.",
       "display_name": "Evaluate residual",
       "inputs": {
         "adapter": {
           "name": "adapter",
-          "type": "ImmersX::LinearExecution"
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
         },
         "state": {
           "name": "state",
-          "type": "ImmersX::LinearState"
+          "type": "ImmersX::LinearState",
+          "min_connections": 1
         },
         "residual": {
           "name": "residual",
-          "type": "ImmersX::LinearState"
+          "type": "ImmersX::LinearState",
+          "min_connections": 1
         }
       },
       "method_name": "evaluate_residual",
@@ -775,30 +799,28 @@
           "passthrough_input": "residual"
         }
       },
-      "type": "Evaluate linear residual::std::function<void(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, dealii::TrilinosWrappers::MPI::BlockVector&)>",
       "variant_name": "LinearAdapter"
     },
-    "Linear state norm::std::function<double(const dealii::TrilinosWrappers::MPI::BlockVector&)>": {
+    "ImmersX::state_norm": {
       "class_name": "LinearState",
       "description": "Compute a distributed execution-state norm.",
       "display_name": "State norm",
       "inputs": {
         "vector": {
           "name": "vector",
-          "type": "ImmersX::LinearState"
+          "type": "ImmersX::LinearState",
+          "min_connections": 1
         }
       },
       "method_name": "norm",
       "node_type": "function",
       "operation": "Linear state norm",
-      "output_type": "double",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "double"
         }
       },
-      "type": "Linear state norm::std::function<double(const dealii::TrilinosWrappers::MPI::BlockVector&)>",
       "variant_name": "Global block vector"
     },
     "double": {
@@ -811,113 +833,97 @@
       },
       "node_type": "elementary_constructor",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "double"
         }
       },
-      "type": "double",
       "value": "0.0"
     },
-    "Assert finite below::std::function<void(const double&, const double&)>": {
+    "ImmersX::assert_finite_below": {
       "class_name": "LinearExecution",
       "description": "Require a finite scalar below a prescribed limit.",
       "display_name": "Assert finite below",
       "inputs": {
         "value": {
           "name": "value",
-          "type": "double"
+          "type": "double",
+          "min_connections": 1
         },
         "limit": {
           "name": "limit",
-          "type": "double"
+          "type": "double",
+          "min_connections": 1
         }
       },
       "method_name": "assert_finite_below",
       "node_type": "void_function",
       "operation": "Assert finite below",
       "outputs": {},
-      "type": "Assert finite below::std::function<void(const double&, const double&)>",
       "variant_name": "Scalar diagnostic"
     },
-    "ImmersX::OutputHandlerParameters": {
-      "bases": ["dealii::ParameterAcceptor"],
-      "inputs": {
-        "subsection": {
-          "name": "subsection",
-          "type": "std::string"
-        }
-      },
-      "node_type": "constructor",
-      "outputs": {
-        "self": {
-          "name": "self",
-          "type": "ImmersX::OutputHandlerParameters",
-          "bases": ["dealii::ParameterAcceptor"]
-        }
-      },
-      "type": "ImmersX::OutputHandlerParameters"
-    },
-    "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<2, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<2, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>": {
+    "ImmersX::OutputHandler<2,2>::create": {
       "class_name": "OutputHandler",
       "description": "Create an output handler for one semantic finite-element space.",
       "display_name": "Output handler",
       "inputs": {
         "space": {
           "name": "space",
-          "type": "ImmersX::FiniteElementSpaceView<2,2>"
+          "type": "ImmersX::FiniteElementSpaceView<2,2>",
+          "min_connections": 1
         },
         "parameters": {
           "name": "parameters",
-          "type": "ImmersX::OutputHandlerParameters"
+          "type": "ImmersX::OutputHandlerParameters",
+          "min_connections": 1
         },
         "basename": {
           "name": "basename",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "method_name": "create",
       "node_type": "function",
       "operation": "Create output handler",
-      "output_type": "ImmersX::OutputHandlerHandle<2,2>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::OutputHandlerHandle<2,2>"
         }
       },
-      "type": "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<2, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<2, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>",
       "variant_name": "Semantic FE output. 2,2"
     },
-    "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>": {
+    "ImmersX::OutputHandler<1,2>::create": {
       "class_name": "OutputHandler",
       "description": "Create an output handler for one semantic finite-element space.",
       "display_name": "Output handler",
       "inputs": {
         "space": {
           "name": "space",
-          "type": "ImmersX::FiniteElementSpaceView<1,2>"
+          "type": "ImmersX::FiniteElementSpaceView<1,2>",
+          "min_connections": 1
         },
         "parameters": {
           "name": "parameters",
-          "type": "ImmersX::OutputHandlerParameters"
+          "type": "ImmersX::OutputHandlerParameters",
+          "min_connections": 1
         },
         "basename": {
           "name": "basename",
-          "type": "std::string"
+          "type": "std::string",
+          "min_connections": 1
         }
       },
       "method_name": "create",
       "node_type": "function",
       "operation": "Create output handler",
-      "output_type": "ImmersX::OutputHandlerHandle<1,2>",
       "outputs": {
-        "self": {
-          "name": "self",
+        "result": {
+          "name": "result",
           "type": "ImmersX::OutputHandlerHandle<1,2>"
         }
       },
-      "type": "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>",
       "variant_name": "Semantic FE output. 1,2"
     },
     "ImmersX::OutputHandler<2,2>::add_scalar_field": {
@@ -927,11 +933,13 @@
       "inputs": {
         "output": {
           "name": "output",
-          "type": "ImmersX::OutputHandlerHandle<2,2>"
+          "type": "ImmersX::OutputHandlerHandle<2,2>",
+          "min_connections": 1
         },
         "field": {
           "name": "field",
-          "type": "ImmersX::Field<2,2,Scalar>"
+          "type": "ImmersX::Field<2,2,Scalar>",
+          "min_connections": 1
         }
       },
       "method_name": "add_scalar_field",
@@ -944,7 +952,6 @@
           "passthrough_input": "output"
         }
       },
-      "type": "ImmersX::OutputHandler<2,2>::add_scalar_field",
       "variant_name": "2,2"
     },
     "ImmersX::OutputHandler<1,2>::add_scalar_field": {
@@ -954,11 +961,13 @@
       "inputs": {
         "output": {
           "name": "output",
-          "type": "ImmersX::OutputHandlerHandle<1,2>"
+          "type": "ImmersX::OutputHandlerHandle<1,2>",
+          "min_connections": 1
         },
         "field": {
           "name": "field",
-          "type": "ImmersX::Field<1,2,Scalar>"
+          "type": "ImmersX::Field<1,2,Scalar>",
+          "min_connections": 1
         }
       },
       "method_name": "add_scalar_field",
@@ -971,65 +980,70 @@
           "passthrough_input": "output"
         }
       },
-      "type": "ImmersX::OutputHandler<1,2>::add_scalar_field",
       "variant_name": "1,2"
     },
-    "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<2, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>": {
+    "ImmersX::OutputHandler<2,2>::write_output": {
       "class_name": "OutputHandler",
       "description": "Write semantic fields at one time.",
       "display_name": "Write output",
       "inputs": {
         "output": {
           "name": "output",
-          "type": "ImmersX::OutputHandlerHandle<2,2>"
+          "type": "ImmersX::OutputHandlerHandle<2,2>",
+          "min_connections": 1
         },
         "adapter": {
           "name": "adapter",
-          "type": "ImmersX::LinearExecution"
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
         },
         "state": {
           "name": "state",
-          "type": "ImmersX::LinearState"
+          "type": "ImmersX::LinearState",
+          "min_connections": 1
         },
         "time": {
           "name": "time",
-          "type": "double"
+          "type": "double",
+          "min_connections": 1
         }
       },
       "method_name": "write_output",
       "node_type": "void_function",
       "operation": "OutputHandler::write_output",
       "outputs": {},
-      "type": "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<2, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>",
       "variant_name": "2,2"
     },
-    "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>": {
+    "ImmersX::OutputHandler<1,2>::write_output": {
       "class_name": "OutputHandler",
       "description": "Write semantic fields at one time.",
       "display_name": "Write output",
       "inputs": {
         "output": {
           "name": "output",
-          "type": "ImmersX::OutputHandlerHandle<1,2>"
+          "type": "ImmersX::OutputHandlerHandle<1,2>",
+          "min_connections": 1
         },
         "adapter": {
           "name": "adapter",
-          "type": "ImmersX::LinearExecution"
+          "type": "ImmersX::LinearExecution",
+          "min_connections": 1
         },
         "state": {
           "name": "state",
-          "type": "ImmersX::LinearState"
+          "type": "ImmersX::LinearState",
+          "min_connections": 1
         },
         "time": {
           "name": "time",
-          "type": "double"
+          "type": "double",
+          "min_connections": 1
         }
       },
       "method_name": "write_output",
       "node_type": "void_function",
       "operation": "OutputHandler::write_output",
       "outputs": {},
-      "type": "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>",
       "variant_name": "1,2"
     }
   },
@@ -1062,7 +1076,7 @@
           },
           "Output parameters": {
             "node": "59",
-            "port": "self"
+            "port": "result"
           }
         },
         "workflow": {
@@ -1151,7 +1165,7 @@
             },
             "9": {
               "kind": "registered",
-              "type": "Initialize parameters::std::function<void(dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, dealii::ParameterAcceptor&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::initialize_parameters<5>",
               "position": {
                 "x": 1155,
                 "y": 390
@@ -1180,7 +1194,7 @@
             "0": {
               "source": {
                 "node": "0",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "1",
@@ -1190,7 +1204,7 @@
             "1": {
               "source": {
                 "node": "2",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "3",
@@ -1200,7 +1214,7 @@
             "2": {
               "source": {
                 "node": "4",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "5",
@@ -1210,7 +1224,7 @@
             "3": {
               "source": {
                 "node": "6",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "7",
@@ -1220,7 +1234,7 @@
             "4": {
               "source": {
                 "node": "1",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "9",
@@ -1230,7 +1244,7 @@
             "5": {
               "source": {
                 "node": "3",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "9",
@@ -1240,7 +1254,7 @@
             "6": {
               "source": {
                 "node": "5",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "9",
@@ -1250,7 +1264,7 @@
             "7": {
               "source": {
                 "node": "7",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "9",
@@ -1260,7 +1274,7 @@
             "8": {
               "source": {
                 "node": "8",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "9",
@@ -1270,7 +1284,7 @@
             "77": {
               "source": {
                 "node": "58",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "59",
@@ -1280,7 +1294,7 @@
             "78": {
               "source": {
                 "node": "59",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "9",
@@ -1310,7 +1324,7 @@
           },
           "Bulk space": {
             "node": "20",
-            "port": "self"
+            "port": "result"
           }
         },
         "workflow": {
@@ -1357,7 +1371,7 @@
             },
             "20": {
               "kind": "registered",
-              "type": "Finite element space::std::function<ImmersX::FiniteElementSpaceView<2, 2>(const ImmersX::PoissonSolver<2, 2>&)>",
+              "type": "ImmersX::Poisson<2,2>::space",
               "position": {
                 "x": 1100,
                 "y": 280
@@ -1368,7 +1382,7 @@
             "10": {
               "source": {
                 "node": "10",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "11",
@@ -1434,7 +1448,7 @@
         "outputs": {
           "Embedded space": {
             "node": "21",
-            "port": "self"
+            "port": "result"
           },
           "Embedded problem": {
             "node": "19",
@@ -1485,7 +1499,7 @@
             },
             "21": {
               "kind": "registered",
-              "type": "Finite element space::std::function<ImmersX::FiniteElementSpaceView<1, 2>(const ImmersX::PoissonSolver<1, 2>&)>",
+              "type": "ImmersX::Poisson<1,2>::space",
               "position": {
                 "x": 1100,
                 "y": 280
@@ -1496,7 +1510,7 @@
             "15": {
               "source": {
                 "node": "15",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "16",
@@ -1566,18 +1580,18 @@
         "outputs": {
           "Multiplier scalar field": {
             "node": "37",
-            "port": "self"
+            "port": "result"
           },
           "Multiplier space": {
             "node": "23",
-            "port": "self"
+            "port": "result"
           }
         },
         "workflow": {
           "nodes": {
             "22": {
               "kind": "registered",
-              "type": "Create finite element space::std::function<std::shared_ptr<ImmersX::FiniteElementSpace<1, 2> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::FiniteElementSpaceParameters<1, 2>&)>",
+              "type": "ImmersX::space_from_view<1,2>",
               "position": {
                 "x": 0,
                 "y": 0
@@ -1585,7 +1599,7 @@
             },
             "23": {
               "kind": "registered",
-              "type": "Finite element space::std::function<ImmersX::FiniteElementSpaceView<1, 2>(const std::shared_ptr<ImmersX::FiniteElementSpace<1, 2> >&)>",
+              "type": "ImmersX::space_view<1,2>",
               "position": {
                 "x": 660,
                 "y": 0
@@ -1603,7 +1617,7 @@
             },
             "37": {
               "kind": "registered",
-              "type": "Scalar field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::FiniteElementSpaceView<1, 2>&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::scalar_field<1,2>",
               "position": {
                 "x": 1260,
                 "y": 65
@@ -1614,7 +1628,7 @@
             "23": {
               "source": {
                 "node": "22",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "23",
@@ -1624,7 +1638,7 @@
             "39": {
               "source": {
                 "node": "23",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "37",
@@ -1634,7 +1648,7 @@
             "40": {
               "source": {
                 "node": "30",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "37",
@@ -1676,22 +1690,22 @@
           },
           "Bulk solution field": {
             "node": "33",
-            "port": "self"
+            "port": "result"
           },
           "Embedded solution field": {
             "node": "34",
-            "port": "self"
+            "port": "result"
           },
           "Constraint multiplier field": {
             "node": "40",
-            "port": "self"
+            "port": "result"
           }
         },
         "workflow": {
           "nodes": {
             "24": {
               "kind": "registered",
-              "type": "Create linear execution::std::function<std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >(const ImmersX::LinearAdapterParameters&)>",
+              "type": "ImmersX::create_linear_execution",
               "position": {
                 "x": 0,
                 "y": 0
@@ -1729,7 +1743,7 @@
             },
             "31": {
               "kind": "registered",
-              "type": "Add problem to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<2, 2> >(std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const ImmersX::PoissonSolver<2, 2>&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::add_poisson<2,2>",
               "name": "Register bulk Poisson",
               "position": {
                 "x": 505,
@@ -1738,7 +1752,7 @@
             },
             "32": {
               "kind": "registered",
-              "type": "Add problem to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<1, 2> >(std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const ImmersX::PoissonSolver<1, 2>&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::add_poisson<1,2>",
               "name": "Register embedded Poisson",
               "position": {
                 "x": 505,
@@ -1747,7 +1761,7 @@
             },
             "33": {
               "kind": "registered",
-              "type": "Problem solution field::std::function<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<2, 2> >&)>",
+              "type": "ImmersX::solution_field<2,2>",
               "name": "Bulk solution field",
               "position": {
                 "x": 1240,
@@ -1756,7 +1770,7 @@
             },
             "34": {
               "kind": "registered",
-              "type": "Problem solution field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::PoissonFields<1, 2> >&)>",
+              "type": "ImmersX::solution_field<1,2>",
               "name": "Embedded solution field",
               "position": {
                 "x": 1240,
@@ -1765,7 +1779,7 @@
             },
             "38": {
               "kind": "registered",
-              "type": "Continuity constraint::std::function<ImmersX::Constraint<ImmersX::ConstraintSum<ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>, ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>>> (const ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar> &, const ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> &, const ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> &)>",
+              "type": "ImmersX::continuity_constraint",
               "position": {
                 "x": 1840,
                 "y": 0
@@ -1773,7 +1787,7 @@
             },
             "39": {
               "kind": "registered",
-              "type": "Add constraint to linear execution::std::function<ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::ConstraintFields<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>>> (std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>> &, const ImmersX::Constraint<ImmersX::ConstraintSum<ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<2, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>, ImmersX::WeakTerm<ImmersX::Observable<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>, ImmersX::TestExpression<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>, ImmersX::detail::ValueOperation>>>> &, const std::string &)>",
+              "type": "ImmersX::add_constraint",
               "position": {
                 "x": 1840,
                 "y": 385
@@ -1781,7 +1795,7 @@
             },
             "40": {
               "kind": "registered",
-              "type": "Constraint multiplier field::std::function<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar>(const ImmersX::ProblemHandle<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector>, ImmersX::ConstraintFields<ImmersX::Field<1, 2, dealii::FEValuesExtractors::Scalar> > >&)>",
+              "type": "ImmersX::multiplier_field",
               "position": {
                 "x": 1840,
                 "y": 755
@@ -1792,7 +1806,7 @@
             "25": {
               "source": {
                 "node": "24",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "31",
@@ -1802,7 +1816,7 @@
             "27": {
               "source": {
                 "node": "25",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "31",
@@ -1822,7 +1836,7 @@
             "30": {
               "source": {
                 "node": "26",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "32",
@@ -1832,7 +1846,7 @@
             "31": {
               "source": {
                 "node": "31",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "33",
@@ -1842,7 +1856,7 @@
             "32": {
               "source": {
                 "node": "32",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "34",
@@ -1852,7 +1866,7 @@
             "41": {
               "source": {
                 "node": "33",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "38",
@@ -1862,7 +1876,7 @@
             "42": {
               "source": {
                 "node": "34",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "38",
@@ -1882,7 +1896,7 @@
             "45": {
               "source": {
                 "node": "38",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "39",
@@ -1892,7 +1906,7 @@
             "46": {
               "source": {
                 "node": "27",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "39",
@@ -1902,7 +1916,7 @@
             "47": {
               "source": {
                 "node": "39",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "40",
@@ -1947,7 +1961,7 @@
           "nodes": {
             "41": {
               "kind": "registered",
-              "type": "Create linear state::std::function<dealii::TrilinosWrappers::MPI::BlockVector(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&)>",
+              "type": "ImmersX::create_linear_state",
               "name": "Initial solution state",
               "position": {
                 "x": 0,
@@ -1956,7 +1970,7 @@
             },
             "42": {
               "kind": "registered",
-              "type": "Solve linear state::std::function<void(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, dealii::TrilinosWrappers::MPI::BlockVector&)>",
+              "type": "ImmersX::solve_linear_state",
               "position": {
                 "x": 430,
                 "y": 0
@@ -1964,7 +1978,7 @@
             },
             "51": {
               "kind": "registered",
-              "type": "Create linear state::std::function<dealii::TrilinosWrappers::MPI::BlockVector(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&)>",
+              "type": "ImmersX::create_linear_state",
               "name": "Residual storage",
               "position": {
                 "x": 430,
@@ -1973,7 +1987,7 @@
             },
             "52": {
               "kind": "registered",
-              "type": "Evaluate linear residual::std::function<void(const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, dealii::TrilinosWrappers::MPI::BlockVector&)>",
+              "type": "ImmersX::evaluate_residual",
               "position": {
                 "x": 1000,
                 "y": 75
@@ -1981,7 +1995,7 @@
             },
             "53": {
               "kind": "registered",
-              "type": "Linear state norm::std::function<double(const dealii::TrilinosWrappers::MPI::BlockVector&)>",
+              "type": "ImmersX::state_norm",
               "position": {
                 "x": 1560,
                 "y": 75
@@ -1999,7 +2013,7 @@
             },
             "55": {
               "kind": "registered",
-              "type": "Assert finite below::std::function<void(const double&, const double&)>",
+              "type": "ImmersX::assert_finite_below",
               "position": {
                 "x": 2030,
                 "y": 90
@@ -2010,7 +2024,7 @@
             "50": {
               "source": {
                 "node": "41",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "42",
@@ -2030,7 +2044,7 @@
             "73": {
               "source": {
                 "node": "51",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "52",
@@ -2050,7 +2064,7 @@
             "75": {
               "source": {
                 "node": "53",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "55",
@@ -2060,7 +2074,7 @@
             "76": {
               "source": {
                 "node": "54",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "55",
@@ -2184,7 +2198,7 @@
             },
             "60": {
               "kind": "registered",
-              "type": "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<2, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<2, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::OutputHandler<2,2>::create",
               "name": "Bulk output handler",
               "position": {
                 "x": 455,
@@ -2193,7 +2207,7 @@
             },
             "61": {
               "kind": "registered",
-              "type": "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::OutputHandler<1,2>::create",
               "name": "Embedded output handler",
               "position": {
                 "x": 455,
@@ -2202,7 +2216,7 @@
             },
             "62": {
               "kind": "registered",
-              "type": "Create output handler::std::function<std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >(const ImmersX::FiniteElementSpaceView<1, 2>&, const ImmersX::OutputHandlerParameters&, const std::__cxx11::basic_string<char>&)>",
+              "type": "ImmersX::OutputHandler<1,2>::create",
               "name": "Multiplier output handler",
               "position": {
                 "x": 455,
@@ -2245,7 +2259,7 @@
             },
             "68": {
               "kind": "registered",
-              "type": "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<2, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>",
+              "type": "ImmersX::OutputHandler<2,2>::write_output",
               "name": "Write bulk result",
               "position": {
                 "x": 1735,
@@ -2254,7 +2268,7 @@
             },
             "69": {
               "kind": "registered",
-              "type": "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>",
+              "type": "ImmersX::OutputHandler<1,2>::write_output",
               "name": "Write embedded result",
               "position": {
                 "x": 1735,
@@ -2263,7 +2277,7 @@
             },
             "70": {
               "kind": "registered",
-              "type": "OutputHandler::write_output::std::function<void(const std::shared_ptr<ImmersX::OutputHandler<1, 2, dealii::TrilinosWrappers::MPI::Vector> >&, const std::shared_ptr<ImmersX::LinearAdapter<dealii::TrilinosWrappers::MPI::Vector, dealii::TrilinosWrappers::MPI::BlockVector> >&, const dealii::TrilinosWrappers::MPI::BlockVector&, const double&)>",
+              "type": "ImmersX::OutputHandler<1,2>::write_output",
               "name": "Write multiplier result",
               "position": {
                 "x": 1735,
@@ -2285,7 +2299,7 @@
             "81": {
               "source": {
                 "node": "28",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "60",
@@ -2295,7 +2309,7 @@
             "84": {
               "source": {
                 "node": "29",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "61",
@@ -2305,7 +2319,7 @@
             "87": {
               "source": {
                 "node": "71",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "62",
@@ -2315,7 +2329,7 @@
             "91": {
               "source": {
                 "node": "60",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "64",
@@ -2325,7 +2339,7 @@
             "93": {
               "source": {
                 "node": "61",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "65",
@@ -2335,7 +2349,7 @@
             "95": {
               "source": {
                 "node": "62",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "66",
@@ -2355,7 +2369,7 @@
             "100": {
               "source": {
                 "node": "67",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "68",
@@ -2375,7 +2389,7 @@
             "104": {
               "source": {
                 "node": "67",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "69",
@@ -2395,7 +2409,7 @@
             "108": {
               "source": {
                 "node": "67",
-                "port": "self"
+                "port": "result"
               },
               "target": {
                 "node": "70",

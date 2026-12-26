@@ -14,7 +14,7 @@ test('verified nodes appear and can be dragged while registry discovery continue
     const { version, operation } = JSON.parse(fs.readFileSync(0, 'utf8'))
     const backend = { id: 'gated' }
     const literal = (type) => ({
-      type, node_type: 'elementary_constructor', inputs: {},
+      node_type: 'elementary_constructor', inputs: {},
       outputs: { self: { name: 'self', type } }, value: '0',
     })
     const nodes = { int: literal('int') }

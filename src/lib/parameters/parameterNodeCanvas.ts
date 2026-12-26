@@ -1,4 +1,3 @@
-import { instanceFileName } from '../../../protocol/dynamicPorts.mjs'
 import {
   PRIMITIVE_NODE_TYPES,
   PRIMITIVE_VALUE_PATH,
@@ -29,7 +28,6 @@ import {
 import type { SelectionValue } from './selectionValue'
 import {
   acceptsSelection,
-  createCustomEdge,
   returnNodeName,
   selectionDomain,
 } from '../graph/canvasNodeUtils'
@@ -38,7 +36,6 @@ import {
   getGroupExposure,
   groupPortLock,
   instanceFilePort,
-  instanceFilePortKey,
   setGroupExposure,
 } from '../graph/groupExposure'
 import { edgeHandle } from '../graph/handleIds'
@@ -360,31 +357,18 @@ type FilePortUpdate = Pick<
   'file_inputs' | 'file_outputs' | 'inputs' | 'outputs'
 >
 
-const fileHandles = (data: NodeDefinitions, direction: GroupPortDirection) =>
-  new Map(Object.keys(data[direction]).map((id) => [id, id] as const))
-
 export function filePortRemovalImpact(
   nodeId: string,
   direction: GroupPortDirection,
   file: InstanceFilePort
 ) {
   const node = getNodes().find((item) => item.id === nodeId)
-  const data = node?.data as NodeDefinitions | undefined
-  const handle =
-    data &&
-    [...fileHandles(data, direction)].find(([id]) => {
-      const entry = instanceFilePort(data, direction, id)
-      return (
-        entry !== undefined &&
-        (typeof entry !== 'string' &&
-        entry.port_id &&
-        typeof file !== 'string' &&
-        file.port_id
-          ? entry.port_id === file.port_id
-          : instanceFileName(entry) === instanceFileName(file))
-      )
-    })?.[1]
-  if (!node || !handle) return { locked: false, connections: 0 }
+  const handle = file.port_id
+  if (
+    !node ||
+    !instanceFilePort(node.data as NodeDefinitions, direction, handle)
+  )
+    return { locked: false, connections: 0 }
   const side = direction === 'inputs' ? 'target' : 'source'
   return {
     locked: Boolean(
@@ -414,58 +398,27 @@ export const saveNodeConfiguration = (
   if (runWhen === null) delete next.data.run_when
   else if (runWhen) next.data.run_when = runWhen
   if (exposures) next.data.configuration_exposures = { exposures }
-  const changes = new Map<string, string | undefined>()
+  const removed = { inputs: new Set<string>(), outputs: new Set<string>() }
   if (filePorts) {
-    const updated = { ...next.data, ...filePorts } as NodeDefinitions
+    const data = previous.data as NodeDefinitions
     for (const direction of ['inputs', 'outputs'] as const) {
-      const remaining = fileHandles(updated, direction)
-      for (const [id, handle] of fileHandles(
-        previous.data as NodeDefinitions,
-        direction
-      )) {
-        let replacement = remaining.get(id)
-        // Older documents assigned ordinal IDs. When such entries are edited
-        // without explicit IDs, use their roles to retain the original wires.
-        const old = instanceFilePort(
-          previous.data as NodeDefinitions,
-          direction,
-          id
-        )
-        if (old !== undefined && (typeof old === 'string' || !old.port_id)) {
-          replacement = [...remaining].find(([newId]) => {
-            const entry = instanceFilePort(updated, direction, newId)
-            return (
-              entry !== undefined &&
-              instanceFileName(entry) === instanceFileName(old)
-            )
-          })?.[1]
-        }
+      const side = direction === 'inputs' ? 'target' : 'source'
+      for (const handle of Object.keys(data[direction])) {
+        if (Object.hasOwn(filePorts[direction], handle)) continue
+        const exposed = getGroupExposure(next, handle, direction) !== undefined
         if (
-          !replacement &&
-          !instanceFilePortKey(
-            previous.data as NodeDefinitions,
-            direction,
-            handle
-          )
-        ) {
-          const side = direction === 'inputs' ? 'target' : 'source'
-          if (
-            getGroupExposure(next, handle, direction) !== undefined ||
+          !instanceFilePort(data, direction, handle) &&
+          (exposed ||
             getEdges().some(
               (edge) =>
                 edge[side] === nodeId && edgeHandle(edge, side) === handle
-            )
-          )
-            throw new Error(
-              'Disconnect or unexpose the aggregate file port before replacing it with individual files.'
-            )
-        }
-        if (
-          !replacement &&
-          getGroupExposure(next, handle, direction) !== undefined
+            ))
         )
-          next = setGroupExposure(next, handle, undefined, direction)
-        if (replacement !== handle) changes.set(direction + handle, replacement)
+          throw new Error(
+            'Disconnect or unexpose the aggregate file port before replacing it with individual files.'
+          )
+        if (exposed) next = setGroupExposure(next, handle, undefined, direction)
+        removed[direction].add(handle)
       }
     }
     next = { ...next, data: { ...next.data, ...filePorts } }
@@ -474,34 +427,20 @@ export const saveNodeConfiguration = (
   const stale = new Set(exposures ? staleParameterEdges(nodeId, exposures) : [])
   graphHistoryState.checkpoint()
   setNodes(getNodes().map((node) => (node.id === nodeId ? next : node)))
-  if (changes.size || exposures) {
+  if (removed.inputs.size || removed.outputs.size || exposures) {
     setEdges(
-      getEdges().flatMap((edge) => {
-        if (stale.has(edge)) return []
-        const source = edgeHandle(edge, 'source')
-        const target = edgeHandle(edge, 'target')
-        const sourceHandle =
-          edge.source === nodeId && changes.has('outputs' + source)
-            ? changes.get('outputs' + source)
-            : source
-        const targetHandle =
-          edge.target === nodeId && changes.has('inputs' + target)
-            ? changes.get('inputs' + target)
-            : target
-        if (sourceHandle === undefined || targetHandle === undefined) return []
-        if (sourceHandle === source && targetHandle === target) return [edge]
-        return [
-          {
-            ...edge,
-            ...createCustomEdge({
-              source: edge.source,
-              target: edge.target,
-              sourceHandle,
-              targetHandle,
-            }),
-          },
-        ]
-      })
+      getEdges().filter(
+        (edge) =>
+          !stale.has(edge) &&
+          !(
+            edge.source === nodeId &&
+            removed.outputs.has(edgeHandle(edge, 'source'))
+          ) &&
+          !(
+            edge.target === nodeId &&
+            removed.inputs.has(edgeHandle(edge, 'target'))
+          )
+      )
     )
   }
   if (filePorts || exposures) clearConnectionCache()

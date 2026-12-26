@@ -174,10 +174,17 @@ try {
     id: 'value',
     settings: { value: 7 },
   })
+  const { definition: integer } = await call('describe_node', { type: 'int' })
+  assert.ok(!Object.hasOwn(integer, 'type'))
+  assert.equal(literal.document.workflow.nodes['0'].type, 'int')
+  assert.deepEqual(literal.document.registries[literal.document.registry].int, {
+    inputs: integer.inputs,
+    outputs: integer.outputs,
+  })
   const authoredValue = await validate(literal.document)
   assert.equal(authoredValue.result?.valid, true, JSON.stringify(authoredValue))
   if (!values.mock)
-    assert.equal(authoredValue.result.nodes['0'].output_value, 7)
+    assert.equal(authoredValue.result.nodes['0'].port_values.result, 7)
 
   if (values.mock) {
     const edited = await call('edit_workflow_graph', {
@@ -200,6 +207,19 @@ try {
         { id: 'copy', name: 'Updated', value: 9 },
       ]
     )
+    // An offline signature cannot introduce an output that discovery omits.
+    const stale = structuredClone(edited.document)
+    stale.registries[stale.registry].int.outputs.obsolete = {
+      name: 'Obsolete',
+      type: 'int',
+    }
+    stale.workflow.edges['0'] = {
+      source: { node: 'value', port: 'obsolete' },
+      target: { node: 'copy', port: 'value' },
+    }
+    const rejected = await validate(stale, 'incompatible_port')
+    assert.deepEqual(rejected.error.node_path, ['value'])
+
     const replaced = await call('edit_workflow_graph', {
       document: edited.document,
       preflight: true,
@@ -401,7 +421,7 @@ try {
       document: child.document,
       id: 'group',
       inputs: {},
-      outputs: { value: { node: 'child', port: 'self' } },
+      outputs: { value: { node: 'child', port: 'result' } },
     })
     assert.equal((await validate(bound.document)).result?.valid, true)
     const text = await call('edit_workflow_graph', {
@@ -456,7 +476,7 @@ try {
         },
         {
           action: 'connect',
-          source: { node: 'value', port: 'self' },
+          source: { node: 'value', port: 'result' },
           target: { node: 'stage', port: 'greeting' },
         },
       ],
@@ -893,15 +913,15 @@ try {
       await add(type, id, settings, ['mesh'])
     }
     for (const connection of [
-      ['triangulation', 'self', 'generate', 'triangulation'],
-      ['shape', 'self', 'generate', 'grid_generator_function_name'],
-      ['bounds', 'self', 'generate', 'grid_generator_function_arguments'],
+      ['triangulation', 'result', 'generate', 'triangulation'],
+      ['shape', 'result', 'generate', 'grid_generator_function_name'],
+      ['bounds', 'result', 'generate', 'grid_generator_function_arguments'],
       ['generate', 'triangulation', 'refine', 'triangulation'],
-      ['refinements', 'self', 'refine', 'n_refinements'],
-      ['filename', 'self', 'stream', 'file_name'],
-      ['writer', 'self', 'write', 'grid_out'],
+      ['refinements', 'result', 'refine', 'n_refinements'],
+      ['filename', 'result', 'stream', 'file_name'],
+      ['writer', 'result', 'write', 'grid_out'],
       ['refine', 'triangulation', 'write', 'triangulation'],
-      ['stream', 'self', 'write', 'output_file'],
+      ['stream', 'result', 'write', 'output_file'],
     ]) {
       const [from, output, to, input] = connection
       const type = (id) => types.find(([key]) => key === id)[1]

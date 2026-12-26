@@ -32,6 +32,7 @@ const leaf = (value, pattern = '[Anything]') => ({
   pattern_description: pattern,
 })
 const argument = (name, type, connection_type) => ({
+  port_id: name,
   name,
   type,
   connection_type,
@@ -48,7 +49,8 @@ const literal = (type, value, fields = {}) =>
   node(type, {
     node_type: 'elementary_constructor',
     value,
-    outputs: [-1],
+    arguments: [argument('result', type, 'output')],
+    outputs: [0],
     ...fields,
   })
 const stringLiteral = literal('std::string', '')

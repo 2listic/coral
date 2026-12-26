@@ -14,7 +14,6 @@ test('dragging a selection input creates a connected literal with the requested 
       configuration_digest: '',
     },
     algorithm: {
-      type: 'algorithm',
       display_name: 'Algorithm',
       inputs: {
         method: { name: 'Method', type: 'selection', choices: ['CG', 'GMRES'] },
@@ -22,7 +21,6 @@ test('dragging a selection input creates a connected literal with the requested 
       outputs: {},
     },
     choose: {
-      type: 'choose',
       selection_source: true,
       hidden: true,
       value: 'sample',

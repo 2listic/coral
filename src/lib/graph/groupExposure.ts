@@ -1,4 +1,3 @@
-import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
 import type { Connection, Edge, Node } from '@xyflow/svelte'
 import type { GroupPortDirection, NodeDefinitions } from '../types/nodeTypes'
 import { edgeHandle } from './handleIds'
@@ -22,16 +21,7 @@ export function instanceFilePort(
       : 'file_outputs' in data
         ? data.file_outputs
         : undefined
-  return files?.find((entry, i) => instancePortId(entry, direction, i) === port)
-}
-
-export function instanceFilePortKey(
-  data: NodeDefinitions,
-  direction: GroupPortDirection,
-  handle: string
-) {
-  const id = handle
-  return instanceFilePort(data, direction, id) === undefined ? undefined : id
+  return files?.find((entry) => entry.port_id === port)
 }
 
 export const exposureKey = (direction: GroupPortDirection, handle: string) =>

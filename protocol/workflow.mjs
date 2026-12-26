@@ -1,4 +1,4 @@
-import { instancePortId, instanceFileName } from './dynamicPorts.mjs'
+import { instanceFileName } from './dynamicPorts.mjs'
 // Named endpoints are resolved against the live registry only at the adapter boundary.
 import {
   canvasRegistry,
@@ -37,7 +37,6 @@ const instanceFields = [
   'position',
   'configuration',
   'choices',
-  'bases',
   'file_inputs',
   'file_outputs',
   'instance_ports',
@@ -329,11 +328,8 @@ function parameterTree(values, template = {}) {
 function ports(definition, direction) {
   const map = new Map()
   for (const index of definition[direction] ?? []) {
-    const argument =
-      index === -1
-        ? { name: 'self', type: definition.output_type ?? definition.type }
-        : definition.arguments[index]
-    const id = argument.port_id || argument.name || `arg-${index}`
+    const argument = definition.arguments[index]
+    const id = argument?.port_id
     if (!id || map.has(id))
       error('Missing or ambiguous port ID on ' + definition.type + ': ' + id)
     map.set(id, {
@@ -399,9 +395,7 @@ export function withInstanceFilePorts(definition, node, location = {}) {
       )
     const replaced = new Set(family.replace ?? [])
     // Discovery may already expose the backend's required path entries.
-    definition[field]?.forEach((entry, i) =>
-      replaced.add(instancePortId(entry, direction, i))
-    )
+    for (const entry of definition[field] ?? []) replaced.add(entry.port_id)
     const named = !Array.isArray(result[direction])
     const arguments_ = named ? [] : [...result.arguments]
     const declared = named
@@ -413,24 +407,21 @@ export function withInstanceFilePorts(definition, node, location = {}) {
       ? []
       : result[direction].filter((index) => {
           const arg = arguments_[index]
-          return !replaced.has(
-            index === -1 ? 'self' : arg.port_id || arg.name || `arg-${index}`
-          )
+          return !replaced.has(arg.port_id)
         })
     const side = direction.slice(0, -1)
     const ids = new Set(
-      declared?.keys() ??
-        indices.map((index) =>
-          index === -1
-            ? 'self'
-            : arguments_[index].port_id ||
-              arguments_[index].name ||
-              `arg-${index}`
-        )
+      declared?.keys() ?? indices.map((index) => arguments_[index].port_id)
     )
     const names = new Set()
     entries.forEach((entry, index) => {
-      const id = instancePortId(entry, direction, index)
+      const id = entry?.port_id
+      if (typeof id !== 'string' || !id)
+        error(
+          `Missing instance port ID on ${definition.type}`,
+          'incompatible_port',
+          location
+        )
       const name = instanceFileName(entry)
       if (legacyHandle(id))
         error(
@@ -446,7 +437,7 @@ export function withInstanceFilePorts(definition, node, location = {}) {
         )
       ids.add(id)
       names.add(name)
-      const path = typeof entry === 'string' ? entry : entry.path
+      const path = entry.path
       const port = {
         name: `${family.label} ${index + 1} · ${name}`,
         type: family.type,
@@ -494,12 +485,7 @@ function connectionLimit(argument, direction) {
 
 // The native canvas orders free arguments by child and merges pass-through
 // arguments. Bind the resulting group ports to their actual child endpoints.
-function groupBoundary(
-  graph,
-  definitions,
-  editor = false,
-  sharedPorts = false
-) {
+function groupBoundary(graph, definitions, editor = false) {
   const args = []
   const result = {
     arguments: args,
@@ -514,15 +500,9 @@ function groupBoundary(
     const free = new Map()
     for (const [side, direction, indexField] of [sides[1], sides[0]]) {
       const candidates = (def[direction] ?? []).map((arg, index) => {
-        const a =
-          arg === -1
-            ? { name: 'self', type: def.output_type ?? def.type }
-            : def.arguments[arg]
-        const id =
-          def.group_ports?.[direction]?.[index] ||
-          a.port_id ||
-          a.name ||
-          `arg-${arg}`
+        const a = def.arguments[arg]
+        const id = def.group_ports?.[direction]?.[index] ?? a?.port_id
+        if (!id) error('Missing port ID on ' + def.type)
         const argument =
           def.selection_source && node.choices
             ? { ...a, choices: node.choices }
@@ -541,6 +521,7 @@ function groupBoundary(
             ...(port.choices && { choices: port.choices }),
           },
           identity: JSON.stringify(port.configuration_path),
+          path: port.configuration_path,
           port: port.port_id,
           field: side + '_handle',
           index: port.port_id,
@@ -555,15 +536,22 @@ function groupBoundary(
               : e[c.field] === c.index)
         ).length
         const limit = connectionLimit(c.argument, direction)
-        if ((!sharedPorts && used > 0) || (limit != null && used >= limit))
-          continue
+        if (limit != null && used >= limit) continue
         // Keep the opposite side of a pass-through at its original capacity.
         const reduced = used > 0 && limit != null
         const identity = reduced ? Symbol() : c.identity
         const argument = reduced
           ? { ...c.argument, max_connections: limit - used }
           : c.argument
-        const record = free.get(identity) ?? { argument }
+        // Stable IDs and user aliases belong to the public workflow. Native
+        // group slots point to child keys and the child's own port ID or path.
+        const record = free.get(identity) ?? {
+          argument,
+          port_id: groupPortId({
+            node: key,
+            port: c.path ?? c.argument.port_id,
+          }),
+        }
         record[direction] = {
           binding: { node: node.stable_id ?? key, port: c.port },
           location: { key, field: c.field, index: c.index },
@@ -574,11 +562,11 @@ function groupBoundary(
     for (const r of free.values()) {
       const ix = args.length
       args.push({
+        port_id: r.port_id,
         ...pick(r.argument, [
           'name',
           'type',
           'bases',
-          'base',
           'choices',
           'runtime_value',
           'runtime_input',
@@ -667,11 +655,47 @@ function editorBoundary(boundary, bindings) {
   }
 }
 
+// Group slots are local presentation positions. A native document can
+// reorder or expose only some of the free endpoints in its child graph.
+function nativeBoundary(candidate, node) {
+  const result = { arguments: candidate.arguments, bindings: {}, locations: {} }
+  for (const [, direction] of sides) {
+    const positions = new Map(
+      candidate[direction].map((slot, index) => [
+        candidate.arguments[slot].port_id,
+        index,
+      ])
+    )
+    const selected = (node[direction] ?? []).map((slot) => {
+      const declared = node.arguments?.[slot]
+      const index = positions.get(declared?.port_id)
+      if (
+        index === undefined ||
+        candidate.arguments[candidate[direction][index]].type !== declared.type
+      )
+        error(
+          'Unknown native group endpoint: ' + declared?.port_id,
+          'invalid_edge'
+        )
+      positions.delete(declared.port_id)
+      return index
+    })
+    result[direction] = selected.map((index) => candidate[direction][index])
+    result.bindings[direction] = selected.map(
+      (index) => candidate.bindings[direction][index]
+    )
+    result.locations[direction] = selected.map(
+      (index) => candidate.locations[direction][index]
+    )
+  }
+  return result
+}
+
 /** Inline transparent groups for services whose scheduler executes leaves. */
 export function flattenGroups(workflow, registry) {
   registry = adapterRegistry(registry)
   const groups = (node) =>
-    node.value?.workflow && !registry[node.type]?.value?.registry
+    node.type === 'coral::Network' && node.value?.workflow
   if (!Object.values(workflow.nodes).some(groups)) return workflow
   const nodes = {},
     edges = {}
@@ -683,7 +707,7 @@ export function flattenGroups(workflow, registry) {
         continue
       }
       const child = node.value.workflow
-      const boundary = groupBoundary(child, registry, false, true)
+      const boundary = nativeBoundary(groupBoundary(child, registry), node)
       const endpoint = mount(child, prefix + key + '_')
       boundaries.set(key, { boundary, endpoint })
     }
@@ -734,7 +758,7 @@ export const editorScopes = Symbol('editor registry scopes')
 function savedDefinition(node, signature) {
   const { type } = node
   // A saved signature omits node_type. Recover a scalar constructor only
-  // when its stored literal and its sole self output agree with the type.
+  // when its stored literal and its sole output agree with the type.
   const literal =
     node.kind === 'registered' &&
     !node.parameter_resource &&
@@ -743,11 +767,10 @@ function savedDefinition(node, signature) {
     node.value != null &&
     String(node.configuration?.value) === String(node.value) &&
     Object.keys(signature.outputs).length === 1 &&
-    signature.outputs.self?.type === type &&
+    Object.values(signature.outputs)[0].type === type &&
     Object.keys(signature.inputs).every((port) => port === 'value')
   return canvasRegistry({
     [type]: {
-      type,
       node_type: literal ? 'elementary_constructor' : 'void_function',
       hidden: true,
       ...signature,
@@ -822,7 +845,7 @@ function adapterGraph(graph) {
     if (!node.value?.workflow) return node
     const value = { ...node.value, workflow: adapterGraph(node.value.workflow) }
     if (!node.inputs || Array.isArray(node.inputs)) return { ...node, value }
-    const lowered = nativeRegistry({ node }).node
+    const lowered = nativeRegistry({ [node.type]: node })[node.type]
     const bindings = node.group_bindings
     if (!bindings) return { ...lowered, value }
     const groups = {}
@@ -855,33 +878,27 @@ export function saveWorkflow(network, registry) {
     const interfaces = Object.create(null)
     const nodes = mapValues(source, (node, key) => {
       const prior = original?.nodes[key]
+      const child = node.value?.workflow
+      const group = child && node.type === 'coral::Network'
       const sameType =
-        prior &&
-        (prior.type === node.type || (prior.kind === 'group' && !prior.type))
+        prior && (group ? prior.kind === 'group' : prior.type === node.type)
       const previous =
         sameType && (prior.id ?? key) === (node.stable_id ?? key)
           ? prior
           : undefined
-      const child = node.value?.workflow
-      const current =
-        child && !has(definitions, node.type)
-          ? node
-          : definitionFor(definitions, node)
-      const delegated = Boolean(current.value?.registry)
-      const group = child && !delegated
-      const definition = group ? { ...current, ...node } : current
+      const definition = group ? node : definitionFor(definitions, node)
+      const delegated = Boolean(definition.value?.registry)
+      if (!group && Boolean(child) !== delegated)
+        error('Node kind does not match the child registry of ' + node.type)
       const candidate = group
-        ? groupBoundary(
-            child,
-            definitions,
-            Boolean(node.group_bindings),
-            Boolean(node.group_bindings)
-          )
+        ? groupBoundary(child, definitions, Boolean(node.group_bindings))
         : undefined
       const boundary =
         group && node.group_bindings
           ? editorBoundary(candidate, node.group_bindings)
-          : candidate
+          : group
+            ? nativeBoundary(candidate, node)
+            : undefined
       interfaces[key] = Object.fromEntries(
         sides.map(([, d]) => [
           d,
@@ -927,28 +944,28 @@ export function saveWorkflow(network, registry) {
           : typeSignature
       }
       const saved = {
-        kind: child ? (delegated ? 'delegated' : 'group') : 'registered',
-        type: node.type,
+        kind: group ? 'group' : delegated ? 'delegated' : 'registered',
+        ...(!group && { type: node.type }),
         ...pick(node, instanceFields),
       }
       const resource =
         node.parameter_resource === true ||
         node.parameter_bindings ||
-        current.parameter_resource
-      if (resource && !current.parameter_resource)
+        definition.parameter_resource
+      if (resource && !definition.parameter_resource)
         saved.parameter_resource = true
       const exposed = instanceConfiguration(node, interfaces[key])
       delete saved.instance_ports
       for (const direction of ['inputs', 'outputs']) {
         const field = `file_${direction}`
-        const family = current.dynamic_ports?.[direction]
+        const family = definition.dynamic_ports?.[direction]
         let dynamic =
           node.instance_ports?.[direction]?.filter(
             (entry) => !isConfiguration(entry)
           ) ?? []
         if (family?.binding === 'name' && saved[field]) {
-          dynamic = saved[field].map((entry, i) => ({
-            port_id: instancePortId(entry, direction, i),
+          dynamic = saved[field].map((entry) => ({
+            port_id: entry.port_id,
             name: instanceFileName(entry),
             type: family.type,
           }))
@@ -968,18 +985,18 @@ export function saveWorkflow(network, registry) {
       const configuration = { ...node.configuration }
       const primitive = primitiveTemplate(
         node.type,
-        { ...current.configuration, ...configuration },
-        current.scalar
+        { ...definition.configuration, ...configuration },
+        definition.scalar
       )
       if (
         (!primitive || !resource) &&
         (node.configuration || (primitive && node.value != null))
       ) {
         if (primitive) {
-          configuration.output_value ??= current.configuration?.output_value
+          configuration.output_value ??= definition.configuration?.output_value
           if (!configuration.value && node.value != null)
             configuration.value = {
-              ...current.configuration?.value,
+              ...definition.configuration?.value,
               value: String(node.value),
             }
         }
@@ -997,7 +1014,8 @@ export function saveWorkflow(network, registry) {
           : scope
         if (delegated) saved.registry = childScope
         const childDefinitions = delegated
-          ? (registry[editorScopes]?.get(childScope) ?? current.value.registry)
+          ? (registry[editorScopes]?.get(childScope) ??
+            definition.value.registry)
           : definitions
         saved.workflow = save(
           child,
@@ -1007,7 +1025,7 @@ export function saveWorkflow(network, registry) {
         )
         if (
           delegated &&
-          current.workflow_inputs &&
+          definition.workflow_inputs &&
           Object.keys(node.stage_inputs ?? {}).length
         )
           saved.inputs = { ...node.stage_inputs }
@@ -1034,16 +1052,16 @@ export function saveWorkflow(network, registry) {
         (!primitive || resource) &&
         (configuration.value?.value !== undefined ||
           node.value !== undefined ||
-          current.value !== undefined)
+          definition.value !== undefined)
       ) {
         const elementary =
           !resource &&
-          ['elementary_constructor', 'primitive'].includes(current.node_type)
+          ['elementary_constructor', 'primitive'].includes(definition.node_type)
         const value = elementary
           ? (configuration.value?.value ?? node.value)
           : node.value
         saved.value = originalValue(
-          value ?? current.value ?? null,
+          value ?? definition.value ?? null,
           previous?.value
         )
       }
@@ -1155,8 +1173,10 @@ export function openWorkflow(document, registry, editor = false) {
       const id = saved.id ?? key
       const qid = prefix + key
       paths[qid] = [...parent, id]
-      const type = saved.type ?? 'coral::Network'
       const location = { qualified_id: qid, node_path: paths[qid] }
+      if (saved.kind === 'group' && has(saved, 'type'))
+        error('Groups do not declare a type', 'invalid_network', location)
+      const type = saved.kind === 'group' ? 'coral::Network' : saved.type
       if (
         saved.kind !== 'group' &&
         (!has(definitions, type) || type.startsWith('__'))
@@ -1212,13 +1232,14 @@ export function openWorkflow(document, registry, editor = false) {
         if (
           saved[field]?.some(
             (entry) =>
-              family?.binding !==
-              (typeof entry === 'string' || 'path' in entry ? 'path' : 'alias')
+              !entry?.port_id ||
+              family?.binding !== ('path' in entry ? 'path' : 'alias')
           ) ||
           (fileShape[field]?.length &&
-            recorded &&
-            (recorded.type !== family?.type ||
-              recorded.binding !== family?.binding))
+            (!recorded ||
+              !family ||
+              recorded.type !== family.type ||
+              recorded.binding !== family.binding))
         )
           error(
             `Incompatible instance ${direction} on ${type}`,
@@ -1226,12 +1247,10 @@ export function openWorkflow(document, registry, editor = false) {
             location
           )
       }
-      const live =
+      const def =
         saved.kind === 'group'
           ? { type }
           : withInstanceFilePorts(definitions[type], fileShape, location)
-      const def =
-        saved.kind === 'group' ? { ...live, ...saved.interface } : live
       if (saved.kind !== 'group' && !has(savedTypes, type))
         error('Missing saved signature: ' + type, 'invalid_network', location)
       if (
@@ -1264,7 +1283,7 @@ export function openWorkflow(document, registry, editor = false) {
       const resource = saved.parameter_resource || def.parameter_resource
       if (exposures.length && !resource && primitiveValuePort(def))
         error(
-          "Use the primitive's declared value input and self output",
+          "Use the primitive's declared value input and declared output",
           'incompatible_port',
           location
         )
@@ -1287,7 +1306,7 @@ export function openWorkflow(document, registry, editor = false) {
       if (saved.configuration)
         node.configuration = parameterTree(
           saved.configuration,
-          live.configuration
+          def.configuration
         )
       if (saved.id !== undefined) node.stable_id = id
       if (saved.kind === 'registered') {
@@ -1303,8 +1322,7 @@ export function openWorkflow(document, registry, editor = false) {
           ...pick(def, ['arguments', 'inputs', 'outputs']),
         })
         const childDefinitions = nested
-          ? (registry[editorScopes]?.get(saved.registry) ??
-            live.value?.registry)
+          ? (registry[editorScopes]?.get(saved.registry) ?? def.value?.registry)
           : definitions
         node.value = {
           ...saved.metadata,
@@ -1329,7 +1347,7 @@ export function openWorkflow(document, registry, editor = false) {
             // The editor draws each stage input as an argument after the registry ports.
             const labels = Object.keys(saved.inputs)
             const boundary = editorBoundary(
-              groupBoundary(node.value.workflow, childDefinitions, true, true),
+              groupBoundary(node.value.workflow, childDefinitions, true),
               { inputs: Object.values(saved.inputs), outputs: [] }
             )
             node.stage_inputs = { ...saved.inputs }
@@ -1357,8 +1375,7 @@ export function openWorkflow(document, registry, editor = false) {
           const candidate = groupBoundary(
             node.value.workflow,
             definitions,
-            editor,
-            true
+            editor
           )
           const bindings = editor
             ? Object.fromEntries(
@@ -1421,9 +1438,7 @@ export function openWorkflow(document, registry, editor = false) {
       const node = graph.nodes[key]
       const instance =
         node[`file_${direction}`] ?? node.instance_ports?.[direction]
-      const saved = instance?.some(
-        (entry, i) => instancePortId(entry, direction, i) === port
-      )
+      const saved = instance?.some((entry) => entry.port_id === port)
         ? current.get(port)
         : savedTypes[definition.type]?.[direction]?.[port]
       const live = current.get(port)

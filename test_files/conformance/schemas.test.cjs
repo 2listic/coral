@@ -24,7 +24,7 @@ const port = { name: 'Count', type: 'int' }
 const family = { type: 'int', label: 'Count', binding: 'name' }
 const ref = 'input[{id}]'
 const signature = { inputs: {}, outputs: { count: port } }
-const definition = { type: 'demo', ...signature }
+const definition = { ...signature, display_name: 'Demo' }
 const native = example('registry-coral-network')
 const saved = example('workflow-v1')
 const delegated = saved.workflow.nodes[0]
@@ -57,7 +57,7 @@ const axes = { x_column: 't', y_columns: ['x', 'y'] }
 const dashboard = example('dashboard-v1')
 const panel = { id: 'panel', items: [{ kind: 'inputs', id: 'inputs' }] }
 const widgets = {
-  value: { source: { node_path, port: 'self' } },
+  value: { source: { node_path, port: 'result' } },
   file_input: { source: { node_path } },
   slider: { destination, start: 0, end: 10 },
   toggle: { destination },
@@ -122,14 +122,14 @@ const cases = {
     ],
     nodeType: ['constructor', 'class'],
     argument: [
-      { ...port, connection_type: 'input' },
-      { ...port, connection_type: 'both' },
+      { ...port, port_id: 'p', connection_type: 'input' },
+      { ...port, port_id: 'p', connection_type: 'both' },
     ],
     inputs: [
       [0, 1],
       [0, 0],
     ],
-    outputs: [[-1, 0], [-2]],
+    outputs: [[0, 1], [-1]],
     typeList: [['int'], [1]],
     qualifiedId: ['node', 'a/b'],
     position: [{ x: 0, y: 1 }, { x: 0 }],
@@ -175,18 +175,21 @@ const cases = {
   registry: {
     root: [example('registry'), { demo: { ...definition, typo: true } }],
     ports: [signature.outputs, { count: { type: 'int' } }],
-    definition: [definition, { ...definition, inputs: [] }],
+    definition: [
+      definition,
+      { ...definition, inputs: [] },
+      { ...definition, type: 'demo' },
+    ],
   },
   'native-registry': {
-    root: [native, { demo: definition }],
+    root: [native, { demo: definition }, { __backend_name: 'obsolete' }],
     definition: [Object.values(native)[0], definition],
   },
   network: {
     root: [example('network-executables'), {}],
     network: [materialized, { workflow: {} }],
     id: ['0', '01'],
-    node: [{ type: 'int' }, {}],
-    registryCopy: ['copy', {}],
+    node: [{ type: 'int' }, {}, { type: 'int', is_valid: true }],
     edge: [edge, { ...edge, source_handle: 'parameter-output-x' }],
   },
   'network-execution': {
@@ -206,8 +209,18 @@ const cases = {
     key: ['0', '00'],
     graph: [graph, { ...graph, nodes: { '01': graph.nodes[0] } }],
     node: [group, { ...group, kind: 'other' }],
-    registeredNode: [graph.nodes[0], { kind: 'registered' }],
-    group: [group, { ...group, workflow: graph }],
+    registeredNode: [
+      graph.nodes[0],
+      { kind: 'registered' },
+      { ...graph.nodes[0], bases: ['Base'] },
+      { ...graph.nodes[0], file_inputs: ['file.txt'] },
+      { ...graph.nodes[0], file_inputs: [{ id: 'alias' }] },
+    ],
+    group: [
+      group,
+      { ...group, workflow: graph },
+      { ...group, type: 'network::coral' },
+    ],
     delegatedStage: [delegated, { ...delegated, registry: '' }],
     value: [{ nested: [true, 2, 'str'] }, { nested: [null] }],
     signature: [signature, { ...signature, outputs: [] }],
@@ -280,7 +293,11 @@ const cases = {
     operation: ['describe', 'other'],
     request: [describe, { ...describe, run_id }],
     error: [{ code: 'bad', message: 'Bad input' }, { code: 'bad' }],
-    node_state: [node, { ...node, outcome: 'unknown' }],
+    node_state: [
+      node,
+      { ...node, outcome: 'unknown' },
+      { ...node, output_value: 0 },
+    ],
     status: [
       { run_id, state: 'succeeded', revision: 1, nodes: { a: node } },
       { run_id, state: 'succeeded', revision: -1, nodes: {} },
@@ -536,44 +553,88 @@ for (const [schema, pairs] of Object.entries(cases)) {
 }
 
 test('candidate requests and drafts are separate from discovery and writes', () => {
-  const valid = ajv.getSchema(require('../../schemas/execution-service.schema.json').$id)
-  const search = { version: 1, operation:'discover_nodes', configuration_digest:digest }
-  const inspect = { ...search, operation:'inspect_discovered_nodes', scope:'math', candidate_ids:['f17'] }
-  const result = { instructions:'Enable the function', configuration:{Area:leaf('geometry::area')} }
-  const inspected = { version:1, operation:inspect.operation, result }
-  const candidate = {id:'f17', label:'Area'}
-  const found = {version:1,operation:search.operation,result:{scope:'math', scopes:['math'], candidates:[candidate]}}
-  for (const message of [search,inspect,found,inspected]) assert.ok(valid(message), ajv.errorsText(valid.errors))
+  const valid = ajv.getSchema(
+    require('../../schemas/execution-service.schema.json').$id
+  )
+  const search = {
+    version: 1,
+    operation: 'discover_nodes',
+    configuration_digest: digest,
+  }
+  const inspect = {
+    ...search,
+    operation: 'inspect_discovered_nodes',
+    scope: 'math',
+    candidate_ids: ['f17'],
+  }
+  const result = {
+    instructions: 'Enable the function',
+    configuration: { Area: leaf('geometry::area') },
+  }
+  const inspected = { version: 1, operation: inspect.operation, result }
+  const candidate = { id: 'f17', label: 'Area' }
+  const found = {
+    version: 1,
+    operation: search.operation,
+    result: { scope: 'math', scopes: ['math'], candidates: [candidate] },
+  }
+  for (const message of [search, inspect, found, inspected])
+    assert.ok(valid(message), ajv.errorsText(valid.errors))
   for (const message of [
-    {...search,configuration_digest:''}, {...search,candidate_ids:['f17']},
-    {...inspect,scope:''}, {...inspect,query:'area'}, {...inspect,candidate_ids:[]},
-    {...inspect,candidate_ids:['f17','f17']}, {...inspect,configuration:{}},
-    {...inspected,result:{...result,configuration:{Area:'geometry::area'}}},
-    {...found,result:{...found.result,candidates:[{label:'Area'}]}},
-  ]) assert.equal(valid(message),false,JSON.stringify(message))
+    { ...search, configuration_digest: '' },
+    { ...search, candidate_ids: ['f17'] },
+    { ...inspect, scope: '' },
+    { ...inspect, query: 'area' },
+    { ...inspect, candidate_ids: [] },
+    { ...inspect, candidate_ids: ['f17', 'f17'] },
+    { ...inspect, configuration: {} },
+    {
+      ...inspected,
+      result: { ...result, configuration: { Area: 'geometry::area' } },
+    },
+    { ...found, result: { ...found.result, candidates: [{ label: 'Area' }] } },
+  ])
+    assert.equal(valid(message), false, JSON.stringify(message))
   const partial = structuredClone(reply)
   partial.result.__backend.operations.push('discover_nodes')
-  assert.equal(valid(partial),false)
+  assert.equal(valid(partial), false)
   partial.result.__backend.operations.push('inspect_discovered_nodes')
-  assert.ok(valid(partial),ajv.errorsText(valid.errors))
+  assert.ok(valid(partial), ajv.errorsText(valid.errors))
 })
 
 test('source import accepts opaque languages and only returns saved workflow drafts', () => {
-  const valid = ajv.getSchema(require('../../schemas/execution-service.schema.json').$id)
+  const valid = ajv.getSchema(
+    require('../../schemas/execution-service.schema.json').$id
+  )
   const request = {
-    version: 1, operation: 'import_workflow_source', configuration_digest: digest,
-    language: 'cpp', source: 'int f(int x) { return x + 1; }',
+    version: 1,
+    operation: 'import_workflow_source',
+    configuration_digest: digest,
+    language: 'cpp',
+    source: 'int f(int x) { return x + 1; }',
   }
   const reply = {
-    version: 1, operation: request.operation,
-    result: { configuration_digest: digest, document: example('portable-workflow') },
+    version: 1,
+    operation: request.operation,
+    result: {
+      configuration_digest: digest,
+      document: example('portable-workflow'),
+    },
   }
-  for (const message of [request, reply]) assert.ok(valid(message), ajv.errorsText(valid.errors))
+  for (const message of [request, reply])
+    assert.ok(valid(message), ajv.errorsText(valid.errors))
   for (const message of [
-    { ...request, source: '' }, { ...request, language: '' },
-    { ...request, options: { target: 3 } }, { ...request, arguments: [false] },
-    { ...request, validate_only: true }, { ...request, operation: 'describe' },
+    { ...request, source: '' },
+    { ...request, language: '' },
+    { ...request, options: { target: 3 } },
+    { ...request, arguments: [false] },
+    { ...request, validate_only: true },
+    { ...request, operation: 'describe' },
     { ...reply, result: { ...reply.result, document: {} } },
-    { ...reply, result: { ...reply.result, edits: [{ action: 'remove', path: ['X'] }] } },
-  ]) assert.equal(valid(message), false, JSON.stringify(message))
+    {
+      ...reply,
+      result: { ...reply.result, edits: [{ action: 'remove', path: ['X'] }] },
+    },
+  ])
+    assert.equal(valid(message), false, JSON.stringify(message))
 })

@@ -51,14 +51,10 @@ def native_settings(previous, edited):
     return result
 
 
-def argument_id(argument, index):
-    return argument.get("port_id") or argument["name"] or f"arg-{index}"
-
-
 def python_input_orders(child):
     """Keep coral-python's native parameter order private to source import."""
     return {
-        name: tuple(argument_id(node["arguments"][i], i) for i in node["inputs"])
+        name: tuple(node["arguments"][i]["port_id"] for i in node["inputs"])
         for name, node in child.items()
         if not name.startswith("__") and node.get("node_type") == "function"
     }
@@ -67,7 +63,7 @@ def python_input_orders(child):
 def directional_argument(definition, index, side):
     """A native mutable reference requires a provider, but may have no consumers.
 
-    The legacy argument is shared between directions. Preserve explicit
+    The native argument is shared between directions. Preserve explicit
     limits and do not change the stored definition or group interfaces.
     """
     argument = definition["arguments"][index]
@@ -82,21 +78,15 @@ def directional_argument(definition, index, side):
 def named_ports(definition, side):
     ports = {}
     for index in definition[side]:
-        argument = (
-            {"name": "self", "type": definition.get("output_type", definition["type"])}
-            if index == -1 else directional_argument(definition, index, side)
-        )
-        port_id = argument_id(argument, index)
+        if not 0 <= index < len(definition["arguments"]):
+            raise ValueError(f"{definition['type']}: invalid {side} argument {index}")
+        argument = directional_argument(definition, index, side)
+        port_id = argument["port_id"]
         if port_id in ports:
             raise ValueError(f"{definition['type']}: duplicate {side} ID {port_id!r}")
         port = {field: argument[field] for field in
                 ("name", "type", "max_connections", "min_connections", "choices", "file_path", "configuration_path", "bases", "runtime_value", "runtime_input")
                 if field in argument}
-        port["name"] = port["name"] or port_id
-        if index == -1 and "output_type" not in definition and definition.get("bases"):
-            port["bases"] = definition["bases"]
-        if "base" in argument:
-            port["bases"] = list(dict.fromkeys([*port.get("bases", []), argument["base"]]))
         if side == "outputs" and index in definition["inputs"] and argument.get("connection_type") == "pass_through":
             port["passthrough_input"] = port_id
         ports[port_id] = port
@@ -104,7 +94,7 @@ def named_ports(definition, side):
         # The native definition has no argument for it: resolve() binds an edge here as a configuration exposure.
         if "value" in ports:
             raise ValueError(f"{definition['type']}: duplicate inputs ID 'value'")
-        ports["value"] = {"name": "value", "type": definition.get("output_type", definition["type"]),
+        ports["value"] = {"name": "value", "type": definition["type"],
                           "configuration_path": PRIMITIVE_VALUE_PATH}
     return ports
 
@@ -121,7 +111,7 @@ def public_registry(registry):
                 else node
             )
             continue
-        entry = {k: v for k, v in node.items() if k != "arguments"}
+        entry = {k: v for k, v in node.items() if k not in {"type", "arguments"}}
         # Keep conversion metadata for port matching while excluding
         # non-constructible types from the editor and MCP node palettes.
         if node.get("node_type") in TYPE_ONLY_NODES:

@@ -9,61 +9,109 @@
     "value": {
       "backend": {
         "id": "coral",
-        "plugins": [{ "id": "dealii" }]
+        "plugins": [
+          {
+            "id": "dealii"
+          }
+        ]
       },
       "workflow": {
         "nodes": {
           "0": {
             "type": "dealii::Triangulation<2, 2>",
             "node_type": "empty_constructor",
-            "arguments": [],
+            "arguments": [
+              {
+                "connection_type": "output",
+                "name": "result",
+                "port_id": "result",
+                "type": "dealii::Triangulation<2, 2>"
+              }
+            ],
             "inputs": [],
-            "outputs": [-1],
-            "position": { "x": 0, "y": 100 }
+            "outputs": [0],
+            "position": {
+              "x": 0,
+              "y": 100
+            }
           },
           "1": {
             "type": "std::string",
             "value": "hyper_cube",
-            "position": { "x": 0, "y": 220 }
+            "position": {
+              "x": 0,
+              "y": 220
+            }
           },
           "2": {
             "type": "std::string",
             "value": "0.0 : 1.0 : false",
-            "position": { "x": 0, "y": 300 }
+            "position": {
+              "x": 0,
+              "y": 300
+            }
           },
           "3": {
             "type": "unsigned int",
             "value": "2",
-            "position": { "x": 0, "y": 460 }
+            "position": {
+              "x": 0,
+              "y": 460
+            }
           },
           "4": {
             "type": "GridGenerator::generate_from_name_and_arguments<2>",
-            "position": { "x": 360, "y": 220 }
+            "position": {
+              "x": 360,
+              "y": 220
+            }
           },
           "5": {
             "type": "Triangulation<2>::refine_global",
-            "position": { "x": 700, "y": 300 }
+            "position": {
+              "x": 700,
+              "y": 300
+            }
           },
           "6": {
             "type": "dealii::GridOut",
             "node_type": "empty_constructor",
-            "arguments": [],
+            "arguments": [
+              {
+                "connection_type": "output",
+                "name": "result",
+                "port_id": "result",
+                "type": "dealii::GridOut"
+              }
+            ],
             "inputs": [],
-            "outputs": [-1],
-            "position": { "x": 700, "y": 40 }
+            "outputs": [0],
+            "position": {
+              "x": 700,
+              "y": 40
+            }
           },
           "7": {
             "type": "std::string",
             "value": "grid.vtk",
-            "position": { "x": 700, "y": 540 }
+            "position": {
+              "x": 700,
+              "y": 540
+            }
           },
           "8": {
             "type": "std::ofstream",
-            "position": { "x": 980, "y": 540 }
+            "position": {
+              "x": 980,
+              "y": 540
+            }
           },
           "9": {
             "type": "GridOut::write_vtk<2>",
-            "position": { "x": 1280, "y": 300 }
+            "position": {
+              "x": 1280,
+              "y": 300
+            }
           }
         },
         "edges": {

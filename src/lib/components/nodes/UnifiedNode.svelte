@@ -123,8 +123,8 @@
   } from '../../parameters/parameterFileFormat'
   import { workflowService } from '../../stores/workflowService.svelte'
   import {
-    openLegacyParameterResource,
-    legacyParameterResourceUnavailable,
+    openParameterResource,
+    parameterResourceUnavailable,
   } from '../../parameters/parameterNodeActions'
   import {
     isOverloadNodeDefinition,
@@ -185,7 +185,7 @@
   )
   let valueSource = $derived(valueHandle ? primitiveValueSource(id) : undefined)
   let connectedPrimitive = $derived(Boolean(valueSource))
-  let hasLegacyParameterResource = $derived(
+  let hasParameterResource = $derived(
     ('parameter_resource' in data && Boolean(data.parameter_resource)) ||
       (isLiteral &&
         !isBooleanLiteral &&
@@ -346,7 +346,7 @@
           ? (data.configuration ?? {})
           : undefined) ??
           (!isBooleanLiteral &&
-          !(isLiteral && hasLegacyParameterResource) &&
+          !(isLiteral && hasParameterResource) &&
           'configuration' in data &&
           (hasNodeConfiguration(data.type) ||
             ('configuration_exposures' in data &&
@@ -355,8 +355,8 @@
             : undefined))
   )
   let configurationUnavailable = $derived(
-    !configuration && hasLegacyParameterResource
-      ? legacyParameterResourceUnavailable()
+    !configuration && hasParameterResource
+      ? parameterResourceUnavailable()
       : undefined
   )
   let vtkFile = $derived.by(() => {
@@ -365,7 +365,9 @@
       ? path.value
       : isLiteral && [Type.STRING, Type.STR].includes(literalType as Type)
         ? primitive
-          ? (primitiveValues?.output_value ??
+          ? ((outputIds.length === 1
+              ? primitiveValues?.port_values?.[outputIds[0]]
+              : undefined) ??
             (!connectedPrimitive && primitive.output_value.value === '{value}'
               ? primitive.value.value
               : undefined))
@@ -409,7 +411,7 @@
     isLiteral &&
       [Type.STRING, Type.STR, 'string'].includes(literalType) &&
       !connectedPrimitive &&
-      !hasLegacyParameterResource &&
+      !hasParameterResource &&
       workflowService.parameterOperations.includes('resolve_files')
       ? delegatedFileReferences()
       : undefined
@@ -473,8 +475,8 @@
       return
     }
     if (!configuration) {
-      if (hasLegacyParameterResource)
-        void openLegacyParameterResource(id, data as StandardNodeDefinition)
+      if (hasParameterResource)
+        void openParameterResource(id, data as StandardNodeDefinition)
       return
     }
     parameterNodeEditorState.openConfiguration(
@@ -701,7 +703,7 @@
       {/if}
     </div>
     <div class="node-buttons">
-      {#if configuration || hasLegacyParameterResource || ('selection_source' in data && data.selection_source)}
+      {#if configuration || hasParameterResource || ('selection_source' in data && data.selection_source)}
         <NodeActionButton
           action="configure"
           title={configurationUnavailable ?? 'Configure node'}
@@ -825,9 +827,7 @@
         {@const output = outputPortInfo(handle)}
         {@const selection = configurationSelection(handle)}
         {@const runtimePort = data.outputs[handle]}
-        {@const namedRuntimeValue = primitiveValues?.port_values?.[handle]}
-        {@const runtimeValue =
-          namedRuntimeValue ?? primitiveValues?.output_value}
+        {@const runtimeValue = primitiveValues?.port_values?.[handle]}
         <div
           class="port-label output-port"
           style="grid-row: {(argumentPortRows.outputs.get(handle) ?? index) +
@@ -888,11 +888,7 @@
                 {groupOutputLabels[index]?.label ?? output.name}
               </div>
               {#if runtimePort?.runtime_value && runtimeValue !== undefined}
-                <output
-                  aria-label={namedRuntimeValue === undefined
-                    ? 'Read JSON field result'
-                    : output.name}>{String(runtimeValue)}</output
-                >
+                <output aria-label={output.name}>{String(runtimeValue)}</output>
               {/if}
             {/if}
             {#each output.types as portType (portType)}
@@ -945,7 +941,7 @@
             : undefined}
           class:vtk-file-input={Boolean(vtkFile)}
           value={field.value}
-          readonly={hasLegacyParameterResource}
+          readonly={hasParameterResource}
           onfocus={() => graphHistoryState.begin()}
           onblur={() => graphHistoryState.commit()}
           oninput={(evt) => {

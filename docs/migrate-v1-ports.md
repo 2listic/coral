@@ -20,7 +20,7 @@ copy under a new name until you have verified it.
 | `parameter_bindings.exposures`      | Keep the resource name in `value`. Set `parameter_resource: true` on the registered node, even for an empty exposure list, unless the registry already declares the resource. |
 | `input: true` or `output: true`     | Append one entry to `instance_ports.inputs` or `instance_ports.outputs` respectively. If both are true, add both entries.                                                     |
 | `path`                              | Copy the entire array into `configuration_path`. Keep the type and any selection choices. Use the leaf label for `name`.                                                      |
-| Primitive scalar value              | Use its declared input `value` and output `self`. Do not add a configuration port for that value.                                                                             |
+| Primitive scalar value              | Use its declared input `value` and output `result`. Do not add a configuration port for that value.                                                                             |
 
 Assign a unique `port_id` per node and direction. Include declared ports and
 existing instance ports in the uniqueness check. For example, use

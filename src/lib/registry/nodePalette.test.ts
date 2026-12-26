@@ -280,7 +280,7 @@ describe('node palette metadata', () => {
   it('keeps std::function wrappers readable', () => {
     const definition = node(
       'Finite element space::std::function<Space(const Problem &)>',
-      { output_type: 'ImmersX::FiniteElementSpaceView<2, 2>' }
+      {}
     )
 
     expect(nodePaletteDisplayName(definition)).toBe(

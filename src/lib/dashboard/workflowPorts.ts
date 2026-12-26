@@ -1,4 +1,3 @@
-import { instancePortId } from '../../../protocol/dynamicPorts.mjs'
 import { parameterAtPath } from '../parameters/parameterPorts'
 import type { FindInputDefinition } from '../parameters/dashboardFields'
 import type {
@@ -189,13 +188,10 @@ export function dashboardOutputSections(
       // forwarded without an intervening File node.
       if (exposed && visible(exposed.port)) {
         const output = node.file_outputs?.find(
-          (entry, index) =>
-            instancePortId(entry, 'outputs', index) === exposed.port
+          (entry) => entry.port_id === exposed.port
         )
         const fixed = definition?.outputs?.[exposed.port]
-        const filename =
-          (typeof output === 'string' ? output : output?.path) ??
-          fixed?.file_path
+        const filename = output?.path ?? fixed?.file_path
         if (filename) {
           return [
             {

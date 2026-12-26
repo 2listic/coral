@@ -20,7 +20,7 @@ function elementaryGraph(registry) {
       },
       edges: {
         0: {
-          source: { node: 'a/b', port: 'self' },
+          source: { node: 'a/b', port: 'result' },
           target: { node: 'b.1', port: 'value' },
         },
       },
@@ -181,7 +181,7 @@ function registerConformance(test, name, connect, extraScenarios) {
       assert.equal(hits.length, 1)
       assert.deepEqual(hits[0].node_path, ['outer.dot', 'inner/path', 'b.1'])
       assert.equal(hits[0].input_value, 4)
-      assert.equal(hits[0].output_value, 4)
+      assert.equal(hits[0].port_values.result, 4)
     }
   )
   const invalid = {
@@ -207,14 +207,14 @@ function registerConformance(test, name, connect, extraScenarios) {
       edges[0].source.port = 'absent'
     },
     'wrong direction': ({ edges }) => {
-      edges[0].target.port = 'self'
+      edges[0].target.port = 'result'
     },
     'input capacity': ({ edges }) => {
       edges[1] = structuredClone(edges[0])
     },
     cycle: ({ edges }) => {
       edges[1] = {
-        source: { node: 'b.1', port: 'self' },
+        source: { node: 'b.1', port: 'result' },
         target: { node: 'a/b', port: 'value' },
       }
     },
@@ -285,7 +285,7 @@ function registerConformance(test, name, connect, extraScenarios) {
         (node) => node.node_path?.length === 1 && node.node_path[0] === 'b.1'
       )
       assert.equal(sink?.input_value, 4)
-      assert.equal(sink?.output_value, 4)
+      assert.equal(sink?.port_values.result, 4)
       assert.deepEqual(await result('status', query), current)
     }
   )

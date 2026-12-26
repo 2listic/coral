@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
+const { nativeGroups } = require('../../protocol/mockDecode.mjs')
 const { prepare } = require('./nodeWorkflow.cjs')
 const {
   canvasRegistry,
@@ -15,7 +16,6 @@ const {
 test('different declarations on the same pass-through ID survive editing', () => {
   const definition = {
     node_type: 'function',
-    type: 'sample',
     inputs: { io: { name: 'incoming', type: 'sample', min_connections: 1 } },
     outputs: {
       io: {
@@ -50,8 +50,8 @@ test('nested scoped endpoints preserve duplicate labels, logical IDs and interna
   }
   const registry = canvasRegistry({
     __backend: { id: 'independent' },
-    source: { type: 'source', ...sig.source },
-    sink: { type: 'sink', ...sig.sink },
+    source: sig.source,
+    sink: sig.sink,
   })
   const edge = (from, out, into, input) => ({
     source: { node: from, port: out },
@@ -101,6 +101,29 @@ test('nested scoped endpoints preserve duplicate labels, logical IDs and interna
   const native = openWorkflow(doc, registry).network
   const flat = flattenGroups(native.workflow, registry)
   assert.deepEqual(
+    nativeGroups(native.workflow, nativeRegistry(registry)),
+    flat
+  )
+  const grouped = native.workflow.nodes[0]
+  assert.equal(
+    grouped.arguments[grouped.outputs[0]].port_id,
+    JSON.stringify(['0', JSON.stringify(['0', 'right'])])
+  )
+  grouped.outputs.reverse()
+  assert.equal(
+    flattenGroups(native.workflow, registry).edges[0].source_output,
+    1
+  )
+  assert.equal(
+    saveWorkflow(native, registry).workflow.edges[0].source.port,
+    grouped.arguments[grouped.outputs[0]].port_id
+  )
+  grouped.arguments[grouped.outputs[0]].port_id = 'missing'
+  assert.throws(() => flattenGroups(native.workflow, registry), {
+    code: 'invalid_edge',
+  })
+  assert.throws(() => saveWorkflow(native, registry), { code: 'invalid_edge' })
+  assert.deepEqual(
     Object.values(flat.edges)
       .map((e) => [e.source, e.source_output, e.target])
       .sort(),
@@ -134,7 +157,10 @@ test('the manual discovery-only example returns valid replies', () => {
     assert.equal(reply.operation, operation)
     if (operation === 'describe') {
       assert.deepEqual(reply.result.__backend.operations, ['describe'])
-      assert.equal(reply.result['sample::Inspect'].type, 'sample::Inspect')
+      assert.deepEqual(reply.result['sample::Inspect'], {
+        inputs: {},
+        outputs: {},
+      })
     } else {
       assert.equal(reply.error.code, 'unsupported_operation')
     }
@@ -165,7 +191,7 @@ test('configuration IDs survive a moved leaf, both directions, groups and named 
   }
   const registry = canvasRegistry({
     __backend: { id: 'independent' },
-    settings: { type: 'settings', ...sig.settings },
+    settings: sig.settings,
   })
   const port = { type: 'int', configuration_path: path }
   const sensor = { port_id: 'sample', name: 'Sensor', type: 'double' }
@@ -230,6 +256,15 @@ test('configuration IDs survive a moved leaf, both directions, groups and named 
     )
     const native = openWorkflow(saved, registry).network
     const flat = flattenGroups(native.workflow, registry)
+    assert.deepEqual(
+      nativeGroups(native.workflow, nativeRegistry(registry)),
+      flat
+    )
+    assert.equal(
+      native.workflow.nodes[0].arguments[native.workflow.nodes[0].outputs[0]]
+        .port_id,
+      JSON.stringify(['0', renamed])
+    )
     assert.deepEqual(Object.values(flat.edges), [
       {
         source: '0_0',
@@ -266,7 +301,7 @@ test('old bindings and path handles are invalid in public workflows and native i
   }
   const registry = canvasRegistry({
     __backend: { id: 'r' },
-    settings: { type: 'settings', inputs: {}, outputs: {} },
+    settings: { inputs: {}, outputs: {} },
   })
   assert.equal(validator('network')(outer), true)
   for (const key of ['parameter_bindings', 'configuration_exposures']) {
@@ -312,7 +347,7 @@ test('empty resource bindings retain ownership without copying registry metadata
     type,
     node_type: 'elementary_constructor',
     inputs: {},
-    outputs: { self: { name: 'self', type } },
+    outputs: { result: { name: 'result', type } },
   }
   const registry = { __backend: { id: 'r' }, [type]: definition }
   for (const explicit of [true, false]) {

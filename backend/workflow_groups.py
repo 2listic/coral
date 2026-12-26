@@ -1,5 +1,6 @@
 """Resolve the boundary ports of editor groups in orchestrator workflows."""
 
+import json
 from collections import Counter
 
 from parameter_files import LITERAL_TYPES, parameter_handle, parameter_handle_path, workflow_input_ports
@@ -7,13 +8,13 @@ from protocol import Error, IDENTITY
 from public_registry import directional_argument
 from registry_scopes import node_registry
 
-GROUP_TYPES = {"coral::Network", "network::coral"}
+GROUP_TYPE = "coral::Network"
 PORT_FIELDS = {"source": "source_output", "target": "target_input"}
 
 
 def workflow_nodes(network):
     for node in network["workflow"]["nodes"].values():
-        if node["type"] in GROUP_TYPES:
+        if node["type"] == GROUP_TYPE:
             yield from workflow_nodes(node["value"])
         else:
             yield node
@@ -22,7 +23,7 @@ def workflow_nodes(network):
 def workflow_group_members(network):
     """List orchestrator groups and their direct members, from children to parents."""
     for node in network["workflow"]["nodes"].values():
-        if node["type"] in GROUP_TYPES:
+        if node["type"] == GROUP_TYPE:
             child = node["value"]
             yield from workflow_group_members(child)
             yield node["qualified_id"], [
@@ -60,10 +61,7 @@ def report_group_states(nodes, groups, *, require_all=False, started=()):
 
 
 def base_types(item):
-    bases = list(item.get("bases", []))
-    if "base" in item:
-        bases.append(item["base"])
-    return tuple(dict.fromkeys(bases))
+    return tuple(item.get("bases", ()))
 
 
 def node_ports(node, registry):
@@ -72,13 +70,7 @@ def node_ports(node, registry):
     sides = (("target", "input"), ("source", "output"))
     for side, direction in sides:
         for index, argument in enumerate(definition.get(direction + "s", [])):
-            if side == "source" and argument == -1:
-                yield side, PORT_FIELDS[side], index, {
-                    "name": "self",
-                    "type": definition.get("output_type", node["type"]),
-                    "bases": base_types(definition),
-                }
-            elif 0 <= argument < len(arguments):
+            if 0 <= argument < len(arguments):
                 port = directional_argument(definition, argument, direction + "s")
                 if side == "source" and definition.get("selection_source") and node.get("choices"):
                     port = {**port, "choices": node["choices"]}
@@ -108,7 +100,7 @@ def port_identity(field, port):
     return port
 
 
-def boundary(group, registry, *, populate=False, shared_ports=False):
+def boundary(group, registry, *, populate=False):
     """Recover the serialized boundary in the order used to create the group."""
     workflow = group["value"]["workflow"]
     occupied = {side: Counter() for side in PORT_FIELDS}
@@ -129,7 +121,7 @@ def boundary(group, registry, *, populate=False, shared_ports=False):
             used = occupied[side][key, identity]
             limit = argument.get("max_connections", 1 if side == "target" else None)
             reduced_output = side == "source" and used and limit is not None
-            if (not used or shared_ports) and (limit is None or used < limit):
+            if limit is None or used < limit:
                 if isinstance(port, str):
                     native_id = identity
                 else:
@@ -156,31 +148,29 @@ def boundary(group, registry, *, populate=False, shared_ports=False):
         direction = "pass_through" if len(endpoints) == 2 else (
             "input" if "target" in endpoints else "output"
         )
-        arguments.append((name, kind, direction, bases, choices))
+        port = descriptor.get("port_id", signature[1])
+        port_id = json.dumps([signature[0], port], separators=(",", ":"), ensure_ascii=False)
+        arguments.append((port_id, name, kind, direction, bases, choices))
         limits.append(output_limits.get(signature))
 
     if populate:
         group.update(
             inputs=inputs, outputs=outputs,
-            arguments=[{"name": name, "type": kind, "connection_type": direction,
+            arguments=[{"port_id": port_id, "name": name, "type": kind, "connection_type": direction,
                         **({"bases": list(bases)} if bases else {}),
                         **({"choices": list(choices)} if choices else {}),
                         **({"max_connections": limit} if limit is not None else {})}
-                       for (name, kind, direction, bases, choices), limit in zip(arguments, limits)],
+                       for (port_id, name, kind, direction, bases, choices), limit in zip(arguments, limits)],
         )
         return mappings
 
     saved = [
-        (arg["name"], arg["type"], arg["connection_type"], base_types(arg), tuple(arg.get("choices", [])))
+        (arg["port_id"], arg["name"], arg["type"], arg["connection_type"], base_types(arg), tuple(arg.get("choices", [])))
         for arg in group.get("arguments", [])
     ]
     if (saved, group.get("inputs", []), group.get("outputs", [])) != (
         arguments, inputs, outputs
     ):
-        if not shared_ports:
-            # Legacy positional groups excluded wired ports. Canonical
-            # groups may share endpoints with remaining capacity.
-            return boundary(group, registry, shared_ports=True)
         qid = group["qualified_id"]
         raise Error(
             "invalid_network", f"{qid}: group ports disagree with its contents",
@@ -190,7 +180,7 @@ def boundary(group, registry, *, populate=False, shared_ports=False):
 
 
 def flatten_workflow(workflow, registry, *, native=False):
-    if not any(node["type"] in GROUP_TYPES for node in workflow["nodes"].values()):
+    if not any(node["type"] == GROUP_TYPE for node in workflow["nodes"].values()):
         return workflow
 
     nodes, edges = {}, {}
@@ -199,7 +189,7 @@ def flatten_workflow(workflow, registry, *, native=False):
         groups = {}
         for key, node in scope["nodes"].items():
             qid = node["qualified_id"]
-            if node["type"] not in GROUP_TYPES:
+            if node["type"] != GROUP_TYPE:
                 nodes[qid] = node
                 continue
             child = node["value"]

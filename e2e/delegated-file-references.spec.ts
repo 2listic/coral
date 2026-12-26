@@ -8,7 +8,13 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
   const type = 'orchestrator::file'
   const text = 'std::string'
   const filePorts = { inputs: {}, outputs: { read: { name: 'Read by', type } } }
-  const stagePorts = { inputs: {}, outputs: {} }
+  const stagePorts = {
+    inputs: {},
+    outputs: {},
+    dynamic_ports: {
+      inputs: { type, label: 'Input file', binding: 'alias' },
+    },
+  }
   const literalPorts = {
     inputs: {},
     outputs: { self: { name: 'self', type: text } },
@@ -21,15 +27,11 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
       configuration_digest: '',
       registry_digest: 'sha256:' + 'a'.repeat(64),
     },
-    [file]: { ...filePorts, type: file, node_type: 'void_function' },
+    [file]: { ...filePorts, node_type: 'void_function' },
     [stage]: {
       ...stagePorts,
-      type: stage,
       display_name: 'Reference solver',
       node_type: 'network',
-      dynamic_ports: {
-        inputs: { type, label: 'Input file', binding: 'alias' },
-      },
       file_references: {
         file_type: type,
         inputs: '{input:{id}}',
@@ -40,7 +42,6 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
           __backend: { id: 'coral' },
           [text]: {
             ...literalPorts,
-            type: text,
             node_type: 'elementary_constructor',
             value: '',
           },
@@ -67,7 +68,7 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
           type: stage,
           name: 'Solver',
           registry: 'coral',
-          file_inputs: [{ id: 'settings' }],
+          file_inputs: [{ id: 'settings', port_id: 'configuration' }],
           workflow: {
             nodes: {
               '0': {
@@ -84,7 +85,7 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
       edges: {
         '0': {
           source: { node: '0', port: 'read' },
-          target: { node: '1', port: 'input-file-1' },
+          target: { node: '1', port: 'configuration' },
         },
       },
     },
@@ -97,7 +98,7 @@ test('selects a connected File inside CORAL and identifies a broken reference', 
     helper,
     `const request = JSON.parse(require('node:fs').readFileSync(0, 'utf8'))
     const connections = request.connections
-    const choices = connections?.inputs['input-file-1']?.length
+    const choices = connections?.inputs['configuration']?.length
       ? [{ token: '{input:settings}', label: 'Input · settings — case.prm' }] : []
     const result = request.operation === 'describe' ? ${JSON.stringify(registry)}
       : { choices, valid: ['{input:settings}', '{input:case.prm}'] }

@@ -234,9 +234,7 @@ describe('canvasNodeUtils', () => {
       type: NodeType.VOID_FUNCTION,
       position: { x: 0, y: 0 },
       data: structuredClone(
-        registry[
-          'GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>'
-        ]
+        registry['GridGenerator::generate_from_name_and_arguments<2>']
       ),
     }
 
@@ -246,8 +244,7 @@ describe('canvasNodeUtils', () => {
     })
   })
 
-  it('extracts source type from SELF outputs', () => {
-    // FE_Q<2, 2> has outputs: [-1] (SELF), base: 'dealii::FiniteElement<2, 2>'
+  it('extracts source type from result ports', () => {
     const sourceNode = {
       id: '1',
       type: NodeType.CONSTRUCTOR,
@@ -258,10 +255,10 @@ describe('canvasNodeUtils', () => {
       },
     }
 
-    expect(getOutputTypeAndName(sourceNode, 'self')).toEqual({
+    expect(getOutputTypeAndName(sourceNode, 'result')).toEqual({
       connectionType: 'dealii::FiniteElement<2, 2> | dealii::FE_Q<2, 2>',
       connectionTypes: ['dealii::FiniteElement<2, 2>', 'dealii::FE_Q<2, 2>'],
-      connectionName: 'my_fe',
+      connectionName: 'result',
     })
   })
 
@@ -306,7 +303,7 @@ describe('canvasNodeUtils', () => {
     ).toEqual(['Base', 'Root', 'Derived'])
   })
 
-  it('uses output_type alone for function SELF outputs, without bases', () => {
+  it('uses output port type alone for function result outputs, without bases', () => {
     const sourceNode = {
       id: '1',
       type: NodeType.FUNCTION,
@@ -327,15 +324,14 @@ describe('canvasNodeUtils', () => {
             type: 'ImmersX::FiniteElementSpaceView<2,2>' as Type,
           },
         },
-        output_type: 'ImmersX::FiniteElementSpaceView<2,2>',
+
         bases: ['ImmersX::FiniteElementSpaceBase'],
       },
     }
 
     expect(getOutputTypeAndName(sourceNode, 'self')).toEqual({
       connectionType: 'ImmersX::FiniteElementSpaceView<2,2>',
-      connectionName:
-        'Finite element space::std::function<Space(const Problem &)>',
+      connectionName: 'self',
     })
     expect(
       resolveOutputTypeCandidates(sourceNode.data as NodeDefinitions, 'self')
@@ -362,7 +358,6 @@ describe('canvasNodeUtils', () => {
       outputs: {
         self: { name: 'self', type: 'ImmersX::Field<2,2,Scalar>' as Type },
       },
-      output_type: 'ImmersX::Field<2,2,Scalar>',
     }
     const resolved = resolveConnectionAndCompatibleNodes(
       { nodeId: '1', handleId: 'self', handleType: 'source' },
@@ -379,8 +374,7 @@ describe('canvasNodeUtils', () => {
     )
   })
 
-  it('falls back to the node type when an elementary constructor has no base', () => {
-    // int has outputs: [-1] (SELF), no base — connectionName comes from the node name
+  it('uses the declared primitive output independently of the instance name', () => {
     const sourceNode = {
       id: '1',
       type: NodeType.ELEMENTARY_CONSTRUCTOR,
@@ -388,9 +382,9 @@ describe('canvasNodeUtils', () => {
       data: { ...structuredClone(registry['int']), name: 'my_integer' },
     }
 
-    expect(getOutputTypeAndName(sourceNode, 'self')).toEqual({
+    expect(getOutputTypeAndName(sourceNode, 'result')).toEqual({
       connectionType: 'int',
-      connectionName: 'my_integer',
+      connectionName: 'result',
     })
   })
 
@@ -498,7 +492,7 @@ describe('canvasNodeUtils', () => {
 
   it('finds compatible producer nodes for a target input, excluding the target type', () => {
     // Looking for nodes that output 'unsigned int'
-    // 'unsigned int' elementary constructor: SELF output type 'unsigned int' → EXCLUDED
+    // 'unsigned int' elementary constructor: result port type 'unsigned int' → EXCLUDED
     // dealii::FE_Q<2, 2>: SELF with base 'dealii::FiniteElement<2, 2>' → wrong output type
     const availableNodes = [
       registry['unsigned int'],
@@ -514,7 +508,7 @@ describe('canvasNodeUtils', () => {
     expect(options).toHaveLength(0)
   })
 
-  it('uses compact metadata for a constructor SELF output name', () => {
+  it('retains the declared port label when the constructor has a display name', () => {
     const domainParameters = {
       type: 'ImmersX::DomainParameters<2,2>',
       display_name: 'DomainParameters',
@@ -524,7 +518,6 @@ describe('canvasNodeUtils', () => {
       outputs: {
         self: { name: 'self', type: 'dealii::ParameterAcceptor' as Type },
       },
-      output_type: 'dealii::ParameterAcceptor',
     } as NodeDefinitions
 
     const options = findCompatibleSourceNodesAsOptions(
@@ -533,7 +526,7 @@ describe('canvasNodeUtils', () => {
     )
 
     expect(options).toHaveLength(1)
-    expect(options[0].argumentName).toBe('DomainParameters')
+    expect(options[0].argumentName).toBe('self')
   })
 
   it('only offers scalar literal nodes for exposed parameter inputs', () => {
@@ -613,14 +606,15 @@ describe('canvasNodeUtils', () => {
   it('matches a source typed "any" against a concrete target input', () => {
     const anyOutputNode = {
       type: 'list_get',
+      type_matching: 'coral-python',
       node_type: NodeType.FUNCTION,
 
       inputs: {},
-      outputs: { '': { type: Type.ANY, name: '' } },
+      outputs: { result: { type: Type.ANY, name: 'result' } },
     } as unknown as NodeDefinitions
 
     const options = findCompatibleTargetNodesAsOptions(
-      [registry['dealii::FE_Q<2, 2>']] as NodeDefinitions[],
+      [{ ...registry['dealii::FE_Q<2, 2>'], type_matching: 'coral-python' }],
       Type.ANY
     )
     expect(options).toHaveLength(1)
@@ -636,13 +630,15 @@ describe('canvasNodeUtils', () => {
   it('matches numeric widening (int -> float) in both compatibility directions', () => {
     const intOutputNode = {
       type: 'list_size',
+      type_matching: 'coral-python',
       node_type: NodeType.FUNCTION,
 
       inputs: {},
-      outputs: { '': { type: Type.INT, name: '' } },
+      outputs: { result: { type: Type.INT, name: 'result' } },
     } as unknown as NodeDefinitions
     const floatInputNode = {
       type: 'accepts_float',
+      type_matching: 'coral-python',
       node_type: NodeType.FUNCTION,
 
       inputs: { x: { type: Type.FLOAT, name: 'x' } },
@@ -812,7 +808,7 @@ describe('canvasNodeUtils', () => {
     }
 
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: 'source', handleId: 'self', handleType: 'source' },
+      { nodeId: 'source', handleId: 'result', handleType: 'source' },
       sourceNode,
       [stringSpecialization, intSpecialization] as NodeDefinitions[]
     )
@@ -848,7 +844,7 @@ describe('canvasNodeUtils', () => {
     const source = createCanvasNode(integer, { x: 0, y: 0 })
     const start = {
       nodeId: source.id,
-      handleId: 'self',
+      handleId: 'result',
       handleType: 'source',
     } as const
     const resolved = resolveConnectionAndCompatibleNodes(start, source, [
@@ -876,7 +872,7 @@ describe('canvasNodeUtils', () => {
     const integer = published.int
     const source = createCanvasNode({ ...integer, value: '5' }, { x: 0, y: 0 })
     const resolved = resolveConnectionAndCompatibleNodes(
-      { nodeId: source.id, handleId: 'self', handleType: 'source' },
+      { nodeId: source.id, handleId: 'result', handleType: 'source' },
       source,
       [integer]
     )
@@ -907,7 +903,6 @@ describe('compatibleNodeOptionLabel', () => {
   const scalarField = (dim: number): StandardNodeDefinition => ({
     type: `scalar_field<${dim}>`,
     display_name: 'Scalar field',
-    output_type: `Field<${dim}>`,
 
     inputs: { space: { name: 'space', type: `SpaceView<${dim}>` as Type } },
     outputs: { self: { name: 'self', type: `Field<${dim}>` as Type } },

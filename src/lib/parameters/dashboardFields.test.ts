@@ -262,7 +262,6 @@ it("offers an unconnected primitive's value port, without an exposure", () => {
   const registry = canvasRegistry({
     __backend: { id: 'orchestrator' },
     int: {
-      type: 'int',
       node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
       inputs: {
         value: { name: 'value', type: 'int', configuration_path: ['value'] },
@@ -364,15 +363,13 @@ it('uses the child registry for scalar-only literals and skips wired values', ()
   const ports = { inputs: {}, outputs: { self: { name: 'self', type } } }
   const registry = canvasRegistry({
     __backend: { id: 'test' },
-    [type]: { type, node_type: NodeType.FUNCTION, ...ports },
+    [type]: { node_type: NodeType.FUNCTION, ...ports },
     Stage: {
-      type: 'Stage',
       inputs: {},
       outputs: {},
       value: {
         registry: {
           [type]: {
-            type,
             node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
             ...ports,
           },

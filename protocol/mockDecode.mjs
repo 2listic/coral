@@ -61,14 +61,14 @@ export function mockInterface(def, item, location, signature) {
     if (members.length) {
       if (
         !family ||
-        (recorded &&
-          (recorded.type !== family.type ||
+        (signature &&
+          (!recorded ||
+            recorded.type !== family.type ||
             recorded.binding !== family.binding))
       )
         incompatible('Incompatible dynamic ' + side)
       for (const id of family.replace ?? []) replaced.add(id)
-      for (const [i, entry] of (def[field] ?? []).entries())
-        replaced.add(entry.port_id ?? side.slice(0, -1) + '-file-' + (i + 1))
+      for (const entry of def[field] ?? []) replaced.add(entry.port_id)
     }
     function add(id, endpoint) {
       if (ports.has(id) || /^parameter-(input|output)-/.test(id))
@@ -87,28 +87,26 @@ export function mockInterface(def, item, location, signature) {
       // already have an explicit value slot and read it at execution time.
       ports.set('value', {
         handle: 'value',
-        type: def.output_type ?? def.type,
+        type: def.type,
         declared: true,
       })
     }
     const roles = new Set()
-    for (const [i, member] of members.entries()) {
+    for (const member of members) {
+      if (!member?.port_id) incompatible('Missing ' + side + ' port ID')
       const binding = named.length
         ? 'name'
-        : typeof member === 'string' || 'path' in member
+        : 'path' in member
           ? 'path'
           : 'alias'
-      const name =
-        typeof member === 'string'
-          ? member
-          : (member.path ?? member.id ?? member.name)
+      const name = member.path ?? member.id ?? member.name
       if (
         binding !== family.binding ||
         (named.length ? member.type !== family.type : roles.has(name))
       )
         incompatible('Invalid ' + side + ' member ' + name)
       roles.add(name)
-      const port_id = member.port_id ?? side.slice(0, -1) + '-file-' + (i + 1)
+      const { port_id } = member
       add(port_id, { index: slots.length, type: family.type })
       slots.push(layout.arguments.length)
       layout.arguments.push({ ...family, port_id, name })
@@ -207,7 +205,6 @@ export function decodeMock(document, registry) {
           'name',
           'position',
           'choices',
-          'bases',
           'run_when',
           'parameter_resource',
         ])
@@ -321,14 +318,12 @@ export function decodeMock(document, registry) {
   return { network: { version: 1, workflow }, paths }
 }
 
-// Older native imports have numbered group ports. Enumerate the unfilled
-// child slots at each level, keeping the remaining capacity of each slot.
-// Canonical documents bypass this adapter completely.
+// Native edges use ordinals into the declared group interface. Bind those
+// entries to exact child endpoints, preserving the remaining slot capacity.
+// Named workflow documents bypass this adapter.
 export function nativeGroups(graph, definitions) {
   function transparent(node) {
-    return (
-      node.node_type === 'network' && !definitions[node.type]?.value?.registry
-    )
+    return node.type === 'coral::Network' && node.node_type === 'network'
   }
   if (!Object.values(graph.nodes).some(transparent)) return graph
   const nodes = {}
@@ -339,9 +334,24 @@ export function nativeGroups(graph, definitions) {
     for (const [key, node] of Object.entries(graph.nodes)) {
       const id = prefix + key
       if (transparent(node)) {
-        const boundary = collect(node.value.workflow, id + '_')
+        const candidates = collect(node.value.workflow, id + '_')
+        const boundary = {}
+        for (const side of directions) {
+          const available = new Map(candidates[side].map((p) => [p.port, p]))
+          boundary[side] = (node[side] ?? []).map((slot) => {
+            const declared = node.arguments?.[slot]
+            const endpoint = available.get(declared?.port_id)
+            if (!endpoint || endpoint.type !== declared.type)
+              reject('invalid_edge', 'Unknown native group endpoint: ' + id)
+            available.delete(declared.port_id)
+            return {
+              ...endpoint,
+              port: JSON.stringify([key, declared.port_id]),
+            }
+          })
+          free[side].push(...boundary[side])
+        }
         children.set(key, boundary)
-        for (const side of directions) free[side].push(...boundary[side])
         continue
       }
       nodes[id] = node
@@ -354,7 +364,8 @@ export function nativeGroups(graph, definitions) {
         qualified_id: id,
       })
       for (const side of directions) {
-        for (const { index, handle, declared } of endpoints[side].values()) {
+        for (const [name, endpoint] of endpoints[side]) {
+          const { handle, index } = endpoint
           const port = handle ? {} : portAt(layout, layout[side][index])
           const remaining =
             'max_connections' in port
@@ -362,7 +373,16 @@ export function nativeGroups(graph, definitions) {
               : side === 'inputs'
                 ? 1
                 : null
-          free[side].push({ id, index, handle, declared, remaining })
+          const path =
+            handle &&
+            node.instance_ports?.[side]?.find((entry) => entry.port_id === name)
+              ?.configuration_path
+          free[side].push({
+            ...endpoint,
+            id,
+            port: JSON.stringify([key, path || name]),
+            remaining,
+          })
         }
       }
     }

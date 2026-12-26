@@ -50,7 +50,7 @@ function graph(registry, runtime, connection) {
     },
   }
   const edges = {
-    0: { source: { node: '0', port: 'self' }, target: { node: '1', port } },
+    0: { source: { node: '0', port: 'result' }, target: { node: '1', port } },
   }
   const document = {
     version: 1,
@@ -134,7 +134,7 @@ for (const runtime of selected ? [selected] : adapters) {
           const type = runtime === 'coral-cpp' ? 'unsigned int' : 'int'
           const literal = child[type]
           assert.ok(literal, stage + ' did not publish ' + type)
-          assert.equal(literal.outputs.self?.type, type)
+          assert.equal(literal.outputs.result?.type, type)
           assert.equal(literal.inputs.value?.type, type)
           assert.deepEqual(literal.inputs.value.configuration_path, ['value'])
         }

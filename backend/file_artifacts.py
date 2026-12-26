@@ -192,7 +192,7 @@ def stage_fingerprint(stage, machine, inputs, files, argv, previous_scalar=None,
     }
     if previous_scalar is not None:
         data["scalar_source"] = {
-            key: previous_scalar[key] for key in ("input_value", "output_value", "port_values") if key in previous_scalar
+            key: previous_scalar[key] for key in ("input_value", "port_values") if key in previous_scalar
         }
     if stage.target.run_root != stage.target.directory:
         data["run_root"] = stage.target.run_root

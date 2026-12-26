@@ -120,9 +120,7 @@ export const canvasRunState = {
     nodePath: string[],
     getRun: (_runId: string) => RunStatus | undefined,
     isRunPending: (_runId: string) => boolean
-  ):
-    | Pick<NodeRunStatus, 'input_value' | 'output_value' | 'port_values'>
-    | undefined {
+  ): Pick<NodeRunStatus, 'input_value' | 'port_values'> | undefined {
     if (activity?.revision !== graphHistoryState.revision) return
     return this.node(graph, nodePath, getRun, isRunPending)
   },

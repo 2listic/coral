@@ -66,14 +66,14 @@ test('bool renders a saved boolean on the canvas and submits changes', async ({}
         __backend: { id: 'independent', version: 'test', operations: ['describe', 'validate', 'submit', 'status'],
           configuration_digest: '',
           registry_digest: 'sha256:' + '2'.repeat(64) },
-        bool: { type: 'bool', display_name: 'bool', scalar: 'boolean', node_type: 'elementary_constructor',
+        bool: { display_name: 'bool', scalar: 'boolean', node_type: 'elementary_constructor',
           value: 'false', inputs: {}, outputs: { self: { name: 'self', type: 'bool' } },
           configuration: {
             value: { value: 'false', default_value: 'false', documentation: '',
               pattern: '[Bool]', pattern_description: '[Bool]' },
           },
         },
-        'independent::Check': { type: 'independent::Check', node_type: 'void_function',
+        'independent::Check': { node_type: 'void_function',
           inputs: {}, outputs: {},
           configuration_exposable: true,
           configuration: {

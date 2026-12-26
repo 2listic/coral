@@ -28,7 +28,6 @@ type BackendHeader = JsonObject & {
 }
 
 export type Definition = JsonObject & {
-  type: string
   value?: string | { registry?: Registry }
   parameter_resource?: { target_type: string; resource_id: string }
 }

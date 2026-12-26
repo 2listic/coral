@@ -256,6 +256,16 @@ def discover(target, initialization=None, *, deadline=None):
         machine.call(launch_environment(target, command), directory)
         result = json.loads(machine.get(directory, "node_types.json"))
         check("native-registry", result, "invalid_registry")
+        for key, definition in result.items():
+            if key.startswith("__"):
+                continue
+            if definition["type"] != key:
+                raise Error("invalid_registry", f"Native ID disagrees with key {key!r}")
+            for direction in ("inputs", "outputs"):
+                expected = {i for i, argument in enumerate(definition["arguments"])
+                            if argument["connection_type"] in {direction[:-1], "pass_through"}}
+                if set(definition[direction]) != expected:
+                    raise Error("invalid_registry", f"{key}: inconsistent {direction}")
         if target.python_plugins:
             result["__backend"] = {
                 "id": "coral-python", "type_matching": "coral-python",
@@ -825,7 +835,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
         scalar_arguments = dict(stage.scalar_arguments)
         for port, (source, source_port) in stage.scalar_dependencies.items():
             state = read(run / source / "state.json")
-            value = state["port_values"][source_port] if source_port else state["output_value"]
+            value = state["port_values"][source_port]
             scalar_arguments[port] = scalar_text(value)
 
         schema_source = None
@@ -909,20 +919,21 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             options = (selection_options(stage.choices["options"]["value"], stage.qid)
                        if output_type == "selection" else None)
             pointer = stage.choices["pointer"]["value"]
-            record["output_value"] = read_json_value(contents, pointer, output_type, options, stage.qid)
+            result = read_json_value(contents, pointer, output_type, options, stage.qid)
+            record["port_values"] = {stage.scalar_output_port: result}
             code = 0
         elif stage.scalar_source:
             kind = LITERAL_KINDS[stage.node["type"]]
-            source_value = (previous_scalar["port_values"][stage.scalar_source_port]
-                            if stage.scalar_source_port else previous_scalar["output_value"])
+            source_value = previous_scalar["port_values"][stage.scalar_source_port]
             value = primitive_scalar(scalar_text(source_value), kind, stage.qid)
             upstream = deepcopy(stage.scalar_configuration or {})
             if "value" in upstream and "input_value" in previous_scalar:
                 upstream["value"]["value"] = scalar_text(previous_scalar["input_value"])
             record["input_value"] = value
-            record["output_value"] = evaluate_expression(
+            result = evaluate_expression(
                 stage.choices["output_value"]["value"], value, kind, upstream, stage.qid
             )
+            record["port_values"] = {stage.scalar_output_port: result}
             code = 0
         elif stage.transfer:
             code = run_transfer(stage, stage_run, run.name, available, record, machine)

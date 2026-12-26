@@ -18,16 +18,15 @@ test('the canvas follows checked, active and failed nodes in the submitted graph
       configuration_digest: '',
       registry_digest: 'sha256:' + '2'.repeat(64),
     },
-    [stage]: { ...plain, type: stage, node_type: 'void_function' },
+    [stage]: { ...plain, node_type: 'void_function' },
     [group]: {
       ...plain,
-      type: group,
       node_type: 'network',
 
       value: {
         registry: {
           __backend: { id: 'coral' },
-          [child]: { ...plain, type: child, node_type: 'void_function' },
+          [child]: { ...plain, node_type: 'void_function' },
         },
       },
     },

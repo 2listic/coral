@@ -19,9 +19,16 @@ const registry = canvasRegistry(
     'std::string': {
       type: 'std::string',
       node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
-      arguments: [],
+      arguments: [
+        {
+          connection_type: 'output',
+          port_id: 'text',
+          name: 'Text',
+          type: 'std::string',
+        },
+      ],
       inputs: [],
-      outputs: [-1],
+      outputs: [0],
       value: '',
       configuration: { value: leaf(''), output_value: leaf('{value}') },
       configuration_exposable: true,
@@ -59,7 +66,10 @@ it('round-trips a connected primitive value port and output expression independe
     configuration: { value: 'fallback', output_value: '{value}.pvd' },
   })
   expect(saved.workflow.edges).toMatchObject({
-    '0': { target: { node: '1', port: 'value' } },
+    '0': {
+      source: { node: '0', port: 'text' },
+      target: { node: '1', port: 'value' },
+    },
   })
   const opened = openWorkflow(saved, registry, true).network
   expect(saveWorkflow(opened, registry)).toEqual(saved)
@@ -88,15 +98,15 @@ it('keeps the edges of a native graph saved and reopened offline with the bundle
   const saved = saveWorkflow(network, offline)
   expect(saved.workflow.edges).toEqual({
     '0': {
-      source: { node: '0', port: 'self' },
+      source: { node: '0', port: 'result' },
       target: { node: '2', port: 'n_refinements' },
     },
     '1': {
-      source: { node: '1', port: 'self' },
+      source: { node: '1', port: 'result' },
       target: { node: '2', port: 'file_name' },
     },
     '2': {
-      source: { node: '3', port: 'self' },
+      source: { node: '3', port: 'result' },
       target: { node: '4', port: 'value' },
     },
   })
@@ -104,17 +114,22 @@ it('keeps the edges of a native graph saved and reopened offline with the bundle
   expect(opened.workflow.edges).toEqual({
     0: {
       source: 0,
-      source_handle: 'self',
+      source_handle: 'result',
       target: 2,
       target_handle: 'n_refinements',
     },
     1: {
       source: 1,
-      source_handle: 'self',
+      source_handle: 'result',
       target: 2,
       target_handle: 'file_name',
     },
-    2: { source: 3, source_handle: 'self', target: 4, target_handle: 'value' },
+    2: {
+      source: 3,
+      source_handle: 'result',
+      target: 4,
+      target_handle: 'value',
+    },
   })
   expect(saveWorkflow(opened, offline)).toEqual(saved)
 })

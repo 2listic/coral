@@ -16,8 +16,6 @@ import type { ParameterTree } from './parameterTypes'
 export type InheritanceMetadata = {
   /** All registered direct and indirect ancestors. */
   bases?: string[]
-  /** Compatibility with older registries. */
-  base?: string
 }
 
 export type Argument = {
@@ -65,8 +63,7 @@ export type FileReferenceTemplates = {
 }
 /** An instance file port with a fixed path or a path supplied by a File node. */
 export type InstanceFilePort =
-  | string
-  | { id: string; path?: never; port_id?: string }
+  | { id: string; path?: never; port_id: string }
   | { path: string; id?: never; port_id: string }
 export type DynamicPortFamily = {
   type: string
@@ -108,7 +105,6 @@ export enum NodeType {
 
 export enum TypeField {
   CORAL_NETWORK = 'coral::Network',
-  CORAL_BACKEND_NETWORK = 'network::coral',
   ORCHESTRATOR_GENERIC_FILE = 'orchestrator::GenericFile',
   ORCHESTRATOR_LOCAL_FILE = 'orchestrator::LocalFile',
   ORCHESTRATOR_REMOTE_FILE = 'orchestrator::RemoteFile',
@@ -172,7 +168,7 @@ export const isNumericType = (type: string): boolean => {
 /**
  * Checks whether a source output type may be wired into a target input type.
  * Python accepts `any` at either end and numeric widening. C++ accepts
- * equivalent spellings. Unscoped legacy registries retain both conventions.
+ * equivalent spellings. Unscoped registries require exact matches.
  * @param matching The matching rule of the target registry.
  * @param sourceType - The output type of the source socket.
  * @param targetType - The input type of the target socket.
@@ -183,7 +179,7 @@ export const isTypeCompatible = (
   targetType: string | null | undefined,
   matching?: TypeMatching
 ): boolean => {
-  if (matching === 'exact')
+  if (!matching || matching === 'exact')
     return typeof sourceType === 'string' && sourceType === targetType
   if (matching === 'coral-cpp')
     return (
@@ -194,21 +190,6 @@ export const isTypeCompatible = (
   if (matching === 'coral-python' && (!sourceType || !targetType)) return false
   if (sourceType === Type.ANY || targetType === Type.ANY) return true
   if (sourceType === targetType) return true
-  if (
-    !matching &&
-    sourceType &&
-    targetType &&
-    canonicalTypeKey(sourceType) === canonicalTypeKey(targetType)
-  )
-    return true
-  if (
-    !matching &&
-    [Type.STRING, Type.STR].includes(sourceType as Type) &&
-    [Type.STRING, Type.STR].includes(targetType as Type)
-  ) {
-    return true
-  }
-
   const sourceRank = NUMERIC_WIDENING_RANK[sourceType as Type]
   const targetRank = NUMERIC_WIDENING_RANK[targetType as Type]
   if (sourceRank === undefined || targetRank === undefined) return false
@@ -240,8 +221,6 @@ export type StandardNodeDefinition = {
   inputs: Ports
   outputs: Ports
   node_type: NodeType
-  /** Native function result metadata. */
-  output_type?: string
   /** Optional logical operation shared by concrete specializations. */
   operation?: string
   /** Stable explicit grouping key for frontend overload families. */
@@ -319,16 +298,12 @@ export type BackendIdentity = {
 }
 
 /**
- * Returns all ancestors, including the legacy single-base field.
- * @param metadata - Node or argument inheritance metadata.
- * @returns Unique ancestor types in registry order.
+ * Returns the ancestors declared by this producer.
+ * @param metadata - Output inheritance metadata.
+ * @returns Registered base types.
  */
-export const getBaseTypes = (metadata: InheritanceMetadata): string[] => [
-  ...new Set([
-    ...(metadata.bases ?? []).filter(Boolean),
-    ...(metadata.base ? [metadata.base] : []),
-  ]),
-]
+export const getBaseTypes = (metadata: InheritanceMetadata): string[] =>
+  metadata.bases ?? []
 
 export type RegisteredNodes = {
   [key: string]: StandardNodeDefinition
@@ -394,14 +369,13 @@ export type LeanStandardNode = {
   choices?: string[]
   stable_id?: string
   type: string
-  derived?: string[]
   value?: string
   name?: string
   position?: { x: number; y: number }
   parameter_bindings?: ParameterFileMetadata
   configuration?: ParameterTree
   configuration_exposures?: ParameterFileMetadata
-} & InheritanceMetadata
+}
 
 /**
  * Full definition of a subgraph node — an encapsulated computational graph

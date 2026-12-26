@@ -98,9 +98,9 @@ const sampling = {
         count: endpoint('2', 'value'),
       },
       outputs: {
-        'Raw mean': endpoint('0', 'self'),
-        'Filtered mean': endpoint('1', 'self'),
-        count: endpoint('2', 'self'),
+        'Raw mean': endpoint('0', 'result'),
+        'Filtered mean': endpoint('1', 'result'),
+        count: endpoint('2', 'result'),
       },
       workflow: {
         nodes: {
@@ -116,7 +116,7 @@ const sampling = {
   edges: {
     '0': edge('0', 'samples', '2', 'samples'),
     '1': edge('0', 'samples', '3', 'samples'),
-    '2': edge('1', 'self', '3', 'threshold'),
+    '2': edge('1', 'result', '3', 'threshold'),
     '3': edge('2', 'mean', '4', 'Raw mean'),
     '4': edge('3', 'mean', '4', 'Filtered mean'),
     '5': edge('3', 'count', '4', 'count'),
@@ -156,7 +156,7 @@ const samplingDashboard: DashboardDocument = {
               id: 'statistic-' + index,
               kind: 'value',
               label,
-              source: { node_path: ['4', String(index)], port: 'self' },
+              source: { node_path: ['4', String(index)], port: 'result' },
             })
           ),
         },

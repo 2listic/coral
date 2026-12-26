@@ -3105,26 +3105,14 @@ Must be one of:
 
 <blockquote>
 
-| One of(Option)                                                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------- |
-| [identifier](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0) |
-| [item 1](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1)     |
-| [item 2](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2)     |
+| One of(Option)                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------- |
+| [item 0](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0) |
+| [item 1](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1) |
 
 <blockquote>
 
-###### <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0"></a>1.1.28.1.6.1.1.2.1.1. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > identifier`
-
-|                        |                                                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                                                  |
-| **Required**           | No                                                                                                                        |
-| **Same definition as** | [oneOf_i0_request_network_anyOf_i0_extensions_propertyNames](#oneOf_i0_request_network_anyOf_i0_extensions_propertyNames) |
-
-</blockquote>
-<blockquote>
-
-###### <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1"></a>1.1.28.1.6.1.1.2.1.2. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1`
+###### <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0"></a>1.1.28.1.6.1.1.2.1.1. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 0`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -3134,7 +3122,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_id"></a>1.1.28.1.6.1.1.2.1.2.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0_id"></a>1.1.28.1.6.1.1.2.1.1.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 0 > id</strong>  
 
 </summary>
 <blockquote>
@@ -3153,7 +3141,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_port_id"></a>1.1.28.1.6.1.1.2.1.2.2. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i0_port_id"></a>1.1.28.1.6.1.1.2.1.1.2. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 0 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -3161,7 +3149,7 @@ Must be one of:
 |                        |                                                                                                                           |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Type**               | `string`                                                                                                                  |
-| **Required**           | No                                                                                                                        |
+| **Required**           | Yes                                                                                                                       |
 | **Same definition as** | [oneOf_i0_request_network_anyOf_i0_extensions_propertyNames](#oneOf_i0_request_network_anyOf_i0_extensions_propertyNames) |
 
 </blockquote>
@@ -3170,7 +3158,7 @@ Must be one of:
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2"></a>1.1.28.1.6.1.1.2.1.3. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 2`
+###### <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1"></a>1.1.28.1.6.1.1.2.1.2. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -3180,7 +3168,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2_path"></a>1.1.28.1.6.1.1.2.1.3.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 2 > path</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_path"></a>1.1.28.1.6.1.1.2.1.2.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > path</strong>  
 
 </summary>
 <blockquote>
@@ -3196,7 +3184,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i2_port_id"></a>1.1.28.1.6.1.1.2.1.3.2. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 2 > port_id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_file_inputs_items_oneOf_i1_port_id"></a>1.1.28.1.6.1.1.2.1.2.2. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > registries > additionalProperties > additionalProperties > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -4064,26 +4052,14 @@ Specific value: `"registered"`
 
 <blockquote>
 
-| One of(Option)                                                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------ |
-| [identifier](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0) |
-| [item 1](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1)     |
-| [item 2](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2)     |
+| One of(Option)                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------- |
+| [item 0](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0) |
+| [item 1](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1) |
 
 <blockquote>
 
-###### <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0"></a>1.1.28.1.7.1.1.1.8.1.1. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > identifier`
-
-|                        |                                                                                                                           |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                                                  |
-| **Required**           | No                                                                                                                        |
-| **Same definition as** | [oneOf_i0_request_network_anyOf_i0_extensions_propertyNames](#oneOf_i0_request_network_anyOf_i0_extensions_propertyNames) |
-
-</blockquote>
-<blockquote>
-
-###### <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1"></a>1.1.28.1.7.1.1.1.8.1.2. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1`
+###### <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0"></a>1.1.28.1.7.1.1.1.8.1.1. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 0`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -4093,7 +4069,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_id"></a>1.1.28.1.7.1.1.1.8.1.2.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0_id"></a>1.1.28.1.7.1.1.1.8.1.1.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 0 > id</strong>  
 
 </summary>
 <blockquote>
@@ -4112,7 +4088,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_port_id"></a>1.1.28.1.7.1.1.1.8.1.2.2. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i0_port_id"></a>1.1.28.1.7.1.1.1.8.1.1.2. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 0 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -4120,7 +4096,7 @@ Specific value: `"registered"`
 |                        |                                                                                                                           |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | **Type**               | `string`                                                                                                                  |
-| **Required**           | No                                                                                                                        |
+| **Required**           | Yes                                                                                                                       |
 | **Same definition as** | [oneOf_i0_request_network_anyOf_i0_extensions_propertyNames](#oneOf_i0_request_network_anyOf_i0_extensions_propertyNames) |
 
 </blockquote>
@@ -4129,7 +4105,7 @@ Specific value: `"registered"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2"></a>1.1.28.1.7.1.1.1.8.1.3. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 2`
+###### <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1"></a>1.1.28.1.7.1.1.1.8.1.2. Property `root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -4139,7 +4115,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2_path"></a>1.1.28.1.7.1.1.1.8.1.3.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 2 > path</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_path"></a>1.1.28.1.7.1.1.1.8.1.2.1. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > path</strong>  
 
 </summary>
 <blockquote>
@@ -4155,7 +4131,7 @@ Specific value: `"registered"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i2_port_id"></a>1.1.28.1.7.1.1.1.8.1.3.2. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 2 > port_id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_file_inputs_items_oneOf_i1_port_id"></a>1.1.28.1.7.1.1.1.8.1.2.2. [Required] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > file_inputs > file_inputs items > oneOf > item 1 > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -4376,44 +4352,6 @@ Specific value: `true`
 </blockquote>
 </details>
 
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_bases"></a>1.1.28.1.7.1.1.1.14. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > bases</strong>  
-
-</summary>
-<blockquote>
-
-|              |                   |
-| ------------ | ----------------- |
-| **Type**     | `array of string` |
-| **Required** | No                |
-
-|                      | Array restrictions |
-| -------------------- | ------------------ |
-| **Min items**        | N/A                |
-| **Max items**        | N/A                |
-| **Items unicity**    | False              |
-| **Additional items** | False              |
-| **Tuple validation** | See below          |
-
-| Each item of this array must be                                                                            | Description |
-| ---------------------------------------------------------------------------------------------------------- | ----------- |
-| [bases items](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i0_bases_items) | -           |
-
-###### <a id="autogenerated_heading_52"></a>1.1.28.1.7.1.1.1.14.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 0 > bases > bases items
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
 </blockquote>
 <blockquote>
 
@@ -4443,7 +4381,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_53"></a>1.1.28.1.7.1.1.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_52"></a>1.1.28.1.7.1.1.2.1.1. The following properties are required
 * workflow
 
 </blockquote>
@@ -4457,7 +4395,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_54"></a>1.1.28.1.7.1.1.2.2.1. The following properties are required
+###### <a id="autogenerated_heading_53"></a>1.1.28.1.7.1.1.2.2.1. The following properties are required
 * link
 
 </blockquote>
@@ -4653,7 +4591,7 @@ Specific value: `"group"`
 
 **Description:** Stable port ID in the endpoint direction.
 
-###### <a id="autogenerated_heading_55"></a>1.1.28.1.7.1.1.2.8.1.2.1. Must **not** be
+###### <a id="autogenerated_heading_54"></a>1.1.28.1.7.1.1.2.8.1.2.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -4732,45 +4670,7 @@ Specific value: `"group"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i1_bases"></a>1.1.28.1.7.1.1.2.11. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > bases</strong>  
-
-</summary>
-<blockquote>
-
-|              |                   |
-| ------------ | ----------------- |
-| **Type**     | `array of string` |
-| **Required** | No                |
-
-|                      | Array restrictions |
-| -------------------- | ------------------ |
-| **Min items**        | N/A                |
-| **Max items**        | N/A                |
-| **Items unicity**    | False              |
-| **Additional items** | False              |
-| **Tuple validation** | See below          |
-
-| Each item of this array must be                                                                            | Description |
-| ---------------------------------------------------------------------------------------------------------- | ----------- |
-| [bases items](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i1_bases_items) | -           |
-
-###### <a id="autogenerated_heading_56"></a>1.1.28.1.7.1.1.2.11.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > bases > bases items
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i1_metadata"></a>1.1.28.1.7.1.1.2.12. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > metadata</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i1_metadata"></a>1.1.28.1.7.1.1.2.11. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > metadata</strong>  
 
 </summary>
 <blockquote>
@@ -4782,25 +4682,6 @@ Specific value: `"group"`
 | **Additional properties** | Any type allowed |
 
 **Description:** Native child document metadata interpreted by its adapter.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i1_type"></a>1.1.28.1.7.1.1.2.13. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 1 > type</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
 
 </blockquote>
 </details>
@@ -4967,7 +4848,7 @@ Specific value: `"delegated"`
 | ----------------------------------------------------------------------------------------------------------------- | ----------- |
 | [identifier](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i2_run_when_path_items) | -           |
 
-###### <a id="autogenerated_heading_57"></a>1.1.28.1.7.1.1.3.6.1.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > run_when > path > identifier
+###### <a id="autogenerated_heading_55"></a>1.1.28.1.7.1.1.3.6.1.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > run_when > path > identifier
 
 |                        |                                                                                                                           |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -5174,45 +5055,7 @@ Specific value: `"delegated"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i2_bases"></a>1.1.28.1.7.1.1.3.14. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases</strong>  
-
-</summary>
-<blockquote>
-
-|              |                   |
-| ------------ | ----------------- |
-| **Type**     | `array of string` |
-| **Required** | No                |
-
-|                      | Array restrictions |
-| -------------------- | ------------------ |
-| **Min items**        | N/A                |
-| **Max items**        | N/A                |
-| **Items unicity**    | False              |
-| **Additional items** | False              |
-| **Tuple validation** | See below          |
-
-| Each item of this array must be                                                                            | Description |
-| ---------------------------------------------------------------------------------------------------------- | ----------- |
-| [bases items](#oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i2_bases_items) | -           |
-
-###### <a id="autogenerated_heading_58"></a>1.1.28.1.7.1.1.3.14.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > bases > bases items
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i2_metadata"></a>1.1.28.1.7.1.1.3.15. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > metadata</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i0_workflow_nodes_additionalProperties_oneOf_i2_metadata"></a>1.1.28.1.7.1.1.3.14. [Optional] Property root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > workflow > nodes > additionalProperties > oneOf > item 2 > metadata</strong>  
 
 </summary>
 <blockquote>
@@ -5423,7 +5266,7 @@ Specific value: `"delegated"`
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [plugins items](#oneOf_i0_request_network_anyOf_i0_extensions_linked_workflow_profiles_items_document_backend_plugins_items) | -           |
 
-###### <a id="autogenerated_heading_59"></a>1.1.28.2.1.4.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
+###### <a id="autogenerated_heading_56"></a>1.1.28.2.1.4.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -5550,7 +5393,7 @@ Specific value: `"delegated"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_60"></a>1.1.28.2.2.1.1.1.1. If (type = null)
+###### <a id="autogenerated_heading_57"></a>1.1.28.2.2.1.1.1.1. If (type = "coral::Network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -5586,7 +5429,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_61"></a>1.1.28.2.2.1.1.2.1. If (node_type = "network")
+###### <a id="autogenerated_heading_58"></a>1.1.28.2.2.1.1.2.1. If (node_type = "network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -5613,7 +5456,7 @@ Specific value: `"network"`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_62"></a>1.1.28.2.2.1.1.2.2. Else (i.e.  node_type != "network")
+###### <a id="autogenerated_heading_59"></a>1.1.28.2.2.1.1.2.2. Else (i.e.  node_type != "network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -5967,7 +5810,7 @@ Specific value: `true`
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [exposures items](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_parameter_bindings_exposures_items) | -           |
 
-###### <a id="autogenerated_heading_63"></a>1.1.28.2.2.1.1.16.1.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > parameter_bindings > exposures > exposures items
+###### <a id="autogenerated_heading_60"></a>1.1.28.2.2.1.1.16.1.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > parameter_bindings > exposures > exposures items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -5975,7 +5818,7 @@ Specific value: `true`
 | **Required**              | No          |
 | **Additional properties** | Not allowed |
 
-###### <a id="autogenerated_heading_64"></a>1.1.28.2.2.1.1.16.1.1.1. If (type = "selection")
+###### <a id="autogenerated_heading_61"></a>1.1.28.2.2.1.1.16.1.1.1. If (type = "selection")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -5983,10 +5826,10 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_65"></a>1.1.28.2.2.1.1.16.1.1.1.1. The following properties are required
+###### <a id="autogenerated_heading_62"></a>1.1.28.2.2.1.1.16.1.1.1.1. The following properties are required
 * choices
 
-###### <a id="autogenerated_heading_66"></a>1.1.28.2.2.1.1.16.1.1.2. Else (i.e.  type != "selection")
+###### <a id="autogenerated_heading_63"></a>1.1.28.2.2.1.1.16.1.1.2. Else (i.e.  type != "selection")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -5994,7 +5837,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_67"></a>1.1.28.2.2.1.1.16.1.1.2.1. Must **not** be
+###### <a id="autogenerated_heading_64"></a>1.1.28.2.2.1.1.16.1.1.2.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -6002,7 +5845,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_68"></a>1.1.28.2.2.1.1.16.1.1.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_65"></a>1.1.28.2.2.1.1.16.1.1.2.1.1. The following properties are required
 * choices
 
 <details>
@@ -6031,7 +5874,7 @@ Specific value: `true`
 | ---------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [path items](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_parameter_bindings_exposures_items_path_items) | -           |
 
-###### <a id="autogenerated_heading_69"></a>1.1.28.2.2.1.1.16.1.1.3.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > parameter_bindings > exposures > exposures items > path > path items
+###### <a id="autogenerated_heading_66"></a>1.1.28.2.2.1.1.16.1.1.3.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > parameter_bindings > exposures > exposures items > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -6155,7 +5998,7 @@ Specific value: `true`
 | -------------------------------------------------------------------------------------------------- | ----------- |
 | [argument](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items) | -           |
 
-###### <a id="autogenerated_heading_70"></a>1.1.28.2.2.1.1.18.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > argument
+###### <a id="autogenerated_heading_67"></a>1.1.28.2.2.1.1.18.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > argument
 
 |                           |                                    |
 | ------------------------- | ---------------------------------- |
@@ -6191,6 +6034,10 @@ Specific value: `true`
 | ------------ | -------- |
 | **Type**     | `string` |
 | **Required** | Yes      |
+
+| Restrictions   |   |
+| -------------- | - |
+| **Min length** | 1 |
 
 </blockquote>
 </details>
@@ -6350,7 +6197,7 @@ Specific value: `true`
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [configuration_path items](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items_configuration_path_items) | -           |
 
-###### <a id="autogenerated_heading_71"></a>1.1.28.2.2.1.1.18.1.10.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > configuration_path > configuration_path items
+###### <a id="autogenerated_heading_68"></a>1.1.28.2.2.1.1.18.1.10.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > configuration_path > configuration_path items
 
 |              |          |
 | ------------ | -------- |
@@ -6362,26 +6209,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items_base"></a>1.1.28.2.2.1.1.18.1.11. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > base</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items_bases"></a>1.1.28.2.2.1.1.18.1.12. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > bases</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items_bases"></a>1.1.28.2.2.1.1.18.1.11. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > bases</strong>  
 
 </summary>
 <blockquote>
@@ -6397,7 +6225,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items_port_id"></a>1.1.28.2.2.1.1.18.1.13. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > port_id</strong>  
+<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_arguments_items_port_id"></a>1.1.28.2.2.1.1.18.1.12. [Required] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > arguments > arguments items > port_id</strong>  
 
 </summary>
 <blockquote>
@@ -6405,9 +6233,9 @@ Specific value: `true`
 |              |          |
 | ------------ | -------- |
 | **Type**     | `string` |
-| **Required** | No       |
+| **Required** | Yes      |
 
-**Description:** Stable identifier within a direction; the argument name is used when omitted.
+**Description:** Stable identifier within a direction, independent of the label.
 
 | Restrictions   |   |
 | -------------- | - |
@@ -6446,7 +6274,7 @@ Specific value: `true`
 | --------------------------------------------------------------------------------------------------- | ----------- |
 | [inputs items](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_inputs_items) | -           |
 
-###### <a id="autogenerated_heading_72"></a>1.1.28.2.2.1.1.19.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > inputs > inputs items
+###### <a id="autogenerated_heading_69"></a>1.1.28.2.2.1.1.19.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > inputs > inputs items
 
 |              |           |
 | ------------ | --------- |
@@ -6473,7 +6301,7 @@ Specific value: `true`
 | **Required**   | No                                |
 | **Defined in** | common.schema.json#/$defs/outputs |
 
-**Description:** Indices into `arguments`, one per output port; -1 is the node itself (SELF).
+**Description:** Indices into `arguments`, one per output port.
 
 |                      | Array restrictions |
 | -------------------- | ------------------ |
@@ -6487,228 +6315,16 @@ Specific value: `true`
 | ----------------------------------------------------------------------------------------------------- | ----------- |
 | [outputs items](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_outputs_items) | -           |
 
-###### <a id="autogenerated_heading_73"></a>1.1.28.2.2.1.1.20.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > outputs > outputs items
+###### <a id="autogenerated_heading_70"></a>1.1.28.2.2.1.1.20.1. root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > outputs > outputs items
 
 |              |           |
 | ------------ | --------- |
 | **Type**     | `integer` |
 | **Required** | No        |
 
-| Restrictions |         |
-| ------------ | ------- |
-| **Minimum**  | &ge; -1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_base"></a>1.1.28.2.2.1.1.21. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > base</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_bases"></a>1.1.28.2.2.1.1.22. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > bases</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Type**               | `array of string`                                                                                                               |
-| **Required**           | No                                                                                                                              |
-| **Same definition as** | [replace](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_dynamic_ports_inputs_replace) |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_derived"></a>1.1.28.2.2.1.1.23. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > derived</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| **Type**               | `array of string`                                                                                                               |
-| **Required**           | No                                                                                                                              |
-| **Same definition as** | [replace](#oneOf_i0_request_network_anyOf_i0_registries_additionalProperties_additionalProperties_dynamic_ports_inputs_replace) |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name"></a>1.1.28.2.2.1.1.24. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > display_name</strong>  
-
-</summary>
-<blockquote>
-
-|                |                      |
-| -------------- | -------------------- |
-| **Type**       | `string`             |
-| **Required**   | No                   |
-| **Defined in** | #/$defs/registryCopy |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_variant_name"></a>1.1.28.2.2.1.1.25. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > variant_name</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_overload_group"></a>1.1.28.2.2.1.1.26. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > overload_group</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_operation"></a>1.1.28.2.2.1.1.27. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > operation</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_class_name"></a>1.1.28.2.2.1.1.28. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > class_name</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_method_name"></a>1.1.28.2.2.1.1.29. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > method_name</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_output_type"></a>1.1.28.2.2.1.1.30. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > output_type</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_description"></a>1.1.28.2.2.1.1.31. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > description</strong>  
-
-</summary>
-<blockquote>
-
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| **Type**               | `string`                                                                                            |
-| **Required**           | No                                                                                                  |
-| **Same definition as** | [display_name](#oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_display_name) |
-
-**Description:** Registry metadata repeated on a node instance. CORAL accepts it only when it equals the registry entry's value.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i0_request_network_anyOf_i1_workflow_nodes_additionalProperties_is_valid"></a>1.1.28.2.2.1.1.32. [Optional] Property root > oneOf > item 0 > request > network > anyOf > item 1 > workflow > nodes > additionalProperties > is_valid</strong>  
-
-</summary>
-<blockquote>
-
-|              |           |
-| ------------ | --------- |
-| **Type**     | `boolean` |
-| **Required** | No        |
-
-**Description:** Validity flag written by older editor releases; backends ignore it.
+| Restrictions |        |
+| ------------ | ------ |
+| **Minimum**  | &ge; 0 |
 
 </blockquote>
 </details>
@@ -6782,7 +6398,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_74"></a>1.1.28.2.2.2.1.1.1.1. The following properties are required
+###### <a id="autogenerated_heading_71"></a>1.1.28.2.2.2.1.1.1.1. The following properties are required
 * source_output
 
 </blockquote>
@@ -6796,7 +6412,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_75"></a>1.1.28.2.2.2.1.1.2.1. The following properties are required
+###### <a id="autogenerated_heading_72"></a>1.1.28.2.2.2.1.1.2.1. The following properties are required
 * source_handle
 
 </blockquote>
@@ -6831,7 +6447,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_76"></a>1.1.28.2.2.2.1.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_73"></a>1.1.28.2.2.2.1.2.1.1. The following properties are required
 * target_input
 
 </blockquote>
@@ -6845,7 +6461,7 @@ Specific value: `true`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_77"></a>1.1.28.2.2.2.1.2.2.1. The following properties are required
+###### <a id="autogenerated_heading_74"></a>1.1.28.2.2.2.1.2.2.1. The following properties are required
 * target_handle
 
 </blockquote>
@@ -7119,7 +6735,7 @@ Specific value: `1`
 | ---------------------------------------------------------------------- | ----------- |
 | [args items](#oneOf_i0_request_network_anyOf_i1_plugin_MPI_args_items) | -           |
 
-###### <a id="autogenerated_heading_78"></a>1.1.28.2.6.1.3.1. root > oneOf > item 0 > request > network > anyOf > item 1 > plugin > MPI > args > args items
+###### <a id="autogenerated_heading_75"></a>1.1.28.2.6.1.3.1. root > oneOf > item 0 > request > network > anyOf > item 1 > plugin > MPI > args > args items
 
 |              |          |
 | ------------ | -------- |
@@ -7570,7 +7186,7 @@ Specific value: `""`
 | --------------------------------------------------------------------------------------------- | ----------- |
 | [additionalProperties items](#oneOf_i0_request_connections_inputs_additionalProperties_items) | -           |
 
-###### <a id="autogenerated_heading_79"></a>1.1.46.1.1.1. root > oneOf > item 0 > request > connections > inputs > additionalProperties > additionalProperties items
+###### <a id="autogenerated_heading_76"></a>1.1.46.1.1.1. root > oneOf > item 0 > request > connections > inputs > additionalProperties > additionalProperties items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -7783,7 +7399,7 @@ Specific value: `""`
 | ---------------------------------------------------- | ----------- |
 | [node_path items](#oneOf_i0_request_node_path_items) | -           |
 
-##### <a id="autogenerated_heading_80"></a>1.1.50.1. root > oneOf > item 0 > request > node_path > node_path items
+##### <a id="autogenerated_heading_77"></a>1.1.50.1. root > oneOf > item 0 > request > node_path > node_path items
 
 |              |          |
 | ------------ | -------- |
@@ -7862,7 +7478,7 @@ Specific value: `""`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-#### <a id="autogenerated_heading_81"></a>3.1.1. Must **not** be
+#### <a id="autogenerated_heading_78"></a>3.1.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -7870,10 +7486,10 @@ Specific value: `""`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-##### <a id="autogenerated_heading_82"></a>3.1.1.1. The following properties are required
+##### <a id="autogenerated_heading_79"></a>3.1.1.1. The following properties are required
 * result
 
-#### <a id="autogenerated_heading_83"></a>3.1.2. The following properties are required
+#### <a id="autogenerated_heading_80"></a>3.1.2. The following properties are required
 * error
 
 </blockquote>
@@ -7953,7 +7569,7 @@ Specific value: `"describe"`
 | **Additional properties** | [Each additional property must conform to the schema](#oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties) |
 | **Defined in**            | registry.schema.json                                                                                           |
 
-**Description:** Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.
+**Description:** Node definitions keyed by stable, case-sensitive type ID within the owning scope. Keys starting with `__` carry registry metadata.
 
 <details>
 <summary>
@@ -7989,7 +7605,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_84"></a>3.2.1.2.1.1.1. If (operations = null)
+###### <a id="autogenerated_heading_81"></a>3.2.1.2.1.1.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8068,7 +7684,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_85"></a>3.2.1.2.1.2.1. If (operations = null)
+###### <a id="autogenerated_heading_82"></a>3.2.1.2.1.2.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8076,7 +7692,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_86"></a>3.2.1.2.1.2.1.1. If (operations = null)
+###### <a id="autogenerated_heading_83"></a>3.2.1.2.1.2.1.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8084,7 +7700,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_87"></a>3.2.1.2.1.2.1.1.1. The following properties are required
+###### <a id="autogenerated_heading_84"></a>3.2.1.2.1.2.1.1.1. The following properties are required
 * configuration
 
 <details>
@@ -8105,7 +7721,7 @@ Specific value: `"describe"`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_88"></a>3.2.1.2.1.2.1.2. Else (i.e.  operations != null)
+###### <a id="autogenerated_heading_85"></a>3.2.1.2.1.2.1.2. Else (i.e.  operations != null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8113,7 +7729,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_89"></a>3.2.1.2.1.2.1.2.1. Must **not** be
+###### <a id="autogenerated_heading_86"></a>3.2.1.2.1.2.1.2.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8139,7 +7755,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_90"></a>3.2.1.2.1.2.1.2.1.1.1. The following properties are required
+###### <a id="autogenerated_heading_87"></a>3.2.1.2.1.2.1.2.1.1.1. The following properties are required
 * configuration
 
 </blockquote>
@@ -8153,7 +7769,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_91"></a>3.2.1.2.1.2.1.2.1.2.1. The following properties are required
+###### <a id="autogenerated_heading_88"></a>3.2.1.2.1.2.1.2.1.2.1. The following properties are required
 * configuration_file
 
 </blockquote>
@@ -8167,7 +7783,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_92"></a>3.2.1.2.1.2.1.2.1.3.1. The following properties are required
+###### <a id="autogenerated_heading_89"></a>3.2.1.2.1.2.1.2.1.3.1. The following properties are required
 * configuration_section_renames
 
 </blockquote>
@@ -8191,7 +7807,7 @@ Specific value: `""`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_93"></a>3.2.1.2.1.2.1.3. The following properties are required
+###### <a id="autogenerated_heading_90"></a>3.2.1.2.1.2.1.3. The following properties are required
 * configuration_digest
 
 </blockquote>
@@ -8205,7 +7821,7 @@ Specific value: `""`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_94"></a>3.2.1.2.1.3.1. If (operations = null)
+###### <a id="autogenerated_heading_91"></a>3.2.1.2.1.3.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8213,7 +7829,7 @@ Specific value: `""`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_95"></a>3.2.1.2.1.3.1.1. The following properties are required
+###### <a id="autogenerated_heading_92"></a>3.2.1.2.1.3.1.1. The following properties are required
 * configuration_digest
 * registry_digest
 
@@ -8352,7 +7968,7 @@ Specific value: `""`
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [plugins items](#oneOf_i0_request_network_anyOf_i0_extensions_linked_workflow_profiles_items_document_backend_plugins_items) | -           |
 
-###### <a id="autogenerated_heading_96"></a>3.2.1.2.1.7.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
+###### <a id="autogenerated_heading_93"></a>3.2.1.2.1.7.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -8598,7 +8214,7 @@ Specific value: `true`
 | --------------------------------------------------------------------------------- | ----------- |
 | [operations items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_operations_items) | -           |
 
-###### <a id="autogenerated_heading_97"></a>3.2.1.2.1.16.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > operations > operations items
+###### <a id="autogenerated_heading_94"></a>3.2.1.2.1.16.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > operations > operations items
 
 |              |          |
 | ------------ | -------- |
@@ -8609,7 +8225,7 @@ Specific value: `true`
 | -------------- | - |
 | **Min length** | 1 |
 
-###### <a id="autogenerated_heading_98"></a>3.2.1.2.1.16.2. At least one of the items must be
+###### <a id="autogenerated_heading_95"></a>3.2.1.2.1.16.2. At least one of the items must be
 
 |              |         |
 | ------------ | ------- |
@@ -8645,7 +8261,7 @@ Specific value: `"describe"`
 | ----------------------------------------------------------------------------------------- | ----------- |
 | [workflowLocation](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_workflow_locations_items) | -           |
 
-###### <a id="autogenerated_heading_99"></a>3.2.1.2.1.17.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > workflow_locations > workflowLocation
+###### <a id="autogenerated_heading_96"></a>3.2.1.2.1.17.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > workflow_locations > workflowLocation
 
 |                           |                          |
 | ------------------------- | ------------------------ |
@@ -8732,7 +8348,7 @@ Specific value: `"describe"`
 | ----------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [configuration_section_renames items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items) | -           |
 
-###### <a id="autogenerated_heading_100"></a>3.2.1.2.1.18.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items
+###### <a id="autogenerated_heading_97"></a>3.2.1.2.1.18.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -8764,7 +8380,7 @@ Specific value: `"describe"`
 | --------------------------------------------------------------------------------------------------------- | ----------- |
 | [path items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_path_items) | -           |
 
-###### <a id="autogenerated_heading_101"></a>3.2.1.2.1.18.1.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > path > path items
+###### <a id="autogenerated_heading_98"></a>3.2.1.2.1.18.1.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -8802,7 +8418,7 @@ Specific value: `"describe"`
 | --------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [fixed_keys items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_fixed_keys_items) | -           |
 
-###### <a id="autogenerated_heading_102"></a>3.2.1.2.1.18.1.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > fixed_keys > fixed_keys items
+###### <a id="autogenerated_heading_99"></a>3.2.1.2.1.18.1.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > fixed_keys > fixed_keys items
 
 |              |          |
 | ------------ | -------- |
@@ -8840,7 +8456,7 @@ Specific value: `"describe"`
 | --------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [references items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_references_items) | -           |
 
-###### <a id="autogenerated_heading_103"></a>3.2.1.2.1.18.1.3.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items
+###### <a id="autogenerated_heading_100"></a>3.2.1.2.1.18.1.3.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items
 
 |              |                   |
 | ------------ | ----------------- |
@@ -8859,7 +8475,7 @@ Specific value: `"describe"`
 | --------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [references items items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_references_items_items) | -           |
 
-###### <a id="autogenerated_heading_104"></a>3.2.1.2.1.18.1.3.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items > references items items
+###### <a id="autogenerated_heading_101"></a>3.2.1.2.1.18.1.3.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items > references items items
 
 |              |          |
 | ------------ | -------- |
@@ -8919,24 +8535,7 @@ Specific value: `"describe"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result___backend_name"></a>3.2.1.2.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend_name</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-**Description:** Backend name CORAL writes when its registry header is switched on.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties"></a>3.2.1.2.3. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > definition</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties"></a>3.2.1.2.2. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > definition</strong>  
 
 </summary>
 <blockquote>
@@ -8962,7 +8561,7 @@ Specific value: `"describe"`
 
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0"></a>3.2.1.2.3.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0"></a>3.2.1.2.2.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8970,7 +8569,7 @@ Specific value: `"describe"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_105"></a>3.2.1.2.3.1.1. If (selection_source = null)
+###### <a id="autogenerated_heading_102"></a>3.2.1.2.2.1.1. If (selection_source = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -8980,7 +8579,7 @@ Specific value: `"describe"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_value"></a>3.2.1.2.3.1.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_value"></a>3.2.1.2.2.1.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > value</strong>  
 
 </summary>
 <blockquote>
@@ -8995,7 +8594,7 @@ Specific value: `"describe"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_inputs"></a>3.2.1.2.3.1.1.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_inputs"></a>3.2.1.2.2.1.1.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > inputs</strong>  
 
 </summary>
 <blockquote>
@@ -9011,7 +8610,7 @@ Specific value: `"describe"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs"></a>3.2.1.2.3.1.1.3. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs"></a>3.2.1.2.2.1.1.3. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs</strong>  
 
 </summary>
 <blockquote>
@@ -9024,7 +8623,7 @@ Specific value: `"describe"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties"></a>3.2.1.2.3.1.1.3.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties"></a>3.2.1.2.2.1.1.3.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -9037,7 +8636,7 @@ Specific value: `"describe"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties_type"></a>3.2.1.2.3.1.1.3.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties > type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties_type"></a>3.2.1.2.2.1.1.3.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties > type</strong>  
 
 </summary>
 <blockquote>
@@ -9061,7 +8660,7 @@ Specific value: `"selection"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i1"></a>3.2.1.2.3.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 1`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i1"></a>3.2.1.2.2.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9069,7 +8668,7 @@ Specific value: `"selection"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_106"></a>3.2.1.2.3.2.1. If (configuration_exposable = true)
+###### <a id="autogenerated_heading_103"></a>3.2.1.2.2.2.1. If (configuration_exposable = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9077,13 +8676,13 @@ Specific value: `"selection"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_107"></a>3.2.1.2.3.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_104"></a>3.2.1.2.2.2.1.1. The following properties are required
 * configuration
 
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2"></a>3.2.1.2.3.3. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2"></a>3.2.1.2.2.3. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9091,7 +8690,7 @@ Specific value: `"selection"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_108"></a>3.2.1.2.3.3.1. If (workflow_inputs = true)
+###### <a id="autogenerated_heading_105"></a>3.2.1.2.2.3.1. If (workflow_inputs = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9101,7 +8700,7 @@ Specific value: `"selection"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_node_type"></a>3.2.1.2.3.3.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > node_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_node_type"></a>3.2.1.2.2.3.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > node_type</strong>  
 
 </summary>
 <blockquote>
@@ -9118,7 +8717,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_value"></a>3.2.1.2.3.3.1.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_value"></a>3.2.1.2.2.3.1.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > value</strong>  
 
 </summary>
 <blockquote>
@@ -9129,7 +8728,7 @@ Specific value: `"network"`
 | **Required**              | Yes              |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_109"></a>3.2.1.2.3.3.1.2.1. The following properties are required
+###### <a id="autogenerated_heading_106"></a>3.2.1.2.2.3.1.2.1. The following properties are required
 * registry
 
 </blockquote>
@@ -9138,7 +8737,7 @@ Specific value: `"network"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3"></a>3.2.1.2.3.4. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3"></a>3.2.1.2.2.4. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9146,7 +8745,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_110"></a>3.2.1.2.3.4.1. If (node_type = "network")
+###### <a id="autogenerated_heading_107"></a>3.2.1.2.2.4.1. If (node_type = "network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9156,7 +8755,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value"></a>3.2.1.2.3.4.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value"></a>3.2.1.2.2.4.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value</strong>  
 
 </summary>
 <blockquote>
@@ -9176,7 +8775,7 @@ Specific value: `"network"`
 
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i0"></a>3.2.1.2.3.4.1.1.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 0`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i0"></a>3.2.1.2.2.4.1.1.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 0`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9187,7 +8786,7 @@ Specific value: `"network"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1"></a>3.2.1.2.3.4.1.1.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1"></a>3.2.1.2.2.4.1.1.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -9197,7 +8796,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1_registry"></a>3.2.1.2.3.4.1.1.2.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1 > registry</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1_registry"></a>3.2.1.2.2.4.1.1.2.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1 > registry</strong>  
 
 </summary>
 <blockquote>
@@ -9211,7 +8810,7 @@ Specific value: `"network"`
 | **Additional properties** | [Each additional property must conform to the schema](#oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties) |
 | **Same definition as**    | [result](#oneOf_i2_oneOf_i1_oneOf_i0_result)                                                                   |
 
-**Description:** Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.
+**Description:** Node definitions keyed by stable, case-sensitive type ID within the owning scope. Keys starting with `__` carry registry metadata.
 
 </blockquote>
 </details>
@@ -9223,7 +8822,7 @@ Specific value: `"network"`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_111"></a>3.2.1.2.3.4.2. Else (i.e.  node_type != "network")
+###### <a id="autogenerated_heading_108"></a>3.2.1.2.2.4.2. Else (i.e.  node_type != "network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9233,7 +8832,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_else_value"></a>3.2.1.2.3.4.2.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > else > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_else_value"></a>3.2.1.2.2.4.2.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > else > value</strong>  
 
 </summary>
 <blockquote>
@@ -9249,7 +8848,7 @@ Specific value: `"network"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i4"></a>3.2.1.2.3.5. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 4`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i4"></a>3.2.1.2.2.5. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 4`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9257,7 +8856,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_112"></a>3.2.1.2.3.5.1. If (configuration_preview = null)
+###### <a id="autogenerated_heading_109"></a>3.2.1.2.2.5.1. If (configuration_preview = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9265,13 +8864,13 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_113"></a>3.2.1.2.3.5.1.1. The following properties are required
+###### <a id="autogenerated_heading_110"></a>3.2.1.2.2.5.1.1. The following properties are required
 * configuration
 
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i5"></a>3.2.1.2.3.6. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 5`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i5"></a>3.2.1.2.2.6. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 5`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9279,7 +8878,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_114"></a>3.2.1.2.3.6.1. If (path_source = null)
+###### <a id="autogenerated_heading_111"></a>3.2.1.2.2.6.1. If (path_source = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9287,13 +8886,13 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_115"></a>3.2.1.2.3.6.1.1. The following properties are required
+###### <a id="autogenerated_heading_112"></a>3.2.1.2.2.6.1.1. The following properties are required
 * configuration
 
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i6"></a>3.2.1.2.3.7. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 6`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i6"></a>3.2.1.2.2.7. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 6`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9301,7 +8900,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_116"></a>3.2.1.2.3.7.1. If (supports_run_when = true)
+###### <a id="autogenerated_heading_113"></a>3.2.1.2.2.7.1. If (supports_run_when = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9309,12 +8908,12 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_117"></a>3.2.1.2.3.7.1.1. The following properties are required
+###### <a id="autogenerated_heading_114"></a>3.2.1.2.2.7.1.1. The following properties are required
 * configuration
 
 </blockquote>
 
-</blockquote>###### <a id="autogenerated_heading_118"></a>3.2.1.2.3.8. Must **not** be
+</blockquote>###### <a id="autogenerated_heading_115"></a>3.2.1.2.2.8. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -9322,33 +8921,12 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_119"></a>3.2.1.2.3.8.1. The following properties are required
+###### <a id="autogenerated_heading_116"></a>3.2.1.2.2.8.1. The following properties are required
 * arguments
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_type"></a>3.2.1.2.3.9. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > type</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | Yes      |
-
-**Description:** Stable case-sensitive type ID within the owning scope.
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_extensions"></a>3.2.1.2.3.10. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > extensions</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_extensions"></a>3.2.1.2.2.9. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > extensions</strong>  
 
 </summary>
 <blockquote>
@@ -9366,7 +8944,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_node_type"></a>3.2.1.2.3.11. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > node_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_node_type"></a>3.2.1.2.2.10. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > node_type</strong>  
 
 </summary>
 <blockquote>
@@ -9384,7 +8962,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs"></a>3.2.1.2.3.12. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs"></a>3.2.1.2.2.11. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs</strong>  
 
 </summary>
 <blockquote>
@@ -9400,7 +8978,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs_additionalProperties"></a>3.2.1.2.3.12.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs > publicPort</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs_additionalProperties"></a>3.2.1.2.2.11.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs > publicPort</strong>  
 
 </summary>
 <blockquote>
@@ -9420,7 +8998,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_outputs"></a>3.2.1.2.3.13. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_outputs"></a>3.2.1.2.2.12. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > outputs</strong>  
 
 </summary>
 <blockquote>
@@ -9439,7 +9017,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_selection_source"></a>3.2.1.2.3.14. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > selection_source</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_selection_source"></a>3.2.1.2.2.13. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > selection_source</strong>  
 
 </summary>
 <blockquote>
@@ -9458,7 +9036,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_name"></a>3.2.1.2.3.15. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_name"></a>3.2.1.2.2.14. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > name</strong>  
 
 </summary>
 <blockquote>
@@ -9473,7 +9051,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_value"></a>3.2.1.2.3.16. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_value"></a>3.2.1.2.2.15. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > value</strong>  
 
 </summary>
 <blockquote>
@@ -9491,7 +9069,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_display_name"></a>3.2.1.2.3.17. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > display_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_display_name"></a>3.2.1.2.2.16. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > display_name</strong>  
 
 </summary>
 <blockquote>
@@ -9506,7 +9084,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_section"></a>3.2.1.2.3.18. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_section</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_section"></a>3.2.1.2.2.17. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_section</strong>  
 
 </summary>
 <blockquote>
@@ -9527,7 +9105,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_subsection"></a>3.2.1.2.3.19. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_subsection</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_subsection"></a>3.2.1.2.2.18. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_subsection</strong>  
 
 </summary>
 <blockquote>
@@ -9548,7 +9126,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_variant_name"></a>3.2.1.2.3.20. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > variant_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_variant_name"></a>3.2.1.2.2.19. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > variant_name</strong>  
 
 </summary>
 <blockquote>
@@ -9563,7 +9141,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_overload_group"></a>3.2.1.2.3.21. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > overload_group</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_overload_group"></a>3.2.1.2.2.20. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > overload_group</strong>  
 
 </summary>
 <blockquote>
@@ -9578,7 +9156,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_operation"></a>3.2.1.2.3.22. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > operation</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_operation"></a>3.2.1.2.2.21. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > operation</strong>  
 
 </summary>
 <blockquote>
@@ -9593,7 +9171,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_class_name"></a>3.2.1.2.3.23. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > class_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_class_name"></a>3.2.1.2.2.22. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > class_name</strong>  
 
 </summary>
 <blockquote>
@@ -9608,7 +9186,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_method_name"></a>3.2.1.2.3.24. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > method_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_method_name"></a>3.2.1.2.2.23. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > method_name</strong>  
 
 </summary>
 <blockquote>
@@ -9623,7 +9201,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_scalar"></a>3.2.1.2.3.25. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > scalar</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_scalar"></a>3.2.1.2.2.24. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > scalar</strong>  
 
 </summary>
 <blockquote>
@@ -9646,7 +9224,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_output_type"></a>3.2.1.2.3.26. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > output_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_description"></a>3.2.1.2.2.25. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > description</strong>  
 
 </summary>
 <blockquote>
@@ -9661,43 +9239,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_description"></a>3.2.1.2.3.27. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > description</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_base"></a>3.2.1.2.3.28. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > base</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-**Description:** Single base type written by older CORAL releases.
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_bases"></a>3.2.1.2.3.29. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > bases</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_bases"></a>3.2.1.2.2.26. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > bases</strong>  
 
 </summary>
 <blockquote>
@@ -9713,7 +9255,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_derived"></a>3.2.1.2.3.30. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > derived</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_derived"></a>3.2.1.2.2.27. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > derived</strong>  
 
 </summary>
 <blockquote>
@@ -9729,7 +9271,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration"></a>3.2.1.2.3.31. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration"></a>3.2.1.2.2.28. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration</strong>  
 
 </summary>
 <blockquote>
@@ -9750,7 +9292,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_schema"></a>3.2.1.2.3.32. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_schema</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_schema"></a>3.2.1.2.2.29. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_schema</strong>  
 
 </summary>
 <blockquote>
@@ -9768,7 +9310,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource"></a>3.2.1.2.3.33. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource"></a>3.2.1.2.2.30. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource</strong>  
 
 </summary>
 <blockquote>
@@ -9784,7 +9326,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_target_type"></a>3.2.1.2.3.33.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > target_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_target_type"></a>3.2.1.2.2.30.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > target_type</strong>  
 
 </summary>
 <blockquote>
@@ -9806,7 +9348,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_resource_id"></a>3.2.1.2.3.33.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > resource_id</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_resource_id"></a>3.2.1.2.2.30.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > resource_id</strong>  
 
 </summary>
 <blockquote>
@@ -9831,7 +9373,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_dynamic_ports"></a>3.2.1.2.3.34. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > dynamic_ports</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_dynamic_ports"></a>3.2.1.2.2.31. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > dynamic_ports</strong>  
 
 </summary>
 <blockquote>
@@ -9850,7 +9392,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_supports_run_when"></a>3.2.1.2.3.35. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > supports_run_when</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_supports_run_when"></a>3.2.1.2.2.32. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > supports_run_when</strong>  
 
 </summary>
 <blockquote>
@@ -9867,7 +9409,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_exposable"></a>3.2.1.2.3.36. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_exposable</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_exposable"></a>3.2.1.2.2.33. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_exposable</strong>  
 
 </summary>
 <blockquote>
@@ -9884,7 +9426,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_outputs"></a>3.2.1.2.3.37. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_outputs"></a>3.2.1.2.2.34. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_outputs</strong>  
 
 </summary>
 <blockquote>
@@ -9902,7 +9444,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_inputs"></a>3.2.1.2.3.38. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_inputs"></a>3.2.1.2.2.35. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_inputs</strong>  
 
 </summary>
 <blockquote>
@@ -9920,7 +9462,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references"></a>3.2.1.2.3.39. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references"></a>3.2.1.2.2.36. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references</strong>  
 
 </summary>
 <blockquote>
@@ -9936,7 +9478,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_file_type"></a>3.2.1.2.3.39.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > file_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_file_type"></a>3.2.1.2.2.36.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > file_type</strong>  
 
 </summary>
 <blockquote>
@@ -9957,7 +9499,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_input_directory"></a>3.2.1.2.3.39.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > input_directory</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_input_directory"></a>3.2.1.2.2.36.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > input_directory</strong>  
 
 </summary>
 <blockquote>
@@ -9977,7 +9519,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_inputs"></a>3.2.1.2.3.39.3. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_inputs"></a>3.2.1.2.2.36.3. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > inputs</strong>  
 
 </summary>
 <blockquote>
@@ -9993,7 +9535,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_outputs"></a>3.2.1.2.3.39.4. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_outputs"></a>3.2.1.2.2.36.4. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > outputs</strong>  
 
 </summary>
 <blockquote>
@@ -10012,7 +9554,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_workflow_inputs"></a>3.2.1.2.3.40. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > workflow_inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_workflow_inputs"></a>3.2.1.2.2.37. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > workflow_inputs</strong>  
 
 </summary>
 <blockquote>
@@ -10029,7 +9571,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_hidden"></a>3.2.1.2.3.41. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > hidden</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_hidden"></a>3.2.1.2.2.38. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > hidden</strong>  
 
 </summary>
 <blockquote>
@@ -10046,7 +9588,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_preview"></a>3.2.1.2.3.42. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_preview</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_preview"></a>3.2.1.2.2.39. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_preview</strong>  
 
 </summary>
 <blockquote>
@@ -10065,7 +9607,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source"></a>3.2.1.2.3.43. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source"></a>3.2.1.2.2.40. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source</strong>  
 
 </summary>
 <blockquote>
@@ -10081,7 +9623,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_path"></a>3.2.1.2.3.43.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_path"></a>3.2.1.2.2.40.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path</strong>  
 
 </summary>
 <blockquote>
@@ -10105,7 +9647,7 @@ Specific value: `true`
 | -------------------------------------------------------------------------------------------- | ----------- |
 | [path items](#oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_path_items) | -           |
 
-###### <a id="autogenerated_heading_120"></a>3.2.1.2.3.43.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path > path items
+###### <a id="autogenerated_heading_117"></a>3.2.1.2.2.40.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -10117,7 +9659,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_configuration"></a>3.2.1.2.3.43.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > configuration</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_configuration"></a>3.2.1.2.2.40.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > configuration</strong>  
 
 </summary>
 <blockquote>
@@ -10231,7 +9773,7 @@ Specific value: `"discover_nodes"`
 | -------------------------------------------------------- | ----------- |
 | [scope](#oneOf_i2_oneOf_i1_oneOf_i1_result_scopes_items) | -           |
 
-###### <a id="autogenerated_heading_121"></a>3.2.2.2.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 1 > result > scopes > scope
+###### <a id="autogenerated_heading_118"></a>3.2.2.2.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 1 > result > scopes > scope
 
 |                        |                                                   |
 | ---------------------- | ------------------------------------------------- |
@@ -10281,7 +9823,7 @@ Specific value: `"discover_nodes"`
 | ----------------------------------------------------------------------- | ----------- |
 | [candidates items](#oneOf_i2_oneOf_i1_oneOf_i1_result_candidates_items) | -           |
 
-###### <a id="autogenerated_heading_122"></a>3.2.2.2.4.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 1 > result > candidates > candidates items
+###### <a id="autogenerated_heading_119"></a>3.2.2.2.4.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 1 > result > candidates > candidates items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -10493,7 +10035,7 @@ Specific value: `"configure"`
 | **Additional properties** | Not allowed                     |
 | **Defined in**            | #/$defs/configurationValidation |
 
-###### <a id="autogenerated_heading_123"></a>3.2.4.2.1.1. If (valid = true)
+###### <a id="autogenerated_heading_120"></a>3.2.4.2.1.1. If (valid = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10517,7 +10059,7 @@ Specific value: `"configure"`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_124"></a>3.2.4.2.1.2. Else (i.e.  valid != true)
+###### <a id="autogenerated_heading_121"></a>3.2.4.2.1.2. Else (i.e.  valid != true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10580,7 +10122,7 @@ Specific value: `"configure"`
 | ---------------------------------------------------------------------------- | ----------- |
 | [problems items](#oneOf_i2_oneOf_i1_oneOf_i3_result_oneOf_i0_problems_items) | -           |
 
-###### <a id="autogenerated_heading_125"></a>3.2.4.2.1.4.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 3 > result > oneOf > item 0 > problems > problems items
+###### <a id="autogenerated_heading_122"></a>3.2.4.2.1.4.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 3 > result > oneOf > item 0 > problems > problems items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -10614,7 +10156,7 @@ Specific value: `"configure"`
 | ----------------------------------------------------------------------------------- | ----------- |
 | [path items](#oneOf_i2_oneOf_i1_oneOf_i3_result_oneOf_i0_problems_items_path_items) | -           |
 
-###### <a id="autogenerated_heading_126"></a>3.2.4.2.1.4.1.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 3 > result > oneOf > item 0 > problems > problems items > path > path items
+###### <a id="autogenerated_heading_123"></a>3.2.4.2.1.4.1.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 3 > result > oneOf > item 0 > problems > problems items > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -10660,7 +10202,7 @@ Specific value: `"configure"`
 | **Additional properties** | [Each additional property must conform to the schema](#oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties) |
 | **Defined in**            | registry.schema.json                                                                                           |
 
-**Description:** Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.
+**Description:** Node definitions keyed by stable, case-sensitive type ID within the owning scope. Keys starting with `__` carry registry metadata.
 
 <details>
 <summary>
@@ -10696,7 +10238,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_127"></a>3.2.4.2.2.1.1.1. If (operations = null)
+###### <a id="autogenerated_heading_124"></a>3.2.4.2.2.1.1.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10775,7 +10317,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_128"></a>3.2.4.2.2.1.2.1. If (operations = null)
+###### <a id="autogenerated_heading_125"></a>3.2.4.2.2.1.2.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10783,7 +10325,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_129"></a>3.2.4.2.2.1.2.1.1. If (operations = null)
+###### <a id="autogenerated_heading_126"></a>3.2.4.2.2.1.2.1.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10791,7 +10333,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_130"></a>3.2.4.2.2.1.2.1.1.1. The following properties are required
+###### <a id="autogenerated_heading_127"></a>3.2.4.2.2.1.2.1.1.1. The following properties are required
 * configuration
 
 <details>
@@ -10812,7 +10354,7 @@ Specific value: `"configure"`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_131"></a>3.2.4.2.2.1.2.1.2. Else (i.e.  operations != null)
+###### <a id="autogenerated_heading_128"></a>3.2.4.2.2.1.2.1.2. Else (i.e.  operations != null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10820,7 +10362,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_132"></a>3.2.4.2.2.1.2.1.2.1. Must **not** be
+###### <a id="autogenerated_heading_129"></a>3.2.4.2.2.1.2.1.2.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10846,7 +10388,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_133"></a>3.2.4.2.2.1.2.1.2.1.1.1. The following properties are required
+###### <a id="autogenerated_heading_130"></a>3.2.4.2.2.1.2.1.2.1.1.1. The following properties are required
 * configuration
 
 </blockquote>
@@ -10860,7 +10402,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_134"></a>3.2.4.2.2.1.2.1.2.1.2.1. The following properties are required
+###### <a id="autogenerated_heading_131"></a>3.2.4.2.2.1.2.1.2.1.2.1. The following properties are required
 * configuration_file
 
 </blockquote>
@@ -10874,7 +10416,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_135"></a>3.2.4.2.2.1.2.1.2.1.3.1. The following properties are required
+###### <a id="autogenerated_heading_132"></a>3.2.4.2.2.1.2.1.2.1.3.1. The following properties are required
 * configuration_section_renames
 
 </blockquote>
@@ -10898,7 +10440,7 @@ Specific value: `""`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_136"></a>3.2.4.2.2.1.2.1.3. The following properties are required
+###### <a id="autogenerated_heading_133"></a>3.2.4.2.2.1.2.1.3. The following properties are required
 * configuration_digest
 
 </blockquote>
@@ -10912,7 +10454,7 @@ Specific value: `""`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_137"></a>3.2.4.2.2.1.3.1. If (operations = null)
+###### <a id="autogenerated_heading_134"></a>3.2.4.2.2.1.3.1. If (operations = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -10920,7 +10462,7 @@ Specific value: `""`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_138"></a>3.2.4.2.2.1.3.1.1. The following properties are required
+###### <a id="autogenerated_heading_135"></a>3.2.4.2.2.1.3.1.1. The following properties are required
 * configuration_digest
 * registry_digest
 
@@ -11059,7 +10601,7 @@ Specific value: `""`
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [plugins items](#oneOf_i0_request_network_anyOf_i0_extensions_linked_workflow_profiles_items_document_backend_plugins_items) | -           |
 
-###### <a id="autogenerated_heading_139"></a>3.2.4.2.2.1.7.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
+###### <a id="autogenerated_heading_136"></a>3.2.4.2.2.1.7.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -11305,7 +10847,7 @@ Specific value: `true`
 | --------------------------------------------------------------------------------- | ----------- |
 | [operations items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_operations_items) | -           |
 
-###### <a id="autogenerated_heading_140"></a>3.2.4.2.2.1.16.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > operations > operations items
+###### <a id="autogenerated_heading_137"></a>3.2.4.2.2.1.16.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > operations > operations items
 
 |              |          |
 | ------------ | -------- |
@@ -11316,7 +10858,7 @@ Specific value: `true`
 | -------------- | - |
 | **Min length** | 1 |
 
-###### <a id="autogenerated_heading_141"></a>3.2.4.2.2.1.16.2. At least one of the items must be
+###### <a id="autogenerated_heading_138"></a>3.2.4.2.2.1.16.2. At least one of the items must be
 
 |              |         |
 | ------------ | ------- |
@@ -11352,7 +10894,7 @@ Specific value: `"configure"`
 | ----------------------------------------------------------------------------------------- | ----------- |
 | [workflowLocation](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_workflow_locations_items) | -           |
 
-###### <a id="autogenerated_heading_142"></a>3.2.4.2.2.1.17.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > workflow_locations > workflowLocation
+###### <a id="autogenerated_heading_139"></a>3.2.4.2.2.1.17.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > workflow_locations > workflowLocation
 
 |                           |                          |
 | ------------------------- | ------------------------ |
@@ -11439,7 +10981,7 @@ Specific value: `"configure"`
 | ----------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [configuration_section_renames items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items) | -           |
 
-###### <a id="autogenerated_heading_143"></a>3.2.4.2.2.1.18.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items
+###### <a id="autogenerated_heading_140"></a>3.2.4.2.2.1.18.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -11471,7 +11013,7 @@ Specific value: `"configure"`
 | --------------------------------------------------------------------------------------------------------- | ----------- |
 | [path items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_path_items) | -           |
 
-###### <a id="autogenerated_heading_144"></a>3.2.4.2.2.1.18.1.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > path > path items
+###### <a id="autogenerated_heading_141"></a>3.2.4.2.2.1.18.1.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -11509,7 +11051,7 @@ Specific value: `"configure"`
 | --------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [fixed_keys items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_fixed_keys_items) | -           |
 
-###### <a id="autogenerated_heading_145"></a>3.2.4.2.2.1.18.1.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > fixed_keys > fixed_keys items
+###### <a id="autogenerated_heading_142"></a>3.2.4.2.2.1.18.1.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > fixed_keys > fixed_keys items
 
 |              |          |
 | ------------ | -------- |
@@ -11547,7 +11089,7 @@ Specific value: `"configure"`
 | --------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [references items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_references_items) | -           |
 
-###### <a id="autogenerated_heading_146"></a>3.2.4.2.2.1.18.1.3.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items
+###### <a id="autogenerated_heading_143"></a>3.2.4.2.2.1.18.1.3.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items
 
 |              |                   |
 | ------------ | ----------------- |
@@ -11566,7 +11108,7 @@ Specific value: `"configure"`
 | --------------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [references items items](#oneOf_i2_oneOf_i1_oneOf_i0_result___backend_configuration_section_renames_items_references_items_items) | -           |
 
-###### <a id="autogenerated_heading_147"></a>3.2.4.2.2.1.18.1.3.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items > references items items
+###### <a id="autogenerated_heading_144"></a>3.2.4.2.2.1.18.1.3.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend > configuration_section_renames > configuration_section_renames items > references > references items > references items items
 
 |              |          |
 | ------------ | -------- |
@@ -11626,24 +11168,7 @@ Specific value: `"configure"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result___backend_name"></a>3.2.4.2.2.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > __backend_name</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-**Description:** Backend name CORAL writes when its registry header is switched on.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties"></a>3.2.4.2.2.3. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > definition</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties"></a>3.2.4.2.2.2. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > definition</strong>  
 
 </summary>
 <blockquote>
@@ -11669,7 +11194,7 @@ Specific value: `"configure"`
 
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0"></a>3.2.4.2.2.3.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0"></a>3.2.4.2.2.2.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11677,7 +11202,7 @@ Specific value: `"configure"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_148"></a>3.2.4.2.2.3.1.1. If (selection_source = null)
+###### <a id="autogenerated_heading_145"></a>3.2.4.2.2.2.1.1. If (selection_source = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11687,7 +11212,7 @@ Specific value: `"configure"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_value"></a>3.2.4.2.2.3.1.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_value"></a>3.2.4.2.2.2.1.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > value</strong>  
 
 </summary>
 <blockquote>
@@ -11702,7 +11227,7 @@ Specific value: `"configure"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_inputs"></a>3.2.4.2.2.3.1.1.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_inputs"></a>3.2.4.2.2.2.1.1.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > inputs</strong>  
 
 </summary>
 <blockquote>
@@ -11718,7 +11243,7 @@ Specific value: `"configure"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs"></a>3.2.4.2.2.3.1.1.3. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs"></a>3.2.4.2.2.2.1.1.3. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs</strong>  
 
 </summary>
 <blockquote>
@@ -11731,7 +11256,7 @@ Specific value: `"configure"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties"></a>3.2.4.2.2.3.1.1.3.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties"></a>3.2.4.2.2.2.1.1.3.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -11744,7 +11269,7 @@ Specific value: `"configure"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties_type"></a>3.2.4.2.2.3.1.1.3.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties > type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i0_then_outputs_additionalProperties_type"></a>3.2.4.2.2.2.1.1.3.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 0 > then > outputs > additionalProperties > type</strong>  
 
 </summary>
 <blockquote>
@@ -11768,7 +11293,7 @@ Specific value: `"selection"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i1"></a>3.2.4.2.2.3.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 1`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i1"></a>3.2.4.2.2.2.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 1`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11776,7 +11301,7 @@ Specific value: `"selection"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_149"></a>3.2.4.2.2.3.2.1. If (configuration_exposable = true)
+###### <a id="autogenerated_heading_146"></a>3.2.4.2.2.2.2.1. If (configuration_exposable = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11784,13 +11309,13 @@ Specific value: `"selection"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_150"></a>3.2.4.2.2.3.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_147"></a>3.2.4.2.2.2.2.1.1. The following properties are required
 * configuration
 
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2"></a>3.2.4.2.2.3.3. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2"></a>3.2.4.2.2.2.3. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11798,7 +11323,7 @@ Specific value: `"selection"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_151"></a>3.2.4.2.2.3.3.1. If (workflow_inputs = true)
+###### <a id="autogenerated_heading_148"></a>3.2.4.2.2.2.3.1. If (workflow_inputs = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11808,7 +11333,7 @@ Specific value: `"selection"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_node_type"></a>3.2.4.2.2.3.3.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > node_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_node_type"></a>3.2.4.2.2.2.3.1.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > node_type</strong>  
 
 </summary>
 <blockquote>
@@ -11825,7 +11350,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_value"></a>3.2.4.2.2.3.3.1.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i2_then_value"></a>3.2.4.2.2.2.3.1.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 2 > then > value</strong>  
 
 </summary>
 <blockquote>
@@ -11836,7 +11361,7 @@ Specific value: `"network"`
 | **Required**              | Yes              |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_152"></a>3.2.4.2.2.3.3.1.2.1. The following properties are required
+###### <a id="autogenerated_heading_149"></a>3.2.4.2.2.2.3.1.2.1. The following properties are required
 * registry
 
 </blockquote>
@@ -11845,7 +11370,7 @@ Specific value: `"network"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3"></a>3.2.4.2.2.3.4. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3"></a>3.2.4.2.2.2.4. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11853,7 +11378,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_153"></a>3.2.4.2.2.3.4.1. If (node_type = "network")
+###### <a id="autogenerated_heading_150"></a>3.2.4.2.2.2.4.1. If (node_type = "network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11863,7 +11388,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value"></a>3.2.4.2.2.3.4.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value"></a>3.2.4.2.2.2.4.1.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value</strong>  
 
 </summary>
 <blockquote>
@@ -11883,7 +11408,7 @@ Specific value: `"network"`
 
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i0"></a>3.2.4.2.2.3.4.1.1.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 0`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i0"></a>3.2.4.2.2.2.4.1.1.1. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 0`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11894,7 +11419,7 @@ Specific value: `"network"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1"></a>3.2.4.2.2.3.4.1.1.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1"></a>3.2.4.2.2.2.4.1.1.2. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1`
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -11904,7 +11429,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1_registry"></a>3.2.4.2.2.3.4.1.1.2.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1 > registry</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_then_value_anyOf_i1_registry"></a>3.2.4.2.2.2.4.1.1.2.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > then > value > anyOf > item 1 > registry</strong>  
 
 </summary>
 <blockquote>
@@ -11918,7 +11443,7 @@ Specific value: `"network"`
 | **Additional properties** | [Each additional property must conform to the schema](#oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties) |
 | **Same definition as**    | [result](#oneOf_i2_oneOf_i1_oneOf_i0_result)                                                                   |
 
-**Description:** Node definitions a backend offers, keyed by `type`. Keys starting with `__` carry registry metadata.
+**Description:** Node definitions keyed by stable, case-sensitive type ID within the owning scope. Keys starting with `__` carry registry metadata.
 
 </blockquote>
 </details>
@@ -11930,7 +11455,7 @@ Specific value: `"network"`
 </blockquote>
 </details>
 
-###### <a id="autogenerated_heading_154"></a>3.2.4.2.2.3.4.2. Else (i.e.  node_type != "network")
+###### <a id="autogenerated_heading_151"></a>3.2.4.2.2.2.4.2. Else (i.e.  node_type != "network")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11940,7 +11465,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_else_value"></a>3.2.4.2.2.3.4.2.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > else > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i3_else_value"></a>3.2.4.2.2.2.4.2.1. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 3 > else > value</strong>  
 
 </summary>
 <blockquote>
@@ -11956,7 +11481,7 @@ Specific value: `"network"`
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i4"></a>3.2.4.2.2.3.5. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 4`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i4"></a>3.2.4.2.2.2.5. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 4`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11964,7 +11489,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_155"></a>3.2.4.2.2.3.5.1. If (configuration_preview = null)
+###### <a id="autogenerated_heading_152"></a>3.2.4.2.2.2.5.1. If (configuration_preview = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11972,13 +11497,13 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_156"></a>3.2.4.2.2.3.5.1.1. The following properties are required
+###### <a id="autogenerated_heading_153"></a>3.2.4.2.2.2.5.1.1. The following properties are required
 * configuration
 
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i5"></a>3.2.4.2.2.3.6. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 5`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i5"></a>3.2.4.2.2.2.6. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 5`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11986,7 +11511,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_157"></a>3.2.4.2.2.3.6.1. If (path_source = null)
+###### <a id="autogenerated_heading_154"></a>3.2.4.2.2.2.6.1. If (path_source = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -11994,13 +11519,13 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_158"></a>3.2.4.2.2.3.6.1.1. The following properties are required
+###### <a id="autogenerated_heading_155"></a>3.2.4.2.2.2.6.1.1. The following properties are required
 * configuration
 
 </blockquote>
 <blockquote>
 
-###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i6"></a>3.2.4.2.2.3.7. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 6`
+###### <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_allOf_i6"></a>3.2.4.2.2.2.7. Property `root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > allOf > item 6`
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -12008,7 +11533,7 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_159"></a>3.2.4.2.2.3.7.1. If (supports_run_when = true)
+###### <a id="autogenerated_heading_156"></a>3.2.4.2.2.2.7.1. If (supports_run_when = true)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -12016,12 +11541,12 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_160"></a>3.2.4.2.2.3.7.1.1. The following properties are required
+###### <a id="autogenerated_heading_157"></a>3.2.4.2.2.2.7.1.1. The following properties are required
 * configuration
 
 </blockquote>
 
-</blockquote>###### <a id="autogenerated_heading_161"></a>3.2.4.2.2.3.8. Must **not** be
+</blockquote>###### <a id="autogenerated_heading_158"></a>3.2.4.2.2.2.8. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -12029,33 +11554,12 @@ Specific value: `"network"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_162"></a>3.2.4.2.2.3.8.1. The following properties are required
+###### <a id="autogenerated_heading_159"></a>3.2.4.2.2.2.8.1. The following properties are required
 * arguments
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_type"></a>3.2.4.2.2.3.9. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > type</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | Yes      |
-
-**Description:** Stable case-sensitive type ID within the owning scope.
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_extensions"></a>3.2.4.2.2.3.10. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > extensions</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_extensions"></a>3.2.4.2.2.2.9. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > extensions</strong>  
 
 </summary>
 <blockquote>
@@ -12073,7 +11577,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_node_type"></a>3.2.4.2.2.3.11. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > node_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_node_type"></a>3.2.4.2.2.2.10. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > node_type</strong>  
 
 </summary>
 <blockquote>
@@ -12091,7 +11595,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs"></a>3.2.4.2.2.3.12. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs"></a>3.2.4.2.2.2.11. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs</strong>  
 
 </summary>
 <blockquote>
@@ -12107,7 +11611,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs_additionalProperties"></a>3.2.4.2.2.3.12.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs > publicPort</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_inputs_additionalProperties"></a>3.2.4.2.2.2.11.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > inputs > publicPort</strong>  
 
 </summary>
 <blockquote>
@@ -12127,7 +11631,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_outputs"></a>3.2.4.2.2.3.13. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_outputs"></a>3.2.4.2.2.2.12. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > outputs</strong>  
 
 </summary>
 <blockquote>
@@ -12146,7 +11650,7 @@ Specific value: `"network"`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_selection_source"></a>3.2.4.2.2.3.14. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > selection_source</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_selection_source"></a>3.2.4.2.2.2.13. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > selection_source</strong>  
 
 </summary>
 <blockquote>
@@ -12165,7 +11669,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_name"></a>3.2.4.2.2.3.15. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_name"></a>3.2.4.2.2.2.14. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > name</strong>  
 
 </summary>
 <blockquote>
@@ -12180,7 +11684,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_value"></a>3.2.4.2.2.3.16. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > value</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_value"></a>3.2.4.2.2.2.15. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > value</strong>  
 
 </summary>
 <blockquote>
@@ -12198,7 +11702,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_display_name"></a>3.2.4.2.2.3.17. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > display_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_display_name"></a>3.2.4.2.2.2.16. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > display_name</strong>  
 
 </summary>
 <blockquote>
@@ -12213,7 +11717,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_section"></a>3.2.4.2.2.3.18. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_section</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_section"></a>3.2.4.2.2.2.17. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_section</strong>  
 
 </summary>
 <blockquote>
@@ -12234,7 +11738,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_subsection"></a>3.2.4.2.2.3.19. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_subsection</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_palette_subsection"></a>3.2.4.2.2.2.18. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > palette_subsection</strong>  
 
 </summary>
 <blockquote>
@@ -12255,7 +11759,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_variant_name"></a>3.2.4.2.2.3.20. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > variant_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_variant_name"></a>3.2.4.2.2.2.19. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > variant_name</strong>  
 
 </summary>
 <blockquote>
@@ -12270,7 +11774,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_overload_group"></a>3.2.4.2.2.3.21. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > overload_group</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_overload_group"></a>3.2.4.2.2.2.20. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > overload_group</strong>  
 
 </summary>
 <blockquote>
@@ -12285,7 +11789,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_operation"></a>3.2.4.2.2.3.22. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > operation</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_operation"></a>3.2.4.2.2.2.21. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > operation</strong>  
 
 </summary>
 <blockquote>
@@ -12300,7 +11804,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_class_name"></a>3.2.4.2.2.3.23. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > class_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_class_name"></a>3.2.4.2.2.2.22. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > class_name</strong>  
 
 </summary>
 <blockquote>
@@ -12315,7 +11819,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_method_name"></a>3.2.4.2.2.3.24. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > method_name</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_method_name"></a>3.2.4.2.2.2.23. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > method_name</strong>  
 
 </summary>
 <blockquote>
@@ -12330,7 +11834,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_scalar"></a>3.2.4.2.2.3.25. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > scalar</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_scalar"></a>3.2.4.2.2.2.24. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > scalar</strong>  
 
 </summary>
 <blockquote>
@@ -12353,7 +11857,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_output_type"></a>3.2.4.2.2.3.26. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > output_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_description"></a>3.2.4.2.2.2.25. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > description</strong>  
 
 </summary>
 <blockquote>
@@ -12368,43 +11872,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_description"></a>3.2.4.2.2.3.27. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > description</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_base"></a>3.2.4.2.2.3.28. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > base</strong>  
-
-</summary>
-<blockquote>
-
-|              |          |
-| ------------ | -------- |
-| **Type**     | `string` |
-| **Required** | No       |
-
-**Description:** Single base type written by older CORAL releases.
-
-| Restrictions   |   |
-| -------------- | - |
-| **Min length** | 1 |
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_bases"></a>3.2.4.2.2.3.29. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > bases</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_bases"></a>3.2.4.2.2.2.26. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > bases</strong>  
 
 </summary>
 <blockquote>
@@ -12420,7 +11888,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_derived"></a>3.2.4.2.2.3.30. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > derived</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_derived"></a>3.2.4.2.2.2.27. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > derived</strong>  
 
 </summary>
 <blockquote>
@@ -12436,7 +11904,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration"></a>3.2.4.2.2.3.31. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration"></a>3.2.4.2.2.2.28. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration</strong>  
 
 </summary>
 <blockquote>
@@ -12457,7 +11925,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_schema"></a>3.2.4.2.2.3.32. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_schema</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_schema"></a>3.2.4.2.2.2.29. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_schema</strong>  
 
 </summary>
 <blockquote>
@@ -12475,7 +11943,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource"></a>3.2.4.2.2.3.33. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource"></a>3.2.4.2.2.2.30. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource</strong>  
 
 </summary>
 <blockquote>
@@ -12491,7 +11959,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_target_type"></a>3.2.4.2.2.3.33.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > target_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_target_type"></a>3.2.4.2.2.2.30.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > target_type</strong>  
 
 </summary>
 <blockquote>
@@ -12513,7 +11981,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_resource_id"></a>3.2.4.2.2.3.33.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > resource_id</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_parameter_resource_resource_id"></a>3.2.4.2.2.2.30.2. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > parameter_resource > resource_id</strong>  
 
 </summary>
 <blockquote>
@@ -12538,7 +12006,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_dynamic_ports"></a>3.2.4.2.2.3.34. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > dynamic_ports</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_dynamic_ports"></a>3.2.4.2.2.2.31. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > dynamic_ports</strong>  
 
 </summary>
 <blockquote>
@@ -12557,7 +12025,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_supports_run_when"></a>3.2.4.2.2.3.35. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > supports_run_when</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_supports_run_when"></a>3.2.4.2.2.2.32. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > supports_run_when</strong>  
 
 </summary>
 <blockquote>
@@ -12574,7 +12042,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_exposable"></a>3.2.4.2.2.3.36. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_exposable</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_exposable"></a>3.2.4.2.2.2.33. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_exposable</strong>  
 
 </summary>
 <blockquote>
@@ -12591,7 +12059,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_outputs"></a>3.2.4.2.2.3.37. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_outputs"></a>3.2.4.2.2.2.34. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_outputs</strong>  
 
 </summary>
 <blockquote>
@@ -12609,7 +12077,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_inputs"></a>3.2.4.2.2.3.38. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_inputs"></a>3.2.4.2.2.2.35. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_inputs</strong>  
 
 </summary>
 <blockquote>
@@ -12627,7 +12095,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references"></a>3.2.4.2.2.3.39. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references"></a>3.2.4.2.2.2.36. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references</strong>  
 
 </summary>
 <blockquote>
@@ -12643,7 +12111,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_file_type"></a>3.2.4.2.2.3.39.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > file_type</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_file_type"></a>3.2.4.2.2.2.36.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > file_type</strong>  
 
 </summary>
 <blockquote>
@@ -12664,7 +12132,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_input_directory"></a>3.2.4.2.2.3.39.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > input_directory</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_input_directory"></a>3.2.4.2.2.2.36.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > input_directory</strong>  
 
 </summary>
 <blockquote>
@@ -12684,7 +12152,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_inputs"></a>3.2.4.2.2.3.39.3. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_inputs"></a>3.2.4.2.2.2.36.3. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > inputs</strong>  
 
 </summary>
 <blockquote>
@@ -12700,7 +12168,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_outputs"></a>3.2.4.2.2.3.39.4. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > outputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_file_references_outputs"></a>3.2.4.2.2.2.36.4. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > file_references > outputs</strong>  
 
 </summary>
 <blockquote>
@@ -12719,7 +12187,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_workflow_inputs"></a>3.2.4.2.2.3.40. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > workflow_inputs</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_workflow_inputs"></a>3.2.4.2.2.2.37. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > workflow_inputs</strong>  
 
 </summary>
 <blockquote>
@@ -12736,7 +12204,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_hidden"></a>3.2.4.2.2.3.41. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > hidden</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_hidden"></a>3.2.4.2.2.2.38. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > hidden</strong>  
 
 </summary>
 <blockquote>
@@ -12753,7 +12221,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_preview"></a>3.2.4.2.2.3.42. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_preview</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_configuration_preview"></a>3.2.4.2.2.2.39. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > configuration_preview</strong>  
 
 </summary>
 <blockquote>
@@ -12772,7 +12240,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source"></a>3.2.4.2.2.3.43. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source"></a>3.2.4.2.2.2.40. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source</strong>  
 
 </summary>
 <blockquote>
@@ -12788,7 +12256,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_path"></a>3.2.4.2.2.3.43.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_path"></a>3.2.4.2.2.2.40.1. [Required] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path</strong>  
 
 </summary>
 <blockquote>
@@ -12812,7 +12280,7 @@ Specific value: `true`
 | -------------------------------------------------------------------------------------------- | ----------- |
 | [path items](#oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_path_items) | -           |
 
-###### <a id="autogenerated_heading_163"></a>3.2.4.2.2.3.43.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path > path items
+###### <a id="autogenerated_heading_160"></a>3.2.4.2.2.2.40.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -12824,7 +12292,7 @@ Specific value: `true`
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_configuration"></a>3.2.4.2.2.3.43.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > configuration</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i0_result_additionalProperties_path_source_configuration"></a>3.2.4.2.2.2.40.2. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 0 > result > additionalProperties > path_source > configuration</strong>  
 
 </summary>
 <blockquote>
@@ -13108,24 +12576,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_output_value"></a>3.2.5.2.2.1.8. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > output_value</strong>  
-
-</summary>
-<blockquote>
-
-|              |                             |
-| ------------ | --------------------------- |
-| **Type**     | `boolean, number or string` |
-| **Required** | No                          |
-
-**Description:** The typed result of a primitive's output expression.
-
-</blockquote>
-</details>
-
-<details>
-<summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_port_values"></a>3.2.5.2.2.1.9. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > port_values</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_port_values"></a>3.2.5.2.2.1.8. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > port_values</strong>  
 
 </summary>
 <blockquote>
@@ -13140,7 +12591,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_port_values_additionalProperties"></a>3.2.5.2.2.1.9.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > port_values > additionalProperties</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_port_values_additionalProperties"></a>3.2.5.2.2.1.8.1. Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > port_values > additionalProperties</strong>  
 
 </summary>
 <blockquote>
@@ -13158,7 +12609,7 @@ Must be one of:
 
 <details>
 <summary>
-<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_node_path"></a>3.2.5.2.2.1.10. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > node_path</strong>  
+<strong> <a id="oneOf_i2_oneOf_i1_oneOf_i4_result_nodes_additionalProperties_node_path"></a>3.2.5.2.2.1.9. [Optional] Property root > oneOf > item 2 > oneOf > item 1 > oneOf > item 4 > result > nodes > additionalProperties > node_path</strong>  
 
 </summary>
 <blockquote>
@@ -13671,7 +13122,7 @@ Specific value: `"outputs"`
 | --------------------------------------------------------------------------------------------------- | ----------- |
 | [additionalProperties items](#oneOf_i2_oneOf_i1_oneOf_i7_result_outputs_additionalProperties_items) | -           |
 
-###### <a id="autogenerated_heading_164"></a>3.2.8.2.2.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 7 > result > outputs > additionalProperties > additionalProperties items
+###### <a id="autogenerated_heading_161"></a>3.2.8.2.2.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 7 > result > outputs > additionalProperties > additionalProperties items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -13941,7 +13392,7 @@ Specific value: `"migrate"`
 | ----------------------------------------------------------------- | ----------- |
 | [changes items](#oneOf_i2_oneOf_i1_oneOf_i8_result_changes_items) | -           |
 
-###### <a id="autogenerated_heading_165"></a>3.2.9.2.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 8 > result > changes > changes items
+###### <a id="autogenerated_heading_162"></a>3.2.9.2.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 8 > result > changes > changes items
 
 |              |          |
 | ------------ | -------- |
@@ -14152,7 +13603,7 @@ Specific value: `"list_workflows"`
 | ------------------------------------------------------------------ | ----------- |
 | [entries items](#oneOf_i2_oneOf_i1_oneOf_i10_result_entries_items) | -           |
 
-###### <a id="autogenerated_heading_166"></a>3.2.11.2.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 10 > result > entries > entries items
+###### <a id="autogenerated_heading_163"></a>3.2.11.2.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 10 > result > entries > entries items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -14490,7 +13941,7 @@ Specific value: `"resolve_files"`
 | ------------------------------------------------------------------ | ----------- |
 | [choices items](#oneOf_i2_oneOf_i1_oneOf_i13_result_choices_items) | -           |
 
-###### <a id="autogenerated_heading_167"></a>3.2.14.2.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 13 > result > choices > choices items
+###### <a id="autogenerated_heading_164"></a>3.2.14.2.1.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 13 > result > choices > choices items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -14557,7 +14008,7 @@ Specific value: `"resolve_files"`
 | -------------------------------------------------------------- | ----------- |
 | [valid items](#oneOf_i2_oneOf_i1_oneOf_i13_result_valid_items) | -           |
 
-###### <a id="autogenerated_heading_168"></a>3.2.14.2.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 13 > result > valid > valid items
+###### <a id="autogenerated_heading_165"></a>3.2.14.2.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 13 > result > valid > valid items
 
 |              |          |
 | ------------ | -------- |
@@ -14900,7 +14351,7 @@ Specific value: `"import_workflow_source"`
 | -------------------------------------------------------------- | ----------- |
 | [edits items](#oneOf_i2_oneOf_i1_oneOf_i16_result_edits_items) | -           |
 
-###### <a id="autogenerated_heading_169"></a>3.2.17.2.4.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > edits > edits items
+###### <a id="autogenerated_heading_166"></a>3.2.17.2.4.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > edits > edits items
 
 |                           |             |
 | ------------------------- | ----------- |
@@ -14949,7 +14400,7 @@ Specific value: `"add"`
 | ------------------------------------------------------------------------ | ----------- |
 | [path items](#oneOf_i2_oneOf_i1_oneOf_i16_result_edits_items_path_items) | -           |
 
-###### <a id="autogenerated_heading_170"></a>3.2.17.2.4.1.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > edits > edits items > path > path items
+###### <a id="autogenerated_heading_167"></a>3.2.17.2.4.1.2.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > edits > edits items > path > path items
 
 |              |          |
 | ------------ | -------- |
@@ -15011,7 +14462,7 @@ Specific value: `"add"`
 | -------------------------------------------------------------- | ----------- |
 | [notes items](#oneOf_i2_oneOf_i1_oneOf_i16_result_notes_items) | -           |
 
-###### <a id="autogenerated_heading_171"></a>3.2.17.2.5.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > notes > notes items
+###### <a id="autogenerated_heading_168"></a>3.2.17.2.5.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > notes > notes items
 
 |              |          |
 | ------------ | -------- |
@@ -15045,7 +14496,7 @@ Specific value: `"add"`
 | ---------------------------------------------------------------- | ----------- |
 | [inputs items](#oneOf_i2_oneOf_i1_oneOf_i16_result_inputs_items) | -           |
 
-###### <a id="autogenerated_heading_172"></a>3.2.17.2.6.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > inputs > inputs items
+###### <a id="autogenerated_heading_169"></a>3.2.17.2.6.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > inputs > inputs items
 
 |              |          |
 | ------------ | -------- |
@@ -15079,7 +14530,7 @@ Specific value: `"add"`
 | ------------------------------------------------------------------ | ----------- |
 | [outputs items](#oneOf_i2_oneOf_i1_oneOf_i16_result_outputs_items) | -           |
 
-###### <a id="autogenerated_heading_173"></a>3.2.17.2.7.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > outputs > outputs items
+###### <a id="autogenerated_heading_170"></a>3.2.17.2.7.1. root > oneOf > item 2 > oneOf > item 1 > oneOf > item 16 > result > outputs > outputs items
 
 |              |          |
 | ------------ | -------- |
@@ -15175,7 +14626,7 @@ Specific value: `"export_run_bash"`
 
 </blockquote>
 
-</blockquote>#### <a id="autogenerated_heading_174"></a>3.2.19. Must **not** be
+</blockquote>#### <a id="autogenerated_heading_171"></a>3.2.19. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -15183,10 +14634,10 @@ Specific value: `"export_run_bash"`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-##### <a id="autogenerated_heading_175"></a>3.2.19.1. The following properties are required
+##### <a id="autogenerated_heading_172"></a>3.2.19.1. The following properties are required
 * error
 
-#### <a id="autogenerated_heading_176"></a>3.2.20. The following properties are required
+#### <a id="autogenerated_heading_173"></a>3.2.20. The following properties are required
 * operation
 * result
 
@@ -15194,7 +14645,7 @@ Specific value: `"export_run_bash"`
 
 </blockquote>
 
-### <a id="autogenerated_heading_177"></a>3.3. If (error = null)
+### <a id="autogenerated_heading_174"></a>3.3. If (error = null)
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -15284,7 +14735,7 @@ Specific value: `1`
 | **Additional properties** | Not allowed   |
 | **Defined in**            | #/$defs/error |
 
-#### <a id="autogenerated_heading_178"></a>3.7.1. If (code = "partial_execution_available")
+#### <a id="autogenerated_heading_175"></a>3.7.1. If (code = "partial_execution_available")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -15292,10 +14743,10 @@ Specific value: `1`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-##### <a id="autogenerated_heading_179"></a>3.7.1.1. The following properties are required
+##### <a id="autogenerated_heading_176"></a>3.7.1.1. The following properties are required
 * partial
 
-#### <a id="autogenerated_heading_180"></a>3.7.2. Else (i.e.  code != "partial_execution_available")
+#### <a id="autogenerated_heading_177"></a>3.7.2. Else (i.e.  code != "partial_execution_available")
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -15303,7 +14754,7 @@ Specific value: `1`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-##### <a id="autogenerated_heading_181"></a>3.7.2.1. Must **not** be
+##### <a id="autogenerated_heading_178"></a>3.7.2.1. Must **not** be
 
 |                           |                  |
 | ------------------------- | ---------------- |
@@ -15311,7 +14762,7 @@ Specific value: `1`
 | **Required**              | No               |
 | **Additional properties** | Any type allowed |
 
-###### <a id="autogenerated_heading_182"></a>3.7.2.1.1. The following properties are required
+###### <a id="autogenerated_heading_179"></a>3.7.2.1.1. The following properties are required
 * partial
 
 <details>
@@ -15408,7 +14859,7 @@ Specific value: `1`
 | ----------------------------------------------------- | ----------- |
 | [nodePath](#oneOf_i2_error_partial_unavailable_items) | -           |
 
-###### <a id="autogenerated_heading_183"></a>3.7.5.2.1. root > oneOf > item 2 > error > partial > unavailable > nodePath
+###### <a id="autogenerated_heading_180"></a>3.7.5.2.1. root > oneOf > item 2 > error > partial > unavailable > nodePath
 
 |                        |                                          |
 | ---------------------- | ---------------------------------------- |
@@ -15603,7 +15054,7 @@ Specific value: `1`
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------- |
 | [plugins items](#oneOf_i0_request_network_anyOf_i0_extensions_linked_workflow_profiles_items_document_backend_plugins_items) | -           |
 
-##### <a id="autogenerated_heading_184"></a>4.2.4.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
+##### <a id="autogenerated_heading_181"></a>4.2.4.1. root > oneOf > item 0 > request > network > anyOf > Saved workflow v1 > extensions > linked_workflow_profiles > linked_workflow_profiles items > document > backend > plugins > plugins items
 
 |                           |             |
 | ------------------------- | ----------- |

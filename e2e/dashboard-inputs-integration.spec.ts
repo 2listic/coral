@@ -121,7 +121,7 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
     )
     await expect(groupOutputs.getByRole('button')).toHaveCount(3)
 
-    await groupOutputs.getByRole('button', { name: /^int · self$/i }).click()
+    await groupOutputs.getByRole('button', { name: /^int · result$/i }).click()
     await page.getByRole('button', { name: 'Add item', exact: true }).click()
     await mainInputs
       .getByRole('button', { name: 'LocalFile', exact: true })
@@ -132,7 +132,10 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
       .getByRole('navigation', { name: 'Editor views' })
       .getByRole('button', { name: 'Dashboard', exact: true })
       .click()
-    const result = page.getByRole('status', { name: 'int · self', exact: true })
+    const result = page.getByRole('status', {
+      name: 'int · result',
+      exact: true,
+    })
     await expect(result).toHaveText('Available after the run')
     const input = page
       .getByRole('spinbutton', { name: 'value', exact: true })
@@ -153,7 +156,7 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
     await page.getByRole('button', { name: 'Start run', exact: true }).click()
     await expect(result).toHaveText('17', { timeout: 15_000 })
     await expect(
-      page.getByRole('status', { name: 'Read JSON field result', exact: true })
+      page.getByRole('status', { name: 'Result', exact: true })
     ).toHaveText('5')
     await expect(
       page.getByRole('status').filter({ hasText: 'nodes finished' })

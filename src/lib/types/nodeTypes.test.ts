@@ -48,12 +48,12 @@ describe('isTypeCompatible', () => {
     )
   })
 
-  it('accepts "any" as a wildcard on the source side', () => {
-    expect(isTypeCompatible(Type.ANY, Type.FLOAT)).toBe(true)
+  it('rejects unscoped "any" as a wildcard on the source side', () => {
+    expect(isTypeCompatible(Type.ANY, Type.FLOAT)).toBe(false)
   })
 
-  it('accepts "any" as a wildcard on the target side', () => {
-    expect(isTypeCompatible(Type.FLOAT, Type.ANY)).toBe(true)
+  it('rejects unscoped "any" as a wildcard on the target side', () => {
+    expect(isTypeCompatible(Type.FLOAT, Type.ANY)).toBe(false)
   })
 
   it('accepts "any" into "any"', () => {
@@ -64,9 +64,12 @@ describe('isTypeCompatible', () => {
     [Type.BOOLEAN, Type.INT],
     [Type.BOOLEAN, Type.FLOAT],
     [Type.INT, Type.FLOAT],
-  ])('accepts numeric widening %s -> %s', (source, target) => {
-    expect(isTypeCompatible(source, target)).toBe(true)
-  })
+  ])(
+    'requires a Python scope for numeric widening %s -> %s',
+    (source, target) => {
+      expect(isTypeCompatible(source, target)).toBe(false)
+    }
+  )
 
   it.each([
     [Type.FLOAT, Type.INT],
@@ -89,11 +92,10 @@ describe('sidebar node visibility', () => {
 })
 
 describe('inheritance metadata', () => {
-  it('normalizes bases and the legacy base field without duplicates', () => {
+  it('preserves the declared bases', () => {
     expect(
       getBaseTypes({
         bases: ['Root', 'Base'],
-        base: 'Base',
       })
     ).toEqual(['Root', 'Base'])
   })
