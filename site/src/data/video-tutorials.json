@@ -35,8 +35,8 @@
     "section": "Canvas",
     "title": "Add a node to the canvas",
     "description": "Drag a node from the Nodes panel and drop it on the canvas.",
-    "spec": "canvas",
-    "test": "dragging a node from sidebar creates it on the canvas",
+    "spec": "tutorial-canvas",
+    "test": "record adding a node to the canvas",
     "firstSteps": true
   },
   {
@@ -45,8 +45,8 @@
     "section": "Ports and groups",
     "title": "Connect two ports",
     "description": "Drag from an output port to a compatible input port.",
-    "spec": "connect",
-    "test": "connecting an output handle to a compatible input handle creates an edge",
+    "spec": "tutorial-canvas",
+    "test": "record connecting two ports",
     "firstSteps": true
   },
   {
