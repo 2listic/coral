@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
+import { openWorkflow } from '../../../protocol/workflow.mjs'
 import { publicRegistry } from '../../../protocol/registry.mjs'
 import { protocolErrors, type ProtocolSchema } from './protocolSchemas'
 
@@ -48,21 +49,55 @@ const documents: [ProtocolSchema, string][] = [
   ['execution-service', 'schemas/examples/discover-nodes.json'],
   ['execution-service', 'schemas/examples/import-source.json'],
   ['workflow-v1', 'schemas/examples/linked-profiles.json'],
+  ['execution-service', 'schemas/examples/mesh-discovery.json'],
+  ['workflow-v1', 'schemas/examples/mesh-workflow.json'],
+  ['execution-service', 'schemas/examples/resolve-files.json'],
   ['execution-service', 'schemas/examples/paused-status.json'],
   ['execution-service', 'schemas/examples/output-list.json'],
 ]
 
 describe('protocol schemas', () => {
-  it('only links schema-validated JSON examples from the workflow contract', () => {
+  it('links a schema-checked example from each section of the contract rules', () => {
     const contract = readFileSync(
       join(ROOT, 'schemas/workflow-contract-v1.md'),
       'utf8'
     )
-    const examples = [...contract.matchAll(/\]\((examples\/[^)]+\.json)\)/g)]
     const validated = documents.map(([, path]) => path)
-    expect(examples.length).toBeGreaterThan(0)
-    for (const [, path] of examples)
-      expect(validated).toContain(`schemas/${path}`)
+    const sections = contract.split(/(?=^#{2,3} )/m)
+    // The introduction and glossary precede the rules.
+    const firstRule = sections.findIndex((section) =>
+      /^## Discovery\r?\n/.test(section)
+    )
+    expect(firstRule).toBeGreaterThan(0)
+    sections.forEach((section, index) => {
+      const examples = [...section.matchAll(/\]\((examples\/[^)]+\.json)\)/g)]
+      if (index >= firstRule)
+        expect(examples.length, section.split('\n')[0]).toBeGreaterThan(0)
+      for (const [, path] of examples)
+        expect(validated).toContain(`schemas/${path}`)
+    })
+  })
+
+  it('opens the mesh workflow with the checked draft and matching registry', () => {
+    const example = (name: string) =>
+      JSON.parse(
+        readFileSync(join(ROOT, `schemas/examples/${name}.json`), 'utf8')
+      )
+    const { result } = example('mesh-discovery')
+    const draft = example('configure-check')
+    const saved = example('mesh-workflow')
+    expect(draft.configuration_digest).toBe(
+      result.__backend.configuration_digest
+    )
+    expect(saved.backend_configuration).toEqual({
+      backend: { id: result.__backend.id },
+      configuration: draft.configuration,
+    })
+    const { network } = openWorkflow(saved, result)
+    expect(network.workflow.nodes[0]).toMatchObject({
+      configuration: { Mode: { value: 'pilot' } },
+      run_when: { path: ['Mode'], equals: 'pilot' },
+    })
   })
 
   it('resolves both example profiles to the intended sibling groups', () => {

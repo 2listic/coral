@@ -50,12 +50,12 @@ Expect a single JSON reply with `version` equal to `1`, `operation` equal to `de
 
 ### Implement the integration in four steps
 
-| Step                        | What the backend must provide                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. Exchange messages**    | For the desktop's subprocess transport, read one JSON request from stdin and write one final reply to stdout. Use numeric `version: 1` and echo `operation`. Return either `result` or a structured `error` with `code` and `message`. Send process logs to stderr. Start the command as `backend exchange` and send `{"version":1,"operation":"describe"}`.                                                                                                                                                                                                                                                      |
-| **2. Publish the registry** | Return `__backend` with the service identity, supported `operations` and `registry_digest`. Publish `configuration_digest` as an empty string when the service omits `configure`. A configurable service publishes its editable tree and revision. Advertise `configuration_file: true` only if you accept `--configuration CONFIG_FILE`. Give each node type a stable ID within its scope and declare its ports, directions, types and connection limits. A `configuration` template enables the node editor. A delegated node exposes its child registry in `value.registry` so the desktop can open its graph. |
-| **3. Validate and submit**  | Accept the canonical workflow with the revisions from discovery. Resolve named endpoints against the live scoped registry and check features, types, directions, connection limits and cycles at every depth, including delegated graphs. `validate` starts no execution. `submit` retains the accepted snapshot and returns a run ID. A repeated `request_key` for the same request returns the same run ID. Reusing the key for different inputs yields a conflict.                                                                                                                                             |
-| **4. Report execution**     | Let a new exchange process read `status` with the run ID. Number snapshots with a monotonic run-scoped revision. Report each node’s phase, outcome and snapshot path. Attach diagnostics to the affected node when possible. Keep terminal outcomes stable so the desktop can reopen a known run.                                                                                                                                                                                                                                                                                                                 |
+| Step                        | What the backend must provide                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. Exchange messages**    | For the desktop's subprocess transport, read one JSON request from stdin and write one final reply to stdout. Use numeric `version: 1` and echo `operation`. Return either `result` or a structured `error` with `code` and `message`. Send process logs to stderr. Start the command as `backend exchange` and send `{"version":1,"operation":"describe"}`.                                                                                                                                                                                                                                                    |
+| **2. Publish the registry** | Return `__backend` with the service identity, supported `operations` and `registry_digest`. Publish `configuration_digest` as an empty string when the service omits `configure`. A configurable service publishes its editable tree and digest. Advertise `configuration_file: true` only if you accept `--configuration CONFIG_FILE`. Give each node type a stable ID within its scope and declare its ports, directions, types and connection limits. A `configuration` template enables the node editor. A delegated node exposes its child registry in `value.registry` so the desktop can open its graph. |
+| **3. Validate and submit**  | Accept the canonical workflow with the digests from discovery. Resolve named endpoints against the live scoped registry and check features, types, directions, connection limits and cycles at every depth, including delegated graphs. `validate` starts no execution. `submit` retains the accepted snapshot and returns a run ID. A repeated `request_key` for the same request returns the same run ID. Reusing the key for different inputs yields a conflict.                                                                                                                                             |
+| **4. Report execution**     | Let a new exchange process read `status` with the run ID. Number snapshots with a monotonic run-scoped revision. Report each node’s phase, outcome and snapshot path. Attach diagnostics to the affected node when possible. Keep terminal outcomes stable so the desktop can reopen a known run.                                                                                                                                                                                                                                                                                                               |
 
 ### One operation from discovery to execution
 
@@ -64,19 +64,112 @@ input a stable ID such as `mesh` and a user-facing name such as “Domain”.
 An instance stores `"type": "mesh.refine"`. An edge refers to the instance
 ID and port ID. A label change has no effect on existing edges.
 
-* Publish each definition once under its registry key. Supply explicit
+- Publish each definition once under its registry key. Supply explicit
   maps for both directions, including empty maps. Put the result type on
   its output and declare accepted base classes in `bases`.
-* A mutable reference can publish an output with `passthrough_input` set
+- A mutable reference can publish an output with `passthrough_input` set
   to `mesh`. A consumer may use that output to order two mutations.
   Requiring the incoming object does not require an outgoing connection.
-* Offer configuration defaults and dynamic port families through discovery.
+- Offer configuration defaults and dynamic port families through discovery.
   The editor and MCP tools write scoped signatures for offline use. On a
   live run, resolve IDs against the current installation before launching.
-* Return scalar results in `port_values` using exactly the advertised IDs.
+- Return scalar results in `port_values` using exactly the advertised IDs.
   Keep scientific objects inside the runtime. No special port identifies
   a large object, a constructor or a primary return value.
 
+## Work with backend profiles
+
+### Check a draft and choose where to save it
+
+Suppose you want to increase the initial refinement from 1 to 2 for one
+workflow. Follow the [mesh discovery reply](../schemas/examples/mesh-discovery.json)
+and the [Check request](../schemas/examples/configure-check.json) side by side.
+These files describe a fictional service. Use your own service's settings
+and digest when you repeat the steps.
+
+1. Call `describe` for the active profile. Look for `configure` in
+   `result.__backend.operations` and `configure_validation` in
+   `result.__backend.features`. Offer **Check** only when both are present.
+   Check again after switching profiles. For example, the Python Orchestrator
+   omits `configure_validation` when you supply a `backend_profile` overlay.
+2. Copy the complete `__backend.configuration` tree into the request.
+   Change `Mesh → Initial refinement → value` to the string `"2"`. Keep
+   `default_value` at `"1"`. Use the same reply's `configuration_digest`
+   and send `configure` with `validate_only: true`.
+3. A [successful check](../schemas/examples/configure-check-reply.json)
+   leaves the active setting at 1. Try `"-1"` to see how a
+   [field error](../schemas/examples/configure-check-problem.json) identifies
+   the leaf. Its path ends at `Initial refinement`. Keep the draft open
+   so the user can correct it. If the digest is stale, refresh discovery
+   and review the edit against the new settings before retrying.
+
+For this workflow alone, choose **Save to workflow**. The mesh service
+advertises `workflow_configuration`. Coral activates the profile for the
+workflow and embeds it in [the saved document](../schemas/examples/mesh-workflow.json)
+under `backend_configuration`. Subsequent exchanges carry the settings in
+`backend_profile`. The backend's own settings stay at 1.
+
+For a service that advertises `configuration_file`, select a settings file
+in **Frontend Settings**. To update that file, choose **Save to backend
+settings**. Send the reviewed tree and current
+digest without `validate_only`. The backend validates the draft again.
+Use the discovery data returned on success. See the
+[Check and Save diagram](../schemas/workflow-contract-v1.md#operations-and-configuration).
+
+### Move a portable profile to another installation
+
+Consider a workflow that writes `settings.json` from a template named by
+`Parameters.LinkedParameters.template`. On the destination machine the
+template lives in a different directory. For the Python Orchestrator,
+mark the embedded settings document `portable: true` and configure
+`LinkedParameters` in the destination profile under the same entry name.
+
+| What the workflow needs          | Where the Orchestrator gets it                                                                                               |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Run storage and host definitions | The destination supplies `runs_directory` and the entire `Hosts` section when present.                                       |
+| A program and its environment    | For each embedded `Executables` entry, the destination entry of the same name supplies `binary`, `plugin` and `environment`. |
+| A parameter template             | For each embedded `Parameters` entry, the destination entry of the same name supplies `template`.                            |
+| Other entry fields               | The embedded entry keeps fields such as `target` and `filename`. Its target must resolve against the destination hosts.      |
+
+The Orchestrator removes those machine-specific entry fields before copying
+the destination values. If a matching entry or field is missing, the old
+path cannot serve as a fallback. Check the destination configuration for
+any required field. Without a machine profile, resolution fails with
+`missing_machine_profile`.
+
+To verify the handoff, set `steps` to 4 in the original template and 9 in
+the destination template. The portable child should produce `settings.json`
+with `steps` equal to 9, even when the parent supplies its own profile.
+The [Orchestrator test](../backend/test_orchestrator.py) exercises both
+cases. With the backend dependencies installed, run it from `backend/`.
+
+```sh
+python3 -m unittest test_orchestrator.OrchestratorTest.test_linked_parameters_use_the_child_profile_for_validation_and_execution
+```
+
+See [profile resolution on open](../schemas/workflow-contract-v1.md#backend-configuration-association)
+for the choices available when Coral cannot resolve a saved profile.
+
+### Trace a result through linked groups
+
+In the [expanded workflow](../schemas/examples/linked-profiles.json), both
+groups contain a node named `generate`. To find which settings produced
+`flow.vtu`, start from the [output listing](../schemas/examples/output-list.json).
+
+1. Look up the listing key `stage-1` in `result.node_paths`. The path
+   `["fine", "generate"]` selects the producer in the run snapshot.
+2. Follow that path outwards to the nearest enclosing group with a profile.
+   In `extensions.linked_workflow_profiles`, the entry at `["fine"]` sets
+   the initial refinement to 3. The entry at `["coarse"]` sets it to 1
+   for the other node.
+3. Read the file using the run ID, producer path, name and the listed
+   `artifact_revision` of `"v1"`. If the service reports `artifact_changed`,
+   discard any partial download and refresh the listing before starting over.
+
+The [root profile](../schemas/workflow-contract-v1.md#root-profile) still
+owns the run store and run-wide limits. See the
+[linked group diagram](../schemas/workflow-contract-v1.md#linked-subnetworks)
+for the case where a group inherits its parent's profile.
 
 ## Publish a selection input
 

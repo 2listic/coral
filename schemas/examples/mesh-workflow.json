@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "registry": "example",
+  "backend_configuration": {
+    "backend": {
+      "id": "example"
+    },
+    "configuration": {
+      "Mesh": {
+        "Initial refinement": {
+          "value": "2",
+          "default_value": "1",
+          "pattern": "[Integer range 0...10 (inclusive)]",
+          "pattern_description": "Integer between 0 and 10",
+          "documentation": "Number of initial refinements."
+        }
+      }
+    }
+  },
+  "registries": {
+    "example": {
+      "example::Mesh": {
+        "inputs": {},
+        "outputs": {},
+        "dynamic_ports": {
+          "outputs": {
+            "type": "double",
+            "label": "Measurement",
+            "binding": "name"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "registered",
+        "id": "generate",
+        "type": "example::Mesh",
+        "instance_ports": {
+          "inputs": [
+            {
+              "port_id": "initial_refinement",
+              "name": "Initial refinement",
+              "type": "int",
+              "configuration_path": ["Domain", "Initial refinement"]
+            }
+          ],
+          "outputs": [
+            {
+              "port_id": "levels",
+              "name": "Effective levels",
+              "type": "int",
+              "configuration_path": ["Domain", "Initial refinement"]
+            },
+            {
+              "port_id": "min-cell-size",
+              "name": "Minimum cell size",
+              "type": "double"
+            }
+          ]
+        },
+        "configuration": {
+          "Mode": "pilot"
+        },
+        "run_when": {
+          "path": ["Mode"],
+          "equals": "pilot"
+        }
+      }
+    },
+    "edges": {}
+  }
+}
