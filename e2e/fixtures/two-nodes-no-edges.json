@@ -1,13 +1,60 @@
 {
+  "version": 1,
+  "registry": "root",
+  "registries": {
+    "root": {
+      "dealii::Triangulation<2, 2>": {
+        "inputs": {},
+        "outputs": {
+          "result": {
+            "name": "result",
+            "type": "dealii::Triangulation<2, 2>"
+          }
+        }
+      },
+      "GridGenerator::generate_from_name_and_arguments<2>": {
+        "inputs": {
+          "triangulation": {
+            "name": "triangulation",
+            "type": "dealii::Triangulation<2, 2>",
+            "min_connections": 1
+          },
+          "grid_generator_function_name": {
+            "name": "grid_generator_function_name",
+            "type": "std::string"
+          },
+          "grid_generator_function_arguments": {
+            "name": "grid_generator_function_arguments",
+            "type": "std::string"
+          }
+        },
+        "outputs": {
+          "triangulation": {
+            "name": "triangulation",
+            "type": "dealii::Triangulation<2, 2>",
+            "passthrough_input": "triangulation"
+          }
+        }
+      }
+    }
+  },
   "workflow": {
     "nodes": {
       "0": {
+        "kind": "registered",
         "type": "dealii::Triangulation<2, 2>",
-        "position": { "x": 153, "y": 160 }
+        "position": {
+          "x": 153,
+          "y": 160
+        }
       },
       "3": {
-        "type": "GridGenerator::generate_from_name_and_arguments<2>::std::function<void(dealii::Triangulation<2, 2>&, const std::__cxx11::basic_string<char>&, const std::__cxx11::basic_string<char>&)>",
-        "position": { "x": 625, "y": 240 }
+        "kind": "registered",
+        "type": "GridGenerator::generate_from_name_and_arguments<2>",
+        "position": {
+          "x": 625,
+          "y": 240
+        }
       }
     },
     "edges": {}

@@ -32,7 +32,7 @@ const documents: [ProtocolSchema, string][] = [
     .map(checkedBy('native-registry')),
   ...jsonFiles('test_files', 'network-').map(checkedBy('network')),
   ...jsonFiles('test_files', 'poisson-').map(checkedBy('network')),
-  ...jsonFiles('e2e/fixtures').map(checkedBy('network')),
+  ...jsonFiles('e2e/fixtures').map(checkedBy('workflow-v1')),
   ['workflow-v1', 'schemas/examples/workflow-v1.json'],
   ['dashboard-v1', 'schemas/examples/dashboard-v1.json'],
   ['workflow-v1', 'schemas/examples/portable-workflow.json'],
@@ -102,6 +102,20 @@ describe('protocol schemas', () => {
       },
       int: { inputs: { value: { configuration_path: ['value'] } } },
     })
+  })
+
+  it('keeps the canvas tutorial signatures aligned with bundled discovery', () => {
+    const { registries, workflow } = JSON.parse(
+      readFileSync(join(ROOT, 'e2e/fixtures/two-nodes-no-edges.json'), 'utf8')
+    )
+    const registry = read(publishedDefault) as Record<
+      string,
+      { inputs: unknown; outputs: unknown }
+    >
+    for (const { type } of Object.values<{ type: string }>(workflow.nodes)) {
+      const { inputs, outputs } = registry[type]
+      expect(registries.root[type]).toEqual({ inputs, outputs })
+    }
   })
 
   it('distinguishes a configuration check from an update', () => {

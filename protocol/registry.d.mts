@@ -10,8 +10,3 @@ export function canvasRegistry<H>(
 ): Record<string, unknown> & { __backend: H }
 
 export function publishTemplate<T>(entry: T): T
-export function sharedPort(
-  inputs: Record<string, unknown>,
-  id: string,
-  port: object
-): boolean

@@ -105,7 +105,6 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
-  import { sharedPort } from '../../../../protocol/registry.mjs'
   import { groupLiteral } from '../../graph/groupLiteral'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
@@ -245,26 +244,24 @@
   })
   let inputIds = $derived(Object.keys(data.inputs))
   let outputIds = $derived(Object.keys(data.outputs))
-  // Only matching pass-through declarations share a row. A differently named
-  // output or one with a different limit still needs its own label.
+  // The declared input determines the visual link. Each side keeps its
+  // own label and connection limits. Only one output fits on an input row.
   let argumentPortRows = $derived.by(() => {
     const inputs = new Map(inputIds.map((id, i) => [id, i]))
     let count = inputIds.length
     const passthrough: number[] = []
     const outputs = new Map(
       outputIds.map((id) => {
-        const row = inputs.get(id)
-        if (
-          row !== undefined &&
-          sharedPort(data.inputs, id, data.outputs[id])
-        ) {
+        const input = data.outputs[id].passthrough_input
+        const row = input === undefined ? undefined : inputs.get(input)
+        if (row !== undefined && !passthrough.includes(row)) {
           passthrough.push(row)
           return [id, row] as const
         }
         return [id, count++] as const
       })
     )
-    return { inputs, outputs, count, passthrough }
+    return { outputs, count, passthrough }
   })
   let portRowCount = $derived(Math.max(1, argumentPortRows.count))
   const inputPortTypes = (id: string) =>
@@ -783,20 +780,14 @@
       {#each inputIds as handle, index (handle)}
         {@const isValueInput = valueHandle === handle}
         {@const groupEditor = groupEditors[index]}
-        <div
-          class="port-label input-port"
-          style="grid-row: {(argumentPortRows.inputs.get(handle) ?? index) +
-            1};"
-        >
+        <div class="port-label input-port" style="grid-row: {index + 1};">
           <GroupPortHandle
             nodeId={id}
             id={handle}
             type="target"
             position={Position.Left}
             portType={inputPortTypes(handle).join(' | ')}
-            className={argumentPortRows.passthrough.includes(
-              argumentPortRows.outputs.get(handle) ?? -1
-            )
+            className={argumentPortRows.passthrough.includes(index)
               ? 'passthrough-handle'
               : undefined}
             tooltip={isValueInput
@@ -824,24 +815,19 @@
       {/each}
 
       {#each outputIds as handle, index (handle)}
+        {@const row = argumentPortRows.outputs.get(handle) ?? index}
         {@const output = outputPortInfo(handle)}
         {@const selection = configurationSelection(handle)}
         {@const runtimePort = data.outputs[handle]}
         {@const runtimeValue = primitiveValues?.port_values?.[handle]}
-        <div
-          class="port-label output-port"
-          style="grid-row: {(argumentPortRows.outputs.get(handle) ?? index) +
-            1};"
-        >
+        <div class="port-label output-port" style="grid-row: {row + 1};">
           <GroupPortHandle
             nodeId={id}
             id={handle}
             type="source"
             position={Position.Right}
             portType={output?.types.join(' | ') ?? ''}
-            className={argumentPortRows.passthrough.includes(
-              argumentPortRows.outputs.get(handle) ?? -1
-            )
+            className={argumentPortRows.passthrough.includes(row)
               ? 'passthrough-handle'
               : undefined}
           />

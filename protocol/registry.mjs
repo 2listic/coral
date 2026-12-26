@@ -41,9 +41,9 @@ export function canvasRegistry(registry) {
   )
 }
 
-// The native adapter and canvas can share a declaration only when a
+// The native adapter can share an argument index only when a
 // pass-through's input and output metadata agree, including their limits.
-export function sharedPort(inputs, id, port) {
+function sharedPort(inputs, id, port) {
   const { passthrough_input, ...output } = port
   const input = inputs[id]
   return (
