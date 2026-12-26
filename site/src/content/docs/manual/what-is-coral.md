@@ -104,7 +104,7 @@ that a colleague maintains and tests independently.
 
 ![The dealii-X Virtual Human workflow. Follow the connections from Heart to the circulation and lung models, then to the smaller-scale models on the right.](../../../assets/intro/coral-workflow.png)
 
-In the dealii-X Virtual Human application, a researcher studying the lungs
+In the [dealii-X Virtual Human application](https://www.dealii-x.eu/), a researcher studying the lungs
 can follow the input from the heart model, then open the lung dashboard to
 inspect a specific quantity. The plots below show volume and air pressure
 for one lobe. The prepared previews let you explore the interface before
