@@ -1,6 +1,7 @@
 [submodule "coral-cpp"]
 	path = coral-cpp
 	url = https://github.com/2listic/coral-cpp.git
+	branch = main
 [submodule "coral-visualizer"]
 	path = coral-visualizer
 	url = https://github.com/2listic/coral-visualizer.git
