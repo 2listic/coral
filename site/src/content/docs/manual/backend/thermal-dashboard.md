@@ -46,7 +46,7 @@ also contains a CLI run and a command for launching an isolated desktop.
 
 ## Connect the processing stages
 
-Start with **Import / Export → Import Graph** and select `graph.json` in the generated workspace. It contains the connected graph with its controls exposed. Use `dashboard.json` to open the completed version instead.
+Start with **File → Import Graph** and select `graph.json` in the generated workspace. It contains the connected graph with its controls exposed. Use `dashboard.json` to open the completed version instead.
 
 ### Define the input
 

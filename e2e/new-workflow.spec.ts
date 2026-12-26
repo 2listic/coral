@@ -71,9 +71,7 @@ test('a new workflow detaches from its source and offers to save before running'
       })
     }, setting(directory))
     const selectWorkflowAction = async (name: string) => {
-      await page
-        .getByRole('button', { name: 'Import / Export', exact: true })
-        .click()
+      await page.getByRole('button', { name: 'File', exact: true }).click()
       await page
         .getByRole('menu')
         .getByRole('button', { name, exact: true })
@@ -95,10 +93,7 @@ test('a new workflow detaches from its source and offers to save before running'
       await expect(nodes).toHaveCount(1)
     }
     const startRun = async () => {
-      await page.getByTitle('Run', { exact: true }).click()
-      await page
-        .getByRole('button', { name: 'Run new job', exact: true })
-        .click()
+      await page.getByRole('button', { name: 'Run', exact: true }).click()
       await expect(
         page.getByRole('heading', { name: 'Save workflow before running?' })
       ).toBeVisible()

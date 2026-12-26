@@ -52,7 +52,7 @@ test('fits the run buttons in a narrow dashboard panel', async ({}, info) => {
         filePaths: [path],
       })
     }, file)
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()

@@ -57,6 +57,7 @@
   import { toastState } from '../../stores/toastsStore.svelte'
   import { graphHistoryState } from '../../stores/graphStack.svelte'
   import UploadIcon from '../icons/UploadIcon.svelte'
+  import OpenIcon from '../icons/OpenIcon.svelte'
   import GearIcon from '../icons/GearIcon.svelte'
   import ProjectIcon from '../icons/ProjectIcon.svelte'
   import LoginIcon from '../icons/LoginIcon.svelte'
@@ -71,6 +72,12 @@
   import Button from './Button.svelte'
   import SidebarGroupButton from './SidebarGroupButton.svelte'
   import EditorActions from './EditorActions.svelte'
+  import EditorActionGroup from './EditorActionGroup.svelte'
+  import EditorActionButton from './EditorActionButton.svelte'
+  import EditHistoryIcon from '../icons/EditHistoryIcon.svelte'
+  import SuccessIcon from '../icons/SuccessIcon.svelte'
+  import LinkIcon from '../icons/LinkIcon.svelte'
+  import LatestRunIcon from '../icons/LatestRunIcon.svelte'
   import EditorBreadcrumb from './EditorBreadcrumb.svelte'
   import SidebarGroupButtonItem from './SidebarGroupButtonItem.svelte'
   import { graphStackState } from '../../stores/graphStack.svelte'
@@ -183,6 +190,18 @@
     latestScheduling === 'draining' || latestScheduling === 'paused'
       ? 'resume'
       : 'pause'
+  )
+  const hasLatestRunActions = $derived(
+    (
+      [
+        'status',
+        'outputs',
+        schedulingOperation,
+        'cancel',
+        'export_run_bash',
+        'replay',
+      ] as const
+    ).some((operation) => workflowService.operations.includes(operation))
   )
   let hasRemoteServer = $derived(
     Boolean(frontendSettingsState.projectServerUrl)
@@ -449,7 +468,7 @@
       if (!canvasRunState.adoptReplay(graph, workflow, source, result.run_id)) {
         toastState.add({
           message:
-            'Replaying the saved workflow. Choose Run new job to run the current graph.',
+            'Replaying the saved workflow. Choose Run to submit the current graph.',
           type: 'info',
         })
       }
@@ -490,7 +509,7 @@
     if (workflowService.inspectingWorkflow)
       toastState.add({
         message:
-          'Inspecting offline. Use Run → Activate workflow to enable the backend.',
+          'Inspecting offline. Use Activate workflow to enable the backend.',
       })
     else if (announce) toastState.add({ message: 'New graph was loaded' })
     if (getNodes().length) {
@@ -1464,302 +1483,317 @@
 </script>
 
 {#snippet graphActions(disabled: boolean)}
-  <!-- Login (standalone) -->
-  <div class="button-container">
-    <label
-      for={disabled ? 'dashboard-login-button' : 'login-button'}
-      class="element-label"
-      class:disabled={disabled || !hasRemoteServer}
+  <EditorActionGroup label="Project server">
+    <EditorActionButton
       title={loginTitle}
-    >
-      <LoginIcon width="24px" height="24px" />
-    </label>
-    <button
-      id={disabled ? 'dashboard-login-button' : 'login-button'}
       onclick={handleLoginLogout}
       disabled={disabled || !hasRemoteServer}
-      style="display: none"
-      aria-label="Login"
-    ></button>
-  </div>
-
-  <!-- Project group -->
-  <SidebarGroupButton
-    title="Project"
-    disabled={disabled || !hasRemoteServer || !token}
-  >
-    {#snippet icon()}
-      <ProjectIcon width="24px" height="24px" />
-    {/snippet}
-    {#snippet items()}
-      <SidebarGroupButtonItem
-        label="Save Project"
-        onclick={handleSaveProject}
-      />
-      <SidebarGroupButtonItem
-        label="Load Projects"
-        onclick={handleLoadProjects}
-      />
-    {/snippet}
-  </SidebarGroupButton>
+    >
+      {#snippet icon()}
+        <LoginIcon width="24px" height="24px" />
+      {/snippet}
+    </EditorActionButton>
+    <SidebarGroupButton
+      title="Project"
+      disabled={disabled || !hasRemoteServer || !token}
+    >
+      {#snippet icon()}
+        <ProjectIcon width="24px" height="24px" />
+      {/snippet}
+      {#snippet items()}
+        <SidebarGroupButtonItem
+          label="Save Project"
+          onclick={handleSaveProject}
+        />
+        <SidebarGroupButtonItem
+          label="Load Projects"
+          onclick={handleLoadProjects}
+        />
+      {/snippet}
+    </SidebarGroupButton>
+  </EditorActionGroup>
 
   {#if !isParameterEditorOpen}
     {#if !desktop}
-      <SidebarGroupButton title="Examples" {disabled}>
+      <EditorActionGroup>
+        <SidebarGroupButton title="Examples" {disabled}>
+          {#snippet icon()}
+            <BookIcon width="24px" height="24px" />
+          {/snippet}
+          {#snippet items()}
+            {#each Object.keys(browserMockExamples) as example (example)}
+              <SidebarGroupButtonItem
+                label={browserMockExamples[example as BrowserMockExample]}
+                onclick={() => loadDemoExample(example as BrowserMockExample)}
+                disabled={runActionPending}
+              />
+            {/each}
+          {/snippet}
+        </SidebarGroupButton>
+      </EditorActionGroup>
+    {/if}
+    <EditorActionGroup label="Run controls">
+      {#if workflowService.inspectingWorkflow}
+        <EditorActionButton
+          title="Activate workflow"
+          onclick={activateWorkflow}
+          disabled={disabled ||
+            runActionPending ||
+            graphStackState.canGoBack ||
+            savingGraph}
+        >
+          {#snippet icon()}
+            <OpenIcon width="24px" height="24px" />
+          {/snippet}
+        </EditorActionButton>
+      {/if}
+      <EditorActionButton
+        title="Run"
+        onclick={handleExecution}
+        disabled={disabled ||
+          runActionPending ||
+          (!desktop && !workflowService.operations.includes('submit'))}
+      >
         {#snippet icon()}
-          <BookIcon width="24px" height="24px" />
+          <ExecuteIcon width="24px" height="24px" />
+        {/snippet}
+      </EditorActionButton>
+      {#if workflowService.operations.includes('validate')}
+        <EditorActionButton
+          title="Validate"
+          onclick={() => handleGraphAction('validate')}
+          disabled={disabled || runActionPending}
+        >
+          {#snippet icon()}
+            <SuccessIcon width="20px" />
+          {/snippet}
+        </EditorActionButton>
+      {/if}
+      {#if hasLatestRunActions}
+        <SidebarGroupButton title="Latest run" {disabled}>
+          {#snippet icon()}
+            <LatestRunIcon />
+          {/snippet}
+          {#snippet items()}
+            {#if workflowService.operations.includes('status')}
+              <SidebarGroupButtonItem
+                label="Reconnect to run"
+                onclick={() => getModal(reconnectModalId)?.open()}
+                disabled={runActionPending || graphStackState.canGoBack}
+              />
+            {/if}
+            {#if workflowService.operations.includes('outputs')}
+              <SidebarGroupButtonItem
+                label="View latest outputs"
+                onclick={showLatestOutputs}
+                disabled={runActionPending || !latestRun}
+              />
+            {/if}
+            {#if workflowService.operations.includes(schedulingOperation)}
+              <SidebarGroupButtonItem
+                label={schedulingOperation === 'pause'
+                  ? 'Pause latest run'
+                  : 'Resume latest run'}
+                onclick={changeLatestScheduling}
+                disabled={runActionPending ||
+                  !canCancelLatestRun ||
+                  !latestScheduling ||
+                  latestScheduling === 'resuming'}
+              />
+            {/if}
+            {#if workflowService.operations.includes('cancel')}
+              <SidebarGroupButtonItem
+                label="Cancel latest run"
+                onclick={cancelLatestRun}
+                disabled={runActionPending || !canCancelLatestRun}
+              />
+            {/if}
+            {#if workflowService.operations.includes('export_run_bash')}
+              <SidebarGroupButtonItem
+                label="Export replay script"
+                onclick={exportLatestRun}
+                disabled={runActionPending || latestRun?.state !== 'succeeded'}
+              />
+            {/if}
+            {#if workflowService.operations.includes('replay')}
+              <SidebarGroupButtonItem
+                label="Replay latest run"
+                onclick={replayLatestRun}
+                disabled={runActionPending || latestRun?.state !== 'succeeded'}
+              />
+            {/if}
+          {/snippet}
+        </SidebarGroupButton>
+      {/if}
+    </EditorActionGroup>
+
+    <EditorActionGroup label="Edit">
+      <EditorActionButton
+        title="Undo"
+        disabled={disabled || !graphHistoryState.canUndo}
+        onclick={() => graphHistoryState.undo()}
+      >
+        {#snippet icon()}
+          <EditHistoryIcon />
+        {/snippet}
+      </EditorActionButton>
+      <EditorActionButton
+        title="Redo"
+        disabled={disabled || !graphHistoryState.canRedo}
+        onclick={() => graphHistoryState.redo()}
+      >
+        {#snippet icon()}
+          <EditHistoryIcon redo />
+        {/snippet}
+      </EditorActionButton>
+      <SidebarGroupButton title="Layout" {disabled}>
+        {#snippet icon()}
+          <GridIcon width="24px" height="24px" />
         {/snippet}
         {#snippet items()}
-          {#each Object.keys(browserMockExamples) as example (example)}
-            <SidebarGroupButtonItem
-              label={browserMockExamples[example as BrowserMockExample]}
-              onclick={() => loadDemoExample(example as BrowserMockExample)}
-              disabled={runActionPending}
-            />
-          {/each}
+          <SidebarGroupButtonItem
+            label="Horizontal"
+            onclick={() => handleAutoLayout('LR')}
+          />
+          <SidebarGroupButtonItem
+            label="Vertical"
+            onclick={() => handleAutoLayout('TB')}
+          />
+          <SidebarGroupButtonItem
+            label="Elastic layout"
+            disabled={elasticPending}
+            onclick={handleElasticLayout}
+          />
         {/snippet}
       </SidebarGroupButton>
-    {/if}
-    <SidebarGroupButton title="Run" {disabled}>
-      {#snippet icon()}
-        <ExecuteIcon width="24px" height="24px" />
-      {/snippet}
-      {#snippet items()}
-        {#if workflowService.inspectingWorkflow}
-          <SidebarGroupButtonItem
-            label="Activate workflow"
-            onclick={activateWorkflow}
-            disabled={runActionPending ||
-              graphStackState.canGoBack ||
-              savingGraph}
-          />
-        {/if}
-        <SidebarGroupButtonItem
-          label="Run new job"
-          onclick={handleExecution}
-          disabled={runActionPending ||
-            (!desktop && !workflowService.operations.includes('submit'))}
-        />
-        {#if workflowService.operations.includes('validate')}
-          <SidebarGroupButtonItem
-            label="Validate graph"
-            onclick={() => handleGraphAction('validate')}
-            disabled={runActionPending}
-          />
-        {/if}
-        {#if workflowService.operations.includes('status')}
-          <SidebarGroupButtonItem
-            label="Reconnect to run"
-            onclick={() => getModal(reconnectModalId)?.open()}
-            disabled={runActionPending || graphStackState.canGoBack}
-          />
-        {/if}
-        {#if workflowService.operations.includes('outputs')}
-          <SidebarGroupButtonItem
-            label="View latest outputs"
-            onclick={showLatestOutputs}
-            disabled={runActionPending || !latestRun}
-          />
-        {/if}
-        {#if workflowService.operations.includes(schedulingOperation)}
-          <SidebarGroupButtonItem
-            label={schedulingOperation === 'pause'
-              ? 'Pause latest run'
-              : 'Resume latest run'}
-            onclick={changeLatestScheduling}
-            disabled={runActionPending ||
-              !canCancelLatestRun ||
-              !latestScheduling ||
-              latestScheduling === 'resuming'}
-          />
-        {/if}
-        {#if workflowService.operations.includes('cancel')}
-          <SidebarGroupButtonItem
-            label="Cancel latest run"
-            onclick={cancelLatestRun}
-            disabled={runActionPending || !canCancelLatestRun}
-          />
-        {/if}
-        {#if workflowService.operations.includes('export_run_bash')}
-          <SidebarGroupButtonItem
-            label="Export replay script"
-            onclick={exportLatestRun}
-            disabled={runActionPending || latestRun?.state !== 'succeeded'}
-          />
-        {/if}
-        {#if workflowService.operations.includes('replay')}
-          <SidebarGroupButtonItem
-            label="Replay latest run"
-            onclick={replayLatestRun}
-            disabled={runActionPending || latestRun?.state !== 'succeeded'}
-          />
-        {/if}
-      {/snippet}
-    </SidebarGroupButton>
+    </EditorActionGroup>
 
-    <!-- VTK Visualizer (standalone) -->
-    <div class="button-container">
-      <label
-        for={disabled
-          ? 'dashboard-vtk-visualizer-button'
-          : 'vtk-visualizer-button'}
-        class="element-label"
-        class:disabled={disabled || !hasVisualizer}
+    <EditorActionGroup label="Workflow files">
+      <SidebarGroupButton title="File" {disabled}>
+        {#snippet icon()}
+          <UploadIcon width="24px" height="24px" />
+        {/snippet}
+        {#snippet items()}
+          <SidebarGroupButtonItem
+            label="New"
+            onclick={newWorkflow}
+            disabled={runActionPending || savingGraph}
+          />
+          <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
+          {#if !desktop}
+            <SidebarGroupButtonItem
+              label="Inspect offline"
+              onclick={() => {
+                inspectFile = true
+                importGraphInput?.click()
+              }}
+            />
+          {/if}
+          <SidebarGroupButtonItem
+            label="Save"
+            onclick={() => handleGraphSave()}
+            disabled={savingGraph}
+          />
+          <SidebarGroupButtonItem
+            label="Download Graph"
+            onclick={() => handleGraphSave({ downloadCopy: true })}
+            disabled={savingGraph}
+          />
+          {#if workflowService.workflowProfileAvailable}
+            <SidebarGroupButtonItem
+              label={desktop
+                ? 'Export with backend configuration'
+                : 'Download Graph without backend configuration'}
+              onclick={() =>
+                handleGraphSave({
+                  downloadCopy: true,
+                  includeProfile: desktop,
+                })}
+              disabled={savingGraph}
+            />
+          {/if}
+          <SidebarGroupButtonItem
+            label={desktop ? 'Import Remote Graph' : 'Open backend workflow'}
+            onclick={() => showWorkflowArchive('open')}
+            disabled={!canOpenArchive}
+          />
+          {#if canSaveArchive}
+            <SidebarGroupButtonItem
+              label={desktop ? 'Save Remote Graph' : 'Save to backend'}
+              onclick={() => showWorkflowArchive('save')}
+              disabled={savingGraph}
+            />
+          {/if}
+        {/snippet}
+      </SidebarGroupButton>
+      {#if desktop}
+        <SidebarGroupButton title="Linked workflows" {disabled}>
+          {#snippet icon()}
+            <LinkIcon />
+          {/snippet}
+          {#snippet items()}
+            <SidebarGroupButtonItem
+              label="New linked workflow"
+              onclick={() => newLinkedWorkflow()}
+              disabled={runActionPending ||
+                savingGraph ||
+                graphStackState.canGoBack}
+            />
+            <SidebarGroupButtonItem
+              label="Link from file"
+              onclick={() => insertWorkflow(false)}
+            />
+            <SidebarGroupButtonItem
+              label="Embed a copy"
+              onclick={() => insertWorkflow(true)}
+            />
+            <SidebarGroupButtonItem
+              label="Export selected subnetwork"
+              onclick={exportGroup}
+              disabled={!selectedGroup || runActionPending || savingGraph}
+            />
+            {#if linkedWorkflows.hasLinks}
+              <SidebarGroupButtonItem
+                label="Reload linked files"
+                onclick={() => reloadLinkedWorkflows()}
+              />
+            {/if}
+            {#if !graphStackState.canGoBack && activeOrigin?.kind !== 'archive'}
+              {#if selectedGroup}
+                <SidebarGroupButtonItem
+                  label="Save with selected subnetwork as linked interface"
+                  onclick={() =>
+                    selectedGroup &&
+                    handleGraphSave({
+                      interfaceGroup:
+                        selectedGroup.data.stable_id ?? selectedGroup.id,
+                    })}
+                  disabled={runActionPending || savingGraph}
+                />
+              {/if}
+              {#if hasWorkflowExtension(linkedInterfaceKey)}
+                <SidebarGroupButtonItem
+                  label="Clear linked interface and save"
+                  onclick={() => handleGraphSave({ interfaceGroup: null })}
+                  disabled={runActionPending || savingGraph}
+                />
+              {/if}
+            {/if}
+          {/snippet}
+        </SidebarGroupButton>
+      {/if}
+    </EditorActionGroup>
+    <EditorActionGroup>
+      <EditorActionButton
         title="Open VTK Visualizer"
-      >
-        <CubeIcon width="24px" height="24px" />
-      </label>
-      <button
-        id={disabled
-          ? 'dashboard-vtk-visualizer-button'
-          : 'vtk-visualizer-button'}
         onclick={handleOpenVisualizer}
         disabled={disabled || !hasVisualizer}
-        style="display: none"
-        aria-label="Open VTK Visualizer"
-      ></button>
-    </div>
-  {/if}
-
-  <!-- Layout group (auto-layout + undo/redo) -->
-  {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Layout" {disabled}>
-      {#snippet icon()}
-        <GridIcon width="24px" height="24px" />
-      {/snippet}
-      {#snippet items()}
-        <SidebarGroupButtonItem
-          label="Horizontal"
-          onclick={() => handleAutoLayout('LR')}
-        />
-        <SidebarGroupButtonItem
-          label="Vertical"
-          onclick={() => handleAutoLayout('TB')}
-        />
-        <SidebarGroupButtonItem
-          label="Elastic layout"
-          disabled={elasticPending}
-          onclick={handleElasticLayout}
-        />
-        <SidebarGroupButtonItem
-          label="Undo"
-          disabled={!graphHistoryState.canUndo}
-          onclick={() => graphHistoryState.undo()}
-        />
-        <SidebarGroupButtonItem
-          label="Redo"
-          disabled={!graphHistoryState.canRedo}
-          onclick={() => graphHistoryState.redo()}
-        />
-      {/snippet}
-    </SidebarGroupButton>
-  {/if}
-
-  <!-- Import group -->
-  {#if !isParameterEditorOpen}
-    <SidebarGroupButton title="Import / Export" {disabled}>
-      {#snippet icon()}
-        <UploadIcon width="24px" height="24px" />
-      {/snippet}
-      {#snippet items()}
-        <SidebarGroupButtonItem
-          label="New"
-          onclick={newWorkflow}
-          disabled={runActionPending || savingGraph}
-        />
-        <SidebarGroupButtonItem label="Import Graph" onclick={openGraph} />
-        {#if !desktop}
-          <SidebarGroupButtonItem
-            label="Inspect offline"
-            onclick={() => {
-              inspectFile = true
-              importGraphInput?.click()
-            }}
-          />
-        {/if}
-        {#if desktop}
-          <SidebarGroupButtonItem
-            label="New linked workflow"
-            onclick={() => newLinkedWorkflow()}
-            disabled={runActionPending ||
-              savingGraph ||
-              graphStackState.canGoBack}
-          />
-          <SidebarGroupButtonItem
-            label="Link from file"
-            onclick={() => insertWorkflow(false)}
-          />
-          <SidebarGroupButtonItem
-            label="Embed a copy"
-            onclick={() => insertWorkflow(true)}
-          />
-          <SidebarGroupButtonItem
-            label="Export selected subnetwork"
-            onclick={exportGroup}
-            disabled={!selectedGroup || runActionPending || savingGraph}
-          />
-          {#if linkedWorkflows.hasLinks}
-            <SidebarGroupButtonItem
-              label="Reload linked files"
-              onclick={() => reloadLinkedWorkflows()}
-            />
-          {/if}
-        {/if}
-        <SidebarGroupButtonItem
-          label={desktop ? 'Import Remote Graph' : 'Open backend workflow'}
-          onclick={() => showWorkflowArchive('open')}
-          disabled={!canOpenArchive}
-        />
-        <SidebarGroupButtonItem
-          label="Save"
-          onclick={() => handleGraphSave()}
-          disabled={savingGraph}
-        />
-        {#if desktop && !graphStackState.canGoBack && activeOrigin?.kind !== 'archive'}
-          {#if selectedGroup}
-            <SidebarGroupButtonItem
-              label="Save with selected subnetwork as linked interface"
-              onclick={() =>
-                selectedGroup &&
-                handleGraphSave({
-                  interfaceGroup:
-                    selectedGroup.data.stable_id ?? selectedGroup.id,
-                })}
-              disabled={runActionPending || savingGraph}
-            />
-          {/if}
-          {#if hasWorkflowExtension(linkedInterfaceKey)}
-            <SidebarGroupButtonItem
-              label="Clear linked interface and save"
-              onclick={() => handleGraphSave({ interfaceGroup: null })}
-              disabled={runActionPending || savingGraph}
-            />
-          {/if}
-        {/if}
-        {#if canSaveArchive}
-          <SidebarGroupButtonItem
-            label={desktop ? 'Save Remote Graph' : 'Save to backend'}
-            onclick={() => showWorkflowArchive('save')}
-            disabled={savingGraph}
-          />
-        {/if}
-        <SidebarGroupButtonItem
-          label="Download Graph"
-          onclick={() => handleGraphSave({ downloadCopy: true })}
-          disabled={savingGraph}
-        />
-        {#if workflowService.workflowProfileAvailable}
-          <SidebarGroupButtonItem
-            label={desktop
-              ? 'Export with backend configuration'
-              : 'Download Graph without backend configuration'}
-            onclick={() =>
-              handleGraphSave({ downloadCopy: true, includeProfile: desktop })}
-            disabled={savingGraph}
-          />
-        {/if}
-      {/snippet}
-    </SidebarGroupButton>
+      >
+        {#snippet icon()}
+          <CubeIcon width="24px" height="24px" />
+        {/snippet}
+      </EditorActionButton>
+    </EditorActionGroup>
   {/if}
 
   <!-- Hidden file inputs -->
@@ -1775,31 +1809,33 @@
     style="display: none"
   />
 
-  <SidebarGroupButton title="Settings" {disabled}>
-    {#snippet icon()}
-      <GearIcon width="24px" height="24px" />
-    {/snippet}
-    {#snippet items()}
-      <SidebarGroupButtonItem
-        label="Frontend Settings"
-        onclick={() => frontendSettings?.open()}
-      />
-      {#if workflowService.workflowProgramsAvailable || workflowService.operations.includes('configure')}
+  <EditorActionGroup>
+    <SidebarGroupButton title="Settings" {disabled}>
+      {#snippet icon()}
+        <GearIcon width="24px" height="24px" />
+      {/snippet}
+      {#snippet items()}
         <SidebarGroupButtonItem
-          label={workflowService.workflowProgramsAvailable
-            ? 'Workflow programs'
-            : 'Backend Settings'}
-          onclick={() => backendSettings?.open()}
+          label="Frontend Settings"
+          onclick={() => frontendSettings?.open()}
         />
-      {/if}
-      {#if desktop}
-        <SidebarGroupButtonItem
-          label="Import settings from file"
-          onclick={importSettingsFile}
-        />
-      {/if}
-    {/snippet}
-  </SidebarGroupButton>
+        {#if workflowService.workflowProgramsAvailable || workflowService.operations.includes('configure')}
+          <SidebarGroupButtonItem
+            label={workflowService.workflowProgramsAvailable
+              ? 'Workflow programs'
+              : 'Backend Settings'}
+            onclick={() => backendSettings?.open()}
+          />
+        {/if}
+        {#if desktop}
+          <SidebarGroupButtonItem
+            label="Import settings from file"
+            onclick={importSettingsFile}
+          />
+        {/if}
+      {/snippet}
+    </SidebarGroupButton>
+  </EditorActionGroup>
 {/snippet}
 
 <EditorActions label="Workflow actions">
@@ -1951,35 +1987,5 @@
 
   .run-outputs :global(button) {
     margin-inline-start: 0.5rem;
-  }
-
-  .button-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 0.3rem 0.3rem;
-  }
-
-  .element-label {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--btn-size);
-    height: var(--btn-size);
-    background-color: var(--background-color-secondary);
-    border: 1px solid grey;
-    border-radius: 10px;
-    cursor: pointer;
-    margin: 0.5rem 0.2rem;
-    color: var(--ternary-color);
-  }
-
-  .element-label:hover:not(.disabled) {
-    border-color: var(--border-color-hover);
-  }
-
-  .element-label.disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
 </style>

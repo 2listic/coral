@@ -1,173 +1,28 @@
-import { tutorial } from './tutorials/capture'
 import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
-import { manualSnapshot } from './tutorials/manual-snapshot'
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import {
+  cases,
+  backendDestination,
+} from './fixtures/backend-settings-destination'
 
-const cases = [
-  {
-    withFile: false,
-    destination: 'workflow',
-    label: 'Save to workflow without an external profile',
-  },
-  {
-    withFile: true,
-    destination: 'workflow',
-    label: 'Save to workflow with an external profile available',
-  },
-  {
-    withFile: true,
-    destination: 'file',
-    label: 'Save to the selected backend settings file',
-  },
-] as const
-
-for (const { withFile, destination, label } of cases) {
+for (const example of cases) {
+  const { destination, label } = example
   test(label, async ({}, info) => {
-    const profile = info.outputPath('desktop.json')
-    const network = info.outputPath('workflow.json')
-    const xdg = info.outputPath('configuration')
-    const implicitFile = resolve(xdg, 'dealiix/orchestrator.json')
-    const showSshHost = withFile && destination === 'workflow'
-    const leaf = (value: string) => ({
-      value,
-      default_value: value,
-      documentation: '',
-      pattern: '[Anything]',
-      pattern_description: '[Anything]',
-    })
-    await mkdir(dirname(profile), { recursive: true })
-    await writeFile(
-      profile,
-      JSON.stringify({
-        backend: { id: 'orchestrator' },
-        configuration: {
-          runs_directory: leaf(info.outputPath('runs')),
-          max_parallel_stages: leaf('2'),
-          Hosts: showSshHost
-            ? {
-                'slurm-container': {
-                  address: leaf('localhost'),
-                  workdir: leaf('/app/shared-data'),
-                  rundir: leaf('/app/shared-data/runs'),
-                  scheduler: leaf('slurm'),
-                  ssh: { user: leaf('root'), port: leaf('2222') },
-                },
-              }
-            : {},
-          Executables: {},
-          Parameters: { Parameters: {} },
-        },
-      })
-    )
-    await writeFile(
+    const {
+      app,
       network,
-      JSON.stringify({
-        version: 1,
-        registry: 'orchestrator',
-        registries: { orchestrator: {} },
-        workflow: { nodes: {}, edges: {} },
-      })
-    )
-    const app = await electron.launch({
-      args: [process.cwd(), '--no-sandbox'],
-      env: {
-        ...process.env,
-        E2E_TEST: '1',
-        ELECTRON_USERDATA: info.outputPath('userdata'),
-        XDG_CONFIG_HOME: xdg,
-        XDG_STATE_HOME: info.outputPath('state'),
-        CORAL_CONFIGURATION: withFile ? profile : '',
-        CORAL_BACKEND_COMMAND: JSON.stringify([
-          resolve('backend/orchestrator'),
-        ]),
-      },
-    })
+      profile,
+      implicitFile,
+      menu,
+      setLimit,
+      checkDraft,
+      saveDraft,
+    } = await backendDestination(info, example)
     try {
-      const page = await app.firstWindow()
-      const menu = async (group: string, label: string) => {
-        await page.getByTitle(group, { exact: true }).click()
-        await page
-          .getByRole('menu')
-          .getByRole('button', { name: label, exact: true })
-          .click()
-      }
-      await expect
-        .poll(
-          async () =>
-            page.evaluate(async () => {
-              const reply = await window.electron.workflow.exchange({
-                version: 1,
-                operation: 'describe',
-              })
-              return (
-                'result' in reply &&
-                reply.operation === 'describe' &&
-                reply.result.__backend.workflow_configuration
-              )
-            }),
-          { timeout: 15000 }
-        )
-        .toBe(true)
-      await page.getByTestId('import-graph-input').setInputFiles(network)
-      await expect(page.getByText('New graph was loaded').last()).toBeVisible()
-      await menu('Settings', 'Backend Settings')
-      const settings = page.locator('#settings-modal')
-      await expect(settings.getByText('Save configuration in')).toHaveCount(0)
-      await expect(
-        settings.getByRole('button', { name: 'Save to backend settings' })
-      ).toHaveCount(withFile ? 1 : 0)
-      if (showSshHost) {
-        const hostSummary = settings
-          .locator('summary')
-          .filter({ hasText: /^slurm-container/ })
-        await hostSummary.locator('span').first().click()
-        const host = hostSummary.locator('..')
-        await host
-          .locator('summary')
-          .filter({ hasText: /^ssh/ })
-          .locator('span')
-          .first()
-          .click()
-        await expect(host.getByLabel('address', { exact: true })).toHaveValue(
-          'localhost'
-        )
-        const port = host.getByLabel('port', { exact: true })
-        await expect(port).toHaveValue('2222')
-        await port.scrollIntoViewIfNeeded()
-        await manualSnapshot(page, 'remote-setup-ssh-host', host)
-      }
-      await settings
-        .getByLabel('max_parallel_stages', { exact: true })
-        .fill('3')
-      const check = settings.getByRole('button', { name: 'Check', exact: true })
-      const clip = tutorial(`save-backend-${destination}`)
-      await clip.step(page, 'Check the changes before saving.', {
-        target: check,
-      })
-      const before = await readFile(profile, 'utf8')
-      await check.click()
-      await expect(
-        settings.getByText('Configuration valid. No changes saved.')
-      ).toBeVisible()
-      await expect(settings).toBeVisible()
-      expect(await readFile(profile, 'utf8')).toBe(before)
-      const button =
-        destination === 'file' ? 'Save to backend settings' : 'Save to workflow'
-      const save = settings.getByRole('button', { name: button, exact: true })
-      await clip.step(page, `Choose ${button} as the destination.`, {
-        target: save,
-      })
-      await save.click()
-      await expect(settings).toBeHidden()
-
-      await clip.step(
-        page,
-        destination === 'file'
-          ? 'The selected backend settings file is updated.'
-          : 'The profile is attached to the workflow.'
-      )
-      await clip.finish()
+      await setLimit()
+      await checkDraft()
+      await saveDraft()
 
       const saved = () => readFile(network, 'utf8').then(JSON.parse)
       if (destination === 'file') {
@@ -175,7 +30,7 @@ for (const { withFile, destination, label } of cases) {
           (await readFile(profile, 'utf8').then(JSON.parse)).configuration
             .max_parallel_stages.value
         ).toBe('3')
-        await menu('Import / Export', 'Save')
+        await menu('File', 'Save')
         await expect
           .poll(async () => (await saved()).backend_configuration?.path)
           .toBe('desktop.json')
@@ -249,6 +104,35 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       .filter({ hasText: /^worker/ })
     await workerSummary.locator('span').first().click()
     const worker = workerSummary.locator('..')
+    await worker
+      .getByRole('button', { name: 'Add address', exact: true })
+      .click()
+    const address = worker.getByLabel('address', { exact: true })
+    await expect(address).toHaveAttribute(
+      'placeholder',
+      'e.g: cluster.example.org'
+    )
+    await address.click()
+    await expect(address).toHaveValue('')
+    await expect(address).toHaveJSProperty('selectionEnd', 0)
+    const showingHint = () =>
+      address.evaluate((field) => field.matches(':placeholder-shown'))
+    expect(await showingHint()).toBe(true)
+    const styles = await address.evaluate((field) => ({
+      hint: getComputedStyle(field, '::placeholder').color,
+      text: getComputedStyle(field).color,
+      font: getComputedStyle(field).font,
+    }))
+    expect(styles.hint).not.toBe(styles.text)
+    await address.press('t')
+    await expect(address).toHaveValue('t')
+    expect(await showingHint()).toBe(false)
+    await expect(address).toHaveCSS('color', styles.text)
+    await expect(address).toHaveCSS('font', styles.font)
+    await address.clear()
+    expect(await showingHint()).toBe(true)
+    await address.press('Tab')
+    await expect(address).toHaveValue('')
     for (const field of ['workdir', 'rundir']) {
       const directory = worker.getByLabel(field, { exact: true })
       await directory.fill(info.outputPath('worker', field))
@@ -325,9 +209,7 @@ test('explains each field from the backend schema', async ({}, info) => {
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   try {
@@ -374,22 +256,45 @@ test('explains each field from the backend schema', async ({}, info) => {
 
     await expect(
       settings.getByRole('textbox', { name: 'binary', exact: true })
-    ).toHaveAttribute('placeholder', '/usr/bin/python3')
-    const addToSolver = settings.getByRole('combobox', {
-      name: 'Add setting to Executables / solver',
-      exact: true,
-    })
-    await expect(addToSolver.locator('option')).toContainText([
-      'display_name (Text) — Name shown for this executable in the palette.',
+    ).toHaveAttribute('placeholder', 'e.g: /usr/bin/python3')
+    const solverEntries = solver.locator('..')
+    const palette = solverEntries.getByRole('group', { name: 'Palette' })
+    await expect(palette.getByRole('button')).toHaveText([
+      /display_name/,
+      /palette_section/,
+      /palette_subsection/,
+      /class_name/,
+      /overload_group/,
+      /variant_name/,
     ])
-    await addToSolver.selectOption({
-      label:
-        'environment (Section) — Environment variables passed to the executable and its MPI launcher.',
+    const addDisplayName = palette.getByRole('button', {
+      name: 'Add display_name',
     })
-    await settings
-      .getByRole('textbox', { name: 'Section name' })
-      .fill('environment')
-    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await expect(addDisplayName).toHaveAccessibleDescription(
+      'Name shown for this executable in the palette.'
+    )
+    await addDisplayName.press('Enter')
+    await expect(addDisplayName).toHaveCount(0)
+    await expect(
+      solverEntries.getByRole('textbox', { name: 'display_name' })
+    ).toBeFocused()
+    const addMpi = solverEntries.getByRole('group', { name: 'MPI' })
+    await addMpi.getByRole('button', { name: 'Add mpi_enabled' }).click()
+    await expect(
+      solverEntries.getByRole('checkbox', { name: 'mpi_enabled' })
+    ).toBeChecked()
+    await expect(
+      solverEntries
+        .getByRole('button', { name: 'Add file_target_id' })
+        .locator('..')
+    ).toHaveAttribute('aria-label', 'Optional settings')
+    await expect(
+      settings.getByRole('combobox', {
+        name: 'Add setting to Executables / solver',
+        exact: true,
+      })
+    ).toHaveCount(0)
+    await solverEntries.getByRole('button', { name: 'Add environment' }).click()
     const addVariable = settings.getByRole('combobox', {
       name: 'Add setting to Executables / solver / environment',
       exact: true,
@@ -399,12 +304,7 @@ test('explains each field from the backend schema', async ({}, info) => {
     ).toHaveCount(1)
 
     // An argument has no help of its own: no ⓘ, not the tree format's text.
-    await addToSolver.selectOption({
-      label:
-        'argv (Section) — Ordered arguments numbered consecutively from zero, one string per argument.',
-    })
-    await settings.getByRole('textbox', { name: 'Section name' }).fill('argv')
-    await settings.getByRole('button', { name: 'Add', exact: true }).click()
+    await solverEntries.getByRole('button', { name: 'Add argv' }).click()
     await settings
       .getByRole('combobox', {
         name: 'Add setting to Executables / solver / argv',
@@ -440,9 +340,7 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   try {
@@ -513,9 +411,7 @@ test('marks the required fields and adds the fields a choice requires', async ({
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([
-        resolve('backend/orchestrator'),
-      ]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
     },
   })
   try {
@@ -526,16 +422,10 @@ test('marks the required fields and adds the fields a choice requires', async ({
       .getByRole('button', { name: 'Backend Settings', exact: true })
       .click()
     const settings = page.locator('#settings-modal')
-    // An option is picked by its label, or by its value: `<name>:<type>` for a
-    // named entry, the type alone for an entry the user names.
-    const addSection = async (
-      name: string,
-      option: string | { label: string },
-      under: string
-    ) => {
+    const addSection = async (name: string, label: string, under: string) => {
       await settings
         .getByRole('combobox', { name: `Add setting to ${under}`, exact: true })
-        .selectOption(option)
+        .selectOption({ label })
       await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
       await settings.getByRole('button', { name: 'Add', exact: true }).click()
     }
@@ -552,8 +442,8 @@ test('marks the required fields and adds the fields a choice requires', async ({
         .locator('span')
         .first()
         .click()
-    await addSection('local', { label: 'Host' }, 'Hosts')
-    await addSection('solver', { label: 'Executable' }, 'Executables')
+    await addSection('local', 'Host', 'Hosts')
+    await addSection('solver', 'Executable', 'Executables')
     await expand('solver')
 
     // An empty required field is marked until it holds a valid value.
@@ -573,13 +463,11 @@ test('marks the required fields and adds the fields a choice requires', async ({
     )
 
     // A new output port gains the fields its first type requires...
-    await addSection('outputs', 'outputs:section', 'Executables / solver')
+    await settings
+      .getByRole('button', { name: 'Add outputs', exact: true })
+      .click()
     await expand('outputs')
-    await addSection(
-      'result',
-      { label: 'Port' },
-      'Executables / solver / outputs'
-    )
+    await addSection('result', 'Port', 'Executables / solver / outputs')
     await expand('result')
     // The sections around the port hold its summary too; the port's own is innermost.
     const port = section('result').last()

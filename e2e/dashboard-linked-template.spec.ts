@@ -116,7 +116,14 @@ async function openTemplate(info: TestInfo, embed = false) {
           filePaths: [filePath],
         })
       }, file)
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page
+        .getByTitle(
+          ['Link from file', 'Embed a copy'].includes(label)
+            ? 'Linked workflows'
+            : 'File',
+          { exact: true }
+        )
+        .click()
       await page.getByRole('button', { name: label, exact: true }).click()
     }
     await importFile(parent, 'Import Graph')

@@ -73,7 +73,7 @@ test('moves placed dashboard links and widgets and saves their new order', async
         filePaths: [path],
       })
     }, file)
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()

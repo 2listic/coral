@@ -16,7 +16,7 @@ Run this from the repository root with Node.js 20.15 or newer.
 npm run dashboard:demo
 ```
 
-The command builds the desktop app and opens an isolated Electron profile. Use **Import / Export → Import Graph** to open the `dashboard-preview.json` printed by the command. Choose **Dashboard** to open **Simulation monitor**, then click **Start run**.
+The command builds the desktop app and opens an isolated Electron profile. Use **File → Import Graph** to open the `dashboard-preview.json` printed by the command. Choose **Dashboard** to open **Simulation monitor**, then click **Start run**.
 
 The mock executor replaces `preview.png` and `pressure.csv` in the same run directory as it runs. The chart plots `time` against `inlet_pressure` and `outlet_pressure`. The two files remain available after completion. Use the **Local preview writer** result button to copy the CSV out of the run directory. For another layout, open the **Results** button and use the breadcrumb to return to **Simulation monitor**. Use **Dashboard editor** to edit the views and save the demo workflow. **Frontend Settings → Preview refresh interval** controls how often a visible image or plot checks for a changed revision.
 

@@ -62,7 +62,7 @@ test('the published demo runs without storage and renders the prepared map', asy
     .last()
     .getByRole('button', { name: 'Graph editor', exact: true })
     .click()
-  await page.getByTitle('Import / Export', { exact: true }).click()
+  await page.getByTitle('File', { exact: true }).click()
   await expect(
     page.getByRole('button', { name: 'Import Graph', exact: true })
   ).toBeVisible()
@@ -71,7 +71,7 @@ test('the published demo runs without storage and renders the prepared map', asy
       name: /Link from file|Embed a copy|New linked workflow/,
     })
   ).toHaveCount(0)
-  await page.getByTitle('Run', { exact: true }).click()
+  await page.getByTitle('Latest run', { exact: true }).click()
   await page.getByRole('button', { name: 'View latest outputs' }).click()
   await page
     .locator('#run-outputs-modal li')
@@ -251,4 +251,54 @@ test('dashboard preferences survive reload and older browser profiles keep their
   await open()
   await expect(field('Theme')).toHaveValue('dark')
   await expect(field('Dashboard style')).toHaveValue('Scientific')
+})
+
+test('workflow actions stay joined on a short canvas and open the correct menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 525 })
+  await page.goto(demo)
+  const actions = page.getByRole('complementary', { name: 'Workflow actions' })
+  const runControls = actions.getByRole('group', { name: 'Run controls' })
+  const button = (name: string) =>
+    runControls.getByRole('button', { name, exact: true })
+  await expect(button('Run')).toBeEnabled()
+  await expect(button('Validate')).toBeEnabled()
+  for (const name of ['Run', 'Validate'])
+    await expect(button(name)).not.toHaveAttribute('aria-haspopup')
+  await expect(button('Latest run')).toHaveAttribute('aria-haspopup', 'menu')
+  for (const label of ['Run controls', 'Edit', 'Project server']) {
+    const group = actions.getByRole('group', { name: label })
+    const positions = await group.getByRole('button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, top, bottom } = button.getBoundingClientRect()
+        return { x, top, bottom }
+      })
+    )
+    expect(positions.length).toBeGreaterThan(1)
+    for (let index = 1; index < positions.length; index++) {
+      expect(positions[index].x).toBe(positions[0].x)
+      expect(positions[index].top - positions[index - 1].bottom).toBeLessThan(2)
+    }
+  }
+  await button('Validate').click()
+  await expect(
+    page.getByText('Workflow is valid', { exact: true })
+  ).toBeVisible()
+  await button('Latest run').click()
+  let menu = actions.getByRole('menu')
+  await expect(
+    menu.getByRole('button', { name: 'View latest outputs' })
+  ).toBeDisabled()
+  await expect(menu.getByRole('button', { name: 'Validate' })).toHaveCount(0)
+
+  await actions.getByRole('button', { name: 'File', exact: true }).click()
+  menu = actions.getByRole('menu')
+  await expect(menu.getByRole('button', { name: 'Import Graph' })).toBeVisible()
+  await expect(
+    menu.getByRole('button', { name: 'Open backend workflow' })
+  ).toBeInViewport()
+  await expect(
+    actions.getByRole('button', { name: 'Linked workflows' })
+  ).toHaveCount(0)
 })

@@ -82,7 +82,7 @@ test('opens and saves workflows in backend collections with revision protection'
       contents: nativeGraph,
     })
     const choose = async (label: string) => {
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page.getByTitle('File', { exact: true }).click()
       await page
         .getByRole('menu')
         .getByRole('button', { name: label, exact: true })

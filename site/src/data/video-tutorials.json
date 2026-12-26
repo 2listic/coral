@@ -5,7 +5,7 @@
     "section": "Nodes panel",
     "title": "Show, pin, and hide the Nodes panel",
     "description": "Hover over the left rail to show the panel. Click the menu icon to pin it, then click again and move away to collapse it.",
-    "spec": "nodes-panel",
+    "spec": "tutorial-nodes-panel",
     "test": "shows, pins and collapses the Nodes panel",
     "firstSteps": true
   },
@@ -15,7 +15,7 @@
     "section": "Backend profiles",
     "title": "Configure the root backend",
     "description": "Set the backend configuration file in Frontend Settings and check that the node palette refreshes.",
-    "spec": "frontend-settings",
+    "spec": "tutorial-frontend-settings",
     "test": "frontend settings validate, persist and switch the root backend",
     "firstSteps": true
   },
@@ -25,7 +25,7 @@
     "section": "Executables",
     "title": "Register an executable",
     "description": "Add an executable in Backend Settings. Set its target host, binary, and node ID, then save.",
-    "spec": "workflow-service",
+    "spec": "tutorial-workflow-service",
     "test": "Backend Settings validates imports and renames declared sections with their references",
     "firstSteps": true
   },
@@ -55,8 +55,8 @@
     "section": "Ports and groups",
     "title": "Create a node from a port",
     "description": "Drag the mesh output onto empty canvas space and choose Solve flow to create and connect the solver.",
-    "spec": "run-actions",
-    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "spec": "tutorial-run-actions",
+    "test": "workflow actions use the root backend operations and their diagnostics",
     "firstSteps": true
   },
   {
@@ -65,7 +65,7 @@
     "section": "Ports and groups",
     "title": "Expose a group port",
     "description": "Double-click an unconnected port inside a group, then check the new port on the parent canvas.",
-    "spec": "subnetworks",
+    "spec": "tutorial-subnetworks",
     "test": "exposes only declared group ports and preserves the parent edge while editing",
     "firstSteps": true
   },
@@ -75,8 +75,8 @@
     "section": "Execution",
     "title": "Validate and run a workflow",
     "description": "Validate the connected mesh and flow nodes, submit a run, and check its status in the run table.",
-    "spec": "run-actions",
-    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "spec": "tutorial-run-actions",
+    "test": "workflow actions use the root backend operations and their diagnostics",
     "firstSteps": true
   },
   {
@@ -85,8 +85,8 @@
     "section": "VTK Visualizer",
     "title": "Open a result in the VTK Visualizer",
     "description": "Choose View latest outputs, open flow.vtu in Coral Visualizer and color the mesh by speed.",
-    "spec": "run-actions",
-    "test": "the Run menu uses the root backend operations and their diagnostics",
+    "spec": "tutorial-run-actions",
+    "test": "workflow actions use the root backend operations and their diagnostics",
     "firstSteps": true
   },
   {
@@ -95,7 +95,7 @@
     "section": "Canvas",
     "title": "Add a new node",
     "description": "Add a new node",
-    "spec": "add-a-new-node",
+    "spec": "tutorial-add-a-new-node",
     "test": "Add a new node",
     "firstSteps": false
   },
@@ -105,7 +105,7 @@
     "section": "Backend profiles",
     "title": "Save settings with a workflow",
     "description": "Check a draft and attach the backend settings to the workflow file.",
-    "spec": "backend-settings-destination",
+    "spec": "tutorial-backend-settings-destination",
     "test": "Save to workflow with an external profile available",
     "firstSteps": false
   },
@@ -115,7 +115,7 @@
     "section": "Backend profiles",
     "title": "Save the selected backend settings file",
     "description": "Check a draft and update the installation profile selected in Frontend Settings.",
-    "spec": "backend-settings-destination",
+    "spec": "tutorial-backend-settings-destination",
     "test": "Save to the selected backend settings file",
     "firstSteps": false
   },
@@ -125,7 +125,7 @@
     "section": "MCP",
     "title": "Connect a local MCP client",
     "description": "Check the loopback endpoint and copy the client configuration.",
-    "spec": "mcp-settings",
+    "spec": "tutorial-mcp-settings",
     "test": "one MCP endpoint starts by default, serves graph and backend tools and remembers opt-out",
     "firstSteps": false
   },
@@ -135,7 +135,7 @@
     "section": "AI Assistant",
     "title": "Check the Pi profile and apply a proposal",
     "description": "Verify the selected model, then review and apply a graph change. Uses a test provider.",
-    "spec": "workflow-assistant",
+    "spec": "tutorial-workflow-assistant",
     "test": "Pi proposes a canvas edit and the dashboard only shows an explicitly placed assistant",
     "firstSteps": false
   },
@@ -185,7 +185,7 @@
     "section": "Dashboards",
     "title": "Compare two thermal scans",
     "description": "Submit the prepared dashboard with two different scans and compare the CSV and image.",
-    "spec": "dashboard-file-input",
+    "spec": "tutorial-dashboard-file-input",
     "test": "thermal inspection compares files and detection settings",
     "firstSteps": false
   },
@@ -195,7 +195,7 @@
     "section": "Canvas",
     "title": "Build and reopen a typed workflow",
     "description": "Place values, correct an incompatible connection and reopen the saved graph.",
-    "spec": "manual-authoring",
+    "spec": "tutorial-manual-authoring",
     "test": "builds a typed workflow from an empty canvas and reopens it",
     "firstSteps": true
   }

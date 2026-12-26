@@ -36,6 +36,15 @@ appears when the service advertises `configure_validation`. It validates the
 draft without saving and reports problems at the relevant fields. Review the
 available save actions before changing a shared installation.
 
+Optional fields appear inside their section. Select **+** on a row to add
+the field. If it accepts several types, choose one from **Add as…** on that
+row. Use the section's **+** menu for entries you name yourself, such as
+a host, executable, or environment variable.
+
+An empty field may show a light gray example such as `e.g: cluster.example.org`.
+Start typing to replace the hint. Clear the field to see it again. The example
+is never saved. A default supplied by the backend appears as editable text.
+
 - **Save to backend settings** writes the profile selected in Frontend
   Settings. This can affect other workflows using the same profile.
 - **Save to workflow** embeds the configuration with the open workflow. It

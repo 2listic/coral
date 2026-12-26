@@ -49,7 +49,7 @@ test('opens a delegated workflow offline and preserves its scopes and extensions
         await expect(page.locator('.svelte-flow__edge')).toHaveCount(2)
         if (name === 'Fluid') {
           const before = await readFile(path, 'utf8')
-          await page.getByTitle('Import / Export', { exact: true }).click()
+          await page.getByTitle('File', { exact: true }).click()
           await page
             .getByRole('menu')
             .getByRole('button', { name: 'Save', exact: true })
@@ -64,7 +64,7 @@ test('opens a delegated workflow offline and preserves its scopes and extensions
       }
     }
     await open(input)
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('button', { name: 'Download Graph', exact: true })
       .click()

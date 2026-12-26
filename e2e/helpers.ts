@@ -138,3 +138,13 @@ export async function connectHandles(
     await page.mouse.up()
   }
 }
+
+export async function pinNodesPanel(page: Page) {
+  const pin = page.getByTitle('Switch between fixed and collapsible menu')
+  if ((await pin.getAttribute('aria-pressed')) === 'false') await pin.click()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('sidebar-search')).toBeVisible()
+  await expect
+    .poll(async () => (await page.getByTestId('sidebar').boundingBox())?.width)
+    .toBeCloseTo(await page.evaluate(() => innerWidth / 4), 0)
+}

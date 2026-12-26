@@ -1,5 +1,4 @@
-import { tutorial } from './tutorials/capture'
-import { manualSnapshot } from './tutorials/manual-snapshot'
+import { thermalDashboard } from './fixtures/dashboard-file-input'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import {
@@ -339,7 +338,7 @@ for (const linked of [false, true]) {
         }, file)
       await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
       await choose(network)
-      await page.getByTitle('Import / Export', { exact: true }).click()
+      await page.getByTitle('File', { exact: true }).click()
       await page
         .getByRole('button', { name: 'Import Graph', exact: true })
         .click()
@@ -622,163 +621,17 @@ for (const linked of [false, true]) {
 
 test('thermal inspection compares files and detection settings', async ({}, info) => {
   test.skip(
-    !process.env.CORAL_MANUAL_CAPTURE &&
-      !process.env.CORAL_THERMAL_TEST &&
-      !process.env.CORAL_TUTORIAL_DIR,
+    !process.env.CORAL_THERMAL_TEST,
     'Requires the thermal example dependencies'
   )
   test.setTimeout(110000)
-  const base = info.outputPath('thermal')
-  const inputs = join(base, 'inputs')
-  const interpreter = execFileSync(
-    process.env.CORAL_MANUAL_PYTHON || 'python3',
-    ['-c', 'import sys; print(sys.executable)'],
-    { encoding: 'utf8' }
-  ).trim()
-  execFileSync(
-    interpreter,
-    [resolve('backend/examples/thermal-dashboard/prepare.py'), base],
-    { stdio: 'inherit' }
-  )
-  const file = join(base, 'dashboard.json')
-  const original = await readFile(file, 'utf8')
-  const app = await electron.launch({
-    args: [process.cwd(), '--no-sandbox'],
-    env: {
-      ...process.env,
-      E2E_TEST: '1',
-      DEALIIX_E2E_BACKGROUND: '1',
-      CORAL_CONFIGURATION: join(base, 'backend.config.json'),
-      CORAL_BACKEND_COMMAND: JSON.stringify([
-        interpreter,
-        resolve('backend/orchestrator'),
-      ]),
-      ELECTRON_USERDATA: info.outputPath('userdata'),
-    },
-  })
+  const { app, runScan } = await thermalDashboard(info)
   try {
-    const page = await app.firstWindow()
-    await page.setViewportSize({ width: 1390, height: 1210 })
-    const choose = (path: string) =>
-      app.evaluate(({ dialog }, p) => {
-        dialog.showOpenDialog = async () => ({
-          canceled: !p,
-          filePaths: p ? [p] : [],
-        })
-      }, path)
-    await expect(page.getByTestId('sidebar-node').first()).toBeVisible({
-      timeout: 15000,
-    })
-    await page.getByTestId('import-graph-input').setInputFiles(file)
-    await expect(page.getByText('New graph was loaded').last()).toBeVisible()
-    await page
-      .getByRole('navigation', { name: 'Editor views' })
-      .getByRole('button', { name: 'Dashboard', exact: true })
-      .click()
-    const dashboard = page.getByRole('dialog', {
-      name: 'dashboard.json',
-      exact: true,
-    })
-    const status = dashboard
-      .getByRole('status')
-      .filter({ hasText: 'nodes finished' })
-    const start = dashboard.getByRole('button', {
-      name: 'Start run',
-      exact: true,
-    })
-    await choose('')
-    await start.click()
-    await expect(
-      dashboard.getByText('No run submitted from this dashboard.')
-    ).toBeVisible()
-    const limit = dashboard.getByRole('slider', {
-      name: 'Temperature rise (K)',
-    })
-    const area = dashboard.getByRole('slider', { name: 'Minimum area (mm²)' })
-    const contours = dashboard.getByRole('checkbox', {
-      name: 'Show threshold contours',
-    })
-    await expect(limit).toHaveValue('8')
-    await expect(area).toHaveValue('6')
-    await expect(contours).toBeChecked()
-    const clip = tutorial('compare-thermal-scans')
-    await clip.step(page, 'Choose a scan, then run the prepared workflow.', {
-      target: start,
-    })
-    let last = '',
-      profile = '',
-      initialImage = ''
-    for (const [sample, threshold, minimum, lines, areas, label] of [
-      ['board-a', 8, 6, true, [75, 17], 'board-a'],
-      ['board-a', 8, 1, true, [75, 17, 1], 'single-pixel'],
-      ['board-a', 11, 6, true, [33], 'higher-threshold'],
-      ['board-a', 8, 6, false, [75, 17], 'no-contours'],
-      ['board-b', 8, 6, true, [17], 'board-b'],
-    ] as const) {
-      if (!last || sample === 'board-b') {
-        await choose(join(inputs, sample + '.csv'))
-        if (last)
-          await clip.step(page, 'Replace the input with board B and run again.')
-        if (last)
-          await dashboard
-            .getByRole('button', { name: 'Replace file', exact: true })
-            .click()
-      }
-      for (const [slider, target, min] of [
-        [limit, threshold, 3],
-        [area, minimum, 1],
-      ] as const) {
-        await slider.press('Home')
-        for (let i = min; i < target; i++) await slider.press('ArrowRight')
-        await expect(slider).toHaveValue(String(target))
-      }
-      if ((await contours.isChecked()) !== lines) await contours.press('Space')
-      await start.click()
-      if (last) await expect(status.locator('code')).not.toHaveText(last)
-      await expect(status).toContainText('succeeded', { timeout: 30000 })
-      last = (await status.locator('code').textContent())!
-      await expect(
-        dashboard.getByRole('img', { name: 'profile.csv', exact: true })
-      ).toBeVisible()
-      await expect(
-        dashboard.getByRole('img', { name: 'map.png', exact: true })
-      ).toBeVisible()
-      const run = join(base, 'runs', last)
-      const zones = await readFile(join(run, '5', 'zones.csv'), 'utf8')
-      expect(
-        zones
-          .trim()
-          .split('\n')
-          .slice(1)
-          .map((x) => Number(x.split(',')[1]))
-      ).toEqual(areas)
-      const csv = await readFile(join(run, '3', 'profile.csv'), 'utf8')
-      const png = (await readFile(join(run, '7', 'map.png'))).toString('base64')
-      if (!profile) {
-        profile = csv
-        initialImage = png
-      }
-      expect(csv === profile).toBe(sample === 'board-a')
-      if (label !== 'board-a') expect(png === initialImage).toBe(false)
-      await expect
-        .poll(() =>
-          dashboard
-            .locator('img[alt="map.png"]')
-            .evaluate((img: HTMLImageElement) => img.naturalWidth)
-        )
-        .toBeGreaterThan(0)
-      if (label === 'board-a') {
-        await manualSnapshot(page, 'thermal-dashboard', dashboard)
-        await clip.step(page, 'Read the CSV profile and heat map for board A.')
-      }
-      if (label === 'board-b')
-        await clip.step(
-          page,
-          'Compare board B using the results of its new run.'
-        )
-    }
-    await clip.finish()
-    expect(await readFile(file, 'utf8')).toBe(original)
+    await runScan('board-a', 8, 6, true, [75, 17])
+    await runScan('board-a', 8, 1, true, [75, 17, 1])
+    await runScan('board-a', 11, 6, true, [33])
+    await runScan('board-a', 8, 6, false, [75, 17])
+    await runScan('board-b', 8, 6, true, [17])
   } finally {
     await app.close()
   }

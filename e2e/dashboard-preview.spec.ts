@@ -74,7 +74,7 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
     await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
     await page
       .getByRole('complementary', { name: 'Workflow actions' })
-      .getByRole('button', { name: 'Import / Export', exact: true })
+      .getByRole('button', { name: 'File', exact: true })
       .click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
@@ -117,14 +117,10 @@ test('returns from a dashboard and saves edits when navigating back', async ({},
     const tools = dashboard.getByRole('complementary', {
       name: 'Dashboard actions',
     })
-    for (const name of ['Run', 'Layout', 'Import / Export', 'Settings'])
+    for (const name of ['Run', 'Undo', 'Redo', 'Layout', 'File', 'Settings'])
       await expect(
         tools.getByRole('button', { name, exact: true })
       ).toBeDisabled()
-    for (const name of ['Undo', 'Redo'])
-      await expect(
-        tools.getByRole('button', { name, exact: true })
-      ).toHaveCount(0)
     await expect(
       tools.getByRole('navigation', { name: 'Editor views' })
     ).toBeVisible()
@@ -344,7 +340,7 @@ test('opens artifact previews and controls inline MP4 playback', async ({}, info
       })
     }, file)
     await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
-    await page.getByTitle('Import / Export', { exact: true }).click()
+    await page.getByTitle('File', { exact: true }).click()
     await page
       .getByRole('menu')
       .getByRole('button', { name: 'Import Graph', exact: true })
@@ -487,7 +483,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
       }, path)
       await page
         .getByRole('complementary', { name: 'Workflow actions' })
-        .getByRole('button', { name: 'Import / Export', exact: true })
+        .getByRole('button', { name: 'File', exact: true })
         .click()
       await page
         .getByRole('button', { name: 'Import Graph', exact: true })
@@ -645,13 +641,7 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
     await expect
       .poll(async () => (await palette.boundingBox())?.width ?? 0)
       .toBeCloseTo(expandedWidth, 0)
-    for (const name of [
-      'Project',
-      'Run',
-      'Layout',
-      'Import / Export',
-      'Settings',
-    ])
+    for (const name of ['Project', 'Run', 'Layout', 'File', 'Settings'])
       await expect(
         rail.getByRole('button', { name, exact: true })
       ).toBeDisabled()
@@ -662,10 +652,14 @@ test('builds dashboards from exposed nodes, navigates subdashboards and follows 
           return (
             boxes.length >= 5 &&
             boxes.every(
-              ({ x, width, height }, index) =>
+              ({ x, width, height, top }, index) =>
                 width === height &&
-                Math.abs(x - boxes[0].x) < 1 &&
-                (index === 0 || boxes[index].top >= boxes[index - 1].bottom)
+                boxes
+                  .slice(0, index)
+                  .every(
+                    (previous) =>
+                      Math.abs(x - previous.x) >= 1 || top >= previous.bottom
+                  )
             )
           )
         })
@@ -1186,9 +1180,7 @@ test('opens a linked dashboard view with a prepared MP4 before any run', async (
       })
     }, file)
     await expect(page.getByTestId('sidebar-node').first()).toBeVisible()
-    await page
-      .getByRole('button', { name: 'Import / Export', exact: true })
-      .click()
+    await page.getByRole('button', { name: 'File', exact: true }).click()
     await page
       .getByRole('button', { name: 'Import Graph', exact: true })
       .click()

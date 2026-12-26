@@ -154,7 +154,7 @@ backend/orchestrator compile-profile profile.source.json > slurm.config.json
 ```
 
 Save the settings and check that the registry shows the expected target.
-Open a small workflow and use **Run → Validate graph** before submitting.
+Open a small workflow and use **Validate** before submitting.
 
 ## Verification checklist
 

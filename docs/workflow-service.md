@@ -61,11 +61,11 @@ the configured workflow directory, with the selected configuration file's
 directory as the default when the backend supports a file. Backends that publish workflow collections can open and save graphs from
 the same menu.
 
-- **Run → Validate graph** marks verified inputs and reusable stages in green.
-  **Run new job** submits the open graph. If the backend offers partial execution,
+- **Validate** marks verified inputs and reusable stages in green.
+  **Run** submits the open graph. If the backend offers partial execution,
   review the unavailable nodes before choosing **Proceed** or **Abort**.
 - To revisit a run, reopen its workflow at the graph root and choose
-  **Run → Reconnect to run** with its run ID. **View latest outputs** lists
+  **Latest run → Reconnect to run** with its run ID. **View latest outputs** lists
   artifacts for the selected run. **Replay latest run** starts a new job
   from the saved graph. **Export replay script** downloads the recorded
   commands after the latest run succeeds. Review the [Bash replay limits](../backend/README.md#export-a-bash-replay)
