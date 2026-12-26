@@ -129,8 +129,11 @@ function orchestrator(t, profileName, target) {
         readFileSync(join(runs, run_id, producer, 'state.json'), 'utf8')
       )
       const path = join(state.directory, name)
-      readFileSync(path) // Replace an existing output, not create a new one.
-      writeFileSync(path, 'replacement')
+      // A size-only revision must miss this change, even if the fixture changes.
+      const bytes = readFileSync(path)
+      if (!bytes.length) throw new Error('Expected a non-empty artifact')
+      bytes[0] ^= 1
+      writeFileSync(path, bytes)
     },
     exchange: subprocess(
       process.env.PYTHON || 'python3',

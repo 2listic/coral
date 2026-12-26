@@ -43,7 +43,12 @@ function mock(t, profileName) {
         (id) => run.plan.effective[id].path.value === name
       )
       assert.ok(file, 'Expected a declared output in the mock fixture')
-      run.plan.contents = { ...run.plan.contents, [file]: 'replacement' }
+      // Change the bytes while preserving the original output length.
+      const size = Buffer.byteLength(run.plan.contents[file])
+      assert.ok(size > 0)
+      const replacement = 'x'.repeat(size)
+      assert.notEqual(replacement, run.plan.contents[file])
+      run.plan.contents[file] = replacement
       write(path, run)
     },
     exchange: client.exchange,

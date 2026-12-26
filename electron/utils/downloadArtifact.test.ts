@@ -37,27 +37,42 @@ it('downloads a remote artifact by revision and keeps the previous file on failu
   }
 })
 
-it('leaves the selected destination untouched when the listed revision changes before reading', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'dealiix-download-'))
-  const target = join(directory, 'result.vtk')
-  try {
-    await writeFile(target, 'previous')
-    await expect(
-      downloadArtifact(
-        target,
-        async (offset, revision) => {
-          expect(offset).toBe(0)
-          expect(revision).toBe('listed')
-          throw new Error(
-            'Artifact is missing or differs from the recorded result'
-          )
-        },
-        'listed'
+it.each(['rejected', 'changed'] as const)(
+  'keeps the previous file when the listed revision is %s on the first read',
+  async (response) => {
+    const directory = await mkdtemp(join(tmpdir(), 'dealiix-download-'))
+    const target = join(directory, 'result.vtk')
+    try {
+      await writeFile(target, 'previous')
+      await expect(
+        downloadArtifact(
+          target,
+          async (offset, revision) => {
+            expect(offset).toBe(0)
+            expect(revision).toBe('listed')
+            if (response === 'rejected')
+              throw new Error(
+                'Artifact is missing or differs from the recorded result'
+              )
+            return {
+              name: 'result.vtk',
+              media_type: 'application/vnd.vtk',
+              data: Buffer.from('new data').toString('base64'),
+              artifact_revision: 'newer',
+              next_offset: null,
+            }
+          },
+          'listed'
+        )
+      ).rejects.toThrow(
+        response === 'rejected'
+          ? 'differs from the recorded result'
+          : 'Artifact revision changed during download'
       )
-    ).rejects.toThrow('differs from the recorded result')
-    expect(await readFile(target, 'utf8')).toBe('previous')
-    expect(await readdir(directory)).toEqual(['result.vtk'])
-  } finally {
-    await rm(directory, { recursive: true, force: true })
+      expect(await readFile(target, 'utf8')).toBe('previous')
+      expect(await readdir(directory)).toEqual(['result.vtk'])
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   }
-})
+)
