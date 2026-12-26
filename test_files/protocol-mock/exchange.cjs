@@ -23,7 +23,7 @@ const {
 const { ajv, configurationDiagnostic, validator } = require('../conformance/schemas.cjs')
 const { checkIdentity, fail, prepare } = require('./nodeWorkflow.cjs')
 
-const { openWorkflow } = require('../../protocol/workflow.mjs')
+const { decodeMock } = require('../../protocol/mockDecode.mjs')
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const outputMediaType = (name) =>
   ({
@@ -62,7 +62,7 @@ function values(tree) {
 
 const archiveOperations = ['list_workflows', 'read_workflow', 'write_workflow']
 
-const { publicRegistry } = require('../../protocol/registry.mjs')
+const { describeMock } = require('../../protocol/mockRegistry.mjs')
 
 const configurationSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -150,7 +150,7 @@ function describe(configuration) {
     __backend: {
       ...__backend,
       configuration_digest: digest(configuration),
-      registry_digest: digest(publicRegistry(nodes)),
+      registry_digest: digest(describeMock(nodes)),
       operations: operations.filter(
         (op) => locations.length || !archiveOperations.includes(op)
       ),
@@ -616,10 +616,10 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
     registry,
     store,
     native: true,
-    describe: () => publicRegistry(registry),
+    describe: () => describeMock(registry),
     prepare(network) {
       snapshot = resource()
-      return prepare(network, registry, snapshot)
+      return prepare(network, registry, snapshot, request.network.registries)
     },
     consent(plan, paths, request) {
       checkConsent(plan, paths, request.network, request, header, snapshot)
@@ -668,7 +668,7 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
               position: { x: 0, y: index * 160 },
             }
           }
-          const { inputs, outputs } = publicRegistry(registry).int
+          const { inputs, outputs } = describeMock(registry).int
           return {
             configuration_digest: header.configuration_digest,
             registry_digest: header.registry_digest,
@@ -760,7 +760,7 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
             })
             return {valid, problems}
           }
-          const described = publicRegistry(describe(configuration))
+          const described = describeMock(describe(configuration))
           write(profilePath, { ...profile, configuration })
           return described
         }
@@ -786,7 +786,7 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
           run.network,
           run.registry,
           run.resource,
-          prepare(run.network, run.registry, run.resource),
+          prepare(run.network, run.registry, run.resource, run.document?.registries),
           run.status.run_id
         )
         replay.paths = run.paths
@@ -797,7 +797,7 @@ function dispatch(profilePath, request, useDefaults, now, demo) {
       }
       if (request.operation === 'status' && request.network) {
         if (request.network.registries) {
-          const decoded = openWorkflow(request.network, run.registry)
+          const decoded = decodeMock(request.network, run.registry)
           if (
             run.document?.registries &&
             canonical(decoded.paths) !== canonical(run.paths)

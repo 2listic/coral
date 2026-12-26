@@ -10,6 +10,13 @@ the browser's sample analysis and prepared Board A files in Node.
 echo '{"version":1,"operation":"describe"}' | node test_files/protocol-mock/backend.cjs --demo exchange
 ```
 
+The mock implements both sides of discovery in `protocol/mockRegistry.mjs`.
+Its decoder in `protocol/mockDecode.mjs` resolves named endpoints directly to
+task slots and checks signatures against live definitions. Groups route to
+the underlying tasks, while delegated stages have their own scope.
+`independence.test.cjs` exercises the CLI with only the mock and public
+schemas installed, so a client change cannot silently change its decoder.
+
 The browser keeps runs in memory. Node stores demo runs under
 `$XDG_CONFIG_HOME/coral/demo.json.runs` (default `~/.config/coral/demo.json.runs`).
 Run `npx vitest run src/lib/demo/mockParity.test.ts` to compare the same
@@ -21,7 +28,7 @@ See [Backend conformance](../conformance/README.md) for shared scenarios. Run th
 node --test test_files/protocol-mock/*.test.cjs
 ```
 
-To use this checkout in the Linux or macOS desktop editor, run `npm ci` at the repository root with Node.js 24 on your path. Open **Settings → Frontend Settings → Select backend…**, choose `test_files/protocol-mock`, and click **Save**. Look for **Model controls** in the palette. The launcher uses the repository's shared protocol modules and schemas. The desktop MCP endpoint discovers the mock's capabilities through `describe`.
+To use this checkout in the Linux or macOS desktop editor, run `npm ci` at the repository root with Node.js 24 on your path. Open **Settings → Frontend Settings → Select backend…**, choose `test_files/protocol-mock`, and click **Save**. Look for **Model controls** in the palette. The launcher uses the mock modules and the published schemas. The desktop MCP endpoint discovers the mock's capabilities through `describe`.
 
 The tests invoke `backend.cjs --configuration CONFIG_FILE exchange` and validate
 its JSON messages against the [protocol schemas](../../schemas/README.md).

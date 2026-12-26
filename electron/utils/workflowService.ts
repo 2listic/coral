@@ -19,7 +19,7 @@ import Ajv2020 from 'ajv/dist/2020.js'
 import {
   checkRegistryConfiguration,
   registryConfigurationValidator,
-} from '../../protocol/registryConfiguration.js'
+} from '../../protocol/client/registryConfiguration.js'
 import {
   executionVersion,
   type BackendAssociation,
