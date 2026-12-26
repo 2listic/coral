@@ -468,7 +468,7 @@
       if (!canvasRunState.adoptReplay(graph, workflow, source, result.run_id)) {
         toastState.add({
           message:
-            'Replaying the saved workflow. Choose Run new job to run the current graph.',
+            'Replaying the saved workflow. Choose Run to submit the current graph.',
           type: 'info',
         })
       }
@@ -509,7 +509,7 @@
     if (workflowService.inspectingWorkflow)
       toastState.add({
         message:
-          'Inspecting offline. Use Run → Activate workflow to enable the backend.',
+          'Inspecting offline. Use Activate workflow to enable the backend.',
       })
     else if (announce) toastState.add({ message: 'New graph was loaded' })
     if (getNodes().length) {

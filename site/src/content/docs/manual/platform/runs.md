@@ -5,6 +5,12 @@ description: Interpret run states, reconnect by run ID, replay a run or export i
 
 ## Prepare an identifiable run
 
+**Run** can submit the current graph with one click. On a Slurm backend
+this can queue a job and consume time from your allocation when it starts.
+Before selecting **Run**, check the target cluster, partition, requested
+resources and time limit. Use **Validate** when available to check the
+workflow without submitting a job.
+
 1. Open the graph at its root. Verify that the palette shows the expected backend and that the graph has the intended inputs.
 2. Save the workflow. Choose **Validate** if the backend offers preflight. Review the diagnostics attached to each stage. A good preflight checks what the service can resolve before submission. A program can still fail on input contents or numerical conditions.
 3. Choose **Run**. If the service offers partial execution, review which steps will be unavailable before you proceed. Keep the run ID and the saved input set.

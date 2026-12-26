@@ -5,12 +5,14 @@
     title,
     icon,
     onclick,
+    onkeydown,
     disabled = false,
     expanded,
   }: {
     title: string
     icon: Snippet
     onclick: () => void
+    onkeydown?: (_event: KeyboardEvent) => void
     disabled?: boolean
     expanded?: boolean
   } = $props()
@@ -23,6 +25,7 @@
   aria-expanded={expanded}
   aria-haspopup={expanded === undefined ? undefined : 'menu'}
   {onclick}
+  {onkeydown}
   {title}
   {disabled}
 >

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import EditorActionButton from './EditorActionButton.svelte'
 
   let {
@@ -27,12 +27,52 @@
     offset = Math.max(8, Math.min(top, bottom)) - top
   }
 
-  const toggle = () => {
-    if (disabled) return
-    isOpen = !isOpen
+  function enabledItems() {
+    return Array.from(
+      menu?.querySelectorAll<HTMLButtonElement>('button:enabled') ?? []
+    )
   }
 
-  const handleClickOutside = (event: MouseEvent) => {
+  async function openMenu(last = false) {
+    if (disabled) return
+    isOpen = true
+    await tick()
+    if (!isOpen) return
+    const target = enabledItems().at(last ? -1 : 0) ?? menu
+    target?.focus()
+  }
+
+  function handleKey(event: KeyboardEvent) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const { key } = event
+    const arrow = key === 'ArrowDown' || key === 'ArrowUp'
+    if (!isOpen && !arrow) return
+    if (!arrow && key !== 'Escape' && key !== 'Home' && key !== 'End') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!isOpen) {
+      void openMenu(key === 'ArrowUp')
+      return
+    }
+    if (key === 'Escape') {
+      isOpen = false
+      wrapper?.querySelector('button')?.focus()
+      return
+    }
+    const buttons = enabledItems()
+    if (!buttons.length) return
+    const current = buttons.findIndex(
+      (button) => button === document.activeElement
+    )
+    let next = (current + 1) % buttons.length
+    if (key === 'Home') next = 0
+    if (key === 'End') next = buttons.length - 1
+    if (key === 'ArrowUp')
+      next = current <= 0 ? buttons.length - 1 : current - 1
+    buttons[next].focus()
+  }
+
+  const handleOutside = (event: Event) => {
     if (wrapper && !wrapper.contains(event.target as Node)) {
       isOpen = false
     }
@@ -45,11 +85,13 @@
     observer.observe(menu)
     observer.observe(wrapper)
     window.addEventListener('resize', positionMenu)
-    document.addEventListener('click', handleClickOutside, true)
+    document.addEventListener('click', handleOutside, true)
+    document.addEventListener('focusin', handleOutside, true)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', positionMenu)
-      document.removeEventListener('click', handleClickOutside, true)
+      document.removeEventListener('click', handleOutside, true)
+      document.removeEventListener('focusin', handleOutside, true)
     }
   })
 </script>
@@ -59,7 +101,11 @@
     {title}
     {icon}
     {disabled}
-    onclick={toggle}
+    onclick={() => {
+      if (isOpen) isOpen = false
+      else void openMenu()
+    }}
+    onkeydown={handleKey}
     expanded={isOpen}
   />
   {#if isOpen}
@@ -72,12 +118,7 @@
       onclick={(event) => {
         if ((event.target as Element).closest('button')) isOpen = false
       }}
-      onkeydown={(event) => {
-        if (event.key === 'Escape') {
-          isOpen = false
-          wrapper?.querySelector('button')?.focus()
-        }
-      }}
+      onkeydown={handleKey}
     >
       {@render items()}
     </div>
