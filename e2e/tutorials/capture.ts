@@ -2,7 +2,12 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { connectHandles, simulateDragToCanvas } from '../helpers.ts'
+import {
+  connectHandles,
+  simulateDragToCanvas,
+  pinNodesPanel,
+} from '../helpers.ts'
+export { pinNodesPanel }
 
 const selected = process.env.CORAL_TUTORIAL_IDS?.split(',')
 
@@ -11,16 +16,6 @@ type Shot = {
   target?: Locator
   seconds?: number
   drag?: { pointer: Point; label?: string }
-}
-
-export async function pinNodesPanel(page: Page) {
-  const pin = page.getByTitle('Switch between fixed and collapsible menu')
-  if ((await pin.getAttribute('aria-pressed')) === 'false') await pin.click()
-  await expect(pin).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByTestId('sidebar-search')).toBeVisible()
-  await expect
-    .poll(async () => (await page.getByTestId('sidebar').boundingBox())?.width)
-    .toBeCloseTo(await page.evaluate(() => innerWidth / 4), 0)
 }
 
 export function tutorial(id: string) {

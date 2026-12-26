@@ -29,7 +29,7 @@ npm ci --prefix site
 npx playwright install ffmpeg
 ```
 
-Find a matching test under `e2e/`. Use the test's isolated profile and fixtures. Pick an existing `area` and `section` in `site/src/data/video-tutorials.json`, or add a new pair there if the topic needs one.
+Create a dedicated `e2e/tutorial-*.spec.ts` file. Share its isolated setup and gestures with the matching regression through `e2e/fixtures/` and `e2e/helpers.ts`. Pick an existing `area` and `section` in `site/src/data/video-tutorials.json`, or add a new pair there if the topic needs one.
 
 ## 2. Add capture steps to the test
 
@@ -63,7 +63,7 @@ Add an object to `site/src/data/video-tutorials.json` with these fields.
 | `description` | One sentence explaining how to perform the action           |
 | `area`        | `Workflow editor`                                           |
 | `section`     | `Canvas`                                                    |
-| `spec`        | `my-workflow` for `e2e/my-workflow.spec.ts`                 |
+| `spec`        | `tutorial-my-workflow` for `e2e/tutorial-my-workflow.spec.ts`                 |
 | `firstSteps`  | `true` for introductory clips                               |
 | `test`        | The exact title from the Playwright `test(...)` declaration |
 
@@ -85,7 +85,7 @@ For live editing, run the focused test in the Playwright Inspector.
 ```sh
 CORAL_TUTORIAL_DIR="$PWD/test-results/video-tutorials" \
 CORAL_TUTORIAL_INTERACTIVE=1 \
-npx playwright test e2e/my-workflow.spec.ts --debug \
+npx playwright test e2e/tutorial-my-workflow.spec.ts --debug \
   --output test-results/video-tutorials/my-workflow-action
 ```
 
@@ -99,12 +99,20 @@ The test backend reports a completed run with an illustrative channel mesh. Play
 
 To use your own isolated Visualizer instead of Docker, set both `CORAL_TUTORIAL_VISUALIZER_URL` and `CORAL_TUTORIAL_VTK_FILE`. The latter is a VTU path relative to the viewer's data directory. Opening the file adds a reader to that session. Custom datasets can have different fields, so the recorder skips the Speed selection.
 
+### Recover a failed recording on Pages
+
+Pull request previews and local builds require a fresh recording for each selected clip. The production Pages workflow on `main` sets `CORAL_PUBLISHED_TUTORIALS` to the public tutorial media directory. If a recording fails, produces no clip or cannot be encoded, the recorder retrieves the last published video and poster for that tutorial ID. It checks the video against the published size and version and decodes both files. A missing or invalid fallback blocks publication.
+
+The workflow logs a warning for each recovered clip. The gallery labels it **Previous recording** and shows the version from the published manifest. A successful recording removes the label. When several clips share a failed test, each needs its own valid published copy.
+
 ### Generate an artifact on GitHub
 
 Run **Video tutorial preview** from the Actions tab. Leave the tutorial ID blank to record the full catalog, or enter one ID to review a specific change. The workflow uploads the built documentation with the generated recordings.
 
 ## Know what a recording shares with the regression test
 
-A tutorial is a regular end-to-end test with `clip.*` calls. In ordinary runs those calls do nothing. While recording (`clip.enabled`), some tests also change the layout so the clip is readable, for example a different node position or a larger window. The recorded flow is therefore close to the tested flow but not identical. Keep every assertion outside a `clip.enabled` branch, and keep the fixture shared by several tests free of layout changes that only a clip needs.
+Playwright excludes the dedicated tutorial specs from ordinary regression runs. Keep captions, camera position and recording-specific layout in the tutorial spec. Use the same helpers for graph setup and user interactions. Keep the regression assertions in the ordinary spec. The manual capture and video catalogs select their dedicated tests by filename and title.
+
+Run `node --test site/scripts/*.test.mjs` and `python3 site/scripts/test_check_publication.py` for the fast checks. The Pages workflow runs these on PRs before recording and retains the complete preview and figure artifacts for review.
 
 `./start_recording.sh` uses Playwright's private recorder method `_enableRecorder`. Run `npx playwright test e2e/tutorial-recorder.spec.ts` after building the app. It clicks Settings in Electron and checks the generated Playwright action. If the bridge changes, update `site/scripts/start-recording.mjs` before upgrading Playwright.

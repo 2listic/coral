@@ -7,7 +7,7 @@ Keep the English chapter in Markdown. The [manual catalog](https://github.com/2l
 
 ## Add a figure to a chapter
 
-1. Find the test that exercises the procedure. After the assertion that confirms the visible state, call `await manualSnapshot(page, 'figure-id')`. Pass a locator as the third argument to crop to one part of the window.
+1. Use a dedicated `e2e/tutorial-*.spec.ts` test that shares setup with the regression for that procedure. After the assertion that confirms the visible state, call `await manualSnapshot(page, 'figure-id')`. Pass a locator as the third argument to crop to one part of the window.
 2. Register the figure ID, existing spec path and test title in the catalog.
 3. Put the figure in a paragraph of its own using Markdown.
 
