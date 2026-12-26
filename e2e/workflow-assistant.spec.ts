@@ -17,6 +17,9 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
   const {
     provider,
     assistant,
+    sidebar,
+    settings,
+    draft,
     page,
     backendProfile,
     file,
@@ -25,6 +28,30 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
     close,
   } = await assistantScene(info)
   try {
+    const piSummary = settings
+      .getByRole('region', { name: 'Pi profile' })
+      .locator('summary')
+    await piSummary.click()
+    await expect(
+      settings.getByRole('button', { name: 'Reload Pi profile' })
+    ).toBeHidden()
+    await piSummary.click()
+    await draft()
+    const search = sidebar.getByTestId('sidebar-search')
+    await assistant.getByRole('button', { name: 'Minimize assistant' }).click()
+    await expect(
+      assistant.getByRole('textbox', { name: 'Message' })
+    ).toBeHidden()
+    await search.fill('Stage')
+    await expect(sidebar.getByTestId('sidebar-node').first()).toBeVisible()
+    await assistant.getByRole('button', { name: 'Expand assistant' }).click()
+    await expect(search).toBeHidden()
+    await expect(
+      assistant.getByRole('textbox', { name: 'Message' })
+    ).toHaveValue('Add a stage')
+    await assistant.getByRole('button', { name: 'Restore assistant' }).click()
+    await expect(search).toHaveValue('Stage')
+    await search.clear()
     await propose()
     const node = await apply()
     await page.keyboard.press(
@@ -107,6 +134,17 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
     await expect(assistant.getByRole('log')).toContainText(
       'Saved the backend configuration.'
     )
+    const log = assistant.getByRole('log')
+    await expect(log.getByRole('columnheader').locator('strong')).toHaveText(
+      'Stage'
+    )
+    await expect(log.getByRole('link')).toHaveCount(1)
+    await expect(log.getByRole('link', { name: 'Guide' })).toHaveAttribute(
+      'href',
+      'https://example.org/guide'
+    )
+    await expect(log).toContainText('<img src=x onerror=alert(1)>')
+    await expect(log.locator('img')).toHaveCount(0)
     await expect(
       assistant.getByRole('button', { name: 'Stop', exact: true })
     ).toHaveCount(0)
@@ -162,6 +200,11 @@ test('Pi proposes a canvas edit and the dashboard only shows an explicitly place
     await expect(assistant).toHaveCount(0)
     await dashboard.getByRole('button', { name: 'Heart', exact: true }).click()
     const heartAssistant = dashboard.getByTestId('workflow-assistant')
+    await expect(
+      heartAssistant.getByRole('button', {
+        name: /Expand assistant|Minimize assistant/,
+      })
+    ).toHaveCount(0)
     const firstDashboardRequest = provider.requests.length
     await heartAssistant
       .getByRole('textbox', { name: 'Message' })

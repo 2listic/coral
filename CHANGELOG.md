@@ -19,6 +19,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 - [#420](https://github.com/2listic/coral/pull/420) Project owners can change existing collaborators between Read and Write. Saving one collaborator keeps the other pending edits.
 - [#376](https://github.com/2listic/coral/pull/376) The desktop assistant reads the actions available to Pi for each request. You can also open a native Pi terminal.
 - [#396](https://github.com/2listic/coral/pull/396) A Pi profile without a model shows "No model configured" and the assistant's configuration hint. Assistant errors appear after the messages that led to them, and the MCP connection, Pi profile and shortcuts in Frontend Settings appear as cards after the settings fields.
+- [#416](https://github.com/2listic/coral/pull/416) Minimize or expand the chat without losing your draft. Stop a request or see when a proposal needs review even while minimized. The MCP and Pi settings cards can collapse and keep error notices visible.
+- [#416](https://github.com/2listic/coral/pull/416) The assistant formats completed replies, shows the destination beside each link and opens web links in the default browser.
 - [#375](https://github.com/2listic/coral/pull/375) Coral MCP clients can inspect and edit workflows, discover available tools and their prerequisites through `coral://actions/v1`, and see a confirmation after a canvas edit.
 
 ### Documentation and installation

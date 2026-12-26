@@ -1,10 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { DesktopMcpStatus } from '../types/frontendSettings'
+  import SettingsDisclosure from './SettingsDisclosure.svelte'
   import Button from './layout/Button.svelte'
 
   let status = $state<DesktopMcpStatus>()
-  let error = $state('')
+  let refreshError = $state('')
+  let copyError = $state('')
+  const problem = $derived(refreshError || status?.error || copyError)
   let copied = $state(false)
 
   onMount(() => {
@@ -18,11 +21,16 @@
       try {
         const next = await bridge.mcpStatus()
         if (live) {
-          if (next.platform !== status?.platform) copied = false
+          if (next.platform !== status?.platform) {
+            copied = false
+            copyError = ''
+          }
+          refreshError = ''
           status = next
         }
       } catch (cause) {
-        if (live) error = cause instanceof Error ? cause.message : String(cause)
+        if (live)
+          refreshError = cause instanceof Error ? cause.message : String(cause)
       } finally {
         pending = false
       }
@@ -37,30 +45,28 @@
 
   async function copy() {
     copied = false
-    error = ''
+    copyError = ''
     try {
       await window.electron.frontendSettings.copyMcpConfiguration()
       copied = true
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : String(cause)
+      copyError = cause instanceof Error ? cause.message : String(cause)
     }
   }
 </script>
 
-{#if status}
+{#if status || refreshError}
   <section aria-label="MCP connection" class="mcp-connection">
-    <h3>MCP connection</h3>
-    {#if status.error}
-      <p role="alert">{status.error}</p>
-    {:else if status.platform}
-      <p>Coral MCP <code>{status.platform}</code></p>
-      <Button onclick={copy}>Copy Codex configuration</Button>
-      <p>Paste into Codex’s <code>config.toml</code> to connect locally.</p>
-      {#if copied}<p role="status">Configuration copied.</p>{/if}
-    {:else}
-      <p>Enable MCP and save to start the local connection.</p>
-    {/if}
-    {#if error}<p role="alert">{error}</p>{/if}
+    <SettingsDisclosure title="MCP connection" error={problem}>
+      {#if status?.platform && !status.error}
+        <p>Coral MCP <code>{status.platform}</code></p>
+        <Button onclick={copy}>Copy Codex configuration</Button>
+        <p>Paste into Codex’s <code>config.toml</code> to connect locally.</p>
+        {#if copied}<p role="status">Configuration copied.</p>{/if}
+      {:else if !problem}
+        <p>Enable MCP and save to start the local connection.</p>
+      {/if}
+    </SettingsDisclosure>
   </section>
 {/if}
 
@@ -72,10 +78,6 @@
     border-radius: 8px;
     background: var(--surface-color);
     box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-  }
-  h3 {
-    margin: 0.25rem 0 0.5rem;
-    font-size: 1rem;
   }
   p {
     margin: 0.4rem 0;

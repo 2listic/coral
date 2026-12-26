@@ -28,6 +28,14 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
   try {
     const initial = await initialSettings(app)
     let settings = initial.settings
+    const mcpSummary = settings
+      .locator('summary')
+      .filter({ hasText: 'MCP connection' })
+    await mcpSummary.click()
+    await expect(
+      settings.getByRole('button', { name: 'Copy Codex configuration' })
+    ).toBeHidden()
+    await mcpSummary.click()
     await initial.copyConfiguration()
     const copied = await app.evaluate(
       () =>

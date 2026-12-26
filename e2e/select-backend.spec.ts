@@ -64,10 +64,11 @@ echo '{}'
     await command.fill('keep this edit')
     await select()
     await expect(command).toHaveValue('keep this edit')
+    const backendError = settings.getByRole('alert', { name: '', exact: true })
     await select(join(root, 'bin'))
-    await expect(settings.getByRole('alert')).toContainText('bin/coral-backend')
+    await expect(backendError).toContainText('bin/coral-backend')
     await select(root)
-    await expect(settings.getByRole('alert')).toContainText('executable')
+    await expect(backendError).toContainText('executable')
     await expect(command).toHaveValue('keep this edit')
     await chmod(entry, 0o755)
     await select(root)
@@ -78,9 +79,7 @@ echo '{}'
     await expect(command).toHaveValue('')
     await select(root)
     await save.click()
-    await expect(settings.getByRole('alert')).toContainText(
-      'invalid execution response'
-    )
+    await expect(backendError).toContainText('invalid execution response')
     await expect(
       readFile(join(userData, 'frontend.config.json'))
     ).rejects.toHaveProperty('code', 'ENOENT')

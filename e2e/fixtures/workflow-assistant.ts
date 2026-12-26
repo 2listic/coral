@@ -123,7 +123,19 @@ export async function fixtureProvider(
             : 'Prepared the Python node proposal.'
           : index < 6
             ? 'Added a stage to the proposed workflow.'
-            : 'Saved the backend configuration.'
+            : index === 9
+              ? [
+                  'Saved the backend configuration.',
+                  '',
+                  '| **Stage** | Result |',
+                  '| --- | --- |',
+                  '| Echo | [Guide](https://example.org/guide) |',
+                  '',
+                  '<img src=x onerror=alert(1)>',
+                  '',
+                  '![pixel](https://example.org/pixel) [invalid](javascript:void) [credentials](https://user@example.org/)',
+                ].join('\n')
+              : 'Saved the backend configuration.'
     const item = call
       ? {
           type: 'function_call',
@@ -316,7 +328,7 @@ export async function assistantScene(info: TestInfo) {
       )
       expect(JSON.parse(persisted)['Pi profile directory'].value).toBe(profile)
       expect(persisted).not.toContain('pi-profile-fixture')
-      async function propose() {
+      async function draft() {
         await settings
           .getByRole('button', { name: 'Reload Pi profile' })
           .click()
@@ -329,6 +341,8 @@ export async function assistantScene(info: TestInfo) {
         await assistant
           .getByRole('textbox', { name: 'Message' })
           .fill('Add a stage')
+      }
+      async function propose() {
         await assistant.getByRole('button', { name: 'Send' }).click()
         await expect(assistant.getByRole('log')).toContainText(
           'Added a stage to the proposed workflow.'
@@ -363,11 +377,13 @@ export async function assistantScene(info: TestInfo) {
       }
       return {
         provider,
+        sidebar,
         assistant,
         settings,
         page,
         backendProfile,
         file,
+        draft,
         propose,
         apply,
         close,
