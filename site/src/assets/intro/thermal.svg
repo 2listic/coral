@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 312" role="img" aria-labelledby="title desc">
+  <title id="title">One scan, two questions</title>
+  <desc id="desc">Prepare computes the temperature rise. Profile reads it directly. Segment also reads it, filters regions by temperature and area, and sends the regions to Render along with the original field.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#36536a"/></marker>
+  </defs>
+  <rect width="760" height="312" rx="14" fill="#f3f6fa"/>
+  <g fill="none" stroke="#36536a" stroke-width="2.2" marker-end="url(#arrow)">
+    <path d="M178 140H218V65H298"/>
+    <path d="M218 140V222H298"/>
+    <path d="M218 140H647V182"/>
+    <path d="M467 222H558"/>
+    <path d="M380 275V254"/>
+  </g>
+  <g fill="#36536a"><circle cx="218" cy="140" r="5"/><circle cx="178" cy="140" r="5"/></g>
+  <g stroke-width="1.6">
+    <rect x="18" y="98" width="158" height="84" rx="10" stroke="#52758f" fill="#fff"/>
+    <rect x="302" y="23" width="165" height="84" rx="10" stroke="#087e79" fill="#e1f4ef"/>
+    <rect x="302" y="187" width="165" height="64" rx="10" stroke="#b5481c" fill="#fff2e8"/>
+    <rect x="562" y="186" width="174" height="74" rx="10" stroke="#b5481c" fill="#fff2e8"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="18" fill="#203849" text-anchor="middle">
+    <g font-weight="700" font-size="21">
+      <text x="97" y="132">Prepare</text><text x="385" y="58">Profile</text>
+      <text x="385" y="214">Segment</text><text x="649" y="217">Render</text>
+    </g>
+    <text x="97" y="163">Load − idle</text><text x="97" y="82">Scan file</text>
+    <text x="385" y="86">Mean and peak</text><text x="385" y="239">Find hot spots</text>
+    <text x="649" y="244">Label the map</text>
+    <text x="514" y="209" font-size="16">Regions</text>
+    <text x="389" y="166" fill="#36536a">Temperature rise (K)</text>
+    <text x="380" y="296" fill="#983a13" font-weight="600">Threshold and minimum area</text>
+    <text x="504" y="48" text-anchor="start" fill="#006962">Column temperatures</text>
+    <text x="504" y="83" text-anchor="start" fill="#006962" font-family="monospace">profile.csv</text>
+    <text x="649" y="293" fill="#983a13" font-family="monospace">map.png</text>
+  </g>
+</svg>

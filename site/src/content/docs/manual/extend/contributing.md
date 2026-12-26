@@ -26,7 +26,7 @@ interactions. The `e2e-remote/` suite uses a project server.
 
 For the Python backend, install `backend/requirements.txt` and run
 `python -m unittest discover -s backend -v`. For protocol changes, also run
-the JavaScript mock tests and regenerate affected schema references with
+`npm run test:conformance` to check the published contract and regenerate affected schema references with
 `schemas/generate-reference.sh`. Verify the numerical or runtime behavior
 in its owning project when a wrapper or delegation boundary changes.
 

@@ -17,8 +17,22 @@ def tree(values):
 
 
 class HostConfigurationTest(unittest.TestCase):
-    def test_remote_setup_guide_profile(self):
-        guide = Path(__file__).resolve().parents[1] / "docs" / "remote-setup.md"
+    def test_scientific_computing_profile(self):
+        source = Path(__file__).resolve().parents[1] / "public/manual/examples/flow.source.json"
+        config = configuration(compile_tree(json.loads(source.read_text(encoding="utf-8"))))
+        local = config.targets["orchestrator::flow_local"]
+        cluster = config.targets["orchestrator::flow_cluster"]
+        self.assertFalse(local.ssh)
+        self.assertEqual(local.argv, cluster.argv)
+        self.assertEqual(cluster.ssh["host"], "login.a.example.org")
+        self.assertEqual((cluster.scheduler, cluster.launcher), ("slurm", "srun"))
+        self.assertEqual((cluster.mpi_enabled, cluster.mpi_processes), ("true", "8"))
+        self.assertEqual(cluster.slurm["nodes"], "2")
+        self.assertEqual(Path(cluster.run_directory).relative_to(cluster.visualizer_root), Path("runs"))
+        self.assertEqual(cluster.visualizer_url.rstrip("/"), "https://viz.a.example.org")
+
+    def test_docker_lab_profile(self):
+        guide = Path(__file__).resolve().parents[1] / "docs" / "run-coral-docker.md"
         source = guide.read_text(encoding="utf-8").split("```json\n")[1].split("\n```")[0]
         config = configuration(compile_tree(json.loads(source)))
         target, = config.targets.values()

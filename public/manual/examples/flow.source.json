@@ -1,0 +1,40 @@
+{
+  "runs_directory": "/home/alex/coral/records",
+  "Hosts": {
+    "laptop": {
+      "workdir": "/home/alex/flow/work",
+      "rundir": "/home/alex/flow/runs"
+    },
+    "cluster_a": {
+      "address": "login.a.example.org",
+      "ssh": { "user": "alex", "port": "22" },
+      "workdir": "/scratch/alex/flow/work",
+      "rundir": "/scratch/alex/flow/runs",
+      "scheduler": "slurm",
+      "slurm": { "nodes": "2", "partition": "compute", "time_limit": "00:20:00" },
+      "mpi": { "launcher": "srun" },
+      "visualizer_root": "/scratch/alex/flow",
+      "visualizer_url": "https://viz.a.example.org/"
+    }
+  },
+  "Executables": {
+    "FlowLocal": {
+      "node_id": "flow_local",
+      "target": "laptop",
+      "binary": "/home/alex/bin/flow",
+      "inputs": { "mesh": { "type": "file" } },
+      "outputs": { "field": { "type": "file", "path": "flow.pvtu" } },
+      "argv": ["--mesh", "{inputs.mesh}", "--output", "{outputs.field}"]
+    },
+    "FlowCluster": {
+      "node_id": "flow_cluster",
+      "target": "cluster_a",
+      "binary": "/opt/flow/bin/flow",
+      "mpi_enabled": "true",
+      "mpi_processes": "8",
+      "inputs": { "mesh": { "type": "file" } },
+      "outputs": { "field": { "type": "file", "path": "flow.pvtu" } },
+      "argv": ["--mesh", "{inputs.mesh}", "--output", "{outputs.field}"]
+    }
+  }
+}

@@ -5,11 +5,20 @@ description: Find the execution engines, visualization service, and project serv
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 
+Coral Desktop and the browser editor connect to a workflow service.
+The [Python orchestrator](../manual/backend/profiles/) runs programs and
+delegates graphs to installed runtimes. Choose the components needed for
+your workflow.
+
 <CardGrid>
-  <LinkCard title="coral-cpp" href="coral/" description="C++ graph library, plugin interface, and command-line runner." />
-  <LinkCard title="coral-python" href="coral-python/" description="Python packages for exposing library operations and running graphs." />
-  <LinkCard title="Coral Visualizer" href="coral-visualizer/" description="Interactive ParaView and Trame viewer for meshes and fields." />
-  <LinkCard title="Coral Remote Server" href="coral-remote-server/" description="User accounts, project storage, and project sharing." />
+  <LinkCard title="Coral C++" href="../manual/components/cpp/" description="Run a graph with a native plugin or expose a C++ library." />
+  <LinkCard title="Coral Python" href="../manual/components/python/" description="Register Python functions in a graph runtime." />
+  <LinkCard title="Coral Visualizer" href="../manual/components/visualizer/" description="Inspect fields and meshes on shared storage." />
+  <LinkCard title="Coral Remote Server" href="../manual/components/remote-server/" description="Share projects and control access." />
 </CardGrid>
 
-The [ImmersX tutorial stack](../platform/guides/tutorial-stack/) is a working example of the platform with the coral-cpp runtime, ImmersX plugins, Slurm, and the visualizer.
+[See how a cluster fits together](../manual/backend/scientific-computing/).
+
+## Upstream references
+
+[coral-cpp](coral/) · [coral-python](coral-python/) · [Visualizer](coral-visualizer/) · [Remote Server](coral-remote-server/)

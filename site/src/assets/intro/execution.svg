@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 388" role="img" aria-labelledby="title desc">
+  <title id="title">Who does what when you run a workflow?</title>
+  <desc id="desc">The editor or dashboard sends a workflow to the Python orchestrator. It runs commands or delegates graphs to C++ or Python runtimes. The service reports progress and results to the interface.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M0 0L7 3.5L0 7Z" fill="#36536a"/></marker>
+  </defs>
+  <rect width="760" height="388" rx="14" fill="#f3f6fa"/>
+  <g stroke="#36536a" fill="none" stroke-width="2.2" marker-end="url(#arrow)">
+    <path d="M170 82V147"/><path d="M590 150V85"/>
+    <path d="M380 220V296"/><path d="M380 250H133V296"/><path d="M380 250H627V296"/>
+  </g>
+  <g stroke-width="1.6">
+    <rect x="66" y="16" width="628" height="66" rx="10" stroke="#087e79" fill="#e1f4ef"/>
+    <rect x="66" y="151" width="628" height="69" rx="10" stroke="#b5481c" fill="#fff2e8"/>
+    <g stroke="#52758f" fill="white">
+      <rect x="18" y="300" width="230" height="72" rx="10"/>
+      <rect x="265" y="300" width="230" height="72" rx="10"/>
+      <rect x="512" y="300" width="230" height="72" rx="10"/>
+    </g>
+  </g>
+  <g font-family="system-ui,sans-serif" fill="#203849" font-size="18" text-anchor="middle">
+    <g font-size="21" font-weight="700">
+      <text x="380" y="43">Coral Platform</text>
+      <text x="380" y="179">Python orchestrator</text>
+      <text x="133" y="330">Executables</text><text x="380" y="330">Coral C++</text><text x="627" y="330">Coral Python</text>
+    </g>
+    <text x="380" y="68">Graph editor and dashboard</text>
+    <text x="190" y="122" text-anchor="start">Workflow and inputs</text>
+    <text x="570" y="122" text-anchor="end">Status and results</text>
+    <text x="380" y="205">Checks the workflow and coordinates its stages</text>
+    <text x="151" y="283" text-anchor="start">Launch</text>
+    <text x="396" y="283" text-anchor="start">Delegate</text>
+    <text x="645" y="283" text-anchor="start">Delegate</text>
+    <text x="133" y="355">Programs and scripts</text><text x="380" y="355">C++ operations</text><text x="627" y="355">Python operations</text>
+  </g>
+</svg>

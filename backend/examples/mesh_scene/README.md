@@ -24,7 +24,7 @@ field interpreter needs the VTK Python modules.
 example=backend/examples/mesh_scene
 workspace=$(mktemp -d)
 vtk_python=/path/to/python-with-vtk
-coral=/path/to/coral-cpp/bin/coral
+coral=/path/to/coral-cpp/bin/coral-cpp
 plugin=/path/to/libcoral_backend_dealii.so
 python "$example/prepare.py" --output "$workspace" --disk \
   --coral "$coral" --plugin "$plugin" \

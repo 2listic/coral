@@ -92,6 +92,7 @@ const sections = await Promise.all(edition.sections.map(async (section: {
   article :global(h5), article :global(h6) { font-size: 10.5pt; margin-bottom: .35em; }
   article :global(pre) { white-space: pre-wrap; overflow-wrap: anywhere; background: #f0f3f5 !important; color: #172f39 !important; padding: .6em; }
   article :global(pre span) { color: #172f39 !important; }
+  article :global(img) { max-width: 100%; height: auto; }
   article :global(code) { overflow-wrap: anywhere; }
   article :global(table) { border-collapse: collapse; width: 100%; font-size: 0.91em; margin-bottom: .9em; }
   article :global(td), article :global(th) { border-bottom: 1px solid #becbd0; text-align: left; vertical-align: top; padding: .4em .5em; overflow-wrap: anywhere; }
@@ -103,7 +104,18 @@ const sections = await Promise.all(edition.sections.map(async (section: {
     body { padding: 0; max-width: none; font-size: 10.5pt; line-height: 1.43; }
     :global(h1), :global(h2), :global(h3), :global(h4), :global(h5), :global(h6) { break-after: avoid; }
     :global(p), :global(li) { orphans: 3; widows: 3; }
+    nav { font-size: 10pt; line-height: 1.25; }
     .manual-part > h2 { margin-top: 0; }
     article :global(.manual-figure img) { max-height: 100mm; }
+    article[id="manual/what-is-coral"] { font-size: 10pt; line-height: 1.36; }
+    article[id="manual/what-is-coral"] :global(.level-h2 ~ .level-h2),
+    article[id="manual/what-is-coral"] + article { break-before: page; }
+    article[id="manual/what-is-coral"] :global(p) { margin: .65em 0; }
+    article[id="manual/what-is-coral"] :global(img) {
+      display: block;
+      margin-inline: auto;
+      max-height: 85mm;
+      width: auto;
+    }
   }
 </style>

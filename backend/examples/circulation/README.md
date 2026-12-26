@@ -1,5 +1,7 @@
 # MOX to MetricFlowX
 
+This command-line exercise uses the orchestrator adapter’s native input format with positional edges. Run it from the checkout with the prepared data and solver binaries. The generated graph is specific to the CLI.
+
 The exported MOX CSV is the source node. **Filter MOX QAV** selects `time`
 and signed `QAV`, converts mL/s to m³/s, and binds its output to the solver
 inlet. **CirculationParameters** edits the solver settings and generates the PRM
@@ -41,15 +43,14 @@ executable's `environment` section under `configuration.Executables` in
 calibration build, use the compute-visible directory containing
 `libmetric_flow_x.so` and set `DEAL_II_NUM_THREADS`, `OMP_NUM_THREADS` and
 `OPENBLAS_NUM_THREADS` to `1`.
-The generator writes a native adapter network with positional edges. Use the
-CLI commands above with its matching profile. Inspect run records, logs and
+Use the matching profile for the generated network. Inspect run records, logs and
 output paths with the returned run ID. For an example saved in canonical v1,
 see [Mesh, field and ParaView scene](../mesh_scene/README.md).
 
 ## CORAL–ImmersX pressure transfer
 
 For the reduced ADAN56 case, add
-`--pressure-smoke /path/to/coral /path/to/libcoral_backend_immersx_2.so /path/to/immersx/coral/examples/poisson_2d.json`
+`--pressure-smoke /path/to/coral-cpp /path/to/libcoral_backend_immersx_2.so /path/to/immersx/coral/examples/poisson_2d.json`
 to the generator. Use a CORAL executable built against the same installation
 as the ImmersX plugin. Put `pressure_to_poisson.py` under `inputs/` in the
 execution workspace. The generator reads the graph locally.

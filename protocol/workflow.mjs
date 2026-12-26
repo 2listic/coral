@@ -78,13 +78,10 @@ const legacyHandle = (id) =>
   typeof id === 'string' && /^parameter-(input|output)-/.test(id)
 const samePath = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
-const migrationGuide = 'See docs/migrate-v1-ports.md.'
 const legacyFields =
-  'Replace configuration_exposures and parameter_bindings with named instance_ports. Mark file resources with parameter_resource: true. ' +
-  migrationGuide
+  'Replace configuration_exposures and parameter_bindings with named instance_ports. Mark file resources with parameter_resource: true.'
 const legacyEdge =
-  'Replace path-based handles with the matching instance_ports port_id. ' +
-  migrationGuide
+  'Replace path-based handles with the matching instance_ports port_id.'
 
 // Check the public representation before decoding it to private editor metadata.
 // Only descend through workflow containers, never through arbitrary parameters.

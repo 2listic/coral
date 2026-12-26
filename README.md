@@ -2,13 +2,102 @@
 
 <img src="public/coral-orange.svg" alt="Coral logo" width="160">
 
-[Read the documentation](https://2listic.github.io/coral/) for installation, execution guides, the workflow contract, and the CORAL components.
+[Discover Coral](https://2listic.github.io/coral/manual/what-is-coral/) · [Live demo](https://2listic.github.io/coral/demo/) · [User manual](https://2listic.github.io/coral/manual/) · [Download](https://2listic.github.io/coral/download/)
 
-A workflow editor builds a graph from the root backend’s registry. The registry
-declares the available nodes, their ports and their editable parameters. The
-editor saves those choices as a workflow and submits that document to the
-backend. The backend validates it, selects execution targets and reports the
-run and its results. CORAL and standalone programs run behind that service.
+<!-- coral-intro:start -->
+<!-- Generated from what-is-coral.md by node site/scripts/sync-intro.mjs -->
+
+**Coral is a visual environment for building, running and sharing computational workflows.**
+Connect programs, scripts and scientific libraries on a canvas. Follow the data
+from one calculation to the next. Give a colleague a dashboard where they can
+choose inputs, run the calculation and explore the results.
+
+Your code still performs the computation. Coral makes the steps, their
+settings and the connections between them visible. Each box on the canvas
+is a **node**. It can represent a value, a file, an operation or even an
+entire workflow.
+
+## Why make a workflow visible?
+
+Suppose a colleague sends you a new thermal scan of a circuit board. You
+already have scripts that compare temperatures at idle and under load, find
+hot spots and draw a map. Your colleague wants to know whether raising the
+detection threshold will change the temperature profile.
+
+![Prepare computes the temperature rise. Profile reads it directly. The threshold affects Segment, which sends the detected regions to Render.](site/src/assets/intro/thermal.svg)
+
+Follow the arrows. **Profile** reads the temperature rise directly.
+**Segment** uses the threshold to decide which regions to keep. **Render**
+needs both the temperature rise and those regions. Changing the threshold
+can change the labels on the map while leaving the profile identical.
+
+### One scan, two runs
+
+At 42 mm, a single pixel has warmed by 19 K. It sets the peak for its
+column, but contributes just one of 32 readings to the mean.
+
+![Board A column profile. Two broad peaks at 14 and 33 mm appear in both curves. A narrow spike at 42 mm barely changes the mean.](site/src/assets/intro/profile.svg)
+
+Keep the minimum area at 6 mm². At a temperature rise of 8 K, two regions
+qualify. Raise the threshold to 11 K and only one qualifies. The two runs
+produce identical `profile.csv` files.
+
+![Board A has regions of 75 and 17 square millimetres at 8 K. At 11 K one region of 33 square millimetres remains.](site/src/assets/intro/areas.svg)
+
+[Build the thermal dashboard](https://2listic.github.io/coral/manual/backend/thermal-dashboard/) to run all
+four programs locally and check the CSV files and heat map yourself.
+
+### Reuse a group of steps
+
+Group several steps into a **subnetwork** and expose the ports other steps
+need. You can embed a copy in the parent workflow or link to a separate file
+that a colleague maintains and tests independently.
+
+![The dealii-X Virtual Human workflow. Follow the connections from Heart to the circulation and lung models, then to the smaller-scale models on the right.](site/src/assets/intro/coral-workflow.png)
+
+In the [dealii-X Virtual Human application](https://www.dealii-x.eu/), a researcher studying the lungs
+can follow the input from the heart model, then open the lung dashboard to
+inspect a specific quantity. The plots below show volume and air pressure
+for one lobe. The prepared previews let you explore the interface before
+running the simulations.
+
+![The lung dashboard shows material parameters, an anatomical preview and time series of volume and air pressure for lobe 5.](site/src/assets/intro/coral-lungs.png)
+
+## What happens when you choose Run?
+
+**Coral Platform** provides the editor and dashboard. The connected
+**backend** tells the editor which nodes, ports, parameters and actions it
+supports. That is why two installations can offer different palettes.
+
+![The editor submits a workflow to the Python orchestrator. It launches programs or delegates graphs to Coral C++ and Coral Python, and reports status and results.](site/src/assets/intro/execution.svg)
+
+The **Python orchestrator** included with Coral runs executables **locally
+or remotely over SSH**. It can launch a program directly or submit it to
+**Slurm**. Both routes support **serial and MPI execution**.
+
+## Where the computation runs
+
+Test a small case on your laptop. For a larger case, select the installation
+of the solver on the cluster. Keep the orchestrator on the laptop and the
+large datasets on shared storage. A GPU server running **Coral Visualizer**
+can read the solution directly when it sees the same files as the compute
+nodes.
+
+![The laptop submits work over SSH. Slurm starts MPI ranks that write to shared scratch. The visualization server reads the files there and serves the view over HTTPS.](site/src/assets/cluster-workflow.svg)
+
+[From a laptop to a cluster](https://2listic.github.io/coral/manual/backend/scientific-computing/) shows how
+to set up both targets, check a small solution and open a remote dataset.
+
+### Ask the assistant about a workflow
+
+In Coral Desktop, the optional **AI Assistant** uses Pi and Coral’s Model
+Context Protocol (MCP) tools. Ask it to explain the dependencies of a node
+or propose a change. Inspect the proposed connections before choosing
+**Apply to workflow**. Tools with permission to administer the backend can
+change settings separately. Review [assistant permissions](https://2listic.github.io/coral/manual/platform/assistant/)
+before using them with a shared configuration.
+
+<!-- coral-intro:end -->
 
 [Workflow contract](schemas/workflow-contract-v1.md) · [Backend integration guide](docs/backend-integration.md)
 
@@ -258,7 +347,7 @@ ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desk
 | Preset                                                                        | Setup                                                                                                                               |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [dev-stack.json](docker/presets/dev-stack.json)                               | this repository's Docker stack ([docs/run-coral-docker.md](docs/run-coral-docker.md), [docs/remote-setup.md](docs/remote-setup.md)) |
-| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the step-70 guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                       |
+| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the SSH executable guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                       |
 | [immersx-desktop.json](docker/presets/immersx-desktop.json)                   | the desktop app on the dealii-X tutorial stack's backend ([docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md)) |
 | [immersx-tutorial-release.json](docker/presets/immersx-tutorial-release.json) | the platform image in the dealii-X tutorial stack (its default)                                                                     |
 

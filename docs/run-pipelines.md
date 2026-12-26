@@ -1,10 +1,14 @@
-# Run a multi-stage workflow
+# Connect stages across machines
 
-1. Select the workflow service and profile in **Frontend Settings**. The palette lists the stages available on that installation.
-2. Place the stages on the canvas. Open a stage's gear to set its configuration and any instance ports offered by the registry.
-3. Connect named outputs to compatible inputs. For file handoffs, connect the producer and consumers through a File node when the backend provides one. The Python backend also offers dependency ports for ordering stages.
-4. Save the workflow, then choose **Validate**. Submit with **Run** and open the job table for stage status, logs and results.
+Build one workflow in the graph editor. The Python orchestrator schedules
+each stage when its dependencies are satisfied.
 
-The same saved document is used for validation and submission. The backend profile selects where stages run and how to schedule them.
+1. Choose a solver and a post-processor registered on the same cluster. Connect the solver's declared output to **Produced by** on a **RemoteFile**. Select `rundir` and enable both input and output roles.
+2. Connect **Read by** to the post-processor. Have it produce a small report such as `summary.csv`. Connect that output to a second **RemoteFile** with both roles.
+3. For a local copy, connect the report to **Transfer → Source file**. Connect **Destination file** to a **LocalFile** marked as an output. Choose a writable local target and a new filename in `workdir`.
+4. Save, validate and run. Follow the stage log and compare the local CSV to the remote report. The full solver dataset stays on the cluster.
 
-[Python backend examples](../backend/README.md) · [File handoffs](parameter-files-in-runs.md)
+Use a dependency port to impose ordering when stages exchange no data.
+Independent branches can run concurrently within the backend's limits.
+
+[Scientific computing walkthrough](../site/src/content/docs/manual/backend/scientific-computing.md) · [File handoffs](parameter-files-in-runs.md) · [Python backend reference](../backend/README.md)

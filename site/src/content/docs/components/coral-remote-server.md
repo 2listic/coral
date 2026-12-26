@@ -3,15 +3,7 @@ title: Coral Remote Server
 description: Store and share platform projects through the project server.
 ---
 
-Coral Remote Server provides user accounts, authentication, and project sharing through a REST API backed by SQLite. Its web interface lets users manage their projects and grant read or write access.
-
-To run the service alongside the development platform:
-
-```bash
-docker compose up -d coral-remote-server
-```
-
-Configure simulation targets in the [remote execution guide](../../platform/guides/remote-setup/).
+[Set up project sharing](../../manual/components/remote-server/) to manage accounts and access. [Compute hosts](../../manual/backend/scientific-computing/) are configured independently in the execution backend.
 
 ## Setup and reference
 

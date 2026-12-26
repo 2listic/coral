@@ -1,25 +1,9 @@
 ---
 title: About Coral
-description: Coral turns C++ and Python code, executables, and multi-stage pipelines into visual workflows that teams can build, run, and share.
+description: Who builds Coral, how the dealii-X project supported its development and where to contribute.
 ---
 
-**Coral is a visual workspace for the software your team already uses.** Connect functions, scripts, and executables into a graph. Give your collaborators a dashboard to choose inputs, run the workflow, and inspect its results.
-
-## From code to a reusable workflow
-
-| What you bring | What Coral adds |
-| --- | --- |
-| C++ functions or Python operations | Typed nodes that authors can connect in the editor |
-| Existing command-line programs | Stages with declared arguments, inputs, and outputs |
-| A sequence of processing steps | A workflow that shows how values and files move between stages |
-| A workflow people need to run repeatedly | A dashboard with the selected inputs, run controls, and results |
-
-The editor gets its available nodes and run actions from the connected service. The [Coral execution backend](../manual/backend/profiles/) coordinates local commands, language runtimes, and remote jobs. Teams can also [integrate another execution service](../manual/extend/backend-contract/) through the workflow contract.
-
-## Explore two applications
-
-- **Post-process measurements.** The [thermal inspection example](../manual/backend/thermal-dashboard/) takes a CSV scan through four Python stages and exposes a chart, a heat map, and detection controls in a dashboard.
-- **Run a scientific simulation.** The [ImmersX and deal.II example](../platform/guides/tutorial-stack/) connects finite-element simulation, Slurm execution, and result inspection in Coral Visualizer.
+[What is Coral?](../manual/what-is-coral/) introduces the software through a thermal scan and the Virtual Human application.
 
 ## Built by Dualistic
 

@@ -784,7 +784,7 @@ describe('parameter-node graph persistence', () => {
         },
       }
       await expect(importGraphFromProtocol(graph)).rejects.toThrow(
-        /Node 4 \/ 3: .*instance_ports.*migrate-v1-ports/
+        /Node 4 \/ 3: .*instance_ports.*parameter_resource/
       )
       expect(mockStore.networkNodeDataByName).not.toHaveProperty('Old network')
     }
@@ -809,7 +809,7 @@ describe('parameter-node graph persistence', () => {
         },
       }
       await expect(importGraphFromProtocol(graph)).rejects.toThrow(
-        /Edge 7: .*port_id.*migrate-v1-ports/
+        /Edge 7: .*instance_ports port_id/
       )
       expect(graph.workflow.edges[7]).toEqual(edge)
     }

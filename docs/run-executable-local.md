@@ -1,54 +1,65 @@
-# Run a Custom Executable Locally (no Docker, no SSH)
+# Run a local program with two file ports
 
-This approach uses the **local + executable** execution mode with any deal.II-based program that follows the Coral executable contract. Serial and single-host MPI runs are supported; MPI uses `mpirun`.
+Use the [Python orchestrator](../backend/README.md) to copy one file with
+`/bin/cp` on Linux or macOS. This checks argument expansion, input discovery
+and output collection before you introduce your solver.
 
-The contract is simple: when called with a parameters file path that **does not exist**, the binary writes a template with all parameters and exits. When the file **exists**, it reads it and runs the simulation. Coral accepts either JSON (`.json`) or deal.II-style text parameters (`.prm`) and translates between the two formats internally.
+## Register the program
 
-## Example: deal.II step-70 (Stokes immersed boundary)
+From a checkout with the backend environment active, create writable folders.
 
-The standard deal.II tutorial step-70 works out of the box as an executable backend.
-
-### Get the source
-
-The source files are already in the repo at `examples/executables/step-70/`. No download needed.
-
-### Build
-
-```bash
-cd examples/executables/step-70
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j4
+```sh
+mkdir -p "$HOME/coral-test/work" "$HOME/coral-test/runs" "$HOME/coral-test/records"
+printf 'case 01\n' > "$HOME/coral-test/work/input.txt"
 ```
 
-### Dimension suffix convention
+Save the following as `copy.source.json`. Replace `/home/alex` with your
+absolute home path throughout. Use the actual path to `cp` on your machine.
 
-The step-70 executable reads the spatial dimension from a numeric suffix on the parameters file name. For example:
-
-| File name                                 | Dimension      |
-| ----------------------------------------- | -------------- |
-| `parameters.json` or `parameters.prm`     | default (2D)   |
-| `parameters2.json` or `parameters2.prm`   | 2D             |
-| `parameters3.json` or `parameters3.prm`   | 3D             |
-| `parameters23.json` or `parameters23.prm` | 2D in 3D space |
-
-### Manually verify the executable contract
-
-```bash
-cd examples/executables/step-70/build
-
-# Probe: file does not exist -> deal.II writes a template and exits
-./step-70 parameters.json
-cat parameters.json   # valid JSON with all parameters and their defaults
-
-./step-70 parameters.prm
-cat parameters.prm    # valid PRM with the same parameters
-
-# Run: file exists -> reads it and runs the simulation
-./step-70 parameters.json
+```json
+{
+  "runs_directory": "/home/alex/coral-test/records",
+  "Hosts": {
+    "local": {
+      "workdir": "/home/alex/coral-test/work",
+      "rundir": "/home/alex/coral-test/runs"
+    }
+  },
+  "Executables": {
+    "Copy": {
+      "node_id": "copy",
+      "display_name": "Copy",
+      "target": "local",
+      "binary": "/bin/cp",
+      "inputs": { "source": { "type": "file" } },
+      "outputs": { "copy": { "type": "file", "path": "copy.txt" } },
+      "argv": ["{inputs.source}", "{outputs.copy}"]
+    }
+  }
+}
 ```
 
-### Configure the app
+```sh
+python backend/orchestrator compile-profile copy.source.json > copy.config.json
+```
 
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
+In **Settings → Frontend Settings**, select **Local command**, set the
+orchestrator command and choose `copy.config.json` as the backend
+configuration file. Save and find **Copy** in the palette.
 
-Declare a local executable target with the built binary, working directory and parameter template. After discovery, place it on the canvas and open its gear. For a smoke test set **Number of time steps** to 1, validate and submit. Declare MPI resources in the profile when required.
+## Check the result
+
+1. Place **Copy** and two **LocalFile** nodes. In the first File's gear, set `path` to `input.txt`, location to `workdir` and enable `input_file`. Connect **Read by** to `source`.
+2. On the second File, set `path` to `copy.txt`, location to `rundir` and enable `output_file`. Connect `copy` to **Produced by**.
+3. Choose **Validate**, then **Run**. Under **Latest run → View latest outputs**, check that `copy.txt` contains `case 01`. A second run gets its own stage directory.
+
+## Substitute a solver
+
+Declare arguments in the order the program expects, with one entry per
+argument. For a solver that accepts a parameter filename, declare an input
+named `settings` and pass `{inputs.settings}`. Connect **Parameters → LocalFile
+→ solver** to generate that file, or supply an existing file directly.
+Template generation on a missing file is specific to some programs.
+
+Continue with [file parameters](parameter-files-in-runs.md) or
+[repeat the copy over SSH](run-executable-remote.md).

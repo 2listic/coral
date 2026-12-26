@@ -3,12 +3,13 @@
     {
       "id": "start",
       "label": "Start here",
-      "chapters": ["manual"]
+      "chapters": ["manual/what-is-coral", "manual"]
     },
     {
       "id": "platform",
       "label": "Coral Platform",
       "chapters": [
+        "manual/platform/browser",
         "manual/platform/setup",
         "manual/platform/configuration",
         "manual/workflow-canvas",
@@ -27,6 +28,7 @@
         "manual/backend/profiles",
         "manual/backend/files-and-parameters",
         "manual/backend/execution",
+        "manual/backend/scientific-computing",
         "manual/backend/remote-and-hpc",
         "manual/backend/scientific-workflows"
       ]
@@ -88,6 +90,11 @@
       "id": "remote-setup-ssh-host",
       "spec": "e2e/tutorial-backend-settings-destination.spec.ts",
       "test": "Save to workflow with an external profile available"
+    },
+    {
+      "id": "thermal-graph",
+      "spec": "e2e/tutorial-dashboard-file-input.spec.ts",
+      "test": "thermal inspection compares files and detection settings"
     },
     {
       "id": "thermal-dashboard",

@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { tutorial } from './tutorials/capture'
 import { manualSnapshot } from './tutorials/manual-snapshot'
 import { thermalDashboard } from './fixtures/dashboard-file-input'
@@ -26,6 +26,26 @@ test('thermal inspection compares files and detection settings', async ({}, info
     await runScan('board-b', 8, 6, true, [17])
     await clip.step(page, 'Compare board B using the results of its new run.')
     await clip.finish()
+
+    if (process.env.CORAL_MANUAL_CAPTURE) {
+      await page.setViewportSize({ width: 2200, height: 1000 })
+      await page
+        .getByRole('complementary', { name: 'Dashboard actions' })
+        .getByRole('button', { name: 'Graph editor', exact: true })
+        .click()
+      await page.getByTitle('Layout', { exact: true }).click()
+      await page
+        .getByRole('button', { name: 'Horizontal', exact: true })
+        .click()
+      await expect(
+        page.getByText('Horizontal graph layout updated')
+      ).toBeVisible()
+      await manualSnapshot(
+        page,
+        'thermal-graph',
+        page.locator('.svelte-flow').first()
+      )
+    }
   } finally {
     await app.close()
   }

@@ -9,7 +9,8 @@ description: Delegate runtime graphs, connect standalone solvers and verify mult
 | --- | --- | --- |
 | [Thermal inspection](/manual/backend/thermal-dashboard/) | Local file input, parallelisable analysis stages, CSV and image previews | Profile equality when only detection settings change, and the expected retained areas. |
 | [Run coral-cpp locally](/platform/guides/run-coral-local/) | Launching the C++ runtime with the deal.II plugin | Registry discovery and output from a small graph under the selected plugin. |
-| [Run a standalone executable](/platform/guides/run-executable-local/) | Arguments and generated parameters for deal.II step-70 | The actual parameter file and a short run's output. |
+| [Run a standalone executable](/platform/guides/run-executable-local/) | Two file ports and a local copy with `/bin/cp` | Compare the input and output text. |
+| [From a laptop to a cluster](/manual/backend/scientific-computing/) | Two solver installations, MPI and Slurm, shared GPU viewer | Compare a coarse solution and inspect a remote PVTU dataset. |
 | [ImmersX tutorial stack](/platform/guides/tutorial-stack/) | Poisson, parameter edits, Slurm and Visualizer | The refinement used by the solver and the resulting dataset. |
 | [Mesh, field and ParaView scene](/platform/guides/python-mesh-scene/) | A mesh output feeding field generation and scene creation | Mesh and array consistency and a scene that opens with its dataset in a new directory. |
 | [Reduced circulation example](/platform/guides/circulation-example/) | Transfer from MOX input to MetricFlowX, then a scalar pressure handoff | Correct units, prepared input files and a short validation of the transfer. |

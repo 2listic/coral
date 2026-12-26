@@ -101,7 +101,9 @@ export function linkFromGuide({ base }) {
       if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
       const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), destination))
-      const route = guides.get(target)
+      // Keep links from repository guides to the manual inside the same Pages preview.
+      const manualChapter = target.match(/^site\/src\/content\/docs\/(manual\/.+)\.md$/)
+      const route = manualChapter?.[1] ?? guides.get(target)
       if (route) {
         node.url = `${base}/${route}/${suffix}`
       } else {
