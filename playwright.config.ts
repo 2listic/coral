@@ -6,7 +6,8 @@ export default defineConfig({
   testIgnore:
     process.env.CORAL_TUTORIAL_DIR || process.env.CORAL_MANUAL_CAPTURE
       ? []
-      : '**/tutorial-canvas.spec.ts',
+      : // tutorial-recorder tests the recorder itself during the ordinary suite.
+        /[/\\]tutorial-(?!recorder\.spec\.ts$).*\.spec\.ts$/,
   timeout: 60_000,
   workers: 1,
   retries: 1,

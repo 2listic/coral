@@ -1,89 +1,32 @@
-import { tutorial } from './tutorials/capture'
-import { _electron as electron, expect, test } from '@playwright/test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { test, expect } from '@playwright/test'
+import { frontendSetup, frontendFields } from './fixtures/frontend-settings'
+import { readFile, writeFile } from 'node:fs/promises'
 
 test('frontend settings validate, persist and switch the root backend', async ({}, info) => {
-  const clip = tutorial('configure-backend')
-  const helper = info.outputPath('backend.cjs')
-  const initial = info.outputPath('initial.json')
-  const alternative = info.outputPath('alternative.json')
-  const invalid = info.outputPath('invalid.json')
-  const imported = info.outputPath('frontend-settings.json')
-  const userData = info.outputPath('userdata')
-  await mkdir(dirname(helper), { recursive: true })
-  await Promise.all([
-    writeFile(initial, '{"id":"initial"}'),
-    writeFile(alternative, '{"id":"alternative"}'),
-    writeFile(invalid, '{"error":true}'),
-    writeFile(
-      helper,
-      `
-      const fs = require('node:fs')
-      const { version, operation } = JSON.parse(fs.readFileSync(0, 'utf8'))
-      const { id, error } = process.argv[2] === '--configuration'
-        ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : { id: 'initial' }
-      if (operation !== 'describe') throw Error('Expected backend describe')
-      const configuration_digest = 'sha256:' + '1'.repeat(64)
-      const registry_digest = 'sha256:' + (id === 'initial' ? '2' : '3').repeat(64)
-      const result = {
-        __backend: { id: 'settings-test', version: 'test', configuration_digest, registry_digest, operations: ['describe', 'configure'], configuration: {}, configuration_file: true },
-        [id + '::Check']: {
-          type: id + '::Check', node_type: 'void_function', inputs: {}, outputs: {},
-          display_name: 'Check', class_name: id,
-        },
-      }
-      console.log(JSON.stringify(error ? {
-        version, operation, error: { code: 'bad_profile', message: 'Invalid backend profile' },
-      } : { version, operation, result }))
-    `
-    ),
-  ])
-  const launch = () =>
-    electron.launch({
-      args: [process.cwd(), '--no-sandbox'],
-      env: {
-        ...process.env,
-        E2E_TEST: '1',
-        ELECTRON_USERDATA: userData,
-        CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-        CORAL_CONFIGURATION: initial,
-      },
-    })
+  const { launch, initial, alternative, invalid, imported } =
+    await frontendSetup(info)
   const app = await launch()
   try {
     const page = await app.firstWindow()
-    const settings = page.locator('#frontend-settings-modal')
-    const initialPalette = page.locator(
-      '[data-testid=sidebar-node-class][data-class-name=Initial]'
-    )
-    const alternativePalette = page.locator(
-      '[data-testid=sidebar-node-class][data-class-name=Alternative]'
-    )
+    const {
+      settings,
+      initialPalette,
+      alternativePalette,
+      settingsButton,
+      menu,
+      frontendSettings,
+      backendProfile,
+    } = frontendFields(page)
     await expect(initialPalette).toBeVisible()
-    await clip.pinNodesPanel(page)
-    const settingsButton = page.getByTitle('Settings', { exact: true })
-    await clip.step(page, 'Open Settings.', { target: settingsButton })
     await settingsButton.click()
     await expect(settings).toBeHidden()
-    const menu = page.getByRole('menu')
     await expect(
       menu.getByRole('button', { name: 'Backend Settings', exact: true })
     ).toBeVisible()
-    const frontendSettings = menu.getByRole('button', {
-      name: 'Frontend Settings',
-      exact: true,
-    })
-    await clip.step(page, 'Choose Frontend Settings.', {
-      target: frontendSettings,
-    })
     await frontendSettings.click()
     await expect(
       settings.getByRole('heading', { name: 'Frontend Settings' })
     ).toBeVisible()
-    const backendProfile = settings.getByRole('textbox', {
-      name: 'Backend configuration file',
-    })
     await expect(backendProfile).toHaveValue(initial)
     await backendProfile.fill(invalid)
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
@@ -160,18 +103,9 @@ test('frontend settings validate, persist and switch the root backend', async ({
     await successDuration.fill('5')
     await errorDuration.fill('20')
     await expect(initialPalette).toBeVisible()
-    await clip.step(page, 'Check the Backend configuration file and save.', {
-      target: backendProfile,
-      seconds: 3,
-    })
     await settings.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(settings).toBeHidden()
     await expect(alternativePalette).toBeVisible()
-    await clip.step(
-      page,
-      'The palette now shows nodes from the selected backend.'
-    )
-    await clip.finish()
     await expect(initialPalette).toHaveCount(0)
     await expect(page.locator('html')).toHaveClass('dark')
     const saved = JSON.parse(
@@ -248,10 +182,14 @@ test('frontend settings validate, persist and switch the root backend', async ({
       'First line\nSecond line'
     )
     await expect(
-      settings.getByRole('textbox', { name: 'Success notification duration (ms)' })
+      settings.getByRole('textbox', {
+        name: 'Success notification duration (ms)',
+      })
     ).toHaveValue('5')
     await expect(
-      settings.getByRole('textbox', { name: 'Error notification duration (ms)' })
+      settings.getByRole('textbox', {
+        name: 'Error notification duration (ms)',
+      })
     ).toHaveValue('20')
   } finally {
     await restarted.close()

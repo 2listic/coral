@@ -94,7 +94,7 @@ const subsections = (area: string) => [...new Set(
   const heading = root.querySelector('#tutorial-section')!
   const summary = root.querySelector('.summary')!
   const media = root.dataset.media!
-  type Video = { video: string; poster: string; seconds: number; bytes: number; version: string }
+  type Video = { video: string; poster: string; seconds: number; bytes: number; version: string; previous?: boolean }
 
   function applyFilters() {
     const query = new URLSearchParams(location.search)
@@ -159,6 +159,11 @@ const subsections = (area: string) => [...new Set(
       if (!clip) {
         info.textContent = 'Recording unavailable in this build.'
         continue
+      }
+      if (clip.previous) {
+        const notice = document.createElement('strong')
+        notice.textContent = `Previous recording · version ${clip.version}. The current interface may differ.`
+        info.append(notice, document.createElement('br'))
       }
       const player = document.createElement('video')
       player.controls = true

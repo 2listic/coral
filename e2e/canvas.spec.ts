@@ -8,4 +8,5 @@ test('dragging a node from sidebar creates it on the canvas', async ({
   const { nodes, tile } = await addNodeScene(page)
   await simulateDragToCanvas(page, tile)
   await expect(nodes).toHaveCount(1)
+  await expect(nodes.first()).toBeVisible()
 })
