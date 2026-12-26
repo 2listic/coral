@@ -95,6 +95,46 @@
       "test": "thermal inspection compares files and detection settings"
     },
     {
+      "id": "player-presentation",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "choose a dashboard style for Sample analysis"
+    },
+    {
+      "id": "player-numbers",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "change Sample analysis numbers and curves"
+    },
+    {
+      "id": "player-focus",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "inspect Sample analysis at different sizes"
+    },
+    {
+      "id": "player-details",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "inspect Sample analysis at different sizes"
+    },
+    {
+      "id": "player-column",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "adapt Sample analysis to a narrow window"
+    },
+    {
+      "id": "player-dark",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "adapt Sample analysis to a narrow window"
+    },
+    {
+      "id": "player-compact",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "adapt Sample analysis to a narrow window"
+    },
+    {
+      "id": "player-settings",
+      "spec": "e2e/tutorial-dashboard-player.spec.ts",
+      "test": "adapt Sample analysis to a narrow window"
+    },
+    {
       "id": "dashboard-run-succeeded",
       "spec": "e2e/workflow-dashboard.spec.ts",
       "test": "runs a draft from exposed inputs and keeps the prepared workflow defaults"
