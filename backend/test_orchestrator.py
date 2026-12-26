@@ -1,6 +1,7 @@
 """Exercise the CLI using real local executables and isolated run directories."""
 
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -2646,6 +2647,139 @@ printf 'message to stderr' >&2
         self.assertEqual(result["nodes"]["1"]["state"], "succeeded")
         self.assertEqual(result["nodes"]["3"]["state"], "failed")
         self.assertEqual(result["nodes"]["3"]["error"]["qualified_id"], "3")
+
+    def test_input_replaced_after_planning_records_bytes_used_by_waiting_stage(self):
+        started = self.root / "producer-started"
+        release = self.root / "release-producer"
+        self.write_target(
+            "Produce",
+            'touch "$1"; while [ ! -f "$2" ]; do sleep 0.05; done; printf mesh > "$3"',
+            argv={"0": str(started), "1": str(release), "2": "{output:mesh.msh}"},
+        )
+        self.write_target(
+            "Read",
+            'test -s "$1" && cp "$2" "$3"',
+            argv={"0": "{input:mesh.msh}", "1": "{input:external.txt}", "2": "{output:used.txt}"},
+        )
+        self.jobs.mkdir()
+        source = self.jobs / "external.txt"
+        source.write_bytes(b"available during planning")
+        self.write_graph(
+            {
+                "0": stage("Produce"),
+                "1": file_node("mesh.msh", input_file=True, output_file=True, location="rundir"),
+                "2": stage("Read"),
+                "3": file_node(source.name, input_file=True),
+                "4": file_node("used.txt", output_file=True, location="rundir"),
+            },
+            {
+                "0": file_edge(0, 1, produced=True),
+                "1": file_edge(1, 2, produced=False),
+                "2": file_edge(3, 2, produced=False),
+                "3": file_edge(2, 4, produced=True),
+            },
+        )
+        run_id = self.invoke("submit", self.network)["run_id"]
+        self.addCleanup(self.invoke, "cancel", run_id)
+        self.addCleanup(release.touch)
+        deadline = time.monotonic() + 10
+        while not started.is_file():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        planned = self.invoke("status", run_id)["nodes"]
+        self.assertEqual(planned["2"]["state"], "queued")
+        self.assertEqual(planned["3"]["state"], "succeeded")
+
+        replacement = b"used by the waiting stage"
+        replacement_file = self.jobs / "replacement.txt"
+        replacement_file.write_bytes(replacement)
+        replacement_file.replace(source)
+        release.touch()
+
+        deadline = time.monotonic() + 10
+        while True:
+            result = self.invoke("status", run_id)
+            if result["state"] not in {"queued", "running"}:
+                break
+            self.assertLess(time.monotonic(), deadline, result)
+            time.sleep(0.05)
+        self.assertEqual(result["state"], "succeeded", result)
+        used = result["nodes"]["2"]
+        expected = hashlib.sha256(replacement).hexdigest()
+        self.assertEqual(used["input_hashes"][source.name], expected)
+        self.assertEqual(used["output_hashes"]["used.txt"], expected)
+        self.assertEqual(Path(used["declared_outputs"]["used.txt"]).read_bytes(), replacement)
+
+    def test_concurrent_runs_require_explicit_overwrite_to_replace_claimed_output(self):
+        for overwrite in (False, True):
+            with self.subTest(overwrite=overwrite):
+                self.jobs.mkdir(exist_ok=True)
+                name = f"shared-{overwrite}.txt"
+                started = self.root / f"slow-started-{overwrite}"
+                release = self.root / f"release-publisher-{overwrite}"
+                self.write_target(
+                    "SlowPublisher",
+                    'printf slow > "$1"; touch "$2"; while [ ! -f "$3" ]; do sleep 0.05; done',
+                    argv={"0": f"{{output:{name}}}", "1": str(started), "2": str(release)},
+                )
+                self.write_target(
+                    "FastPublisher", 'printf fast > "$1"', argv={"0": f"{{output:{name}}}"},
+                )
+                destination = file_node(name, output_file=True, location="workdir")
+                if overwrite:
+                    destination["configuration"]["overwrite"] = leaf("true", "[Bool]", "")
+                self.write_graph({"0": stage("SlowPublisher"), "1": destination}, {"0": file_edge(0, 1, produced=True)})
+                slow = self.invoke("submit", self.network)["run_id"]
+                self.addCleanup(self.invoke, "cancel", slow)
+                self.addCleanup(release.touch)
+                try:
+                    deadline = time.monotonic() + 10
+                    while not started.is_file():
+                        self.assertLess(time.monotonic(), deadline)
+                        time.sleep(0.05)
+                    self.assertFalse((self.jobs / name).exists())
+                    self.write_graph(
+                        {"0": stage("FastPublisher"), "1": file_node(name, output_file=True)},
+                        {"0": file_edge(0, 1, produced=True)},
+                    )
+                    fast = self.invoke("run", self.network)
+                    self.assertEqual(fast["state"], "succeeded")
+                    self.assertEqual((self.jobs / name).read_bytes(), b"fast")
+                finally:
+                    release.touch()
+
+                deadline = time.monotonic() + 10
+                while True:
+                    result = self.invoke("status", slow)
+                    if result["state"] not in {"queued", "running"}:
+                        break
+                    self.assertLess(time.monotonic(), deadline, result)
+                    time.sleep(0.05)
+
+                node = result["nodes"]["0"]
+                self.assertEqual(node["exit_code"], 0)
+                self.assertEqual((Path(node["directory"]) / name).read_bytes(), b"slow")
+                if overwrite:
+                    self.assertEqual(result["state"], "succeeded", result)
+                    self.assertEqual((self.jobs / name).read_bytes(), b"slow")
+                    self.assertEqual(node["output_hashes"][name], hashlib.sha256(b"slow").hexdigest())
+                else:
+                    self.assertEqual(result["state"], "failed", result)
+                    self.assertEqual((self.jobs / name).read_bytes(), b"fast")
+                    self.assertEqual(node["error"]["code"], "output_publish_failed")
+                    self.assertIn(f"{name} already exists", node["error"]["message"])
+                    self.assertNotIn("declared_outputs", node)
+                    public = self.exchange("status", run_id=slow)["result"]["nodes"]
+                    self.assertEqual(public["1"]["outcome"], "not_produced")
+
+                # Both outcomes retain the first successful run's own bytes.
+                outputs = self.exchange("outputs", run_id=fast["run_id"])["result"]["outputs"]
+                entry, = outputs["0"]
+                artifact = self.exchange(
+                    "artifact", run_id=fast["run_id"], qualified_id="0", name=entry["name"],
+                    artifact_revision=entry["artifact_revision"], offset=0,
+                )["result"]
+                self.assertEqual(base64.b64decode(artifact["data"]), b"fast")
 
     def test_export_recorded_slurm_payload_with_ssh_and_materialized_inputs(self):
         # The two local shims exercise both quoting boundaries without a cluster.
