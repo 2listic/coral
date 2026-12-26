@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { deleteProject, getProject } from '../requests/projects'
+  import {
+    deleteProject,
+    getProject,
+    updateProjectPermission,
+    type ProjectPermission,
+  } from '../requests/projects'
+  import { auth } from '../stores/auth.svelte'
   import { toastState } from '../stores/toastsStore.svelte'
   import { workflowService } from '../stores/workflowService.svelte'
   import { importGraphFromProtocol } from '../graph/graphParser'
@@ -36,12 +42,28 @@
     onDelete: (_projectId: number) => void
     onLoad: () => void
     onShare: () => void
+    onPermissionChanged: (
+      _userId: number,
+      _permission: ProjectPermission
+    ) => void
     onEdit: () => void
   }
 
-  let { project, onDelete, onLoad, onShare, onEdit }: Props = $props()
+  let {
+    project,
+    onDelete,
+    onLoad,
+    onShare,
+    onPermissionChanged,
+    onEdit,
+  }: Props = $props()
 
   let shareModalRef: ShareProjectModal
+  const canManageGrants = $derived(
+    Boolean(auth.token && auth.username === project.owner.username)
+  )
+  let permissionDrafts = $state<Record<number, ProjectPermission>>({})
+  let savingGrant = $state<number | null>(null)
 
   let shareModalId = $derived(`share-project-${project.id}`)
   let updateProjectModal = $derived(`update-project-${project.id}`)
@@ -120,6 +142,42 @@
 
   const handleShareSuccess = () => onShare()
 
+  async function saveGrant(user: NonNullable<Project['shared_users']>[number]) {
+    const permission = permissionDrafts[user.user_id]
+    if (
+      !canManageGrants ||
+      savingGrant !== null ||
+      !permission ||
+      permission === user.permission_level
+    )
+      return
+
+    savingGrant = user.user_id
+    try {
+      const { user: saved } = await updateProjectPermission(
+        project.id,
+        user.user_id,
+        permission
+      )
+      onPermissionChanged(saved.user_id, saved.permission_level)
+      delete permissionDrafts[user.user_id]
+      toastState.add({
+        message: `Updated ${user.username}'s permission`,
+        type: 'success',
+      })
+    } catch (error) {
+      toastState.add({
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Failed to update permission',
+        type: 'error',
+      })
+    } finally {
+      savingGrant = null
+    }
+  }
+
   const handleEdit = async () => getModal(updateProjectModal)?.open()
 
   const handleEditSuccess = () => onEdit()
@@ -150,7 +208,42 @@
         <strong>Shared with:</strong>
         <ul>
           {#each project.shared_users as user (user.user_id)}
-            <li>{user.username} ({user.permission_level})</li>
+            <li>
+              <span>{user.username} ({user.permission_level})</span>
+              {#if canManageGrants}
+                <div class="grant-editor">
+                  <select
+                    aria-label={`Permission for ${user.username}`}
+                    disabled={savingGrant !== null}
+                    value={permissionDrafts[user.user_id] ??
+                      user.permission_level}
+                    onchange={(event) => {
+                      const value = event.currentTarget.value
+                      if (value === 'read' || value === 'write')
+                        permissionDrafts[user.user_id] = value
+                    }}
+                  >
+                    {#if user.permission_level !== 'read' && user.permission_level !== 'write'}
+                      <option value={user.permission_level} disabled>
+                        {user.permission_level}
+                      </option>
+                    {/if}
+                    <option value="read">Read</option>
+                    <option value="write">Write</option>
+                  </select>
+                  <Button
+                    size="xsmall"
+                    disabled={savingGrant !== null ||
+                      !permissionDrafts[user.user_id] ||
+                      permissionDrafts[user.user_id] === user.permission_level}
+                    ariaLabel={`Save permission for ${user.username}`}
+                    onclick={() => saveGrant(user)}
+                  >
+                    {savingGrant === user.user_id ? 'Saving…' : 'Save'}
+                  </Button>
+                </div>
+              {/if}
+            </li>
           {/each}
         </ul>
       </div>
@@ -265,6 +358,13 @@
   .shared-users li {
     font-size: 0.85rem;
     margin-bottom: 0.25rem;
+  }
+
+  .grant-editor {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.25rem 0 0.5rem;
   }
 
   .card-actions {

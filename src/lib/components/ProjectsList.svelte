@@ -85,6 +85,11 @@
           onDelete={handleProjectDeleted}
           onLoad={closeModal}
           onShare={handleProjectShared}
+          onPermissionChanged={(userId, permission) => {
+            // Reloading the list would unmount cards with unsaved edits.
+            const user = project.shared_users?.find((u) => u.user_id === userId)
+            if (user) user.permission_level = permission
+          }}
           onEdit={handleProjectUpdated}
         />
       {/each}
