@@ -73,8 +73,13 @@ A successful Check does not bypass validation on Save.
 [Example discovery reply](examples/describe-reply.json): see the
 configuration digest and operation list in its backend header.
 
-Try the [Check request](examples/configure-check.json) with a service that
-advertises validation. Compare a [successful check](examples/configure-check-reply.json)
+To try the [Check request](examples/configure-check.json) on a service
+that advertises validation, call `describe` first. Replace the illustrative
+`configuration_digest` with `result.__backend.configuration_digest` from
+that reply. Start with the same reply's complete `result.__backend.configuration`
+and edit a field supported by that backend. Keep `validate_only: true`.
+Sending the example digest unchanged can return `stale_configuration`.
+Compare a [successful check](examples/configure-check-reply.json)
 with the [field error](examples/configure-check-problem.json) for a negative
 refinement count. Neither reply replaces the registry. See the
 [backend integration guide](../docs/backend-integration.md) for deployment.
