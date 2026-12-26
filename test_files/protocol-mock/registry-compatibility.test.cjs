@@ -100,8 +100,9 @@ function checkGroup(registries, type, port, expected) {
   const group = {
     type: 'coral::Network',
     node_type: 'network',
-    group_ports: { inputs: ['exposed'], outputs: [] },
-    group_bindings: { inputs: [{ node: '0', port }], outputs: [] },
+    inputs: { exposed: registries[0][type].inputs[port] },
+    outputs: {},
+    group_bindings: { inputs: { exposed: { node: '0', port } }, outputs: {} },
     value: { workflow: { nodes: { 0: { type } }, edges: {} } },
   }
   const graph = { workflow: { nodes: {}, edges: {} } }
@@ -126,7 +127,8 @@ function checkGroup(registries, type, port, expected) {
   for (const registry of [offline, ...registries.map(child)]) {
     const { network } = openWorkflow(saved, registry, true)
     const reopened = network.workflow.nodes[0].value.workflow.nodes[0]
-    assert.equal(reopened.arguments[reopened.inputs[0]].type, expected)
+    assert.equal(reopened.inputs.exposed.type, expected)
+    assert.deepEqual(reopened.group_bindings.inputs, group.group_bindings.inputs)
     assert.deepEqual(reopened.value.workflow.edges, {})
     const again = saveWorkflow({ ...network, [editorSource]: saved }, registry)
     assert.deepEqual(again.workflow, saved.workflow)
