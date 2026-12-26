@@ -167,7 +167,7 @@ Settings files for the Python backend carry a `backend` header with
 `"id": "orchestrator"` and put the [parameter tree](../schemas/parameters.schema.json)
 under `configuration`. See [the example profile](examples/backend.config.json)
 and the [settings schema](../schemas/backend-settings.schema.json).
-Wrap a bare parameter tree in `{"backend":{"id":"orchestrator"},"configuration": ...}`. **Save** in Backend Settings overwrites the file passed with `--configuration`.
+Wrap a bare parameter tree in `{"backend":{"id":"orchestrator"},"configuration": ...}`. **Save to backend settings** writes the file selected with `--configuration`. **Save to workflow** attaches the profile to the workflow and leaves the installation file unchanged.
 The configuration digest is an
 opaque revision in the execution service.
 `submit`, `status`, `cancel` and `replay` return run and node states. `status`,
@@ -653,7 +653,7 @@ require the revision from the previous page.
 
 ## Export a Bash replay
 
-After a successful run, use **Run → Export replay script** or save the script from the command line.
+After a successful run, use **Latest run → Export replay script** or save the script from the command line.
 
 ```sh
 out=$(mktemp -d)

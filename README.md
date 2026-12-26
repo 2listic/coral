@@ -258,7 +258,7 @@ ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desk
 | Preset                                                                        | Setup                                                                                                                               |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [dev-stack.json](docker/presets/dev-stack.json)                               | this repository's Docker stack ([docs/run-coral-docker.md](docs/run-coral-docker.md), [docs/remote-setup.md](docs/remote-setup.md)) |
-| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the step-70 guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                       |
+| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the SSH executable guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                       |
 | [immersx-desktop.json](docker/presets/immersx-desktop.json)                   | the desktop app on the dealii-X tutorial stack's backend ([docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md)) |
 | [immersx-tutorial-release.json](docker/presets/immersx-tutorial-release.json) | the platform image in the dealii-X tutorial stack (its default)                                                                     |
 

@@ -1,35 +1,27 @@
-# Run a Custom Executable Remotely (SSH)
+# Run the same program over SSH
 
-In **remote + executable** mode, Coral runs a deal.II program over SSH. The program follows the [same parameter file contract as a local executable](run-executable-local.md) and accepts JSON (`.json`) or deal.II-style PRM (`.prm`) files.
+Start with the [local copy test](run-executable-local.md) and a host that
+permits short direct jobs. On a cluster that requires allocation, use
+[Slurm](remote-setup.md) even for a test.
 
-## Prerequisites
+1. From the orchestrator machine, verify the host key and sign in with the intended account. On the host, create writable `work` and `runs` directories. Put `input.txt` under `work` and check the absolute path to `cp`.
+2. Duplicate `copy.source.json`. Keep `runs_directory` on the orchestrator. Replace the value of `Hosts` with the following object, changing the example values.
 
-Follow [run-coral-docker.md](run-coral-docker.md) to set up the SSH + Slurm containers and confirm the SSH connection works. You do not need Coral built inside the container for this mode — only the SSH server needs to be running.
-
-## Set up the executable on the remote machine
-
-`containers/shared-data/` is mounted into the container at `/app/shared-data/` (see `docker-compose.yml`), so copying files there locally makes them immediately visible inside the container.
-
-Copy the step-70 source files from the repo into a `step-70` subfolder of the shared-data directory:
-
-```bash
-# From the repo root
-cp examples/executables/step-70/step-70.cc containers/shared-data/step-70/step-70.cc
-cp examples/executables/step-70/CMakeLists.txt containers/shared-data/step-70/CMakeLists.txt
+```json
+{
+  "lab": {
+    "address": "lab.example.org",
+    "ssh": { "user": "alex", "port": "22" },
+    "scheduler": "none",
+    "workdir": "/scratch/alex/work",
+    "rundir": "/scratch/alex/runs"
+  }
+}
 ```
 
-Then build inside the container:
+3. Set `Executables.Copy.target` to `lab` and `binary` to the remote program path. Keep the ports and `argv`. Compile to a new file and select it in **Frontend Settings**. The desktop still starts the local orchestrator.
+4. Build the copy graph with **RemoteFile** nodes in place of **LocalFile**. Choose the remote target, keep the same relative paths and file roles, validate and run. Check `copy.txt` under the remote stage's run directory.
 
-```bash
-docker exec -it coral-ssh-slurm bash -c "
-  cd /app/shared-data/step-70 &&
-  cmake -B build -DCMAKE_BUILD_TYPE=Release &&
-  cmake --build build -j4
-"
-```
-
-## Configure the app
-
-In **Frontend Settings**, select the Python workflow service command and an absolute backend profile path. Start with the [example profile](../backend/examples/backend.config.json). Open **Backend Settings** to edit the installation. Saving writes the selected profile and refreshes the registry.
-
-Declare the SSH host and its working and run directories in the Python profile. Set the executable target to the absolute path of the binary on that host. Place the stage, edit its configuration in the gear, validate and submit.
+For a file that starts on the laptop, add **LocalFile → Transfer → RemoteFile**
+and enable both roles on the intermediate file. Reuse an existing remote input
+directly when repeating the computation. See [multi-stage workflows](run-pipelines.md).

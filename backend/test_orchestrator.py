@@ -116,6 +116,26 @@ def fixture_file_ports(nodes, edges, settings):
 
 
 class OrchestratorTest(unittest.TestCase):
+    def test_local_executable_walkthrough(self):
+        guide = Path(__file__).resolve().parents[1] / "docs/run-executable-local.md"
+        source = guide.read_text(encoding="utf-8").split("```json\n")[1].split("\n```")[0]
+        self.write_profile(compile_tree(json.loads(source.replace("/home/alex/coral-test", str(self.root)))))
+        work = self.root / "work"
+        work.mkdir()
+        (work / "input.txt").write_text("case 01\n")
+        self.write_graph({
+            "0": file_node("input.txt", kind="LocalFile", input_file=True),
+            "1": stage("copy"),
+            "2": file_node("copy.txt", kind="LocalFile", output_file=True, location="rundir"),
+        }, {
+            "0": linkage(0, 1),
+            "1": linkage(1, 2),
+        })
+        self.invoke("validate", self.network)
+        result = self.invoke("run", self.network)
+        output = Path(result["nodes"]["1"]["directory"]) / "copy.txt"
+        self.assertEqual(output.read_text(), "case 01\n")
+
     def test_batch_slurm_observations(self):
         machine = unittest.mock.Mock()
         machine.call.return_value = SimpleNamespace(returncode=0, stdout=b"10|RUNNING|None|1\n11|PENDING|Resources|2\n")

@@ -9,6 +9,7 @@
       "id": "platform",
       "label": "Coral Platform",
       "chapters": [
+        "manual/platform/browser",
         "manual/platform/setup",
         "manual/platform/configuration",
         "manual/workflow-canvas",
@@ -27,6 +28,7 @@
         "manual/backend/profiles",
         "manual/backend/files-and-parameters",
         "manual/backend/execution",
+        "manual/backend/scientific-computing",
         "manual/backend/remote-and-hpc",
         "manual/backend/scientific-workflows"
       ]

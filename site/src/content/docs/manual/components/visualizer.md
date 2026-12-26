@@ -22,6 +22,8 @@ Use the image tag from your deployment for repeated comparisons. Open
 [viewer example datasets](https://github.com/2listic/coral-visualizer/tree/main/data).
 Check that the server, rather than only the local desktop, can read all dataset files.
 
+For a dedicated GPU host, [map a shared scratch directory](/manual/backend/scientific-computing/#4-open-the-field-on-the-visualization-server) and open a small VTU file from a run before trying parallel collections.
+
 ## Inspect a run
 
 1. Open a file in the viewer or use the dataset action in Coral. Select it in the pipeline.
