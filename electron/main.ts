@@ -1,7 +1,9 @@
 import { app, BrowserWindow, screen } from 'electron/main'
 import squirrelStartup from 'electron-squirrel-startup'
 import path from 'path'
-import { fileURLToPath } from 'url'
+import { webUrl } from '../src/lib/execution/webUrl.js'
+import { bindEditor } from './utils/editorIpc.js'
+import { fileURLToPath, pathToFileURL } from 'url'
 import { launchSetting } from './utils/launchEnv.js'
 
 const __filename = fileURLToPath(import.meta.url)
@@ -49,6 +51,8 @@ function createWindow() {
     icon,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
+      sandbox: true,
+      devTools: !app.isPackaged,
       nodeIntegration: false,
       contextIsolation: true,
       webSecurity: true,
@@ -70,11 +74,13 @@ function createWindow() {
     developmentUrl &&
     /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(developmentUrl)
   ) {
+    bindEditor(mainWindow.webContents, new URL(developmentUrl).href)
     mainWindow.loadURL(developmentUrl)
   } else {
-    mainWindow.loadFile(path.join(appPath, 'dist/index.html'))
+    const document = path.join(appPath, 'dist/index.html')
+    bindEditor(mainWindow.webContents, pathToFileURL(document).href)
+    mainWindow.loadFile(document)
   }
-  // mainWindow.webContents.openDevTools() // open devTools by default
 }
 
 app.whenReady().then(async () => {
@@ -84,7 +90,7 @@ app.whenReady().then(async () => {
   const { applyStartupSettings } = await import('./utils/startupSettings.js')
   applyStartupSettings()
   const { registerIpcHandlers } = await import('./ipcHandlers.js')
-  registerIpcHandlers(() => mainWindow)
+  registerIpcHandlers()
   const { registerFrontendSettings } = await import(
     './utils/frontendSettings.js'
   )
@@ -101,6 +107,22 @@ app.whenReady().then(async () => {
     app.getAppPath(),
     configureMcp
   )
+  const { registerProjectStorage } = await import('./utils/storage.js')
+  const projectServer = () =>
+    frontendSettings.snapshot().configuration['Project server URL'].value
+  registerProjectStorage(projectServer)
+  if (app.isPackaged) {
+    // The viewer uses its own partition. Only the configured project service
+    // receives renderer HTTP requests. Backend transport belongs to main.
+    const { defaultSession } = (await import('electron/main')).session
+    defaultSession.webRequest.onBeforeRequest(
+      { urls: ['https://*/*', 'http://*/*'] },
+      ({ url }, respond) => {
+        const server = webUrl(projectServer())
+        respond({ cancel: !server || webUrl(url)?.origin !== server.origin })
+      }
+    )
+  }
   const { registerWorkflowAssistant } = await import(
     './utils/workflowAssistant.js'
   )

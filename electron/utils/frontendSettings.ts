@@ -1,7 +1,9 @@
+import { webUrl } from '../../src/lib/execution/webUrl.js'
+import { handleEditor } from './editorIpc.js'
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { app, ipcMain, nativeTheme } from 'electron/main'
+import { app, nativeTheme } from 'electron/main'
 import Ajv2020 from 'ajv/dist/2020.js'
 import type {
   BackendChoice,
@@ -136,12 +138,8 @@ export function registerFrontendSettings(
     for (const name of ['VTK visualizer URL', 'Project server URL'] as const) {
       const { value } = document[name]
       if (!value) continue
-      if (
-        !URL.canParse(value) ||
-        !['http:', 'https:'].includes(new URL(value).protocol)
-      ) {
-        throw new Error(`${name} must be an HTTP(S) URL.`)
-      }
+      if (!webUrl(value))
+        throw new Error(`${name} must be an HTTP(S) URL without credentials.`)
     }
     const interval = document['Preview refresh interval']?.value
     if (
@@ -291,8 +289,8 @@ export function registerFrontendSettings(
     return { ...snapshot(), registry, backendChanged }
   }
 
-  ipcMain.handle('frontend-settings:get', snapshot)
-  ipcMain.handle('settings:import-file', async (event) => {
+  handleEditor('frontend-settings:get', snapshot)
+  handleEditor('settings:import-file', async (event) => {
     const selected = await pickSettingsFile(
       event,
       'Import settings from file',
@@ -306,7 +304,7 @@ export function registerFrontendSettings(
     }
     return { scope: 'backend', ...service.importSettings(selected.document) }
   })
-  ipcMain.handle('frontend-settings:import', async (event) => {
+  handleEditor('frontend-settings:import', async (event) => {
     const selected = await pickSettingsFile(
       event,
       'Import frontend settings',
@@ -317,12 +315,12 @@ export function registerFrontendSettings(
     validate(document)
     return completePreferences(document as FrontendPreferences)
   })
-  ipcMain.handle(
+  handleEditor(
     'frontend-settings:save',
     (_event, document: unknown, selected?: BackendConnection) =>
       save(document, selected)
   )
-  ipcMain.handle('frontend-settings:theme', (_event, value: unknown) =>
+  handleEditor('frontend-settings:theme', (_event, value: unknown) =>
     save({
       ...preferences,
       Theme: { ...preferences.Theme, value },

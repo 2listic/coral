@@ -899,10 +899,11 @@
       const defaultPath = await window.electron.workflow.saveDefault(
         `${name}.network.json`
       )
-      const target: LocalWorkflowTarget | null = await window.electron.invoke(
-        'pick-save-path',
-        { defaultPath, title: 'Export selected subnetwork' }
-      )
+      const target: LocalWorkflowTarget | null =
+        await window.electron.pickSavePath({
+          defaultPath,
+          title: 'Export selected subnetwork',
+        })
       if (
         !target ||
         generation !== graphStackState.generation ||
@@ -960,10 +961,11 @@
       const defaultPath = await window.electron.workflow.saveDefault(
         'new-linked-workflow.network.json'
       )
-      const target: LocalWorkflowTarget | null = await window.electron.invoke(
-        'pick-save-path',
-        { defaultPath, title: 'Save new linked workflow' }
-      )
+      const target: LocalWorkflowTarget | null =
+        await window.electron.pickSavePath({
+          defaultPath,
+          title: 'Save new linked workflow',
+        })
       if (
         !target ||
         generation !== graphStackState.generation ||
@@ -1156,14 +1158,14 @@
           toastState.add({ message: `Graph saved as ${source.name}` })
           return true
         }
-        let target: LocalWorkflowTarget | undefined = origin && {
+        let target: LocalWorkflowTarget | null | undefined = origin && {
           directory: origin.source.directory,
           fileName: origin.source.fileName,
         }
         if (!target) {
           const name = `${currentProjectState.name || 'graph'}.json`
           const defaultPath = await window.electron.workflow.saveDefault(name)
-          target = await window.electron.invoke('pick-save-path', {
+          target = await window.electron.pickSavePath({
             defaultPath,
           })
         }
@@ -1364,9 +1366,9 @@
       }
       if (answer === 'confirm') {
         const copyName = source.fileName.replace(/(\.json)?$/i, '-copy.json')
-        const copy = (await window.electron.invoke('pick-save-path', {
+        const copy = await window.electron.pickSavePath({
           defaultPath: `${source.directory}/${copyName}`,
-        })) as LocalWorkflowTarget | undefined
+        })
         if (!copy) throw error
         const output = {
           ...document,
