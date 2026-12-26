@@ -170,7 +170,19 @@ export function primitiveValuePort(definition) {
 // Preserve their original endpoint order only while deriving their named ports.
 export function publishTemplate(entry) {
   if (!Array.isArray(entry.inputs)) return entry
-  const result = publicRegistry({ node: entry }).node
+  // A native group's labels need not be unique. Keep each argument distinct
+  // until normalizeGroups can name the ports by their child endpoints.
+  const node =
+    entry.type === 'coral::Network' && entry.value?.workflow
+      ? {
+          ...entry,
+          arguments: entry.arguments?.map((argument, index) => ({
+            ...argument,
+            port_id: 'arg-' + index,
+          })),
+        }
+      : entry
+  const result = publicRegistry({ node }).node
   if (entry.value?.workflow) {
     const { workflow } = entry.value
     const nodes = Object.fromEntries(
