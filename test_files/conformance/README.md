@@ -55,11 +55,16 @@ child registries. Supply matching installations of coral-cpp with the deal.II
 plugin and coral-python with the math plugin.
 
 ```sh
-export CORAL_CPP_BINARY=/path/to/coral-cpp/bin/coral
+export CORAL_CPP_BINARY=/path/to/sdk/bin/Release/coral-cpp
 export CORAL_DEALII_PLUGIN=/path/to/libcoral_backend_dealii.so
 export CORAL_PYTHON_BINARY=/path/to/coral-python/.venv/bin/coral
 npm run test:conformance:adapters
 ```
+
+To test only the C++ installation, set the two C++ paths above and run
+`CORAL_ADAPTER=coral-cpp npm run test:conformance:adapters`. Use
+`CORAL_ADAPTER=coral-python` to test only Python. An unknown profile or
+missing path for the selected profile fails the suite.
 
 This command repeats the shared service scenarios on each configured profile.
 Four additional [scope cases](adapters.cjs) per profile exercise the delegated

@@ -78,7 +78,12 @@ function graph(registry, runtime, connection) {
   return document
 }
 
-for (const runtime of ['coral-cpp', 'coral-python']) {
+const adapters = ['coral-cpp', 'coral-python']
+const selected = process.env.CORAL_ADAPTER
+if (selected !== undefined)
+  assert.ok(adapters.includes(selected), 'Unknown CORAL_ADAPTER: ' + selected)
+
+for (const runtime of selected ? [selected] : adapters) {
   const target =
     runtime === 'coral-cpp'
       ? {

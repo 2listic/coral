@@ -1248,6 +1248,7 @@ def compatible_native_port(candidates, expected, registry):
 
 def native_graph(network, registry, *, offline_children=None):
     """Check declared CORAL interfaces without evaluating solver nodes."""
+    from public_registry import TYPE_ONLY_NODES
     from workflow_groups import base_types, flatten_workflow, node_ports, port_identity
 
     workflow = flatten_workflow(network["workflow"], registry, native=True)
@@ -1263,6 +1264,8 @@ def native_graph(network, registry, *, offline_children=None):
         if definition is None:
             raise Error("unknown_node", f"{qid}: {node['type']} is absent from the CORAL registry",
                         qualified_id=qid)
+        if definition.get("node_type") in TYPE_ONLY_NODES:
+            raise Error("invalid_network", f"{qid}: {node['type']} has no constructor", qualified_id=qid)
         if node.get("node_type") == "network":
             child_registry = definition.get("value")
             child_registry = child_registry.get("registry", registry) if isinstance(child_registry, dict) else registry

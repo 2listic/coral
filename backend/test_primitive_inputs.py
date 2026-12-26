@@ -4,8 +4,8 @@ import unittest
 from copy import deepcopy
 
 from canonical_workflow import resolve
-from parameter_files import parameter_handle
-from protocol import Error
+from parameter_files import lower_coral_values, parameter_handle
+from protocol import Error, check, identify, native_graph
 from public_registry import public_registry
 
 PRIMITIVE = {"type": "int", "node_type": "elementary_constructor", "arguments": [], "inputs": [], "outputs": [-1]}
@@ -74,6 +74,31 @@ class PrimitiveValuePortTest(unittest.TestCase):
                          [{"path": ["value"], "type": "int", "input": True, "output": False}])
         self.assertNotIn("configuration_exposures", workflow["nodes"]["0"])
 
+    def test_materialize_delegated_value_with_inline_fallback(self):
+        child = stage(edges={"0": edge("4", "3", "value")})
+        network, _ = resolve(document({"0": child}, {}), REGISTRY)
+        inner = network["workflow"]["nodes"]["0"]["value"]
+        workflow = inner["workflow"]
+        workflow["nodes"]["5"] = {"type": "Consumer"}
+        workflow["edges"]["1"] = {"source": 3, "source_output": 0, "target": 5, "target_input": 0}
+        identify(inner, "0_", set())
+        lower_coral_values(workflow, CHILD_REGISTRY, {})
+        check("network-execution", inner, "invalid_network")
+        self.assertEqual(workflow["edges"], {
+            "1": {"source": 4, "source_output": 0, "target": 5, "target_input": 0},
+        })
+        self.assertEqual(workflow["nodes"]["4"]["value"], "5")
+
+    def test_ordinary_function_output_cannot_supply_a_configuration_input(self):
+        child = stage(edges={"0": edge("4", "3", "value")})
+        network, _ = resolve(document({"0": child}, {}), REGISTRY)
+        inner = network["workflow"]["nodes"]["0"]["value"]
+        identify(inner, "0_", set())
+        inner["workflow"]["nodes"]["4"] = {"type": "F", "qualified_id": "0_4"}
+        registry = {**CHILD_REGISTRY, "F": {"node_type": "function", "outputs": [-1]}}
+        with self.assertRaisesRegex(Error, "requires a literal"):
+            lower_coral_values(inner["workflow"], registry, {})
+
     def test_a_saved_value_exposure_is_rejected(self):
         exposures = {"exposures": [{"path": ["value"], "type": "int", "input": True, "output": False}]}
         with self.assertRaises(Error):
@@ -83,6 +108,39 @@ class PrimitiveValuePortTest(unittest.TestCase):
         saved = document({"0": literal(4), "1": literal(2)}, {"0": edge("0", "1", VALUE_HANDLE)})
         with self.assertRaises(Error):
             resolve(saved, REGISTRY)
+
+
+class NativeTypeTest(unittest.TestCase):
+    def test_type_metadata_is_available_but_not_executable(self):
+        for kind in ("abstract", "output_only"):
+            with self.subTest(kind=kind):
+                registry = {"T": {"type": "T", "node_type": kind, "inputs": [], "outputs": [],
+                                  "arguments": [], "bases": ["Base"]}}
+                entry = public_registry(registry)["T"]
+                self.assertTrue(entry["hidden"])
+                self.assertEqual(entry["bases"], ["Base"])
+                self.assertNotIn("hidden", registry["T"])
+                workflow = {"nodes": {"0": {"type": "T", "qualified_id": "result"}}, "edges": {}}
+                with self.assertRaisesRegex(Error, "no constructor"):
+                    native_graph({"workflow": workflow}, registry)
+
+
+class MutableReferenceTest(unittest.TestCase):
+    def test_only_the_input_requires_an_edge(self):
+        argument = {"type": "int", "name": "counter", "connection_type": "pass_through"}
+        registry = {**CHILD_REGISTRY, "bump": {"type": "bump", "node_type": "void_function",
+                                              "arguments": [argument], "inputs": [0], "outputs": [0]}}
+        entry = public_registry(registry)["bump"]
+        self.assertEqual(entry["inputs"]["counter"]["min_connections"], 1)
+        self.assertNotIn("min_connections", entry["outputs"]["counter"])
+        self.assertEqual(entry["outputs"]["counter"]["passthrough_input"], "counter")
+        self.assertNotIn("min_connections", argument)
+        workflow = {"nodes": {"0": {"type": "int", "qualified_id": "input", "value": "21"},
+                              "1": {"type": "bump", "qualified_id": "change"}}, "edges": {}}
+        with self.assertRaisesRegex(Error, "counter requires"):
+            native_graph({"workflow": workflow}, registry)
+        workflow["edges"]["0"] = {"source": 0, "source_output": 0, "target": 1, "target_input": 0}
+        native_graph({"workflow": workflow}, registry)
 
 
 class DelegatedStageInputTest(unittest.TestCase):
