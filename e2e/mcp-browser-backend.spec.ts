@@ -1,13 +1,24 @@
+import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
 import { readFile } from 'node:fs/promises'
+import { request as requestHttp } from 'node:http'
+import {
+  createServer as createHttpsServer,
+  request as requestHttps,
+} from 'node:https'
 import { resolve } from 'node:path'
 import { startPythonBridge } from './pythonBridge'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expect, test } from '@playwright/test'
-import { exchangeOverHttp } from '../protocol/workflowHttp'
+import { exchangeOverHttp, remotePythonUrl } from '../protocol/workflowHttp'
 
 const origin = 'http://127.0.0.1:4173'
-const connect = async (endpoint: string, token: string) => {
+const connect = async (
+  endpoint: string,
+  token: string,
+  extraEnv: Record<string, string> = {}
+) => {
   const client = new Client({ name: 'browser-exchange-test', version: '1' })
   await client.connect(
     new StdioClientTransport({
@@ -19,7 +30,7 @@ const connect = async (endpoint: string, token: string) => {
         '--backend-origin',
         origin,
       ],
-      env: { ...process.env, CORAL_BACKEND_TOKEN: token },
+      env: { ...process.env, ...extraEnv, CORAL_BACKEND_TOKEN: token },
     })
   )
   return client
@@ -114,6 +125,179 @@ test('standalone MCP uses the browser connector’s authenticated v1 exchange', 
     }
   } finally {
     await bridge.close()
+  }
+})
+
+test('authenticated HTTPS root configuration persists and rejects a stale write', async ({}, info) => {
+  const certificate = info.outputPath('loopback.crt')
+  const key = info.outputPath('loopback.key')
+  execFileSync(
+    'openssl',
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-keyout',
+      key,
+      '-out',
+      certificate,
+      '-days',
+      '1',
+      '-subj',
+      '/CN=Coral test',
+      '-addext',
+      'subjectAltName=IP:127.0.0.1',
+    ],
+    { stdio: 'ignore' }
+  )
+  const tls = { cert: await readFile(certificate), key: await readFile(key) }
+
+  // The documented demo mode allows the same restricted edit in a container.
+  // Keep the backend on loopback; terminate TLS in a test-only reverse proxy.
+  const bridge = await startPythonBridge(info, origin, true)
+  const proxy = createHttpsServer(tls, (incoming, outgoing) => {
+    const request = requestHttp(
+      bridge.endpoint,
+      {
+        method: incoming.method,
+        headers: { ...incoming.headers, host: new URL(bridge.endpoint).host },
+      },
+      (reply) => {
+        outgoing.writeHead(reply.statusCode ?? 502, reply.headers)
+        reply.pipe(outgoing)
+      }
+    )
+    request.on('error', () => outgoing.destroy())
+    incoming.pipe(request)
+  })
+  proxy.listen(0, '127.0.0.1')
+  try {
+    await once(proxy, 'listening')
+    const address = proxy.address()
+    if (!address || typeof address === 'string')
+      throw new Error('Missing HTTPS listener')
+    const endpoint = remotePythonUrl(
+      `https://127.0.0.1:${address.port}/exchange`
+    )
+    const token = await bridge.ready
+    const client = await connect(endpoint, token, {
+      NODE_EXTRA_CA_CERTS: certificate,
+    })
+    try {
+      const readRoot = async () => {
+        const reply = await client.callTool({
+          name: 'describe_backend_configuration',
+          arguments: { configuration_path: [], refresh: true },
+        })
+        expect(
+          reply.isError,
+          JSON.stringify(reply.structuredContent)
+        ).toBeFalsy()
+        return reply.structuredContent as {
+          configuration_digest: string
+          configuration: {
+            Executables: {
+              CountLines: { argv: Record<string, { value: string }> }
+            }
+          }
+        }
+      }
+      const initial = await readRoot()
+      expect(initial).toMatchObject({
+        operations: expect.arrayContaining(['configure']),
+        destination: 'backend_profile',
+        using_configuration_file: false,
+        configuration: {
+          Executables: { CountLines: { argv: { 0: { value: '-l' } } } },
+        },
+      })
+      const draft = structuredClone(initial.configuration)
+      draft.Executables.CountLines.argv['0'].value = '-w'
+      const saved = await client.callTool({
+        name: 'apply_backend_configuration',
+        arguments: {
+          configuration: draft,
+          configuration_digest: initial.configuration_digest,
+        },
+      })
+      expect(saved.isError, JSON.stringify(saved.structuredContent)).toBeFalsy()
+      expect(saved.structuredContent).toMatchObject({
+        destination: 'backend_profile',
+        save_required: false,
+      })
+      const committed = await readRoot()
+      expect(committed.configuration_digest).not.toBe(
+        initial.configuration_digest
+      )
+      expect(
+        committed.configuration.Executables.CountLines.argv['0'].value
+      ).toBe('-w')
+
+      // Check the backend's rejection, not just the MCP client's earlier guard.
+      draft.Executables.CountLines.argv['0'].value = '-c'
+      const body = JSON.stringify({
+        version: 1,
+        operation: 'configure',
+        configuration: draft,
+        configuration_digest: initial.configuration_digest,
+      })
+      const stale = await new Promise<{ status?: number; json: unknown }>(
+        (resolve, reject) => {
+          const request = requestHttps(
+            endpoint,
+            {
+              method: 'POST',
+              ca: tls.cert,
+              headers: {
+                authorization: 'Bearer ' + token,
+                origin,
+                'content-type': 'application/json',
+                'content-length': Buffer.byteLength(body),
+              },
+            },
+            (response) => {
+              let json = ''
+              response.setEncoding('utf8').on('data', (part) => {
+                json += part
+              })
+              response.on('end', () => {
+                try {
+                  resolve({
+                    status: response.statusCode,
+                    json: JSON.parse(json),
+                  })
+                } catch (error) {
+                  reject(error)
+                }
+              })
+              response.on('error', reject)
+            }
+          )
+          request.on('error', reject).end(body)
+        }
+      )
+      expect(stale).toMatchObject({
+        status: 200,
+        json: { error: { code: 'stale_configuration' } },
+      })
+      expect(await readRoot()).toEqual(committed)
+      const file = JSON.parse(
+        await readFile(info.outputPath('backend.config.json'), 'utf8')
+      )
+      expect(file.configuration.Executables.CountLines.argv['0'].value).toBe(
+        '-w'
+      )
+    } finally {
+      await client.close()
+    }
+  } finally {
+    try {
+      await new Promise<void>((done) => proxy.close(() => done()))
+    } finally {
+      await bridge.close()
+    }
   }
 })
 

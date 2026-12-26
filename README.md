@@ -133,7 +133,12 @@ Test files follow the pattern `src/**/*.test.{js,ts}` and cover utility function
 
 ### E2E tests — Tier 1 (Playwright + Electron)
 
-Tier 1 covers pure frontend scenarios with no backend.
+Tier 1 runs without a separate project server. The MCP browser tests start
+a local Python bridge using the dependencies in `backend/requirements.txt`.
+For the HTTPS test in `e2e/mcp-browser-backend.spec.ts`, put an `openssl`
+executable that supports `openssl req -addext` on your PATH. Check for
+`-addext` in `openssl req -help`. The test generates a temporary certificate
+for the loopback address and leaves the system trust store unchanged.
 
 ```bash
 # Build + run in one shot (recommended locally)
