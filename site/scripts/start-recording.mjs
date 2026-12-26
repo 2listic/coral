@@ -321,7 +321,8 @@ async function main(args) {
   const existing = catalog.find(
     (entry) => entry.id === id || entry.title === title
   )
-  const spec = path.join(root, 'e2e', `${id}.spec.ts`)
+  const specName = `tutorial-${id}`
+  const spec = path.join(root, 'e2e', `${specName}.spec.ts`)
   if (!existing && existsSync(spec))
     throw new Error(`The test already exists: ${path.relative(root, spec)}`)
   if (!options.includes('--no-build')) run('npm', ['run', 'build'])
@@ -357,14 +358,14 @@ async function main(args) {
     section,
     title,
     description: title,
-    spec: id,
+    spec: specName,
     test: title,
     firstSteps: false,
   })
   const temporary = `${catalogPath}.${process.pid}.tmp`
   await writeFile(temporary, JSON.stringify(latest, null, 2) + '\n')
   await rename(temporary, catalogPath)
-  console.log(`Saved e2e/${id}.spec.ts and its tutorial catalog entry.`)
+  console.log(`Saved e2e/${specName}.spec.ts and its tutorial catalog entry.`)
   if (!options.includes('--source-only'))
     run('npm', ['run', 'tutorials:record', '--', id, '--no-build'])
 }

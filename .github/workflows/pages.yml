@@ -72,8 +72,12 @@ jobs:
           node --test site/scripts/*.test.mjs
           python3 site/scripts/test_check_publication.py
 
+      - name: Prepare the thermal plot font cache before timed captures
+        run: python -c "import matplotlib.pyplot"
+
       - name: Record and encode the tutorial catalog
         env:
+          CORAL_PUBLISHED_TUTORIALS: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'https://2listic.github.io/coral/tutorial-media/' || '' }}
           ELECTRON_DISABLE_SANDBOX: "1"
           CORAL_TUTORIAL_INTERACTIVE: "1"
         run: xvfb-run --auto-servernum npm run tutorials:record
