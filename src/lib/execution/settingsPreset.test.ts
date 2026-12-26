@@ -4,169 +4,97 @@ import {
   buildSuppliedSettings,
   parseSettingsPreset,
 } from './settingsPreset'
-import { createDefaultSettings } from '../types/settingsTypes'
+import {
+  createDefaultSettings,
+  isValidAppSettings,
+} from '../types/settingsTypes'
 
 const release = buildSuppliedSettings({
-  execution: {
-    remote: {
-      host: 'coral-ssh-slurm',
-      port: 22,
-      coralBinaryPath: '/usr/local/bin/coral-cpp-release',
-    },
-  },
+  urlVisualizer: 'http://coral-visualizer:8080',
+  urlRemoteServer: 'http://coral-remote-server:8080',
 })
-
 const debug = buildSuppliedSettings({
-  execution: {
-    remote: {
-      host: 'coral-ssh-slurm',
-      port: 22,
-      coralBinaryPath: '/usr/local/bin/coral-cpp-debug',
-    },
-  },
+  urlVisualizer: 'http://localhost:8008',
+  urlRemoteServer: 'http://localhost:8080',
 })
+const legacyExecution = {
+  remote: { host: 'older-worker', port: 2222 },
+}
 
 describe('parseSettingsPreset', () => {
-  it('keeps fields the settings defaults have, with the same type', () => {
+  it('keeps the active URL fields and ignores the retired execution subtree', () => {
     const { preset, ignored } = parseSettingsPreset({
-      settings: {
-        urlVisualizer: 'http://coral-visualizer:8080',
-        execution: {
-          remote: { host: 'coral-ssh-slurm', port: 22 },
-          local: { mpiLauncher: { kind: 'mpirun' } },
-        },
-      },
+      settings: { ...release, execution: legacyExecution },
     })
-
-    expect(preset).toEqual({
-      settings: {
-        urlVisualizer: 'http://coral-visualizer:8080',
-        execution: {
-          remote: { host: 'coral-ssh-slurm', port: 22 },
-          local: { mpiLauncher: { kind: 'mpirun' } },
-        },
-      },
-    })
-    expect(ignored).toEqual([])
+    expect(preset).toEqual({ settings: release })
+    expect(ignored).toEqual(['settings.execution'])
   })
 
-  it('drops unknown fields, wrong types, bad enum values and probes', () => {
+  it('reports misspellings, wrong types and unknown top-level fields', () => {
     const { preset, ignored } = parseSettingsPreset({
-      settings: {
-        execution: {
-          remote: {
-            host: 'coral-ssh-slurm',
-            port: '22',
-            hots: 'typo',
-            mpiLauncher: { kind: 'aprun' },
-            probes: { coral: { outcome: 'success', message: '' } },
-          },
-        },
-      },
-      selection: { location: 'cloud', backendKind: 'coral' },
+      settings: { urlVisualizer: 8008, urlRemotServer: 'typo' },
       extra: true,
     })
-
-    expect(preset).toEqual({
-      settings: { execution: { remote: { host: 'coral-ssh-slurm' } } },
-    })
+    expect(preset).toEqual({ settings: {} })
     expect(ignored).toEqual([
-      'settings.execution.remote.port',
-      'settings.execution.remote.hots',
-      'settings.execution.remote.mpiLauncher.kind',
-      'settings.execution.remote.probes',
-      'selection',
+      'settings.urlVisualizer',
+      'settings.urlRemotServer',
       'extra',
     ])
   })
 
-  it('throws when the preset is not a JSON object', () => {
+  it('reports a malformed settings block and rejects a non-object preset', () => {
+    expect(parseSettingsPreset({ settings: [] })).toEqual({
+      preset: { settings: {} },
+      ignored: ['settings'],
+    })
     expect(() => parseSettingsPreset([])).toThrow()
     expect(() => parseSettingsPreset(null)).toThrow()
   })
 })
 
-describe('buildSuppliedSettings', () => {
-  it('is the defaults without a preset', () => {
+describe('desktop settings migration', () => {
+  it('accepts both URL-only stores and older stores without requiring execution keys', () => {
+    expect(isValidAppSettings(release)).toBe(true)
+    expect(isValidAppSettings({ urlVisualizer: release.urlVisualizer })).toBe(
+      true
+    )
+    expect(isValidAppSettings({ ...release, execution: legacyExecution })).toBe(
+      true
+    )
+    expect(isValidAppSettings({ urlVisualizer: 8008 })).toBe(false)
+    expect(isValidAppSettings([])).toBe(false)
+  })
+
+  it('supplies only desktop URLs on first launch', () => {
     expect(buildSuppliedSettings({})).toEqual(createDefaultSettings())
-  })
-
-  it('overlays the preset on the defaults', () => {
-    expect(release.execution.remote.host).toBe('coral-ssh-slurm')
-    expect(release.execution.remote.mpiLauncher).toEqual({ kind: 'srun' })
-  })
-})
-
-describe('applySuppliedSettings', () => {
-  it('takes the supplied settings on first launch', () => {
     expect(applySuppliedSettings(undefined, release, undefined)).toEqual(
       release
     )
   })
 
-  it('updates a field the user left as supplied last time', () => {
-    const stored = structuredClone(release)
-
-    const result = applySuppliedSettings(stored, debug, release)
-
-    expect(result.execution.remote.coralBinaryPath).toBe(
-      '/usr/local/bin/coral-cpp-debug'
-    )
-  })
-
-  it('keeps a field the user changed', () => {
-    const stored = structuredClone(release)
-    stored.execution.remote.coralBinaryPath = '/home/me/coral'
-
-    const result = applySuppliedSettings(stored, debug, release)
-
-    expect(result.execution.remote.coralBinaryPath).toBe('/home/me/coral')
-  })
-
-  it('without a record, compares against the defaults', () => {
-    const stored = createDefaultSettings()
-    stored.execution.remote.port = 2223
-
-    const result = applySuppliedSettings(stored, release, undefined)
-
-    // `host` still held its default, `port` was changed by the user.
-    expect(result.execution.remote.host).toBe('coral-ssh-slurm')
-    expect(result.execution.remote.port).toBe(2223)
-  })
-
-  it('passes a changed default to a user who never touched the field', () => {
-    const before = createDefaultSettings()
-    const after = createDefaultSettings()
-    after.urlVisualizer = 'http://localhost:8009'
-
-    const result = applySuppliedSettings(createDefaultSettings(), after, before)
-
-    expect(result.urlVisualizer).toBe('http://localhost:8009')
-  })
-
-  it('fills a field missing from stored settings', () => {
-    const stored = createDefaultSettings()
-    delete (stored.execution.remote as Partial<typeof stored.execution.remote>)
-      .host
-
-    const result = applySuppliedSettings(stored, release, release)
-
-    expect(result.execution.remote.host).toBe('coral-ssh-slurm')
-  })
-
-  it('preserves unknown fields in settings from older versions', () => {
-    const stored = { ...release, previousPreference: 'saved' }
-    expect(applySuppliedSettings(stored, debug, release)).toMatchObject({
-      previousPreference: 'saved',
+  it('updates unchanged defaults and keeps customer overrides', () => {
+    const stored = { ...release, urlRemoteServer: 'http://my-server:8081' }
+    expect(applySuppliedSettings(stored, debug, release)).toEqual({
+      urlVisualizer: debug.urlVisualizer,
+      urlRemoteServer: stored.urlRemoteServer,
     })
   })
 
-  it('does not modify its inputs', () => {
-    const stored = createDefaultSettings()
+  it('fills missing values and compares absent prior values with defaults', () => {
+    const stored = { urlRemoteServer: '' }
+    expect(applySuppliedSettings(stored, release, {})).toEqual(release)
+  })
+
+  it('does not rewrite dormant settings or mutate inputs when applying a new preset', () => {
+    const stored = { ...release, execution: legacyExecution, oldField: 17 }
     const before = structuredClone(stored)
-
-    applySuppliedSettings(stored, release, undefined)
-
+    const result = applySuppliedSettings(stored, debug, stored)
+    expect(result).toEqual({
+      ...debug,
+      execution: legacyExecution,
+      oldField: 17,
+    })
     expect(stored).toEqual(before)
   })
 })
