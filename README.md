@@ -223,7 +223,9 @@ See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).
 A preset supplies desktop preferences such as connection and visualizer URLs
 using a `{ "settings": {...} }` JSON file. The app reads
 `CORAL_SETTINGS_PRESET` at startup. The workflow backend is configured
-through `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`.
+through `CORAL_BACKEND_COMMAND` and `CORAL_CONFIGURATION`. Old preset
+`settings.execution` entries are ignored; define execution targets in
+the selected backend profile.
 
 - A setting you have not changed takes the preset's value, or the default when the preset does not name it.
 - An existing preference you previously changed keeps your value when the preset changes.
@@ -237,7 +239,7 @@ ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desk
 | Preset                                                                        | Setup                                                                                                                               |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [dev-stack.json](docker/presets/dev-stack.json)                               | this repository's Docker stack ([docs/run-coral-docker.md](docs/run-coral-docker.md), [docs/remote-setup.md](docs/remote-setup.md)) |
-| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same stack, running step-70 ([docs/run-executable-remote.md](docs/run-executable-remote.md))                                    |
+| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the step-70 guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                                    |
 | [immersx-desktop.json](docker/presets/immersx-desktop.json)                   | the desktop app on the dealii-X tutorial stack's backend ([docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md)) |
 | [immersx-tutorial-release.json](docker/presets/immersx-tutorial-release.json) | the platform image in the dealii-X tutorial stack (its default)                                                                     |
 

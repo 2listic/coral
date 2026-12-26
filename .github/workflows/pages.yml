@@ -67,6 +67,11 @@ jobs:
           sudo apt-get install -y ffmpeg xvfb
           npx playwright install ffmpeg
 
+      - name: Test figure, recording, PDF and publication scripts
+        run: |
+          node --test site/scripts/*.test.mjs
+          python3 site/scripts/test_check_publication.py
+
       - name: Record and encode the tutorial catalog
         env:
           ELECTRON_DISABLE_SANDBOX: "1"

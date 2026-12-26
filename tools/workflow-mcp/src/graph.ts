@@ -1,4 +1,4 @@
-import { saveWorkflow } from '../../../protocol/workflow.mjs'
+import { saveEditorWorkflow } from '../../../protocol/client/workflow.ts'
 import { unusedWorkflowKey } from '../../../protocol/workflowGroups.ts'
 import type {
   SavedWorkflow,
@@ -193,7 +193,7 @@ export function registeredNode(
       value: { workflow: { nodes: {}, edges: {} } },
     }),
   } as WorkflowDocument['workflow']['nodes'][string]
-  const entry = saveWorkflow(
+  const entry = saveEditorWorkflow(
     { version: 1, workflow: { nodes: { '0': instance }, edges: {} } },
     { __backend: { id: scope }, [type]: definition }
   )

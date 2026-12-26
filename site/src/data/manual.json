@@ -71,8 +71,8 @@
     },
     {
       "id": "connected-ports",
-      "spec": "e2e/connect.spec.ts",
-      "test": "connecting an output handle to a compatible input handle creates an edge"
+      "spec": "e2e/tutorial-canvas.spec.ts",
+      "test": "capture the connected ports manual figure"
     },
     {
       "id": "unified-node-overload",

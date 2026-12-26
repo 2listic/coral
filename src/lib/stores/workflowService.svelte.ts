@@ -16,15 +16,17 @@ import {
   downloadBrowserFile,
 } from '../utils/downloadBrowserFile'
 import { assertConfiguration } from '../parameters/configurationSchema'
-import { inheritedParameters } from '../parameters/configurationPreview'
+import {
+  openEditorWorkflow,
+  saveEditorWorkflow,
+  assertWorkflowConfigurations,
+} from '../../../protocol/client/workflow'
 import { canvasRegistry } from '../../../protocol/registry.mjs'
 import {
   assertCurrentPortFormat,
   editorDefinitions,
   editorScopes,
   editorSource,
-  openWorkflow,
-  saveWorkflow,
 } from '../../../protocol/workflow.mjs'
 import {
   bundledEditorRegistry,
@@ -58,7 +60,6 @@ import {
   isSubGraphNodeDefinition,
   type Network,
   type StandardNodeDefinition,
-  type LeanNodes,
 } from '../types/nodeTypes'
 import type {
   BackendSettingsDocument,
@@ -386,12 +387,10 @@ export const workflowService = {
     const source = network[editorSource]
     const live =
       selected ?? (source ? bundledEditorRegistry() : editorRegistry())
-    const definitions = source ? editorDefinitions(source, live) : live
-    assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Saved signatures can include nested metadata from the reactive registry.
     return JSON.parse(
       JSON.stringify({
-        ...saveWorkflow(network, definitions),
+        ...saveEditorWorkflow(network, live),
         ...((browserProfile ?? association) && {
           backend_configuration: browserProfile ?? association,
         }),
@@ -667,24 +666,20 @@ export const workflowService = {
     return network
   },
   validateLinkedDocument(document: SavedWorkflow) {
-    const definitions = editorDefinitions(
+    const { network, definitions } = openEditorWorkflow(
       document,
       registry ?? bundledEditorRegistry()
     )
-    const { network } = openWorkflow(document, definitions, true)
-    assertWorkflowConfigurations(network.workflow.nodes, definitions)
     // Parent wiring is checked against the new groups before replacing the canvas.
     validateLinkedNetwork(network, definitions)
     return network
   },
 
   applyDesktopDocument(document: SavedWorkflow, checkpoint = true) {
-    const definitions = editorDefinitions(
+    const { network, definitions } = openEditorWorkflow(
       document,
       registry ?? bundledEditorRegistry()
     )
-    const { network } = openWorkflow(document, definitions, true)
-    assertWorkflowConfigurations(network.workflow.nodes, definitions)
     if (checkpoint) {
       const layout = parseDashboards(network.extensions?.[dashboardKey])
       if (layout) {
@@ -1585,12 +1580,10 @@ function decodeDocument(document: WireWorkflow, live?: RegistryDocument) {
     )
     return { network: document, definitions: undefined }
   }
-  const definitions = editorDefinitions(
+  const { network, definitions } = openEditorWorkflow(
     document,
     live ?? bundledEditorRegistry()
   )
-  const { network } = openWorkflow(document, definitions, true)
-  assertWorkflowConfigurations(network.workflow.nodes, definitions)
   return { network: { ...network, [editorSource]: document }, definitions }
 }
 
@@ -1666,44 +1659,6 @@ function showUnavailableTargets(
     const child = (definition as { value?: { registry?: RegistryDocument } })
       .value?.registry
     if (child) showUnavailableTargets(child, [...path, type])
-  }
-}
-
-function assertWorkflowConfigurations(
-  nodes: LeanNodes,
-  definitions: Record<string, unknown>,
-  path: string[] = []
-) {
-  for (const [id, node] of Object.entries(nodes)) {
-    const location = [...path, node.name ?? id]
-    const definition = definitions[node.type] as
-      | (Pick<
-          StandardNodeDefinition,
-          'configuration' | 'configuration_schema'
-        > & {
-          value?: { registry?: Record<string, unknown> }
-        })
-      | undefined
-    if (definition?.configuration_schema !== undefined)
-      try {
-        assertConfiguration(
-          inheritedParameters(
-            definition.configuration ?? {},
-            node.configuration ?? {}
-          ),
-          definition.configuration_schema
-        )
-      } catch (error) {
-        throw new Error(
-          `${location.join(' / ')}: ${error instanceof Error ? error.message : String(error)}`
-        )
-      }
-    if (isSubGraphNodeDefinition(node))
-      assertWorkflowConfigurations(
-        node.value.workflow.nodes,
-        definition?.value?.registry ?? definitions,
-        location
-      )
   }
 }
 

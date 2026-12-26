@@ -1,5 +1,5 @@
 // Demo registry and task implementations for both CLI and browser hosts.
-import { canvasRegistry, nativeRegistry } from './registry.mjs'
+import { taskRegistry } from './mockRegistry.mjs'
 import { dispatchMock, memoryRunStore } from './mockService.mjs'
 import { fail, prepare } from './mockWorkflow.mjs'
 import { advance, queued, terminal } from './mockRun.mjs'
@@ -169,7 +169,6 @@ export function demoService(options) {
     now = () => performance.now(),
     profile,
     map,
-    validateTypes,
     configurationDiagnostic,
   } = options
   const immersx = backend === 'immersx-demo'
@@ -185,8 +184,7 @@ export function demoService(options) {
       registry_digest: 'sha256:' + (immersx ? '2' : '1').repeat(64),
     },
   }
-  const canvas = nativeRegistry(registry)
-  const published = canvasRegistry(registry)
+  const tasksRegistry = taskRegistry(registry)
   const files = [
     {
       name: 'profile.csv',
@@ -200,14 +198,12 @@ export function demoService(options) {
     },
   ]
   const host = {
-    registry: canvas,
+    registry: tasksRegistry,
     store,
     describe: () => registry,
     prepare(network, paths) {
-      const plan = prepare(network, canvas, undefined, {
+      const plan = prepare(network, tasksRegistry, undefined, {
         configurationDiagnostic,
-        validateTypes:
-          validateTypes && ((workflow) => validateTypes(workflow, published)),
         tasks: true,
       })
       plan.groups = groupMembers(plan, paths)
@@ -218,7 +214,7 @@ export function demoService(options) {
     validation: () => ({ valid: true }),
     start(network, plan) {
       return {
-        ...queued(network, canvas, undefined, plan),
+        ...queued(network, tasksRegistry, undefined, plan),
         nextTick: now() + period,
       }
     },

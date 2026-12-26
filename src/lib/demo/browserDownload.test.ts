@@ -6,7 +6,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function download(secondRevision: string) {
+async function download(secondRevision: string, changedBeforeRead = false) {
   const demo = browserMock('starter')
   const writer = {
     write: vi.fn(),
@@ -17,6 +17,18 @@ async function download(secondRevision: string) {
   vi.stubGlobal('window', { showSaveFilePicker: picker })
   await workflowService.useBrowserBackend(async (request) => {
     if (request.operation !== 'artifact') return demo.exchange(request)
+    if (changedBeforeRead) {
+      expect(request.offset).toBe(0)
+      expect(request.artifact_revision).toBe('v1')
+      return {
+        version: 1,
+        operation: 'artifact',
+        error: {
+          code: 'artifact_changed',
+          message: 'Artifact is missing or differs from the recorded result',
+        },
+      }
+    }
     return {
       version: 1,
       operation: 'artifact',
@@ -53,6 +65,16 @@ it('aborts a partially written download if the artifact changes', async () => {
   await expect(save()).rejects.toThrow(/revision changed/)
   expect(writer.abort).toHaveBeenCalledOnce()
   expect(writer.close).not.toHaveBeenCalled()
+})
+
+it('reports a changed historical listing without writing a first chunk', async () => {
+  const { save, writer } = await download('v1', true)
+  await expect(save()).rejects.toThrow(
+    'artifact_changed: Artifact is missing or differs from the recorded result'
+  )
+  expect(writer.write).not.toHaveBeenCalled()
+  expect(writer.close).not.toHaveBeenCalled()
+  expect(writer.abort).toHaveBeenCalledOnce()
 })
 
 it('does not start a fallback download after cancellation', async () => {
