@@ -19,7 +19,15 @@ test('keeps the editor bridge and session out of the viewer', async ({
       ['invoke', 'send', 'on'].filter((key) => key in window.electron)
     )
   ).toEqual([])
-  const server = createServer((_, response) => {
+  const server = createServer((request, response) => {
+    if (request.url === '/upgrade' || request.url === '/start') {
+      const location =
+        request.url === '/upgrade'
+          ? `https://${request.headers.host}/detail`
+          : '/viewer'
+      response.writeHead(302, { Location: location }).end()
+      return
+    }
     response.setHeader('content-type', 'text/html')
     response.end(
       '<a href="/detail">Detail</a><a href="https://example.invalid/">Outside</a>'
@@ -34,10 +42,14 @@ test('keeps the editor bridge and session out of the viewer', async ({
     const url = 'http://127.0.0.1:' + address.port
     const next = electronApp.waitForEvent('window')
     expect(
-      await page.evaluate((url) => window.electron.openViewer(url), url)
+      await page.evaluate(
+        (url) => window.electron.openViewer(url),
+        url + '/start'
+      )
     ).toEqual({ success: true })
     const view = await next
     try {
+      await expect(view).toHaveURL(url + '/viewer')
       expect(await view.evaluate(() => typeof window.electron)).toBe(
         'undefined'
       )
@@ -76,6 +88,30 @@ test('keeps the editor bridge and session out of the viewer', async ({
     } finally {
       await view.close()
     }
+
+    // Observe the prevention itself. A TLS error on the HTTP fixture would
+    // also fail the load if the cross-origin redirect slipped through.
+    const upgrade = await electronApp.evaluate(
+      async ({ app, BrowserWindow }, url) => {
+        const editor = BrowserWindow.getAllWindows()[0].webContents
+        let redirect: Electron.Event | undefined
+        app.once('browser-window-created', (_event, viewer) => {
+          viewer.webContents.once('will-redirect', (event) => {
+            redirect = event
+          })
+        })
+        const result = await editor.executeJavaScript(
+          `window.electron.openViewer(${JSON.stringify(url)})`
+        )
+        return {
+          prevented: redirect?.defaultPrevented,
+          success: result.success,
+          windows: BrowserWindow.getAllWindows().length,
+        }
+      },
+      url + '/upgrade'
+    )
+    expect(upgrade).toEqual({ prevented: true, success: false, windows: 1 })
   } finally {
     server.close()
   }
