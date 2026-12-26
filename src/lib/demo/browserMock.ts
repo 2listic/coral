@@ -1,18 +1,24 @@
 import { demoService } from '../../../protocol/mockDemo.mjs'
 import { mockDiagnostic } from '../../../protocol/mockService.mjs'
-import { assertConfiguration } from '../parameters/configurationSchema'
-import type { StandardNodeDefinition } from '../types/nodeTypes'
-import { validateGraphData } from '../graph/graphParser'
+import Ajv2020 from 'ajv/dist/2020.js'
+import parameters from '../../../schemas/parameters.schema.json'
+import { configurationKeyKeyword } from '../../../protocol/configurationKeys'
 import type {
-  ExecutionReply,
-  SavedWorkflow,
-  WorkflowDocument,
-} from '../types/executionService'
+  ConfigurationSchema,
+  ParameterTree,
+} from '../types/parameterTypes'
+import type { ExecutionReply, SavedWorkflow } from '../types/executionService'
 import { browserMockFixture } from './browserMockExamples'
 import type { BrowserMockExample } from './browserMockLabels'
 import type { BrowserExchange } from './browserTransport'
 import mapUrl from './board-a/map.png?inline'
 import profile from './board-a/profile.csv?raw'
+
+const validator = new Ajv2020({
+  strictTypes: false,
+  addUsedSchema: false,
+}).addKeyword(configurationKeyKeyword)
+const validTree = validator.compile(parameters)
 
 export function browserMock(selected: BrowserMockExample) {
   const { backend, definitions, workflow, extensions } =
@@ -34,27 +40,15 @@ export function browserMock(selected: BrowserMockExample) {
   const dispatch = demoService({
     backend,
     definitions,
-    // The exported C++ registry has inheritance and pass-through ports.
-    // Reuse the editor's C++ type rules for this validation-only example.
-    validateTypes:
-      selected !== 'immersx'
-        ? undefined
-        : (
-            workflow: WorkflowDocument['workflow'],
-            registry: Record<string, StandardNodeDefinition>
-          ) => {
-            const [, invalid] = validateGraphData(
-              { workflow },
-              (type) => registry[type]
-            )
-            if (invalid.length) throw new Error(invalid[0].error)
-          },
     configurationDiagnostic: ({
       configuration,
       configuration_schema,
     }: ParametersForValidation) => {
-      if (configuration_schema)
-        assertConfiguration(configuration, configuration_schema)
+      if (!configuration_schema) return
+      if (!validTree(configuration))
+        return validator.errorsText(validTree.errors)
+      const valid = validator.compile(configuration_schema)
+      if (!valid(configuration)) return validator.errorsText(valid.errors)
     },
     profile: () => profile,
     map: () => atob(mapUrl.split(',')[1]),
@@ -86,6 +80,6 @@ export function browserMock(selected: BrowserMockExample) {
 }
 
 type ParametersForValidation = {
-  configuration: Parameters<typeof assertConfiguration>[0]
-  configuration_schema: Parameters<typeof assertConfiguration>[1]
+  configuration: ParameterTree
+  configuration_schema: ConfigurationSchema | undefined
 }

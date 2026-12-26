@@ -8,7 +8,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import {
   checkRegistryConfiguration,
   registryConfigurationValidator,
-} from '../../../protocol/registryConfiguration.ts'
+} from '../../../protocol/client/registryConfiguration.ts'
 
 export type JsonObject = Record<string, unknown>
 export type Diagnostic = ExecutionDiagnostic & {

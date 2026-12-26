@@ -1,5 +1,5 @@
 import type Ajv2020 from 'ajv/dist/2020.js'
-import { checkRegistryConfiguration } from './registryConfiguration.js'
+import { checkRegistryConfiguration } from './client/registryConfiguration.js'
 import {
   executionVersion,
   type ExecutionRequest,

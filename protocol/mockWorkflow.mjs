@@ -1,10 +1,6 @@
 import * as executable from './mockExecutable.mjs'
-import {
-  configurationExposures,
-  stageInputBindings,
-  flattenGroups,
-  withInstanceFilePorts,
-} from './workflow.mjs'
+import { mockInterface, nativeGroups } from './mockDecode.mjs'
+import { portAt } from './mockRegistry.mjs'
 
 const isFile = (type) =>
   ['mock::LocalFile', 'mock::RemoteFile', 'mock::GenericFile'].includes(type)
@@ -199,9 +195,48 @@ function checkIdentity(target, header) {
   }
 }
 
+// The C++ demo preserves the concrete type of an object that passes through
+// a base-class input. Follow only unambiguous connections, never a cycle.
+function cppType(type) {
+  return type
+    .replace(/\bconst\b|\s+|\b(?:__cxx11|__1)::/g, '')
+    .replace(
+      /std::basic_string<char(?:,std::char_traits<char>(?:,std::allocator<char>)?)?>/g,
+      'std::string'
+    )
+    .replace(/,std::monostate(?=[,>])/g, '')
+}
+
+function accepts(edge, requested, interfaces, edges, matching) {
+  const cpp = matching === 'coral-cpp'
+  const normalize = cpp ? cppType : (type) => type
+  const seen = new Set()
+  while (edge && !seen.has(edge)) {
+    seen.add(edge)
+    const source = interfaces[edge.source]
+    const port = portAt(source, source.outputs[edge.source_output])
+    if (!port) return false
+    if (
+      [port.type, ...(port.bases ?? [])].some(
+        (t) => normalize(t) === normalize(requested)
+      )
+    )
+      return true
+    if (!cpp || !port.passthrough_input) return false
+    const input = source.inputs.findIndex(
+      (slot) => source.arguments[slot].port_id === port.passthrough_input
+    )
+    const producers = edges.filter(
+      (e) => e.target === edge.source && e.target_input === input
+    )
+    if (producers.length !== 1) return false
+    edge = producers[0]
+  }
+  return false
+}
+
 function prepare(network, registry, resource, checks) {
-  const { configurationDiagnostic, validateTypes, validateNetwork, tasks } =
-    checks
+  const { configurationDiagnostic, validateNetwork, tasks } = checks
   const steps = {}
   const nodes = {}
   const work = []
@@ -217,7 +252,7 @@ function prepare(network, registry, resource, checks) {
   const fileInputs = new Map()
   const walk = (graph, definitions, prefix = '') => {
     checkIdentity(graph.backend, definitions.__backend)
-    const { nodes: graphNodes, edges: graphEdges } = flattenGroups(
+    const { nodes: graphNodes, edges: graphEdges } = nativeGroups(
       graph.workflow,
       definitions
     )
@@ -235,8 +270,10 @@ function prepare(network, registry, resource, checks) {
     const interfaces = Object.fromEntries(
       Object.entries(graphNodes).map(([key, item]) => [
         key,
-        definitions[item.type] &&
-          withInstanceFilePorts(definitions[item.type], item),
+        definitions[item.type]?.arguments &&
+          mockInterface(definitions[item.type], item, {
+            qualified_id: prefix + key,
+          }).layout,
       ])
     )
     const checkConfiguration = (key) => {
@@ -275,7 +312,9 @@ function prepare(network, registry, resource, checks) {
           'Qualified ID does not match the workflow level',
           qualified_id
         )
-      const exposed = configurationExposures(item.instance_ports)
+      const exposed = Object.values(item.instance_ports ?? {})
+        .flat()
+        .filter((port) => port.configuration_path)
       const resourceNode =
         item.parameter_resource || definition.parameter_resource
       if (
@@ -296,7 +335,7 @@ function prepare(network, registry, resource, checks) {
           item.configuration ?? {}
         )
       )
-      for (const { path } of resourceNode ? [] : exposed) {
+      for (const { configuration_path: path } of resourceNode ? [] : exposed) {
         if (
           typeof parameter(definition.configuration, path)?.value !== 'string'
         )
@@ -343,8 +382,6 @@ function prepare(network, registry, resource, checks) {
       }
       checkConfiguration(key)
     }
-    if (validateTypes)
-      validateTypes({ nodes: graphNodes, edges: graphEdges }, definitions)
     for (const edge of edges) {
       const source = graphNodes[edge.source]
       const target = graphNodes[edge.target]
@@ -400,7 +437,17 @@ function prepare(network, registry, resource, checks) {
             prefix + edge.target
           )
         const accepted = into.arguments[input]?.type
-        if (!type || !accepted || (!validateTypes && type !== accepted))
+        if (
+          !type ||
+          !accepted ||
+          !accepts(
+            edge,
+            accepted,
+            interfaces,
+            edges,
+            definitions.__backend?.type_matching
+          )
+        )
           fail('invalid_edge', 'Type mismatch: ' + type + ' to ' + accepted)
         runtime.push(edge)
       }
@@ -445,7 +492,12 @@ function prepare(network, registry, resource, checks) {
       for (const edge of bindings.filter(
         ({ target }) => String(target) === key
       )) {
-        const binding = item[stageInputBindings]?.[edge.target_handle]
+        const binding = Object.hasOwn(
+          item.stage_bindings ?? {},
+          edge.target_handle
+        )
+          ? item.stage_bindings[edge.target_handle]
+          : undefined
         const address = binding?.address
         const input = binding
           ? workflowInput(item, binding, definitions[item.type].value.registry)

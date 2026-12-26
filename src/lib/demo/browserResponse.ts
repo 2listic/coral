@@ -1,5 +1,5 @@
 import Ajv2020 from 'ajv/dist/2020.js'
-import { registryConfigurationValidator } from '../../../protocol/registryConfiguration'
+import { registryConfigurationValidator } from '../../../protocol/client/registryConfiguration'
 import { executionResponse } from '../../../protocol/workflowResponse'
 import workflow from '../../../schemas/workflow-v1.schema.json'
 import service from '../../../schemas/execution-service.schema.json'

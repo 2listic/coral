@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod/v4'
-import { editorDefinitions, openWorkflow } from '../../../protocol/workflow.mjs'
+import { openEditorWorkflow } from '../../../protocol/client/workflow.ts'
 import { asLinkedDocument } from '../../../protocol/linkedWorkflows.ts'
 import type {
   WorkflowGraph,
@@ -173,11 +173,10 @@ function graphChanges(
 
 export function checkGraph(document: SavedWorkflow, registry: Registry) {
   try {
-    const definitions = editorDefinitions(document, {
+    openEditorWorkflow(document, {
       ...registry,
       __backend: registry.__backend ?? { id: document.registry },
     })
-    openWorkflow(document, definitions, true)
     return document
   } catch (error) {
     if (error instanceof Error) {
