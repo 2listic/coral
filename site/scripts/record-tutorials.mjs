@@ -10,6 +10,8 @@ import {
 } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { publishedTutorials } from './published-tutorials.mjs'
+import { withVisualizer } from './tutorial-visualizer.mjs'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const output = path.join(root, 'public/tutorial-media')
@@ -61,6 +63,9 @@ function run(executable, command, options = {}) {
     )
 }
 
+const recover = publishedTutorials()
+const failures = new Map()
+const directories = new Map()
 if (!args.includes('--render-only')) {
   if (!args.includes('--no-build')) run('npm', ['run', 'build'])
   const groups = new Map()
@@ -74,42 +79,62 @@ if (!args.includes('--render-only')) {
     const directory = path.join(recordingRoot, id)
     const title = test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     // A recording starts from a fresh Electron profile and canvas.
-    run(
-      process.execPath,
-      [
-        'node_modules/@playwright/test/cli.js',
-        'test',
-        `e2e/${spec}.spec.ts`,
-        '--grep',
-        `${title}$`,
-        '--output',
-        directory,
-        '--timeout',
-        '180000',
-        '--retries',
-        '0',
-      ],
-      { env: { ...process.env, CORAL_TUTORIAL_DIR: directory } }
-    )
+    const clipIds = selected
+      .filter((entry) => entry.spec === spec && entry.test === test)
+      .map((entry) => entry.id)
+    const record = (extraEnv = {}) =>
+      run(
+        process.execPath,
+        [
+          'node_modules/@playwright/test/cli.js',
+          'test',
+          `e2e/${spec}.spec.ts`,
+          '--grep',
+          `${title}$`,
+          '--output',
+          directory,
+          '--timeout',
+          '180000',
+          '--retries',
+          '0',
+        ],
+        {
+          env: {
+            ...process.env,
+            ...extraEnv,
+            CORAL_TUTORIAL_DIR: directory,
+            CORAL_TUTORIAL_IDS: clipIds.join(','),
+          },
+        }
+      )
+    try {
+      if (clipIds.includes('open-vtk')) await withVisualizer(record)
+      else record()
+      for (const clip of clipIds) directories.set(clip, directory)
+    } catch (error) {
+      if (!recover) throw error
+      // Even if a test wrote partial output, none of its clips passed.
+      for (const clip of clipIds) failures.set(clip, error)
+    }
   }
 }
 
-const known = new Map()
-for await (const filename of glob('**/tutorial/*/recording.json', {
-  cwd: recordingRoot,
-})) {
-  const directory = path.dirname(path.join(recordingRoot, filename))
-  const recording = JSON.parse(
-    await readFile(path.join(directory, 'recording.json'), 'utf8')
-  )
-  const timestamp = (await stat(path.join(directory, 'recording.json'))).mtimeMs
-  if (
-    !known.has(recording.id) ||
-    known.get(recording.id).timestamp < timestamp
-  ) {
-    known.set(recording.id, { ...recording, directory, timestamp })
+async function findRecording(id) {
+  // A normal run uses only its own Playwright group. --render-only may use
+  // the latest capture from any group, including an earlier catalog layout.
+  const cwd = directories.get(id) ?? recordingRoot
+  let latest
+  for await (const name of glob(`**/tutorial/${id}/recording.json`, { cwd })) {
+    const file = path.join(cwd, name)
+    const timestamp = (await stat(file)).mtimeMs
+    if (!latest || latest.timestamp < timestamp) latest = { file, timestamp }
   }
+  if (!latest) throw new Error(`No successful recording for ${id}`)
+  const recording = JSON.parse(await readFile(latest.file, 'utf8'))
+  if (recording.id !== id) throw new Error(`Wrong recording for ${id}`)
+  return { directory: path.dirname(latest.file), segments: recording.segments }
 }
+
 await mkdir(output, { recursive: true })
 const indexPath = path.join(output, 'manifest.json')
 const index = await readFile(indexPath, 'utf8')
@@ -119,20 +144,20 @@ const index = await readFile(indexPath, 'utf8')
     throw error
   })
 
-for (const { id } of selected) {
-  const recording = known.get(id)
-  if (!recording) throw new Error(`No successful recording for ${id}`)
-  const { directory, segments } = recording
+async function render(id) {
+  const { directory, segments } = await findRecording(id)
   if (!Number.isSafeInteger(segments) || segments < 1 || segments > 2)
     throw new Error('Missing video capture for ' + id + '. Record it again.')
+  if (id === 'open-vtk' && segments !== 2)
+    throw new Error('Record open-vtk again with the Visualizer window.')
   const inputs = Array.from({ length: segments }, (_, i) => [
     '-i',
     'segment-' + i + '.webm',
   ]).flat()
   const video = `${id}.webm`
   const poster = `${id}.webp`
-  const tempVideo = path.join(output, `.${video}`)
-  const tempPoster = path.join(output, `.${poster}`)
+  const tempVideo = path.join(directory, `.${video}`)
+  const tempPoster = path.join(directory, `.${poster}`)
   const ffmpeg = ['-hide_banner', '-loglevel', 'error', '-y']
   run(
     'ffmpeg',
@@ -196,16 +221,28 @@ for (const { id } of selected) {
     .update(await readFile(tempVideo))
     .digest('hex')
     .slice(0, 12)
+  if (!(await stat(tempPoster)).size) throw new Error(`Empty poster for ${id}`)
   await rename(tempVideo, path.join(output, video))
   await rename(tempPoster, path.join(output, poster))
-  index[id] = {
+  console.log(`Rendered ${id} (${seconds} s, segments=${segments})`)
+  return {
     video,
     poster,
     seconds,
     bytes: (await stat(path.join(output, video))).size,
     version,
   }
-  console.log(`Rendered ${id} (${seconds} s)`)
+}
+
+for (const { id } of selected) {
+  try {
+    if (failures.has(id)) throw failures.get(id)
+    index[id] = await render(id)
+  } catch (error) {
+    if (!recover) throw error
+    console.error(`Recording failed for ${id}:`, error)
+    index[id] = await recover(id, output)
+  }
 }
 await writeFile(`${indexPath}.tmp`, JSON.stringify(index, null, 2) + '\n')
 await rename(`${indexPath}.tmp`, indexPath)

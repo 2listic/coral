@@ -66,37 +66,37 @@
   "snapshots": [
     {
       "id": "nodes-panel-pinned",
-      "spec": "e2e/nodes-panel.spec.ts",
+      "spec": "e2e/tutorial-nodes-panel.spec.ts",
       "test": "shows, pins and collapses the Nodes panel"
     },
     {
       "id": "connected-ports",
-      "spec": "e2e/connect.spec.ts",
-      "test": "connecting an output handle to a compatible input handle creates an edge"
+      "spec": "e2e/tutorial-canvas.spec.ts",
+      "test": "capture the connected ports manual figure"
     },
     {
       "id": "unified-node-overload",
-      "spec": "e2e/overload-families.spec.ts",
+      "spec": "e2e/tutorial-overload-families.spec.ts",
       "test": "choosing a variant on one family narrows the family connected to it"
     },
     {
       "id": "unified-node-passthrough",
-      "spec": "e2e/overload-families.spec.ts",
+      "spec": "e2e/tutorial-overload-families.spec.ts",
       "test": "choosing a variant on one family narrows the family connected to it"
     },
     {
       "id": "remote-setup-ssh-host",
-      "spec": "e2e/backend-settings-destination.spec.ts",
+      "spec": "e2e/tutorial-backend-settings-destination.spec.ts",
       "test": "Save to workflow with an external profile available"
     },
     {
       "id": "thermal-dashboard",
-      "spec": "e2e/dashboard-file-input.spec.ts",
+      "spec": "e2e/tutorial-dashboard-file-input.spec.ts",
       "test": "thermal inspection compares files and detection settings"
     },
     {
       "id": "dashboard-run-succeeded",
-      "spec": "e2e/workflow-dashboard.spec.ts",
+      "spec": "e2e/tutorial-workflow-dashboard.spec.ts",
       "test": "runs a draft from exposed inputs and keeps the prepared workflow defaults"
     }
   ]

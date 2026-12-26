@@ -1,5 +1,5 @@
-import { simulateDragToCanvas } from './helpers'
-import { pinNodesPanel, tutorial } from './tutorials/capture'
+import { executableSetup, openExecutable } from './fixtures/workflow-service'
+import { pinNodesPanel, simulateDragToCanvas } from './helpers'
 import { _electron as electron, expect, test } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -320,198 +320,15 @@ test('the standard editor submits its saved graph to the workflow backend', asyn
 })
 
 test('Backend Settings validates imports and renames declared sections with their references', async ({}, info) => {
-  const helper = info.outputPath('backend.cjs')
-  const clip = tutorial('register-executable')
-  const profile = info.outputPath('backend.config.json')
-  const incompatible = info.outputPath('incompatible.json')
-  const compatible = info.outputPath('compatible.json')
-  await mkdir(dirname(profile), { recursive: true })
-  const leaf = (value: string) => ({
-    value,
-    default_value: value,
-    documentation: '',
-    pattern: '[Anything]',
-    pattern_description: '[Anything]',
-  })
-  const settingsFile = (value: string, plugin?: string) =>
-    JSON.stringify({
-      backend: { id: 'independent', ...(plugin && { plugin }) },
-      configuration: {
-        Label: { ...leaf(value), default_value: 'Before' },
-        Hosts: {
-          cluster: { address: leaf('cluster.example.test') },
-          local: { address: leaf('127.0.0.1') },
-        },
-        Executables: {
-          solver: {
-            target: leaf('cluster'),
-            binary: leaf('/bin/true'),
-            node_id: leaf('StableSolver'),
-          },
-        },
-        workflow_locations: { results: { host: leaf('cluster') } },
-      },
-    })
-  const initial = settingsFile('Before')
-  const typedLeaf = (kind: string) => ({
-    type: 'object',
-    properties: {
-      value: { type: 'string' },
-      editor: { properties: { kind: { const: kind } }, required: ['kind'] },
-    },
-    required: ['value', 'editor'],
-  })
-  const configurationSchema = {
-    type: 'object',
-    additionalProperties: false,
-    required: ['Label', 'Hosts', 'Executables', 'workflow_locations'],
-    properties: {
-      Label: {
-        properties: { value: { not: { const: 'Rejected by schema' } } },
-      },
-      Hosts: {
-        type: 'object',
-        additionalProperties: false,
-        patternProperties: {
-          '^[A-Za-z][A-Za-z0-9_-]*$': {
-            title: 'Host section',
-            type: 'object',
-            additionalProperties: false,
-            properties: {
-              address: true,
-              Limits: {
-                title: 'Limits section',
-                type: 'object',
-                additionalProperties: false,
-                properties: {
-                  Tolerance: typedLeaf('number'),
-                  Retries: typedLeaf('integer'),
-                },
-              },
-            },
-          },
-        },
-      },
-      Executables: {
-        type: 'object',
-        additionalProperties: false,
-        patternProperties: {
-          '^[A-Za-z][A-Za-z0-9_-]*$': {
-            title: 'Executable',
-            type: 'object',
-            additionalProperties: false,
-            required: ['target', 'binary', 'node_id'],
-            properties: {
-              target: {
-                $ref: 'https://github.com/2listic/dealiiX-platform/schemas/parameters.schema.json#/$defs/leaf',
-                properties: {
-                  value: {
-                    'x-coral-keys-of': ['Hosts'],
-                    default: 'local',
-                  },
-                },
-              },
-              binary: { properties: { value: { pattern: '^/' } } },
-              node_id: { properties: { value: { minLength: 1 } } },
-              timeout: typedLeaf('number'),
-              output: {
-                description: 'Choose a path or a group of settings.',
-                anyOf: [
-                  {
-                    properties: { value: { type: 'string' } },
-                    required: ['value'],
-                  },
-                  {
-                    type: 'object',
-                    properties: { nested: true },
-                    additionalProperties: false,
-                  },
-                ],
-              },
-              batch_queue: { properties: { value: { type: 'string' } } },
-            },
-            if: {
-              properties: {
-                target: { properties: { value: { const: 'local' } } },
-              },
-            },
-            then: { properties: { batch_queue: false } },
-          },
-        },
-      },
-      workflow_locations: true,
-    },
-  }
-  await writeFile(profile, initial)
-  await writeFile(incompatible, settingsFile('Wrong', 'other-plugin'))
-  await writeFile(compatible, settingsFile('After'))
-  await writeFile(
-    helper,
-    `
-    const fs = require('node:fs')
-    const request = JSON.parse(fs.readFileSync(0, 'utf8'))
-    const { version, operation } = request
-    const path = process.argv[3]
-    let { configuration } = path
-      ? JSON.parse(fs.readFileSync(path, 'utf8'))
-      : JSON.parse(${JSON.stringify(initial)})
-    const digest = () => 'sha256:' + require('node:crypto').createHash('sha256')
-      .update(JSON.stringify(configuration)).digest('hex')
-    if (operation === 'configure') {
-      if (!path || request.configuration_digest !== digest()) throw Error('Expected the current configuration')
-      configuration = request.configuration
-      if (configuration.Label.value !== 'Invalid') {
-        fs.writeFileSync(path, JSON.stringify({ backend: { id: 'independent' }, configuration }))
-      }
-    } else if (operation !== 'describe') throw Error('Expected describe or configure')
-    const value = configuration.Label.value
-    if (value === 'Invalid') {
-      console.log(JSON.stringify({ version, operation, error: {
-        code: 'invalid_configuration', message: 'Choose a valid backend label',
-      } }))
-    } else {
-      console.log(JSON.stringify({ version, operation, result: {
-        __backend: {
-          id: 'independent', version: 'test', operations: ['describe', 'configure'],
-          configuration_digest: digest(), configuration, configuration_file: true, registry_digest: 'sha256:' + '2'.repeat(64),
-          configuration_schema: ${JSON.stringify(configurationSchema)},
-          configuration_section_renames: [
-            { path: ['Hosts'], key_pattern: '^[A-Za-z][A-Za-z0-9_-]*$', references: [['Executables', '*', 'target'], ['workflow_locations', '*', 'host']] },
-            { path: ['Executables'] },
-          ],
-        },
-        'independent::Check': {
-          type: 'independent::Check', node_type: 'void_function',
-          inputs: {}, outputs: {}, class_name: value,
-        },
-        'independent::QueueExample': {
-          type: 'independent::QueueExample', node_type: 'void_function',
-          inputs: {}, outputs: {}, display_name: 'Queue example', class_name: 'Queue example',
-          configuration: { Catalog: { Queues: { short: {}, long: {} } }, Queue: ${JSON.stringify(leaf('short'))} },
-          configuration_schema: {
-            properties: { Queue: { properties: { value: { 'x-coral-keys-of': ['Catalog', 'Queues'] } } } },
-          },
-        },
-        'independent::BrokenTemplate': {
-          type: 'independent::BrokenTemplate', node_type: 'void_function',
-          inputs: {}, outputs: {}, class_name: 'Broken template',
-          configuration: { Label: configuration.Label },
-          configuration_schema: { required: ['Unknown'] },
-        },
-      } }))
-    }
-  `
-  )
-  const app = await electron.launch({
-    args: [process.cwd(), '--no-sandbox'],
-    env: {
-      ...process.env,
-      E2E_TEST: '1',
-      ELECTRON_USERDATA: info.outputPath('userdata'),
-      CORAL_BACKEND_COMMAND: JSON.stringify([process.execPath, helper]),
-      CORAL_CONFIGURATION: profile,
-    },
-  })
+  const {
+    app,
+    profile,
+    initial,
+    leaf,
+    settingsFile,
+    incompatible,
+    compatible,
+  } = await executableSetup(info)
   try {
     const page = await app.firstWindow()
     await expect(page.getByTestId('flow-canvas')).toBeVisible()
@@ -525,14 +342,10 @@ test('Backend Settings validates imports and renames declared sections with thei
         exact: false,
       })
     ).toBeVisible()
-    await clip.pinNodesPanel(page)
     await page.getByTitle('Settings', { exact: true }).click()
     const menuItem = page.getByRole('button', {
       name: 'Backend Settings',
       exact: true,
-    })
-    await clip.step(page, 'Choose Settings, then Backend Settings.', {
-      target: menuItem,
     })
     await menuItem.click()
     const backendSettings = page.locator('#settings-modal')
@@ -676,37 +489,14 @@ test('Backend Settings validates imports and renames declared sections with thei
       exact: true,
     })
     await expect(executables.locator('option')).toHaveText(['+', 'Executable'])
-    await clip.step(page, 'Under Executables, choose + → Executable.', {
-      target: executables,
-    })
     await executables.selectOption({ label: 'Executable' })
     await backendSettings
       .getByRole('textbox', { name: 'Section name', exact: true })
       .fill('local_solver')
-    await clip.step(page, 'Name the new executable section and click Add.', {
-      target: add,
-    })
-    await add.click()
-    const summary = backendSettings
-      .locator('summary')
-      .filter({ hasText: 'local_solver' })
-    await summary.locator('span').first().click()
-    const executable = summary.locator('..')
-    const binary = executable.getByRole('textbox', {
-      name: 'binary',
-      exact: true,
-    })
-    const nodeId = executable.getByRole('textbox', {
-      name: 'node_id',
-      exact: true,
-    })
-    const target = executable.getByRole('combobox', {
-      name: 'target',
-      exact: true,
-    })
-    await expect(binary).toHaveValue('')
-    await expect(nodeId).toHaveValue('')
-    await expect(target).toHaveValue('local')
+    const { binary, nodeId, target, executable } = await openExecutable(
+      backendSettings,
+      add
+    )
     await expect(
       executable.getByRole('button', { name: 'Delete parameter binary' })
     ).toHaveCount(0)
@@ -734,34 +524,32 @@ test('Backend Settings validates imports and renames declared sections with thei
       executable.getByRole('spinbutton', { name: 'timeout' })
     ).toHaveCount(0)
     await addTimeout.click()
-    if (!clip.enabled) {
-      const output = executable.getByRole('combobox', { name: 'Add output as' })
-      await expect(output).toHaveCount(1)
-      await expect(output).toHaveAccessibleDescription(
-        'Choose a path or a group of settings.'
-      )
-      await expect(output.locator('option')).toHaveText([
-        'Add as…',
-        'Text',
-        'Section',
-      ])
-      await output.selectOption('text')
-      await expect(
-        executable.getByRole('textbox', { name: 'output', exact: true })
-      ).toBeFocused()
-      await executable
-        .getByRole('button', { name: 'Delete parameter output' })
-        .click()
-      await page
-        .locator('#confirm-action')
-        .getByRole('button', { name: 'Delete', exact: true })
-        .click()
-      await output.selectOption('section')
-      await expect(
-        executable.locator('summary').filter({ hasText: /^output/ })
-      ).toBeFocused()
-      await expect(output).toHaveCount(0)
-    }
+    const output = executable.getByRole('combobox', { name: 'Add output as' })
+    await expect(output).toHaveCount(1)
+    await expect(output).toHaveAccessibleDescription(
+      'Choose a path or a group of settings.'
+    )
+    await expect(output.locator('option')).toHaveText([
+      'Add as…',
+      'Text',
+      'Section',
+    ])
+    await output.selectOption('text')
+    await expect(
+      executable.getByRole('textbox', { name: 'output', exact: true })
+    ).toBeFocused()
+    await executable
+      .getByRole('button', { name: 'Delete parameter output' })
+      .click()
+    await page
+      .locator('#confirm-action')
+      .getByRole('button', { name: 'Delete', exact: true })
+      .click()
+    await output.selectOption('section')
+    await expect(
+      executable.locator('summary').filter({ hasText: /^output/ })
+    ).toBeFocused()
+    await expect(output).toHaveCount(0)
     await save.click()
     await expect(binary).toHaveAttribute('aria-invalid', 'true')
     await binary.fill('/bin/echo')
@@ -769,11 +557,6 @@ test('Backend Settings validates imports and renames declared sections with thei
     await binary.press('Tab')
     await nodeId.fill('LocalSolver')
     await nodeId.press('Tab')
-    if (clip.enabled) await nodeId.scrollIntoViewIfNeeded()
-    await clip.step(page, 'Set target, binary and node_id, then save.', {
-      target: nodeId,
-      seconds: 3,
-    })
     await save.click()
     await expect(backendSettings).toBeHidden()
     await expect(sidebar.locator('[data-class-name="After"]')).toBeAttached()
@@ -785,10 +568,8 @@ test('Backend Settings validates imports and renames declared sections with thei
       binary: { value: '/bin/echo' },
       node_id: { value: 'LocalSolver' },
       timeout: { value: '0' },
-      ...(!clip.enabled && { output: {} }),
+      output: {},
     })
-    await clip.step(page, 'The executable configuration has been saved.')
-    await clip.finish()
     delete saved.Executables.local_solver
     expect({ configuration: saved, backend }).toEqual({
       backend: { id: 'independent' },
