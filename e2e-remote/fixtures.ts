@@ -12,6 +12,21 @@ export const TEST_USER = {
   password: 'e2epassword',
 }
 
+export function loginButton(page: Page) {
+  return page
+    .getByRole('group', { name: 'Project server' })
+    .getByRole('button', { name: 'Login', exact: true })
+}
+
+export function logoutButton(page: Page) {
+  return page
+    .getByRole('group', { name: 'Project server' })
+    .getByRole('button', {
+      name: `Log out (${TEST_USER.username})`,
+      exact: true,
+    })
+}
+
 type WorkerFixtures = {
   electronApp: ElectronApplication
 }
@@ -96,7 +111,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       timeout: 30_000,
     })
     // Wait for auth state to propagate to the UI.
-    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
+    await expect(logoutButton(page)).toHaveAttribute(
       'title',
       `Log out (${TEST_USER.username})`,
       { timeout: 5_000 }
@@ -129,11 +144,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       timeout: 30_000,
     })
     // Confirm we are logged out before handing the page to the test.
-    await expect(page.locator('label[for="login-button"]')).toHaveAttribute(
-      'title',
-      'Login',
-      { timeout: 5_000 }
-    )
+    await expect(loginButton(page)).toHaveAttribute('title', 'Login', {
+      timeout: 5_000,
+    })
     await clearCanvas(page)
     await waitForToasts(page)
 
