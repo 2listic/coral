@@ -40,3 +40,15 @@ test('navigates the action menus by keyboard in a short window', async ({
     await page.setViewportSize(previous)
   }
 })
+
+test('returns focus to the trigger after a keyboard selection', async ({
+  page,
+}) => {
+  const trigger = page.getByTitle('Layout', { exact: true })
+  await trigger.press('Enter')
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('button', { name: 'Horizontal' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})

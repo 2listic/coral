@@ -116,7 +116,11 @@
       bind:this={menu}
       style:top={`${offset}px`}
       onclick={(event) => {
-        if ((event.target as Element).closest('button')) isOpen = false
+        if (!(event.target as Element).closest('button')) return
+        // Respect actions that already moved focus into a dialog.
+        if (event.currentTarget.contains(document.activeElement))
+          wrapper?.querySelector('button')?.focus()
+        isOpen = false
       }}
       onkeydown={handleKey}
     >
