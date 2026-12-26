@@ -142,7 +142,13 @@ token verbatim. See the [request and response contract](../schemas/workflow-cont
 
 ### Test a packaged desktop against a standalone backend
 
-On Linux, use the `coral-linux-x64.deb` and `coral-backend.tar.gz` artifacts
+The **Coral packages** workflow runs `linux-smoke` on Ubuntu before release
+publication. It installs the Debian package with its sandbox helper, unpacks
+the matching backend outside the checkout and runs the probe as the runner
+user under Xvfb. Both launches require the sandbox. A startup failure fails
+the job without retrying with the sandbox disabled.
+
+To repeat the check on Linux, use the `coral-linux-x64.deb` and `coral-backend.tar.gz` artifacts
 from the same **Coral packages** workflow run. The acceptance probe does not
 use the Electron binary or Python service from the source checkout. It
 requires an x86-64 Linux environment with the Electron runtime libraries,

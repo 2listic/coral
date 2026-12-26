@@ -121,8 +121,46 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  publish:
+  linux-smoke:
     needs: [package, backend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: coral-linux-x64.deb
+          path: ${{ runner.temp }}/coral-install
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: coral-backend.tar.gz
+          path: ${{ runner.temp }}/coral-install
+          skip-decompress: true
+      - name: Install both packages outside the checkout
+        working-directory: ${{ runner.temp }}/coral-install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth ./coral-linux-x64.deb
+          tar -xzf coral-backend.tar.gz
+      - name: Submit, restart and reconnect with the Chromium sandbox enabled
+        run: |
+          test "$(id -u)" -ne 0
+          test -z "${ELECTRON_DISABLE_SANDBOX:-}"
+          test "$(stat -c '%u:%a' /usr/lib/coral/chrome-sandbox)" = 0:4755
+          xvfb-run --auto-servernum node scripts/check-packaged-local.mjs \
+            /usr/lib/coral/Coral "$RUNNER_TEMP/coral-install/coral-backend"
+
+  publish:
+    needs: [package, backend, linux-smoke]
     if: github.event_name == 'release' || (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted)
     runs-on: ubuntu-24.04
     permissions:
