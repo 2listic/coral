@@ -128,7 +128,10 @@ function checkGroup(registries, type, port, expected) {
     const { network } = openWorkflow(saved, registry, true)
     const reopened = network.workflow.nodes[0].value.workflow.nodes[0]
     assert.equal(reopened.inputs.exposed.type, expected)
-    assert.deepEqual(reopened.group_bindings.inputs, group.group_bindings.inputs)
+    assert.deepEqual(
+      reopened.group_bindings.inputs,
+      group.group_bindings.inputs
+    )
     assert.deepEqual(reopened.value.workflow.edges, {})
     const again = saveWorkflow({ ...network, [editorSource]: saved }, registry)
     assert.deepEqual(again.workflow, saved.workflow)
@@ -183,12 +186,44 @@ test('the ImmersX child uses its own Poisson signatures and native overloads', (
         parameter_file: 'std::string',
       }
     )
-  const overloads = Object.keys(native[0]).filter((id) =>
-    id.startsWith('Dirichlet boundary condition::')
-  )
-  assert.ok(overloads.length >= 2)
-  for (const type of overloads)
-    checkGroup(native, type, 'boundary_id', 'unsigned int')
+  checkOverloads(native)
+})
+
+function checkOverloads(native) {
+  for (const registry of native) {
+    const overloads = Object.keys(registry).filter((id) =>
+      id.startsWith('Dirichlet boundary condition::')
+    )
+    assert.ok(overloads.length >= 2)
+    for (const type of overloads)
+      checkGroup([registry], type, 'boundary_id', 'unsigned int')
+  }
+}
+
+test('checks every native Dirichlet overload regardless of registry order', () => {
+  const definition = (id, type = 'unsigned int') => {
+    const name = 'Dirichlet boundary condition::' + id
+    return {
+      [name]: {
+        type: name,
+        inputs: { boundary_id: { name: 'Boundary ID', type } },
+        outputs: {},
+      },
+    }
+  }
+  const small = { ...definition('a'), ...definition('b') }
+  const large = { ...small, ...definition('c') }
+  const invalid = { ...small, ...definition('c', 'int') }
+  for (const pair of [
+    [small, large],
+    [large, small],
+  ])
+    checkOverloads(pair)
+  for (const pair of [
+    [small, invalid],
+    [invalid, small],
+  ])
+    assert.throws(() => checkOverloads(pair), /unsigned int/)
 })
 
 test('the mock executes a reopened graph with a typed child input and named File ports', (t) => {
