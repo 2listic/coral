@@ -19,10 +19,19 @@ function parameters(settings, template = {}) {
       typeof value === 'object' &&
       !Array.isArray(value) &&
       typeof field?.value !== 'string'
-    values.push([
-      key,
-      section ? parameters(value, field) : { ...field, value: text(value) },
-    ])
+    if (section) {
+      values.push([key, parameters(value, field)])
+      continue
+    }
+    // An open schema may allow a new setting with no registry template.
+    const serialized = text(value)
+    const metadata = field ?? {
+      default_value: serialized,
+      documentation: '',
+      pattern: '[Anything]',
+      pattern_description: '',
+    }
+    values.push([key, { ...metadata, value: serialized }])
   }
   return Object.fromEntries(values)
 }
@@ -346,7 +355,6 @@ export function nativeGroups(graph, definitions) {
       })
       for (const side of directions) {
         for (const { index, handle, declared } of endpoints[side].values()) {
-          if (handle && declared) continue
           const port = handle ? {} : portAt(layout, layout[side][index])
           const remaining =
             'max_connections' in port
@@ -354,7 +362,7 @@ export function nativeGroups(graph, definitions) {
               : side === 'inputs'
                 ? 1
                 : null
-          free[side].push({ id, index, handle, remaining })
+          free[side].push({ id, index, handle, declared, remaining })
         }
       }
     }
@@ -383,9 +391,13 @@ export function nativeGroups(graph, definitions) {
       }
       edges[prefix + key] = result
     }
+    // A literal's named value handle is valid on direct edges but does
+    // not occupy a numbered input on the enclosing group.
     for (const side of directions)
       free[side] = free[side].filter(
-        (port) => port.remaining === null || port.remaining > 0
+        (port) =>
+          !(port.handle && port.declared) &&
+          (port.remaining === null || port.remaining > 0)
       )
     return free
   }
