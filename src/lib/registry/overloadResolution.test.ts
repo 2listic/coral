@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import {
-  ConnectionType,
   isOverloadNodeDefinition,
   NodeType,
   Type,
@@ -32,13 +31,13 @@ const definition = (
   operation,
   ...(overloadGroup ? { overload_group: overloadGroup } : {}),
   display_name: operation,
-  arguments: inputTypes.map((inputType, index) => ({
-    connection_type: ConnectionType.INPUT,
-    name: `input ${index}`,
-    type: inputType as Type,
-  })),
-  inputs: inputTypes.map((_, index) => index),
-  outputs: [-1],
+  inputs: Object.fromEntries(
+    inputTypes.map((inputType, index) => [
+      'input ' + index,
+      { name: 'input ' + index, type: inputType as Type },
+    ])
+  ),
+  outputs: { self: { name: 'self', type: outputType as Type } },
   output_type: outputType,
   node_type: NodeType.FUNCTION,
 })
@@ -64,9 +63,9 @@ describe('buildNodePalette', () => {
     overrides: Partial<StandardNodeDefinition> = {}
   ): StandardNodeDefinition => ({
     type,
-    arguments: [],
-    inputs: [],
-    outputs: [],
+
+    inputs: {},
+    outputs: {},
     node_type: NodeType.FUNCTION,
     ...overrides,
   })
@@ -529,12 +528,12 @@ describe('overload families', () => {
       result.candidatesByNodeId.gradient.map((candidate) => candidate.type)
     ).toEqual([scalarGradient.type])
     expect(finalized.inputs).toEqual(scalarGradient.inputs)
-    expect(overloadInputTypes(finalized, 1)).toEqual([])
+    expect(overloadInputTypes(finalized, 'input 1')).toEqual([])
 
     const released = { ...finalized, ...unfinalizeOverloadNode(finalized) }
     expect(released.finalized).toBe(false)
     expect(released.inputs).toEqual(family.inputs)
-    expect(overloadInputTypes(released, 1)).toEqual(['std::string'])
+    expect(overloadInputTypes(released, 'input 1')).toEqual(['std::string'])
   })
 
   it('narrows a connected family to the variant chosen on its neighbour', () => {
@@ -592,15 +591,18 @@ describe('overload families', () => {
         ...definition(type, ['double', 'int'], 'double', 'scale'),
         type_matching: 'exact' as const,
       }
-      result.arguments.forEach((arg, i) =>
-        Object.assign(arg, { name: 'Value', port_id: ids[i] })
+      result.inputs = Object.fromEntries(
+        Object.values(result.inputs).map((arg, i) => [
+          ids[i],
+          { ...arg, name: 'Value' },
+        ])
       )
       return result
     }
     const a = variant('a', ['gain', 'steps'])
     const b = variant('b', ['steps', 'gain'])
     const family = createOverloadNodeDefinition([a, b])
-    expect(overloadInputTypes(family, 0)).toEqual(['double', 'int'])
+    expect(overloadInputTypes(family, 'gain')).toEqual(['double', 'int'])
     const graph = [
       node('0', definition('count', [], 'int', 'count')),
       node('1', family),

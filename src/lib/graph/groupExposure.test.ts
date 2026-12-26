@@ -8,12 +8,9 @@ const pass = (id: string): Node =>
     position: { x: 0, y: 0 },
     data: {
       type: 'example::Pass',
-      arguments: [
-        { name: 'a', type: 'int', connection_type: 'input' },
-        { name: 'value', type: 'int', connection_type: 'output' },
-      ],
-      inputs: [0],
-      outputs: [1],
+
+      inputs: { a: { name: 'a', type: 'int' } },
+      outputs: { value: { name: 'value', type: 'int' } },
     },
   }) as Node
 

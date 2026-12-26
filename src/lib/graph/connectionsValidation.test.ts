@@ -1,9 +1,7 @@
-import { portName } from './handleIds'
 import { groupPortKey } from './groupExposure'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Edge, Node } from '@xyflow/svelte'
 import {
-  ConnectionType,
   NodeType,
   Type,
   TypeField,
@@ -45,15 +43,9 @@ const doubleFunction = (
   type,
   operation: 'norm',
   display_name: 'norm',
-  arguments: [
-    {
-      connection_type: ConnectionType.INPUT,
-      name: 'field',
-      type: inputType as Type,
-    },
-  ],
-  inputs: [0],
-  outputs: [-1],
+
+  inputs: { field: { name: 'field', type: inputType as Type } },
+  outputs: { self: { name: 'self', type: Type.DOUBLE as Type } },
   output_type: Type.DOUBLE,
   node_type: NodeType.FUNCTION,
 })
@@ -61,9 +53,9 @@ const doubleFunction = (
 const literal = (type: Type, value: string): StandardNodeDefinition => ({
   type,
   value,
-  arguments: [],
-  inputs: [],
-  outputs: [-1],
+
+  inputs: {},
+  outputs: { self: { name: 'self', type: type as Type } },
   node_type: NodeType.ELEMENTARY_CONSTRUCTOR,
   is_valid: true,
 })
@@ -103,11 +95,9 @@ const parameterFile = canvasNode('file', {
 
 const consumer = canvasNode('consumer', {
   type: 'consumer',
-  arguments: [
-    { connection_type: ConnectionType.INPUT, name: 'value', type: Type.DOUBLE },
-  ],
-  inputs: [0],
-  outputs: [-1],
+
+  inputs: { value: { name: 'value', type: Type.DOUBLE } },
+  outputs: { self: { name: 'self', type: 'consumer' as Type } },
   node_type: NodeType.FUNCTION,
   is_valid: true,
 })
@@ -115,11 +105,10 @@ const consumer = canvasNode('consumer', {
 const connect = (source: string, target: string, targetHandle: string) =>
   isValidConnection({
     source,
-    sourceHandle: portName(
-      nodes.find((item) => item.id === source)!.data as NodeDefinitions,
-      'outputs',
-      0
-    ),
+    sourceHandle: Object.keys(
+      (nodes.find((item) => item.id === source)!.data as NodeDefinitions)
+        .outputs
+    )[0],
     target,
     targetHandle,
   })
@@ -142,20 +131,7 @@ describe('isValidConnection', () => {
     const unmarked = canvasNode('producer', {
       ...doubleFunction('emit', 'double'),
       is_valid: true,
-      outputs: [1],
-      arguments: [
-        {
-          name: 'in',
-          type: Type.DOUBLE,
-          connection_type: ConnectionType.INPUT,
-        },
-        {
-          name: 'out',
-          type: Type.DOUBLE,
-          connection_type: ConnectionType.OUTPUT,
-          max_connections: 2,
-        },
-      ],
+      outputs: { out: { name: 'out', type: Type.DOUBLE, max_connections: 2 } },
     })
     // Entering a group marks every locked handle with the port it exposes.
     const source = setGroupExposure(
@@ -278,11 +254,11 @@ describe('isValidConnection', () => {
         [],
         new Map([
           [
-            groupPortKey({ id: '0' }, portName(data, 'inputs', 0), 'inputs'),
+            groupPortKey({ id: '0' }, Object.keys(data.inputs)[0], 'inputs'),
             'level',
           ],
           [
-            groupPortKey({ id: '0' }, portName(data, 'outputs', 0), 'outputs'),
+            groupPortKey({ id: '0' }, Object.keys(data.outputs)[0], 'outputs'),
             'out',
           ],
         ])
@@ -293,16 +269,9 @@ describe('isValidConnection', () => {
       configuration_path?: string[]
     }) => ({
       ...computed,
-      arguments: [
-        {
-          name: 'Result',
-          connection_type: ConnectionType.OUTPUT,
-          type: Type.DOUBLE,
-          ...arg,
-        },
-      ],
-      inputs: [],
-      outputs: [0],
+
+      inputs: {},
+      outputs: { Result: { name: 'Result', type: Type.DOUBLE, ...arg } },
     })
     nodes.push(
       canvasNode('group', group),
@@ -335,16 +304,11 @@ describe('isValidConnection', () => {
     nodes.push(
       canvasNode('stage', {
         type: 'stage',
-        arguments: [
-          {
-            connection_type: ConnectionType.OUTPUT,
-            name: 'result',
-            type: Type.DOUBLE,
-            runtime_value: true,
-          },
-        ],
-        inputs: [],
-        outputs: [0],
+
+        inputs: {},
+        outputs: {
+          result: { name: 'result', type: Type.DOUBLE, runtime_value: true },
+        },
         node_type: NodeType.FUNCTION,
         is_valid: true,
       }),
@@ -377,21 +341,15 @@ function primitive(
 ): StandardNodeDefinition {
   return {
     type: Type.DOUBLE,
-    arguments: [
-      {
-        connection_type: ConnectionType.INPUT,
+
+    inputs: {
+      value: {
         name: 'value',
         type: Type.DOUBLE,
         configuration_path: ['value'],
       },
-      {
-        connection_type: ConnectionType.OUTPUT,
-        name: 'self',
-        type: Type.DOUBLE,
-      },
-    ],
-    inputs: [0],
-    outputs: [1],
+    },
+    outputs: { self: { name: 'self', type: Type.DOUBLE } },
     configuration,
     node_type: NodeType.PRIMITIVE,
     is_valid: true,
@@ -403,17 +361,12 @@ describe('declared port limits', () => {
     const filePort = {
       type: Type.ORCHESTRATOR_FILE,
       name: 'File',
-      connection_type: ConnectionType.INPUT,
     }
     const definition: StandardNodeDefinition = {
       type: TypeField.ORCHESTRATOR_LOCAL_FILE,
       node_type: NodeType.VOID_FUNCTION,
-      arguments: [
-        filePort,
-        { ...filePort, connection_type: ConnectionType.OUTPUT },
-      ],
-      inputs: [0],
-      outputs: [1],
+      inputs: { File: filePort },
+      outputs: { File: filePort },
       is_valid: true,
     }
     nodes = [
@@ -430,14 +383,8 @@ describe('declared port limits', () => {
       canvasNode('stage', {
         ...definition,
         type: 'example::UnfamiliarStage',
-        arguments: [
-          { ...filePort, max_connections: null },
-          {
-            ...filePort,
-            connection_type: ConnectionType.OUTPUT,
-            max_connections: 1,
-          },
-        ],
+        inputs: { File: { ...filePort, max_connections: null } },
+        outputs: { File: { ...filePort, max_connections: 1 } },
       }),
       canvasNode('another', { ...definition, type: 'orchestrator::Consume' }),
     ]
@@ -478,6 +425,7 @@ describe('isValidConnection with a function output_type and bases', () => {
   const derivedFunction = (type: string): StandardNodeDefinition => ({
     ...doubleFunction(type, Type.STRING),
     output_type: 'Derived' as Type,
+    outputs: { self: { name: 'self', type: 'Derived' as Type } },
     bases: ['Base'],
   })
 
@@ -485,15 +433,9 @@ describe('isValidConnection with a function output_type and bases', () => {
   const takes = (id: string, inputType: string) =>
     canvasNode(id, {
       type: `takes<${inputType}>`,
-      arguments: [
-        {
-          connection_type: ConnectionType.INPUT,
-          name: 'value',
-          type: inputType as Type,
-        },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { value: { name: 'value', type: inputType as Type } },
+      outputs: {},
       node_type: NodeType.VOID_FUNCTION,
       is_valid: true,
     })

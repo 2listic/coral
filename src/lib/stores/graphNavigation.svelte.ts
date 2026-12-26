@@ -31,7 +31,7 @@ import {
   parseGraphWithQualifiedIds,
   snapshotCanvasWorkflow,
 } from '../graph/graphParser'
-import { edgeHandle, portIndex } from '../graph/handleIds'
+import { edgeHandle, port as namedPort } from '../graph/handleIds'
 import {
   canvasOutputTypeCandidates,
   clearConnectionCache,
@@ -318,7 +318,7 @@ function rebuildParent(child: GraphContext, parent: GraphContext) {
     for (const { direction, port } of Object.values(
       child.lockedGroupPorts ?? {}
     )) {
-      if (!updated.group_ports?.[direction].includes(port))
+      if (!Object.hasOwn(updated[direction], port))
         throw new Error('Restore the exposed port before leaving this group.')
     }
     for (const edge of parentEdges) {
@@ -328,7 +328,7 @@ function rebuildParent(child: GraphContext, parent: GraphContext) {
       ] as const) {
         if (edge[side] !== owner.id) continue
         const port = edgeHandle(edge, side)
-        if (!updated.group_ports?.[direction].includes(port))
+        if (!Object.hasOwn(updated[direction], port))
           throw new Error(
             `Restore connected port ${port} before saving the group.`
           )
@@ -340,16 +340,13 @@ function rebuildParent(child: GraphContext, parent: GraphContext) {
     name: child.label,
     ...(child.usesRegistryPorts
       ? stage && {
-          arguments: stage.arguments,
           inputs: stage.inputs,
           stage_inputs: stage.stage_inputs,
         }
       : {
-          arguments: updated.arguments,
           inputs: updated.inputs,
           outputs: updated.outputs,
           group_bindings: updated.group_bindings,
-          group_ports: updated.group_ports,
         }),
     value: { ...owner.data.value, workflow: updated.value.workflow },
   }
@@ -521,17 +518,16 @@ const filterStaleParentEdges = (
         return valid
       }
       // Incoming edge: check the target handle exists and types still match.
-      const inputIndex = portIndex(
+      const argument = namedPort(
         updatedNetworkNode,
         'inputs',
         edge.targetHandle as string
       )
-      const argIndex = updatedNetworkNode.inputs[inputIndex]
-      if (argIndex == null) {
+      if (!argument) {
         removedCount++
         return false
       }
-      const expectedType = updatedNetworkNode.arguments[argIndex]?.type
+      const expectedType = argument.type
       if (
         !sourceTypes(edge).some((type) =>
           isTypeCompatible(type, expectedType, updatedNetworkNode.type_matching)
@@ -542,13 +538,9 @@ const filterStaleParentEdges = (
       }
     } else {
       // Outgoing edge: check the source handle exists and types still match.
-      const outputIndex = portIndex(
-        updatedNetworkNode,
-        'outputs',
-        edge.sourceHandle as string
-      )
-      const argIndex = updatedNetworkNode.outputs[outputIndex]
-      if (argIndex == null) {
+      if (
+        !namedPort(updatedNetworkNode, 'outputs', edge.sourceHandle as string)
+      ) {
         removedCount++
         return false
       }
@@ -557,11 +549,7 @@ const filterStaleParentEdges = (
       const targetTypes = targetNode
         ? overloadInputTypes(
             targetNode.data as NodeDefinitions,
-            portIndex(
-              targetNode.data as NodeDefinitions,
-              'inputs',
-              edge.targetHandle as string
-            )
+            edge.targetHandle as string
           )
         : []
       if (

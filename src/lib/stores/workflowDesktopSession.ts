@@ -49,7 +49,7 @@ import type {
   StandardNodeDefinition,
 } from '../types/nodeTypes'
 import type { ParameterTree } from '../types/parameterTypes'
-import { edgeHandle, portName } from '../graph/handleIds'
+import { edgeHandle } from '../graph/handleIds'
 import { groupPortLock } from '../graph/groupExposure'
 import { definitionInRegistry } from '../registry/registryValidator'
 import { configurationPreviewConnections } from '../graph/fileConnections'
@@ -437,7 +437,7 @@ async function desktopInstance(
       .map((edge) => edgeHandle(edge, 'target'))
   )
   for (const handle of [
-    ...data.inputs.map((_, index) => portName(data, 'inputs', index)),
+    ...Object.keys(data.inputs),
     ...exposed
       .filter(({ input }) => input)
       .map((entry) => parameterPortId(entry, 'input')),

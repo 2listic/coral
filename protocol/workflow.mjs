@@ -2,17 +2,31 @@ import { instancePortId, instanceFileName } from './dynamicPorts.mjs'
 // Named endpoints are resolved against the live registry only at the adapter boundary.
 import {
   canvasRegistry,
+  nativeRegistry,
+  publicRegistry,
   PRIMITIVE_VALUE_PATH,
   primitiveValuePort,
 } from './registry.mjs'
 
-function editorRegistry(registry) {
-  const definition = Object.entries(registry).find(
-    ([key]) => !key.startsWith('__')
-  )?.[1]
-  return definition && !Array.isArray(definition.inputs)
-    ? canvasRegistry(registry)
-    : registry
+// The native adapter still needs positional arguments for the executable graph.
+// Carry the same scoped definitions when lowering an offline editor registry.
+function adapterRegistry(registry) {
+  function lower(entries) {
+    const definition = Object.entries(entries).find(
+      ([key]) => !key.startsWith('__')
+    )?.[1]
+    return definition && !Array.isArray(definition.inputs)
+      ? nativeRegistry(entries)
+      : entries
+  }
+  const result = lower(registry)
+  if (result !== registry && registry[editorScopes])
+    Object.defineProperty(result, editorScopes, {
+      value: new Map(
+        [...registry[editorScopes]].map(([key, scope]) => [key, lower(scope)])
+      ),
+    })
+  return result
 }
 const sides = [
   ['source', 'outputs', 'source_output'],
@@ -388,22 +402,31 @@ export function withInstanceFilePorts(definition, node, location = {}) {
     definition[field]?.forEach((entry, i) =>
       replaced.add(instancePortId(entry, direction, i))
     )
-    const arguments_ = [...result.arguments]
-    const indices = result[direction].filter((index) => {
-      const arg = arguments_[index]
-      return !replaced.has(
-        index === -1 ? 'self' : arg.port_id || arg.name || `arg-${index}`
-      )
-    })
+    const named = !Array.isArray(result[direction])
+    const arguments_ = named ? [] : [...result.arguments]
+    const declared = named
+      ? new Map(
+          Object.entries(result[direction]).filter(([id]) => !replaced.has(id))
+        )
+      : undefined
+    const indices = named
+      ? []
+      : result[direction].filter((index) => {
+          const arg = arguments_[index]
+          return !replaced.has(
+            index === -1 ? 'self' : arg.port_id || arg.name || `arg-${index}`
+          )
+        })
     const side = direction.slice(0, -1)
     const ids = new Set(
-      indices.map((index) =>
-        index === -1
-          ? 'self'
-          : arguments_[index].port_id ||
-            arguments_[index].name ||
-            `arg-${index}`
-      )
+      declared?.keys() ??
+        indices.map((index) =>
+          index === -1
+            ? 'self'
+            : arguments_[index].port_id ||
+              arguments_[index].name ||
+              `arg-${index}`
+        )
     )
     const names = new Set()
     entries.forEach((entry, index) => {
@@ -424,21 +447,24 @@ export function withInstanceFilePorts(definition, node, location = {}) {
       ids.add(id)
       names.add(name)
       const path = typeof entry === 'string' ? entry : entry.path
-      indices.push(arguments_.length)
-      arguments_.push({
+      const port = {
         name: `${family.label} ${index + 1} · ${name}`,
-        port_id: id,
         type: family.type,
-        connection_type: side,
         ...(family.binding === 'path' && path && { file_path: path }),
         ...(direction === 'inputs' && { max_connections: 1 }),
         ...pick(family, ['min_connections', 'max_connections', 'choices']),
-      })
+      }
+      if (declared) declared.set(id, port)
+      else {
+        indices.push(arguments_.length)
+        arguments_.push({ ...port, port_id: id, connection_type: side })
+      }
     })
     result = {
       ...result,
-      arguments: arguments_,
-      [direction]: indices,
+      ...(declared
+        ? { [direction]: Object.fromEntries(declared) }
+        : { arguments: arguments_, [direction]: indices }),
       [field]: entries,
     }
   }
@@ -522,7 +548,11 @@ function groupBoundary(
       }
       for (const c of candidates) {
         const used = Object.values(graph.edges).filter(
-          (e) => String(e[side]) === key && e[c.field] === c.index
+          (e) =>
+            String(e[side]) === key &&
+            (e[side + '_handle'] != null
+              ? e[side + '_handle'] === c.port
+              : e[c.field] === c.index)
         ).length
         const limit = connectionLimit(c.argument, direction)
         if ((!sharedPorts && used > 0) || (limit != null && used >= limit))
@@ -556,6 +586,7 @@ function groupBoundary(
         ]),
         ...(editor &&
           pick(r.argument, [
+            'passthrough_input',
             'min_connections',
             'file_path',
             'configuration_path',
@@ -638,6 +669,7 @@ function editorBoundary(boundary, bindings) {
 
 /** Inline transparent groups for services whose scheduler executes leaves. */
 export function flattenGroups(workflow, registry) {
+  registry = adapterRegistry(registry)
   const groups = (node) =>
     node.value?.workflow && !registry[node.type]?.value?.registry
   if (!Object.values(workflow.nodes).some(groups)) return workflow
@@ -724,7 +756,11 @@ function savedDefinition(node, signature) {
 }
 
 export function editorDefinitions(document, registry) {
-  registry = editorRegistry(registry)
+  const first = Object.entries(registry).find(
+    ([key]) => !key.startsWith('__')
+  )?.[1]
+  if (first && Array.isArray(first.inputs))
+    registry = canvasRegistry(publicRegistry(registry))
   const scopes = new Map()
   function scopeRegistry(graph, scope, live) {
     const signatures = document.registries[scope]
@@ -780,8 +816,34 @@ function originalValue(value, previous) {
     : value
 }
 
+// Resolve an editor group's bindings in the native boundary's presentation order.
+function adapterGraph(graph) {
+  const nodes = mapValues(graph.nodes, (node) => {
+    if (!node.value?.workflow) return node
+    const value = { ...node.value, workflow: adapterGraph(node.value.workflow) }
+    if (!node.inputs || Array.isArray(node.inputs)) return { ...node, value }
+    const lowered = nativeRegistry({ node }).node
+    const bindings = node.group_bindings
+    if (!bindings) return { ...lowered, value }
+    const groups = {}
+    const endpoints = {}
+    for (const [, direction] of sides) {
+      const ids = Object.keys(node[direction])
+      if (
+        ids.length !== Object.keys(bindings[direction]).length ||
+        ids.some((id) => !Object.hasOwn(bindings[direction], id))
+      )
+        error('Group interface does not match its bindings: ' + node.name)
+      groups[direction] = ids
+      endpoints[direction] = ids.map((id) => bindings[direction][id])
+    }
+    return { ...lowered, value, group_ports: groups, group_bindings: endpoints }
+  })
+  return { ...graph, nodes }
+}
+
 export function saveWorkflow(network, registry) {
-  registry = editorRegistry(registry)
+  registry = adapterRegistry(registry)
   const origin = network[editorSource]
   const root = origin?.registry ?? registry.__backend.id
   const registries = Object.create(null)
@@ -1000,8 +1062,10 @@ export function saveWorkflow(network, registry) {
             groupUses,
             key,
             direction,
-            edge[index],
-            groupLimits.get(key)?.[direction][edge[index]]
+            port,
+            groupLimits.get(key)?.[direction][
+              interfaces[key][direction].indexOf(port)
+            ]
           )
           return [side, { node: nodes[key].id ?? key, port }]
         })
@@ -1009,7 +1073,12 @@ export function saveWorkflow(network, registry) {
     )
     return { nodes, edges }
   }
-  const workflow = save(network.workflow, root, registry, origin?.workflow)
+  const workflow = save(
+    adapterGraph(network.workflow),
+    root,
+    registry,
+    origin?.workflow
+  )
   return {
     version: 1,
     registry: root,
@@ -1019,8 +1088,54 @@ export function saveWorkflow(network, registry) {
   }
 }
 
+// The executable adapter computes limits and validates bindings using the
+// native graph. Keep only the published IDs when returning to the editor.
+function namedDeclaration(argument) {
+  const port = { ...argument }
+  delete port.port_id
+  delete port.connection_type
+  return port
+}
+
+function nameEditorGraph(graph, saved) {
+  for (const [id, edge] of entries(graph.edges)) {
+    for (const [side, , ordinal] of sides) {
+      edge[side + '_handle'] = saved.edges[id][side].port
+      delete edge[ordinal]
+    }
+  }
+  for (const [id, node] of entries(graph.nodes)) {
+    if (!node.value?.workflow) continue
+    const source = saved.nodes[id]
+    nameEditorGraph(node.value.workflow, source.workflow)
+    const { arguments: args, group_ports, group_bindings } = node
+    if (group_ports) {
+      const ids = new Map()
+      for (const [, d] of [sides[1], sides[0]]) {
+        node[d] = Object.fromEntries(
+          node[d].map((index, i) => {
+            const name = group_ports[d][i]
+            const port = namedDeclaration(args[index])
+            if (d === 'inputs') ids.set(index, name)
+            else if (ids.has(index)) port.passthrough_input = ids.get(index)
+            return [name, port]
+          })
+        )
+        group_bindings[d] = Object.fromEntries(
+          group_ports[d].map((name, i) => [name, group_bindings[d][i]])
+        )
+      }
+      delete node.group_ports
+    } else {
+      const { inputs, outputs } = publicRegistry({ node }).node
+      Object.assign(node, { inputs, outputs })
+    }
+    delete node.arguments
+  }
+}
+
 export function openWorkflow(document, registry, editor = false) {
-  registry = editorRegistry(registry)
+  registry = adapterRegistry(registry)
   if (
     !editor &&
     document.required_features?.some(
@@ -1218,12 +1333,17 @@ export function openWorkflow(document, registry, editor = false) {
               { inputs: Object.values(saved.inputs), outputs: [] }
             )
             node.stage_inputs = { ...saved.inputs }
-            node.arguments = boundary.inputs.map((index, i) => ({
+            const stagePorts = boundary.inputs.map((index, i) => ({
               ...boundary.arguments[index],
               name: labels[i],
               port_id: labels[i],
               connection_type: 'input',
             }))
+            node.arguments = [...def.arguments, ...stagePorts]
+            node.inputs = [
+              ...def.inputs,
+              ...stagePorts.map((_, i) => def.arguments.length + i),
+            ]
             const declared = ports(def, 'inputs').size
             stageInputs[key] = Object.fromEntries(
               labels.map((label, i) => [label, declared + i])
@@ -1268,7 +1388,22 @@ export function openWorkflow(document, registry, editor = false) {
             }
           }
           node.group_ports = named
-          if (editor) node.group_bindings = bindings
+          if (editor) {
+            node.group_bindings = bindings
+            // A differently named pass-through has separate declarations.
+            // Rebind it at each boundary, before its parent reads these ports.
+            node.outputs.forEach((index, i) => {
+              const output = node.arguments[index]
+              if (output.passthrough_input === undefined) return
+              const child = bindings.outputs[i].node
+              const upstream = bindings.inputs.findIndex(
+                (e) => e.node === child && e.port === output.passthrough_input
+              )
+              if (upstream >= 0)
+                output.passthrough_input = named.inputs[upstream]
+              else delete output.passthrough_input
+            })
+          }
           interfaces[key] = node
         }
       }
@@ -1380,7 +1515,8 @@ export function openWorkflow(document, registry, editor = false) {
     return { nodes, edges }
   }
   const workflow = open(document.workflow, document.registry, registry, '', [])
-  if (!editor) {
+  if (editor) nameEditorGraph(workflow, document.workflow)
+  else {
     function strip(graph) {
       for (const node of Object.values(graph.nodes)) {
         delete node.stable_id

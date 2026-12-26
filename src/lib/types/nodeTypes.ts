@@ -13,12 +13,6 @@ import type { SavedWorkflow } from './executionService'
 import { canonicalTypeKey } from '../registry/canonicalTypeKey'
 import type { ParameterTree } from './parameterTypes'
 
-export enum ConnectionType {
-  INPUT = 'input',
-  OUTPUT = 'output',
-  PASSTHROUGH = 'pass_through',
-}
-
 export type InheritanceMetadata = {
   /** All registered direct and indirect ancestors. */
   bases?: string[]
@@ -30,8 +24,7 @@ export type Argument = {
   runtime_value?: true
   runtime_input?: true
   choices?: string[]
-  port_id?: string
-  connection_type: ConnectionType
+  passthrough_input?: string
   name: string
   type: Type
   min_connections?: number
@@ -93,9 +86,7 @@ export type InstanceFilePorts = {
   file_outputs?: InstanceFilePort[]
 }
 
-export type InputIndex = number
-export const SELF = -1 as const
-export type OutputIndex = typeof SELF | number
+export type Ports = Record<string, Argument>
 
 export enum NodeType {
   ELEMENTARY_CONSTRUCTOR = 'elementary_constructor',
@@ -246,11 +237,10 @@ export type StandardNodeDefinition = {
   choices?: string[]
   stable_id?: string
   type: string
-  arguments: Argument[]
-  inputs: InputIndex[]
-  outputs: OutputIndex[]
+  inputs: Ports
+  outputs: Ports
   node_type: NodeType
-  /** Concrete value type produced by a function's SELF output. */
+  /** Native function result metadata. */
   output_type?: string
   /** Optional logical operation shared by concrete specializations. */
   operation?: string
@@ -355,9 +345,8 @@ export type OverloadNodeDefinition = {
   type_matching?: TypeMatching
   stable_id?: string
   type: string
-  arguments: Argument[]
-  inputs: InputIndex[]
-  outputs: OutputIndex[]
+  inputs: Ports
+  outputs: Ports
   node_type: NodeType.OVERLOAD
   overload_group: string
   display_name: string
@@ -382,9 +371,9 @@ export type NetworkEdge = {
   source_output?: number
   target: number
   target_input?: number
-  /** Stable frontend handle, present for virtual parameter ports. */
+  /** Stable canvas port ID. Only a native import supplies ordinals. */
   source_handle?: string
-  /** Stable frontend handle, present for virtual parameter ports. */
+  /** Stable canvas port ID. Only a native import supplies ordinals. */
   target_handle?: string
 }
 
@@ -428,7 +417,6 @@ export type SubGraphNodeDefinition = {
   run_when?: RunCondition
   file_inputs?: InstanceFilePort[]
   file_outputs?: InstanceFilePort[]
-  group_ports?: { inputs: string[]; outputs: string[] }
   group_bindings?: GroupBindings
   stable_id?: string
   type: string
@@ -440,14 +428,13 @@ export type SubGraphNodeDefinition = {
   configuration_exposable?: boolean
   file_references?: FileReferenceTemplates
   workflow_inputs?: boolean
-  /** A CORAL stage's inputs bound to child inputs, by label; each label is also an input argument. */
+  /** A CORAL stage's inputs bound to child inputs, by label; each label is an input port ID. */
   stage_inputs?: Record<string, GroupEndpoint>
   hidden?: boolean
   value: Network
   name: string
-  arguments: Argument[]
-  inputs: InputIndex[]
-  outputs: OutputIndex[]
+  inputs: Ports
+  outputs: Ports
   position?: { x: number; y: number }
   is_valid?: boolean
 }
@@ -456,7 +443,10 @@ export type GroupPortDirection = 'inputs' | 'outputs'
 
 export type GroupEndpoint = { node: string; port: string }
 
-export type GroupBindings = Record<GroupPortDirection, GroupEndpoint[]>
+export type GroupBindings = Record<
+  GroupPortDirection,
+  Record<string, GroupEndpoint>
+>
 
 /**
  * Union of all node definition types that can be placed on the canvas —

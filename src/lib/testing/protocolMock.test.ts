@@ -1,3 +1,5 @@
+import { openWorkflow, saveWorkflow } from '../../../protocol/workflow.mjs'
+import { publicRegistry } from '../../../protocol/registry.mjs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
@@ -18,7 +20,7 @@ it('round-trips an offline graph using its native registry fixture', async () =>
     await readFile(join(fixture, 'registry.json'), 'utf8')
   )
   expect(protocolErrors('native-registry', registry)).toEqual([])
-  expect(setServiceRegistry(registry)).toEqual([])
+  expect(setServiceRegistry(publicRegistry(registry))).toEqual([])
 
   const graph = JSON.parse(
     await readFile(join(fixture, 'network.json'), 'utf8')
@@ -39,5 +41,14 @@ it('round-trips an offline graph using its native registry fixture', async () =>
     identity
   )
   expect(exported.backend).toEqual(graph.backend)
-  expect(protocolErrors('network-execution', exported)).toEqual([])
+  const saved = saveWorkflow({ ...exported, version: 1 }, registry)
+  expect(protocolErrors('workflow-v1', saved)).toEqual([])
+  const native = openWorkflow(saved, registry).network
+  expect(
+    protocolErrors('network-execution', {
+      ...exported,
+      workflow: { ...exported.workflow, edges: native.workflow.edges },
+    })
+  ).toEqual([])
+  expect(native.workflow.edges).toEqual(graph.workflow.edges)
 })

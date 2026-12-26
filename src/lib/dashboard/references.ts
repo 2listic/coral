@@ -268,15 +268,7 @@ export function dashboardReferenceDiagnostics(
     if (reference.kind === 'value') {
       if (
         !definition ||
-        (definition.outputs ?? []).some((index) => {
-          const port = definition.arguments?.[index]
-          return (
-            reference.source.port ===
-            (index === -1
-              ? 'self'
-              : (port?.port_id ?? port?.name ?? `arg-${index}`))
-          )
-        })
+        Object.hasOwn(definition.outputs ?? {}, reference.source.port)
       )
         return []
       return [

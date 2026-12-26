@@ -17,11 +17,9 @@ vi.mock('../stores/nodes.svelte', () => ({
 }))
 import type { Edge, Node } from '@xyflow/svelte'
 import {
-  ConnectionType,
   NodeType,
   Type,
   type NodeDefinitions,
-  type SubGraphNodeDefinition,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
 import { bundledCanvasNodes } from '../registry/bundledRegistry'
@@ -120,10 +118,10 @@ describe('networkNode utilities', () => {
       ['5::["outputs","triangulation"]', 'out'],
     ])
     const group = createNetworkNodeDefinition('Mesh', nodes, [], exposed)
-    expect(group.group_ports).toEqual({ inputs: ['in'], outputs: ['out'] })
+    expect(group.outputs.out.passthrough_input).toBe('in')
     expect(group.group_bindings).toEqual({
-      inputs: [{ node: '5', port: 'triangulation' }],
-      outputs: [{ node: '5', port: 'triangulation' }],
+      inputs: { in: { node: '5', port: 'triangulation' } },
+      outputs: { out: { node: '5', port: 'triangulation' } },
     })
   })
 
@@ -152,25 +150,14 @@ describe('networkNode utilities', () => {
         ],
       },
     }
-    group.group_ports = { inputs: [`3:${input}`], outputs: [`3:${output}`] }
+    const from = '3:' + input
+    const to = '3:' + output
     group.group_bindings = {
-      inputs: [{ node: '3', port: input }],
-      outputs: [{ node: '3', port: output }],
+      inputs: { [from]: { node: '3', port: input } },
+      outputs: { [to]: { node: '3', port: output } },
     }
-    group.inputs = [0]
-    group.outputs = [1]
-    group.arguments = [
-      {
-        connection_type: ConnectionType.INPUT,
-        name: `3:${input}`,
-        type: Type.DOUBLE,
-      },
-      {
-        connection_type: ConnectionType.OUTPUT,
-        name: `3:${output}`,
-        type: Type.DOUBLE,
-      },
-    ]
+    group.inputs = { [from]: { name: from, type: Type.DOUBLE } }
+    group.outputs = { [to]: { name: to, type: Type.DOUBLE } }
 
     expect(groupPortLabels(group, 'inputs')[0]?.label).toBe(
       'parameters / end_s'
@@ -178,23 +165,20 @@ describe('networkNode utilities', () => {
     expect(groupPortLabels(group, 'outputs')[0]?.label).toBe(
       'results / pressure'
     )
-    expect(group.group_ports).toEqual({
-      inputs: [`3:${input}`],
-      outputs: [`3:${output}`],
-    })
-
-    group.group_ports.outputs = ['Outlet pressure']
-    group.arguments[1].name = 'Outlet pressure'
-    expect(
-      groupPortLabels(group, 'outputs')[0]?.label ?? group.arguments[1].name
-    ).toBe('Outlet pressure')
+    expect(Object.keys(group.inputs)).toEqual([from])
+    expect(Object.keys(group.outputs)).toEqual([to])
+    group.group_bindings.outputs = {
+      'Outlet pressure': group.group_bindings.outputs[to],
+    }
+    group.outputs = { 'Outlet pressure': group.outputs[to] }
+    expect(groupPortLabels(group, 'outputs')[0]?.label).toBe('Outlet pressure')
   })
 
   it('finds no boundary ports in an empty graph', () => {
     expect(analyzeNetworkBoundary([], [])).toMatchObject({
-      argumentsArray: [],
-      inputsArray: [],
-      outputsArray: [],
+      inputs: {},
+      outputs: {},
+      group_bindings: { inputs: {}, outputs: {} },
       networkInputToInternalHandle: {},
       networkOutputToInternalHandle: {},
     })
@@ -203,15 +187,9 @@ describe('networkNode utilities', () => {
   it('preserves the input metadata on an exposed network input', () => {
     const definition: StandardNodeDefinition = {
       type: 'ParameterAcceptor::initialize',
-      arguments: [
-        {
-          connection_type: ConnectionType.INPUT,
-          name: 'parameters',
-          type: Type.STRING,
-        },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { parameters: { name: 'parameters', type: Type.STRING } },
+      outputs: {},
       node_type: NodeType.VOID_FUNCTION,
     }
 
@@ -222,8 +200,7 @@ describe('networkNode utilities', () => {
     )
 
     expect(networkNode.value.backend).toEqual({ id: 'coral' })
-    expect(networkNode.arguments[0]).toMatchObject({
-      connection_type: ConnectionType.INPUT,
+    expect(networkNode.inputs['["1","parameters"]']).toMatchObject({
       name: 'parameters',
       type: Type.STRING,
     })
@@ -233,16 +210,15 @@ describe('networkNode utilities', () => {
     const definition: StandardNodeDefinition = {
       type: 'demo::Writer',
       node_type: NodeType.VOID_FUNCTION,
-      arguments: [
-        {
-          connection_type: ConnectionType.OUTPUT,
+
+      inputs: {},
+      outputs: {
+        Result: {
           name: 'Result',
           type: 'orchestrator::file' as Type,
           file_path: 'output.txt',
         },
-      ],
-      inputs: [],
-      outputs: [0],
+      },
     }
     const writer = setGroupExposure(
       makeCanvasNode('1', definition),
@@ -256,7 +232,7 @@ describe('networkNode utilities', () => {
       [],
       explicitGroupExposure([writer], [])
     )
-    expect(group.arguments[group.outputs[0]]?.file_path).toBe('output.txt')
+    expect(group.outputs.result.file_path).toBe('output.txt')
   })
 
   it('builds pass-through and input interfaces with handle bindings deterministically', () => {
@@ -275,26 +251,20 @@ describe('networkNode utilities', () => {
     const { internalHandleToNetworkInput, internalHandleToNetworkOutput } =
       analyzeNetworkBoundary([refineNode], [])
 
-    expect(networkNode.arguments).toEqual([
-      {
-        connection_type: ConnectionType.PASSTHROUGH,
-        name: 'triangulation',
-        type: 'dealii::Triangulation<2, 2>',
-      },
-      {
-        connection_type: ConnectionType.INPUT,
-        name: 'n_refinements',
-        type: 'unsigned int',
-      },
-    ])
-    expect(networkNode.inputs).toEqual([0, 1])
-    expect(networkNode.outputs).toEqual([0])
+    const mesh = '["5","triangulation"]'
+    expect(networkNode.inputs).toEqual({
+      [mesh]: { name: 'triangulation', type: 'dealii::Triangulation<2, 2>' },
+      '["5","n_refinements"]': { name: 'n_refinements', type: 'unsigned int' },
+    })
+    expect(networkNode.outputs).toEqual({
+      [mesh]: { ...networkNode.inputs[mesh], passthrough_input: mesh },
+    })
     expect(internalHandleToNetworkInput).toEqual({
-      '5::["inputs","triangulation"]': 0,
-      '5::["inputs","n_refinements"]': 1,
+      '5::["inputs","triangulation"]': '["5","triangulation"]',
+      '5::["inputs","n_refinements"]': '["5","n_refinements"]',
     })
     expect(internalHandleToNetworkOutput).toEqual({
-      '5::["outputs","triangulation"]': 0,
+      '5::["outputs","triangulation"]': '["5","triangulation"]',
     })
   })
 
@@ -307,23 +277,24 @@ describe('networkNode utilities', () => {
 
     const networkNode = createNetworkNodeDefinition('TriOnly', [triNode], [])
 
-    expect(networkNode.arguments).toEqual([
-      {
-        connection_type: ConnectionType.OUTPUT,
-        name: 'self',
-        type: 'dealii::Triangulation<2, 2>',
-      },
-    ])
-    expect(networkNode.inputs).toEqual([])
-    expect(networkNode.outputs).toEqual([0])
+    expect(networkNode.inputs).toEqual({})
+    expect(networkNode.outputs).toEqual({
+      '["4","self"]': { name: 'self', type: 'dealii::Triangulation<2, 2>' },
+    })
   })
 
   it('copies every base type to a subnetwork self-output port', () => {
     const derivedNode: StandardNodeDefinition = {
       type: 'Derived',
-      arguments: [],
-      inputs: [],
-      outputs: [-1],
+
+      inputs: {},
+      outputs: {
+        self: {
+          name: 'self',
+          type: 'Derived' as Type,
+          bases: ['Base', 'Root'],
+        },
+      },
       node_type: NodeType.CONSTRUCTOR,
       bases: ['Base', 'Root'],
     }
@@ -334,44 +305,31 @@ describe('networkNode utilities', () => {
       []
     )
 
-    expect(networkNode.arguments).toEqual([
-      {
-        connection_type: ConnectionType.OUTPUT,
+    expect(networkNode.outputs).toEqual({
+      '["1","self"]': {
         name: 'self',
         type: 'Derived',
         bases: ['Base', 'Root'],
       },
-    ])
-    expect(networkNode.outputs).toEqual([0])
+    })
   })
 
   it('does not expose alternate overload handles after finalization', () => {
     const scalarCandidate: StandardNodeDefinition = {
       type: 'scalar-operation',
-      arguments: [
-        {
-          connection_type: ConnectionType.INPUT,
-          name: 'field',
-          type: 'ScalarField' as Type,
-        },
-      ],
-      inputs: [0],
-      outputs: [],
+
+      inputs: { field: { name: 'field', type: 'ScalarField' as Type } },
+      outputs: {},
       node_type: NodeType.FUNCTION,
       operation: 'operation',
     }
     const twoArgumentCandidate: StandardNodeDefinition = {
       ...scalarCandidate,
       type: 'scalar-operation-with-label',
-      arguments: [
-        ...scalarCandidate.arguments,
-        {
-          connection_type: ConnectionType.INPUT,
-          name: 'label',
-          type: Type.STRING,
-        },
-      ],
-      inputs: [0, 1],
+      inputs: {
+        ...scalarCandidate.inputs,
+        label: { name: 'label', type: Type.STRING },
+      },
     }
     const family = createOverloadNodeDefinition([
       scalarCandidate,
@@ -389,38 +347,29 @@ describe('networkNode utilities', () => {
       []
     )
 
-    expect(networkNode.arguments).toEqual([
-      {
-        connection_type: ConnectionType.INPUT,
-        name: 'field',
-        type: 'ScalarField',
-      },
-    ])
-    expect(networkNode.inputs).toEqual([0])
-    expect(networkNode.outputs).toEqual([])
+    expect(networkNode.inputs).toEqual({
+      '["1","field"]': { name: 'field', type: 'ScalarField' },
+    })
+    expect(networkNode.outputs).toEqual({})
   })
 
   describe('a family inside a subnetwork', () => {
     const viewCandidate = (dim: number): StandardNodeDefinition => ({
       type: `view<${dim}>`,
       output_type: `SpaceView<${dim}>`,
-      arguments: [
-        {
-          connection_type: ConnectionType.INPUT,
-          name: `space${dim}`,
-          type: `Space<${dim}>` as Type,
-        },
-      ],
-      inputs: [0],
-      outputs: [-1],
+
+      inputs: {
+        [`space${dim}`]: { name: `space${dim}`, type: `Space<${dim}>` as Type },
+      },
+      outputs: { self: { name: 'self', type: `SpaceView<${dim}>` as Type } },
       node_type: NodeType.FUNCTION,
       operation: 'view',
     })
     const space2: StandardNodeDefinition = {
       type: 'Space<2>',
-      arguments: [],
-      inputs: [],
-      outputs: [-1],
+
+      inputs: {},
+      outputs: { self: { name: 'self', type: 'Space<2>' as Type } },
       node_type: NodeType.EMPTY_CONSTRUCTOR,
     }
     const family = createOverloadNodeDefinition([
@@ -435,13 +384,9 @@ describe('networkNode utilities', () => {
         [makeEdge('1', 'self', '2', 'space2')]
       )
 
-      expect(networkNode.arguments).toEqual([
-        {
-          connection_type: ConnectionType.OUTPUT,
-          name: 'self',
-          type: 'SpaceView<2>',
-        },
-      ])
+      expect(networkNode.outputs).toEqual({
+        '["2","self"]': { name: 'self', type: 'SpaceView<2>' },
+      })
       expect(networkNode.value.workflow.nodes['2'].type).toBe('view<2>')
     })
 
@@ -458,18 +403,12 @@ describe('networkNode utilities', () => {
         []
       )
 
-      expect(networkNode.arguments).toEqual([
-        {
-          connection_type: ConnectionType.INPUT,
-          name: 'space3',
-          type: 'Space<3>',
-        },
-        {
-          connection_type: ConnectionType.OUTPUT,
-          name: 'self',
-          type: 'SpaceView<3>',
-        },
-      ])
+      expect(networkNode.inputs).toEqual({
+        '["1","space3"]': { name: 'space3', type: 'Space<3>' },
+      })
+      expect(networkNode.outputs).toEqual({
+        '["1","self"]': { name: 'self', type: 'SpaceView<3>' },
+      })
     })
 
     it('refuses a family with several variants left, naming them', () => {
@@ -535,20 +474,27 @@ describe('networkNode utilities', () => {
     // Ground truth: the Step1 node definition from the network-node fixture
     const expected = networkNodeGraph.workflow.nodes['12']
 
-    expect(networkNode.arguments).toEqual(expected.arguments)
-    expect(networkNode.inputs).toEqual(expected.inputs)
-    expect(networkNode.outputs).toEqual(expected.outputs)
+    for (const side of ['inputs', 'outputs'] as const) {
+      expect(Object.values(networkNode[side])).toEqual(
+        expected[side].map((i) => {
+          const { name, type } = expected.arguments[i]
+          return { name, type }
+        })
+      )
+    }
 
-    // Handle maps: each internal node handle mapped to its network-level handle index
+    // Handle maps: each internal node handle mapped to its network-level port ID
     expect(internalHandleToNetworkInput).toEqual({
-      '3::["inputs","triangulation"]': 0, // triangulation  → GridGenerator input-0
-      '3::["inputs","grid_generator_function_name"]': 1, // name           → GridGenerator input-1
-      '3::["inputs","grid_generator_function_arguments"]': 2, // args           → GridGenerator input-2
-      '5::["inputs","n_refinements"]': 3, // n_refinements  → refine_global input-1
-      '10::["inputs","file_name"]': 4, // file_name     → std::ofstream input-0
+      '3::["inputs","triangulation"]': '["3","triangulation"]',
+      '3::["inputs","grid_generator_function_name"]':
+        '["3","grid_generator_function_name"]',
+      '3::["inputs","grid_generator_function_arguments"]':
+        '["3","grid_generator_function_arguments"]',
+      '5::["inputs","n_refinements"]': '["5","n_refinements"]',
+      '10::["inputs","file_name"]': '["10","file_name"]',
     })
     expect(internalHandleToNetworkOutput).toEqual({
-      '11::["outputs","output_file"]': 0, // output_file  → write_vtk output-0
+      '11::["outputs","output_file"]': '["11","output_file"]',
     })
   })
 })
@@ -557,8 +503,7 @@ it('keeps only the remaining output capacity on a collapsed pass-through', () =>
   const data = structuredClone(
     defaultRegistry['Triangulation<2>::refine_global']
   )
-  const output = data.outputs[0]
-  data.arguments[output].max_connections = 2
+  data.outputs.triangulation.max_connections = 2
   const source = setGroupExposure(
     makeCanvasNode('5', data),
     'triangulation',
@@ -570,7 +515,7 @@ it('keeps only the remaining output capacity on a collapsed pass-through', () =>
   const nodes = [source, ...targets]
   const exposure = explicitGroupExposure(nodes, [inside])
   const group = createNetworkNodeDefinition('Mesh', nodes, [inside], exposure)
-  expect(group.arguments[group.outputs[0]].max_connections).toBe(1)
+  expect(group.outputs.mesh.max_connections).toBe(1)
   const third = makeEdge('5', 'triangulation', '7', 'triangulation')
   expect(
     explicitGroupExposure(

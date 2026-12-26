@@ -1,5 +1,58 @@
-/** Translate between the named service interface and the editor's canvas model. */
+function copyPorts(ports) {
+  return Object.fromEntries(
+    Object.entries(ports).map(([id, port]) => [id, { ...port }])
+  )
+}
+
+/** Keep the published port IDs and declarations intact in the editor. */
 export function canvasRegistry(registry) {
+  return Object.fromEntries(
+    Object.entries(registry).map(([key, entry]) => {
+      if (key.startsWith('__')) return [key, entry]
+      for (const output of Object.values(entry.outputs)) {
+        if (
+          output.passthrough_input !== undefined &&
+          !Object.hasOwn(entry.inputs, output.passthrough_input)
+        )
+          throw new Error(
+            'Unknown pass-through input: ' + output.passthrough_input
+          )
+      }
+      const node = {
+        node_type: 'function',
+        ...entry,
+        inputs: copyPorts(entry.inputs),
+        outputs: copyPorts(entry.outputs),
+        type_matching: registry.__backend?.type_matching ?? 'exact',
+      }
+      if (entry.value?.registry) {
+        node.node_type = 'network'
+        node.value = { registry: canvasRegistry(entry.value.registry) }
+      }
+      return [key, node]
+    })
+  )
+}
+
+// The native adapter and canvas can share a declaration only when a
+// pass-through's input and output metadata agree, including their limits.
+export function sharedPort(inputs, id, port) {
+  const { passthrough_input, ...output } = port
+  const input = inputs[id]
+  return (
+    id === passthrough_input &&
+    Object.hasOwn(inputs, id) &&
+    Object.keys(input).length === Object.keys(output).length &&
+    Object.entries(input).every(
+      ([key, value]) =>
+        Object.hasOwn(output, key) &&
+        JSON.stringify(value) === JSON.stringify(output[key])
+    )
+  )
+}
+
+/** Lower named ports only for the native execution and workflow adapters. */
+export function nativeRegistry(registry) {
   return Object.fromEntries(
     Object.entries(registry).map(([key, entry]) => {
       if (key.startsWith('__')) return [key, entry]
@@ -25,18 +78,7 @@ export function canvasRegistry(registry) {
               'Unknown pass-through input: ' + port.passthrough_input
             )
           const argument = node.arguments[index]
-          // The canvas shares a row only when both endpoint declarations agree.
-          const input = entry.inputs[id]
-          const { passthrough_input, ...output } = port
-          if (
-            id === passthrough_input &&
-            Object.keys(input).length === Object.keys(output).length &&
-            Object.keys(input).every(
-              (key) =>
-                Object.hasOwn(output, key) &&
-                JSON.stringify(input[key]) === JSON.stringify(output[key])
-            )
-          ) {
+          if (sharedPort(entry.inputs, id, port)) {
             argument.connection_type = 'pass_through'
             node.outputs.push(index)
             continue
@@ -47,7 +89,7 @@ export function canvasRegistry(registry) {
       }
       if (entry.value?.registry) {
         node.node_type = 'network'
-        node.value = { registry: canvasRegistry(entry.value.registry) }
+        node.value = { registry: nativeRegistry(entry.value.registry) }
       }
       return [key, node]
     })
@@ -81,8 +123,10 @@ export function publicRegistry(registry) {
               connection_type === 'pass_through'
             )
               port.passthrough_input = id
-            if (index === -1 && !entry.output_type && entry.bases)
-              port.bases = entry.bases
+            if (index === -1 && !entry.output_type) {
+              if (entry.bases) port.bases = entry.bases
+              if (entry.base) port.base = entry.base
+            }
             if (entry.selection_source) delete port.configuration_path
             return [id, port]
           })
@@ -120,4 +164,22 @@ export function primitiveValuePort(definition) {
     type: definition.output_type ?? definition.type,
     configuration_path: [...PRIMITIVE_VALUE_PATH],
   }
+}
+
+// Native network templates and native graph imports predate published discovery.
+// Preserve their original endpoint order only while deriving their named ports.
+export function publishTemplate(entry) {
+  if (!Array.isArray(entry.inputs)) return entry
+  const result = publicRegistry({ node: entry }).node
+  if (entry.value?.workflow) {
+    const { workflow } = entry.value
+    const nodes = Object.fromEntries(
+      Object.entries(workflow.nodes).map(([id, node]) => [
+        id,
+        publishTemplate(node),
+      ])
+    )
+    result.value = { ...entry.value, workflow: { ...workflow, nodes } }
+  }
+  return result
 }

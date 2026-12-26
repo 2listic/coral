@@ -17,17 +17,15 @@ import {
   selectionDomain,
   getInputTypeAndName,
   getOutputTypeAndName,
-  resolveInputArgument,
   resolveOutputTypeCandidates,
 } from './canvasNodeUtils'
 import {
-  ConnectionType,
   isOverloadNodeDefinition,
   isSubGraphNodeDefinition,
   isTypeCompatible,
 } from '../types/nodeTypes'
 import type { NodeDefinitions } from '../types/nodeTypes'
-import { edgeHandle, portIndex, portName } from './handleIds'
+import { edgeHandle, port } from './handleIds'
 import { getNodeData } from '../stores/registryStore.svelte'
 import { isSubnetworkParameterOutput } from './subnetworkParameterPorts'
 import { resolveOverloadGraph } from '../registry/overloadResolution'
@@ -113,12 +111,7 @@ const isValidConnection = (connection: Connection | Edge): boolean => {
   const accepted = selectionDomain(targetNode.data, targetHandle, 'inputs')
   const offered = selectionDomain(sourceNode.data, sourceHandle, 'outputs')
   if (accepted && !acceptsSelection(offered, accepted)) return false
-  const outputArgument =
-    sourceNode.data.arguments?.[
-      sourceNode.data.outputs?.[
-        portIndex(sourceNode.data, 'outputs', sourceHandle)
-      ] ?? -1
-    ]
+  const outputArgument = port(sourceNode.data, 'outputs', sourceHandle)
   if (
     (outputArgument?.configuration_path &&
       configurationInputPath(targetNode.data, targetHandle) === undefined) ||
@@ -218,26 +211,20 @@ export const canvasOutputTypeCandidates = (
     return outputType ? [outputType] : []
   }
 
-  const handleIndex = portIndex(node.data, 'outputs', handleId)
-  if (handleIndex < 0) return []
+  const argument = port(node.data, 'outputs', handleId)
+  if (!argument) return []
 
-  const outputIndex = node.data.outputs?.[handleIndex]
-  if (outputIndex == null) return []
-
-  const key = `${nodeId}:${handleIndex}`
+  const key = `${nodeId}:${handleId}`
   if (resolving.has(key)) {
-    return resolveOutputTypeCandidates(node.data, handleIndex)
+    return resolveOutputTypeCandidates(node.data, handleId)
   }
 
   let upstreamTypes: string[] = []
-  const argument =
-    outputIndex === -1 ? null : node.data.arguments?.[outputIndex]
-  if (argument?.connection_type === ConnectionType.PASSTHROUGH) {
-    const inputIndex = node.data.inputs?.indexOf(outputIndex) ?? -1
+  if (argument.passthrough_input !== undefined) {
     const upstream = edges.find(
       (edge) =>
         edge.target === nodeId &&
-        edgeHandle(edge, 'target') === portName(node.data, 'inputs', inputIndex)
+        edgeHandle(edge, 'target') === argument.passthrough_input
     )
     if (upstream) {
       upstreamTypes = canvasOutputTypeCandidates(
@@ -252,8 +239,8 @@ export const canvasOutputTypeCandidates = (
 
   return [
     ...new Set([
-      ...resolveOutputTypeCandidates(node.data, handleIndex, upstreamTypes),
-      ...groupOutputTypeCandidates(node.data, handleIndex),
+      ...resolveOutputTypeCandidates(node.data, handleId, upstreamTypes),
+      ...groupOutputTypeCandidates(node.data, handleId),
     ]),
   ]
 }
@@ -282,15 +269,11 @@ const exceedsPortLimit = (
   handle: string,
   direction: 'source' | 'target'
 ): boolean => {
-  const index = portIndex(
+  const argument = port(
     node.data,
     direction === 'target' ? 'inputs' : 'outputs',
     handle
   )
-  const argument =
-    direction === 'target'
-      ? resolveInputArgument(node.data, index)
-      : node.data.arguments?.[node.data.outputs?.[index] ?? -1]
   const limit =
     argument?.max_connections !== undefined
       ? argument.max_connections

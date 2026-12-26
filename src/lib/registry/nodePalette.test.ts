@@ -15,9 +15,9 @@ const node = (
   overrides: Partial<StandardNodeDefinition> = {}
 ): StandardNodeDefinition => ({
   type,
-  arguments: [],
-  inputs: [],
-  outputs: [],
+
+  inputs: {},
+  outputs: {},
   node_type: NodeType.FUNCTION,
   ...overrides,
 })

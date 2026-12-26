@@ -81,13 +81,19 @@ export type DashboardDocument = {
 }
 
 type WidgetKindRule = { const?: string; enum?: string[] }
-const widgetDefinitions = schema.$defs as Record<string, {
-  properties?: { kind?: WidgetKindRule }
-}>
-export const dashboardWidgetKinds = schema.$defs.item.oneOf.flatMap(({ $ref }) => {
-  const rule = widgetDefinitions[$ref.slice('#/$defs/'.length)]?.properties?.kind
-  return rule?.enum ?? (rule?.const ? [rule.const] : [])
-})
+const widgetDefinitions = schema.$defs as Record<
+  string,
+  {
+    properties?: { kind?: WidgetKindRule }
+  }
+>
+export const dashboardWidgetKinds = schema.$defs.item.oneOf.flatMap(
+  ({ $ref }) => {
+    const rule =
+      widgetDefinitions[$ref.slice('#/$defs/'.length)]?.properties?.kind
+    return rule?.enum ?? (rule?.const ? [rule.const] : [])
+  }
+)
 
 const validates = new Ajv2020().compile<DashboardDocument>(schema)
 const unique = (entries: { id: string }[]) =>
@@ -156,7 +162,7 @@ type ArtifactOption = {
 }
 type OutputEndpoint = GroupBindings['outputs'][number]
 
-type OutputDefinition = Pick<StandardNodeDefinition, 'arguments' | 'outputs'>
+type OutputDefinition = Pick<StandardNodeDefinition, 'outputs'>
 type FindOutputDefinition = (type: string) => OutputDefinition | undefined
 
 /** Find fixed stage outputs and files exposed by the graph. */
@@ -190,22 +196,20 @@ function collectFixedOutputs(
         node_path,
         pathLabels
       )
-    const definition =
-      'arguments' in node && 'outputs' in node
-        ? node
-        : findDefinition?.(node.type)
-    return (definition?.outputs ?? []).flatMap((port) => {
-      const name = definition?.arguments?.[port]?.file_path
-      return name
-        ? [
-            {
-              source: { node_path, name },
-              label: [...pathLabels, name].join(' / '),
-              nodeName,
-            },
-          ]
-        : []
-    })
+    const definition = 'outputs' in node ? node : findDefinition?.(node.type)
+    return Object.values(definition?.outputs ?? {}).flatMap(
+      ({ file_path: name }) => {
+        return name
+          ? [
+              {
+                source: { node_path, name },
+                label: [...pathLabels, name].join(' / '),
+                nodeName,
+              },
+            ]
+          : []
+      }
+    )
   })
 }
 
@@ -236,17 +240,17 @@ function collectArtifacts(
         : []
     })
     if (isSubGraphNodeDefinition(node)) {
-      const outputs = node.group_bindings?.outputs ?? []
       return entries.concat(
-        outputs.flatMap((binding, index) =>
-          !endpoint || node.group_ports?.outputs[index] === endpoint.port
-            ? collectArtifacts(
-                node.value.workflow,
-                node_path,
-                pathLabels,
-                binding
-              )
-            : []
+        Object.entries(node.group_bindings?.outputs ?? {}).flatMap(
+          ([id, binding]) =>
+            !endpoint || id === endpoint.port
+              ? collectArtifacts(
+                  node.value.workflow,
+                  node_path,
+                  pathLabels,
+                  binding
+                )
+              : []
         )
       )
     }

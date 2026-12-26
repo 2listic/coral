@@ -2,15 +2,13 @@ import type { DashboardInputSource } from '../dashboard/model'
 import type { ParameterLeaf } from '../types/parameterTypes'
 import type { WorkflowDocument } from '../types/executionService'
 import {
-  ConnectionType,
   isSubGraphNodeDefinition,
-  type GroupBindings,
+  type GroupEndpoint,
   type LeanNodes,
   type StandardNodeDefinition,
 } from '../types/nodeTypes'
 import { embeddedRegistry } from '../registry/registryValidator'
 import { elementaryValueConfiguration } from './primitiveConfiguration'
-import { portName } from '../graph/handleIds'
 import {
   parameterAtPath,
   parameterPathLabel,
@@ -99,7 +97,7 @@ export function dashboardInputSections(
     graph: Graph,
     path: DashboardInputSection['path'],
     lookup: FindInputDefinition | undefined,
-    blocked?: GroupBindings['inputs']
+    blocked?: GroupEndpoint[]
   ) {
     const groups = collectFields(graph, path, lookup, undefined, {
       blocked,
@@ -111,7 +109,7 @@ export function dashboardInputSections(
         node.value.workflow,
         [...path, { key: node.stable_id ?? key, name: node.name || node.type }],
         childLookup(lookup?.(node.type), lookup),
-        node.group_bindings?.inputs
+        Object.values(node.group_bindings?.inputs ?? {})
       )
     }
   }
@@ -125,8 +123,8 @@ function collectFields(
   findDefinition?: FindInputDefinition,
   selected?: DashboardInputSource[],
   boundary?: {
-    exposed?: GroupBindings['inputs']
-    blocked?: GroupBindings['inputs']
+    exposed?: GroupEndpoint[]
+    blocked?: GroupEndpoint[]
     includeOccupied?: boolean
   },
   includeNested = false
@@ -143,13 +141,13 @@ function collectFields(
       (index === undefined
         ? undefined
         : isSubGraphNodeDefinition(node)
-          ? node.group_ports?.inputs[index]
+          ? Object.keys(node.inputs)[index]
           : undefined)
     if (id !== undefined) handles.add(id)
     else if (index !== undefined && !isSubGraphNodeDefinition(node)) {
       const definition = findDefinition?.(node.type)
-      if (definition?.inputs?.[index] !== undefined)
-        handles.add(portName(definition, 'inputs', index))
+      const handle = Object.keys(definition?.inputs ?? {})[index]
+      if (handle !== undefined) handles.add(handle)
     }
     incoming.set(key, handles)
   }
@@ -199,11 +197,10 @@ function collectFields(
         ]
       : []
     if (!isSubGraphNodeDefinition(node)) return own
-    const inputs = node.group_bindings?.inputs ?? []
-    const portAt = (index: number) => node.group_ports?.inputs[index]
-    const open = inputs.filter(
-      (_binding, index) => visible(portAt(index)) && !connectedTo(portAt(index))
-    )
+    const inputs = Object.entries(node.group_bindings?.inputs ?? {})
+    const open = inputs
+      .filter(([id]) => visible(id) && !connectedTo(id))
+      .map(([, endpoint]) => endpoint)
     if (!requested && !includeNested && !open.length) return own
     const descendants = requested?.filter(
       (field) => field.node_path.length > path.length
@@ -217,9 +214,9 @@ function collectFields(
       requested || includeNested
         ? {
             includeOccupied: boundary?.includeOccupied,
-            blocked: inputs.filter((_binding, index) =>
-              connectedTo(portAt(index))
-            ),
+            blocked: inputs
+              .filter(([id]) => connectedTo(id))
+              .map(([, binding]) => binding),
           }
         : { exposed: open },
       includeNested
@@ -261,15 +258,10 @@ function editableFields(
       choices: exposure.choices,
     })
   }
-  definition?.inputs?.forEach((argumentIndex, index) => {
-    const argument = definition.arguments?.[argumentIndex]
-    if (
-      !argument?.configuration_path ||
-      argument.connection_type === ConnectionType.OUTPUT
-    )
-      return
+  Object.entries(definition?.inputs ?? {}).forEach(([id, argument]) => {
+    if (!argument.configuration_path) return
     candidates.set(JSON.stringify(argument.configuration_path), {
-      port: portName(definition, 'inputs', index),
+      port: id,
       path: argument.configuration_path,
       type: argument.type,
     })

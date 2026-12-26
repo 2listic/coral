@@ -78,9 +78,7 @@
     primitiveConfiguration,
   } from '../../parameters/primitiveConfiguration'
   import {
-    ConnectionType,
     NodeType,
-    SELF,
     Type,
     TypeField,
     isNumericType,
@@ -107,7 +105,7 @@
   } from '../../stores/graphStack.svelte'
   import { canvasRunState } from '../../stores/canvasRun.svelte'
   import { explodeNetworkNodeInGraph } from '../../graph/networkNodeCanvas'
-  import { portName } from '../../graph/handleIds'
+  import { sharedPort } from '../../../../protocol/registry.mjs'
   import { groupLiteral } from '../../graph/groupLiteral'
   import { groupPortLabels } from '../../graph/groupPortLabels'
   import { toastState } from '../../stores/toastsStore.svelte'
@@ -130,13 +128,9 @@
   } from '../../parameters/parameterNodeActions'
   import {
     isOverloadNodeDefinition,
-    type NodeDefinitions,
     type StandardNodeDefinition,
   } from '../../types/nodeTypes'
-  import {
-    resolveOutputTypeCandidates,
-    returnNodeName,
-  } from '../../graph/canvasNodeUtils'
+  import { returnNodeName } from '../../graph/canvasNodeUtils'
   import { displayTypeName, variantLabels } from '../../registry/nodePalette'
   import {
     delegatedFileReferences,
@@ -249,108 +243,40 @@
       label: labels[index],
     }))
   })
-  type ArgumentPortRows = {
-    inputs: number[]
-    outputs: number[]
-    count: number
-    passthrough: number[]
-  }
-
-  const buildArgumentPortRows = (
-    definition: NodeDefinitions
-  ): ArgumentPortRows => {
-    const inputs: number[] = []
-    const outputs: number[] = []
-    const passThroughRows: Record<number, number> = {}
-    let nextRow = 0
-
-    definition.inputs.forEach((argumentIndex, handleIndex) => {
-      const argument = definition.arguments[argumentIndex]
-      const hasMatchingOutput =
-        argument?.connection_type === ConnectionType.PASSTHROUGH &&
-        definition.outputs.some((outputIndex) => outputIndex === argumentIndex)
-
-      if (hasMatchingOutput) {
-        const existingRow = passThroughRows[argumentIndex]
-        if (existingRow != null) {
-          inputs[handleIndex] = existingRow
-          return
+  let inputIds = $derived(Object.keys(data.inputs))
+  let outputIds = $derived(Object.keys(data.outputs))
+  // Only matching pass-through declarations share a row. A differently named
+  // output or one with a different limit still needs its own label.
+  let argumentPortRows = $derived.by(() => {
+    const inputs = new Map(inputIds.map((id, i) => [id, i]))
+    let count = inputIds.length
+    const passthrough: number[] = []
+    const outputs = new Map(
+      outputIds.map((id) => {
+        const row = inputs.get(id)
+        if (
+          row !== undefined &&
+          sharedPort(data.inputs, id, data.outputs[id])
+        ) {
+          passthrough.push(row)
+          return [id, row] as const
         }
-
-        passThroughRows[argumentIndex] = nextRow
-      }
-
-      inputs[handleIndex] = nextRow
-      nextRow += 1
-    })
-
-    definition.outputs.forEach((argumentIndex, handleIndex) => {
-      if (argumentIndex !== SELF) {
-        const passThroughRow = passThroughRows[argumentIndex]
-        if (passThroughRow != null) {
-          outputs[handleIndex] = passThroughRow
-          return
-        }
-      }
-
-      outputs[handleIndex] = nextRow
-      nextRow += 1
-    })
-
-    return {
-      inputs,
-      outputs,
-      count: nextRow,
-      passthrough: Object.values(passThroughRows),
-    }
-  }
-
-  let argumentPortRows = $derived.by(() => buildArgumentPortRows(data))
+        return [id, count++] as const
+      })
+    )
+    return { inputs, outputs, count, passthrough }
+  })
   let portRowCount = $derived(Math.max(1, argumentPortRows.count))
-
-  // A family lists one type per remaining variant, shown one per line.
-  const inputPortTypes = (
-    argumentIndex: number,
-    handleIndex: number
-  ): string[] => {
-    const argumentType = data.arguments[argumentIndex]?.type
-    const types = isOverloadNodeDefinition(data)
-      ? overloadInputTypes(data, handleIndex)
-      : []
-    return types.length > 0 ? types : argumentType ? [argumentType] : []
-  }
-
-  const outputPortInfo = (argumentIndex: number, handleIndex: number) => {
-    if (argumentIndex === SELF) {
-      const outputTypes = resolveOutputTypeCandidates(data, handleIndex)
-      return {
-        name: 'output',
-        types: outputTypes.length > 0 ? outputTypes : ['unknown'],
-      }
-    }
-
-    const argument = data.arguments[argumentIndex]
-    if (
-      !argument ||
-      ![ConnectionType.OUTPUT, ConnectionType.PASSTHROUGH].includes(
-        argument.connection_type
-      )
-    ) {
-      return null
-    }
-
-    const types = isOverloadNodeDefinition(data)
-      ? overloadOutputTypes(data, handleIndex)
-      : []
-    return {
-      name: argument.name,
-      types: types.length > 0 ? types : [argument.type],
-    }
-  }
-  const isPassthroughArgument = (argumentIndex: number): boolean =>
-    data.arguments[argumentIndex]?.connection_type ===
-      ConnectionType.PASSTHROUGH &&
-    data.outputs.some((outputIndex) => outputIndex === argumentIndex)
+  const inputPortTypes = (id: string) =>
+    isOverloadNodeDefinition(data)
+      ? overloadInputTypes(data, id)
+      : [data.inputs[id].type]
+  const outputPortInfo = (id: string) => ({
+    name: data.outputs[id].name,
+    types: isOverloadNodeDefinition(data)
+      ? overloadOutputTypes(data, id)
+      : [data.outputs[id].type],
+  })
   let definitionAnchor = $state<DOMRect>()
   let nodeDisplayName = $derived(returnNodeName(data))
   let groupInputLabels = $derived(groupPortLabels(data, 'inputs'))
@@ -372,7 +298,7 @@
     )
   )
   const primitiveValues = $derived(
-    primitive || data.arguments.some((arg) => arg.runtime_value)
+    primitive || Object.values(data.outputs).some((arg) => arg.runtime_value)
       ? canvasRunState.values(
           graphStackState.generation,
           graphStackState.nodePath(id, data.stable_id),
@@ -448,8 +374,8 @@
     return isVtkFileName(fileName) ? fileName : undefined
   })
 
-  const configurationSelection = (argumentIndex: number) => {
-    const path = data.arguments[argumentIndex]?.configuration_path
+  const configurationSelection = (id: string) => {
+    const path = data.outputs[id]?.configuration_path
     if (!configuration || !path?.length) return null
     const parent = parameterTreeAtPath(configuration, path.slice(0, -1))
     const leaf = parent?.[path[path.length - 1]]
@@ -541,7 +467,7 @@
       parameterNodeEditorState.openSelection(
         nodeDisplayName,
         id,
-        [...(data.choices ?? data.arguments[data.outputs[0]].choices ?? [])],
+        [...(data.choices ?? data.outputs[outputIds[0]]?.choices ?? [])],
         valueForNode() ?? ''
       )
       return
@@ -603,13 +529,10 @@
 
   const groupEditors = $derived(
     isNetworkNode
-      ? data.inputs.map((_, index) => {
-          const field = groupLiteral(data, index)
+      ? inputIds.map((handle, index) => {
+          const field = groupLiteral(data, handle)
           if (!field) return
-          const source = primitiveValueSource(
-            id,
-            portName(data, 'inputs', index)
-          )
+          const source = primitiveValueSource(id, handle)
           return {
             name: groupInputLabels[index]?.label ?? field.name,
             value: field.value,
@@ -841,13 +764,9 @@
     </div>
   </div>
 
-  {#if data.inputs.length > 0 || data.outputs.length > 0}
+  {#if inputIds.length || outputIds.length}
     <!-- Each handle sits in its port row, so it stays level with its label -->
-    <div
-      class="port-columns"
-      class:unlabelled={data.arguments.length === 0}
-      style="--port-row-count: {portRowCount};"
-    >
+    <div class="port-columns" style="--port-row-count: {portRowCount};">
       {#each argumentPortRows.passthrough as row (row)}
         <div
           class="passthrough-guide"
@@ -859,69 +778,70 @@
         </div>
       {/each}
 
-      {#each data.inputs as i, index (index)}
-        {@const isValueInput = valueHandle === portName(data, 'inputs', index)}
+      {#each inputIds as handle, index (handle)}
+        {@const isValueInput = valueHandle === handle}
         {@const groupEditor = groupEditors[index]}
         <div
           class="port-label input-port"
-          style="grid-row: {(argumentPortRows.inputs[index] ?? index) + 1};"
+          style="grid-row: {(argumentPortRows.inputs.get(handle) ?? index) +
+            1};"
         >
           <GroupPortHandle
             nodeId={id}
-            id={portName(data, 'inputs', index)}
+            id={handle}
             type="target"
             position={Position.Left}
-            portType={inputPortTypes(i, index).join(' | ')}
-            className={isPassthroughArgument(i)
+            portType={inputPortTypes(handle).join(' | ')}
+            className={argumentPortRows.passthrough.includes(
+              argumentPortRows.outputs.get(handle) ?? -1
+            )
               ? 'passthrough-handle'
               : undefined}
             tooltip={isValueInput
               ? connectedValue?.tooltip
               : groupEditor?.connected?.tooltip}
           />
-          {#if ['input', 'pass_through'].includes(data.arguments[i]?.connection_type)}
-            <div class="input-label" title={groupInputLabels[index]?.title}>
-              {groupEditor?.name ??
-                groupInputLabels[index]?.label ??
-                data.arguments[i].name}
-            </div>
-            {#if isValueInput}
-              {@render literalField(literalEditor)}
-            {:else}
-              {#each inputPortTypes(i, index) as portType (portType)}
-                <div class="input-type">
-                  {displayTypeName(portType)}{groupEditor ? ' · optional' : ''}
-                </div>
-              {/each}
-              {#if groupEditor}
-                {@render literalField(groupEditor)}
-              {/if}
+          <div class="input-label" title={groupInputLabels[index]?.title}>
+            {groupEditor?.name ??
+              groupInputLabels[index]?.label ??
+              data.inputs[handle].name}
+          </div>
+          {#if isValueInput}
+            {@render literalField(literalEditor)}
+          {:else}
+            {#each inputPortTypes(handle) as portType (portType)}
+              <div class="input-type">
+                {displayTypeName(portType)}{groupEditor ? ' · optional' : ''}
+              </div>
+            {/each}
+            {#if groupEditor}
+              {@render literalField(groupEditor)}
             {/if}
           {/if}
         </div>
       {/each}
 
-      {#each data.outputs as i, index (index)}
-        {@const output =
-          data.arguments.length > 0 ? outputPortInfo(i, index) : null}
-        {@const selection = output ? configurationSelection(i) : null}
-        {@const runtimePort = data.arguments[i]}
-        {@const namedRuntimeValue = runtimePort?.port_id
-          ? primitiveValues?.port_values?.[runtimePort.port_id]
-          : undefined}
+      {#each outputIds as handle, index (handle)}
+        {@const output = outputPortInfo(handle)}
+        {@const selection = configurationSelection(handle)}
+        {@const runtimePort = data.outputs[handle]}
+        {@const namedRuntimeValue = primitiveValues?.port_values?.[handle]}
         {@const runtimeValue =
           namedRuntimeValue ?? primitiveValues?.output_value}
         <div
           class="port-label output-port"
-          style="grid-row: {(argumentPortRows.outputs[index] ?? index) + 1};"
+          style="grid-row: {(argumentPortRows.outputs.get(handle) ?? index) +
+            1};"
         >
           <GroupPortHandle
             nodeId={id}
-            id={portName(data, 'outputs', index)}
+            id={handle}
             type="source"
             position={Position.Right}
             portType={output?.types.join(' | ') ?? ''}
-            className={isPassthroughArgument(i)
+            className={argumentPortRows.passthrough.includes(
+              argumentPortRows.outputs.get(handle) ?? -1
+            )
               ? 'passthrough-handle'
               : undefined}
           />
@@ -937,7 +857,7 @@
                   updateNodeData(id, { value: event.currentTarget.value })
                 }}
               >
-                {#each data.choices ?? data.arguments[i]?.choices ?? [] as choice (choice)}
+                {#each data.choices ?? runtimePort.choices ?? [] as choice (choice)}
                   <option value={choice}>{choice}</option>
                 {/each}
               </select>
@@ -1294,11 +1214,6 @@
      each side; together they make one 0.75rem gap. */
   .port-columns:not(:has(.passthrough-guide)) {
     column-gap: 0.375rem;
-  }
-
-  /* Literals have handles but no port labels */
-  .port-columns.unlabelled {
-    grid-template-rows: repeat(var(--port-row-count), 1.25rem);
   }
 
   /* A row fills its grid row and reaches over the node's padding (15px) and
