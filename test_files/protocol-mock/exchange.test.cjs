@@ -89,12 +89,13 @@ test('the editor keeps declared group ports, including unwired ports, across sav
     },
   }
   const { network: editor } = openWorkflow(document, registry, true)
-  assert.deepEqual(editor.workflow.nodes[1].group_ports.inputs, [
+  assert.deepEqual(Object.keys(editor.workflow.nodes[1].inputs), [
     'second',
     'first',
   ])
-  assert.equal(editor.workflow.nodes[1].arguments.length, 2)
-  assert.equal(editor.workflow.edges[0].target_input, 1)
+  assert.equal(editor.workflow.nodes[1].arguments, undefined)
+  assert.equal(editor.workflow.edges[0].target_handle, 'first')
+  assert.equal(editor.workflow.edges[0].target_input, undefined)
   const saved = saveWorkflow(editor, registry)
   assert.deepEqual(
     saved.workflow.nodes[1].inputs,
@@ -158,10 +159,7 @@ test('the editor round-trips an orchestrator output shared across a group bounda
   }
   const { network } = openWorkflow(document, registry, true)
   const editorGroup = network.workflow.nodes[0]
-  assert.equal(
-    editorGroup.arguments[editorGroup.outputs[0]].file_path,
-    'shared.txt'
-  )
+  assert.equal(editorGroup.outputs.shared.file_path, 'shared.txt')
   const saved = saveWorkflow(network, registry)
   assert.deepEqual(saved.workflow.nodes[0].outputs, group.outputs)
   assert.deepEqual(saved.workflow.nodes[0].workflow.edges, group.workflow.edges)
@@ -732,7 +730,7 @@ test('named stage inputs keep their bindings when reopened without a backend', a
   assert.deepEqual(saved.workflow.edges, document.workflow.edges)
 })
 
-test('the editor draws each stage input as a typed argument after the registry inputs', async (t) => {
+test('the editor binds each typed stage input by its declared port ID', async (t) => {
   const { editorDefinitions, openWorkflow } = await import(
     '../../protocol/workflow.mjs'
   )
@@ -768,17 +766,13 @@ test('the editor draws each stage input as a typed argument after the registry i
   const { network } = openWorkflow(document, offline, true)
   const stage = network.workflow.nodes[1]
   assert.deepEqual(stage.stage_inputs, { greeting })
-  assert.deepEqual(
-    stage.arguments.map(({ name, port_id, connection_type }) => ({
-      name,
-      port_id,
-      connection_type,
-    })),
-    [{ name: 'greeting', port_id: 'greeting', connection_type: 'input' }]
-  )
+  assert.deepEqual(Object.keys(stage.inputs), ['greeting'])
+  assert.equal(stage.inputs.greeting.name, 'greeting')
+  assert.equal(stage.inputs.greeting.type, 'std::string')
+  assert.equal(stage.arguments, undefined)
   const [edge] = Object.values(network.workflow.edges)
-  assert.equal(edge.target_handle, undefined)
-  assert.equal(edge.target_input, offline['mock::Child'].inputs.length)
+  assert.equal(edge.target_handle, 'greeting')
+  assert.equal(edge.target_input, undefined)
 })
 
 test('an edge into a primitive value port replaces its literal', (t) => {
