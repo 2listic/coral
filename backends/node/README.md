@@ -10,6 +10,7 @@ The [mock](../mock/README.md) remains a separate service.
 Each guide includes importable networks, a local profile builder and editor, CLI and MCP instructions.
 
 - [Generate a deal.II mesh, edit it and solve Poisson with ImmersX](examples/poisson/README.md)
+- [Run a Lethe cavity with Docker](examples/lethe/README.md)
 
 ## Desktop default
 

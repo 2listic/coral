@@ -15,6 +15,7 @@ const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
 const movingSource = /^https:\/\/github\.com\/2listic\/coral\/(blob|tree|raw)\/main\//
 
 const guides = new Map([
+  ['backends/node/examples/lethe/README.md', 'platform/guides/lethe-cavity'],
   ['backends/node/examples/poisson/README.md', 'platform/guides/poisson-lab'],
   ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
   ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],
