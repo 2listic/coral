@@ -38,6 +38,34 @@ are missing. Keep the referenced files together. For scene data, use the
 [mesh and scene walkthrough](/platform/guides/python-mesh-scene/) to test
 the supported import case before depending on a complex scene.
 
+## Prepare a mesh for a solver
+
+Follow [the deal.II and ImmersX labs](/platform/guides/poisson-lab/) to edit a square or cube. The [2D recording](/platform/tutorials/?scope=all#mesh-2d) shows how to select edges. The [3D recording](/platform/tutorials/?scope=all#mesh-3d) shows how to grow a selection across one face. Both create a cell array for boundary IDs and use the Calculator for a point field. Save the filter result as a VTU and check it before running Poisson.
+
+## Follow the flow in a cavity
+
+Place the [Lethe mesh](/manual/examples/visualizer/lethe-cavity.vtu) and [streamline preset](/manual/examples/visualizer/lethe.coral.state.json) at the root of the viewer data directory. Keep both filenames. Open `lethe-cavity.vtu` and choose **Color by → velocity (Point)**. The lid moves to the right at unit speed. How does fluid return to the left?
+
+![Speed in the Lethe cavity. The fluid near the moving lid is faster than the fluid at the center of the vortex.](snapshot:lethe-velocity)
+
+Choose **Filter → Streamline**. If the curves overlap, try fewer starting points. Save any work you want to keep, then choose **Load State → lethe.coral.state.json** to replace the current pipeline. The preset starts traces at 18 points on a horizontal segment. Follow the flow down the right side and back across the cavity.
+
+![The streamline preset traces the clockwise circulation. Its color scale saturates at speed 0.5 to reveal the slower interior flow.](snapshot:lethe-streamlines)
+
+Select the Streamline filter and use **Save Result** to export `lines.vtp`. The [Lethe exercise](/platform/guides/lethe-cavity/#trace-the-cavity-flow) explains how to check the curves. You can also [watch the streamline recording](/platform/tutorials/?scope=all#lethe-streamlines).
+
+## See how a solid moves
+
+Open the [4C solid at time 50](/manual/examples/visualizer/fourc-solid.vtu). Choose **Color by → displacement (Point)** and rotate the arc until both ends are visible. Color encodes the magnitude of the displacement at each original point.
+
+![The reference mesh of the 4C solid, colored by displacement magnitude.](snapshot:fourc-displacement)
+
+Choose **Filter → Warp by Vector**. Under **Properties → Default**, set **Scale Factor** and choose **Apply**. Zero restores the original coordinates, one gives the physical deformation and ten amplifies it for inspection. Keep the camera and color range fixed.
+
+![At scale 10 the outer surface moves outward. The color bar still reports the physical displacement.](snapshot:fourc-warp)
+
+Follow the [4C exercise](/platform/guides/fourc-solid/#compare-the-original-and-deformed-solid) to export and check the result, or [watch Warp by Vector](/platform/tutorials/?scope=all#warp-by-vector).
+
 ## Diagnose display problems
 
 For a blank view check the loaded pipeline, array selection and camera. If

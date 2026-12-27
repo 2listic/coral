@@ -1,0 +1,302 @@
+{
+  "version": 1,
+  "registry": "root",
+  "registries": {
+    "root": {
+      "orchestrator::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "type": "orchestrator::file",
+            "name": "Produced by"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "type": "orchestrator::file",
+            "name": "Read by"
+          }
+        }
+      },
+      "orchestrator::Cavity": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "orchestrator::dependency",
+            "max_connections": null
+          },
+          "template": {
+            "type": "orchestrator::file",
+            "name": "Template",
+            "min_connections": 0,
+            "max_connections": 1
+          },
+          "schema": {
+            "type": "orchestrator::file",
+            "name": "JSON Schema",
+            "min_connections": 0,
+            "max_connections": 1
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "orchestrator::dependency"
+          },
+          "Output files": {
+            "type": "orchestrator::file",
+            "name": "Parameter file",
+            "max_connections": 1
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          }
+        }
+      },
+      "orchestrator::Lethe": {
+        "inputs": {
+          "settings": {
+            "name": "settings",
+            "type": "orchestrator::file",
+            "min_connections": 1
+          }
+        },
+        "outputs": {
+          "result": {
+            "name": "result · out.pvd",
+            "type": "orchestrator::file",
+            "file_path": "out.pvd"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "cavity-template.prm",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "configuration": {
+          "path": "cavity-template.prm",
+          "location": "workdir",
+          "input_file": "true",
+          "output_file": "false"
+        }
+      },
+      "1": {
+        "kind": "registered",
+        "type": "orchestrator::Cavity",
+        "name": "Configure cavity",
+        "position": {
+          "x": 540,
+          "y": 0
+        },
+        "configuration": {
+          "parameters": {
+            "physical properties": {
+              "fluid 0": {
+                "kinematic viscosity": "0.0025"
+              }
+            },
+            "mesh": {
+              "initial refinement": "3"
+            }
+          }
+        },
+        "instance_ports": {
+          "inputs": [
+            {
+              "port_id": "viscosity",
+              "name": "Kinematic viscosity",
+              "type": "double",
+              "configuration_path": [
+                "parameters",
+                "physical properties",
+                "fluid 0",
+                "kinematic viscosity"
+              ]
+            },
+            {
+              "port_id": "refinement",
+              "name": "Initial refinement",
+              "type": "int",
+              "configuration_path": [
+                "parameters",
+                "mesh",
+                "initial refinement"
+              ]
+            }
+          ]
+        }
+      },
+      "2": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "cavity.prm",
+        "position": {
+          "x": 1080,
+          "y": 0
+        },
+        "configuration": {
+          "path": "cavity.prm",
+          "location": "rundir",
+          "input_file": "true",
+          "output_file": "true"
+        }
+      },
+      "3": {
+        "kind": "registered",
+        "type": "orchestrator::Lethe",
+        "name": "Solve cavity",
+        "position": {
+          "x": 1620,
+          "y": 0
+        }
+      },
+      "4": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "out.pvd",
+        "position": {
+          "x": 2160,
+          "y": 0
+        },
+        "configuration": {
+          "path": "out.pvd",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        }
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "0",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "1",
+          "port": "template"
+        }
+      },
+      "1": {
+        "source": {
+          "node": "1",
+          "port": "Output files"
+        },
+        "target": {
+          "node": "2",
+          "port": "Produced by"
+        }
+      },
+      "2": {
+        "source": {
+          "node": "2",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "3",
+          "port": "settings"
+        }
+      },
+      "3": {
+        "source": {
+          "node": "3",
+          "port": "result"
+        },
+        "target": {
+          "node": "4",
+          "port": "Produced by"
+        }
+      }
+    }
+  },
+  "extensions": {
+    "dealiix.dashboard.v1": {
+      "version": 1,
+      "default_view": "experiment",
+      "views": {
+        "experiment": {
+          "name": "Lethe · Lid-driven cavity",
+          "panels": [
+            {
+              "id": "settings",
+              "label": "Lethe · Lid-driven cavity",
+              "grid": {
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 9
+              },
+              "items": [
+                {
+                  "id": "viscosity",
+                  "kind": "slider",
+                  "label": "Kinematic viscosity",
+                  "start": 0.001,
+                  "end": 0.01,
+                  "destination": {
+                    "node_path": [
+                      "1"
+                    ],
+                    "configuration_path": [
+                      "parameters",
+                      "physical properties",
+                      "fluid 0",
+                      "kinematic viscosity"
+                    ]
+                  }
+                },
+                {
+                  "id": "refinement",
+                  "kind": "slider",
+                  "label": "Initial refinement",
+                  "start": 2,
+                  "end": 6,
+                  "destination": {
+                    "node_path": [
+                      "1"
+                    ],
+                    "configuration_path": [
+                      "parameters",
+                      "mesh",
+                      "initial refinement"
+                    ]
+                  }
+                },
+                {
+                  "id": "run",
+                  "kind": "run_controls"
+                },
+                {
+                  "id": "status",
+                  "kind": "run_status"
+                },
+                {
+                  "id": "open",
+                  "kind": "open_artifact",
+                  "label": "Open result in Visualizer",
+                  "source": {
+                    "node_path": [
+                      "3"
+                    ],
+                    "name": "out.pvd"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

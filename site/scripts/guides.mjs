@@ -15,6 +15,9 @@ const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
 const movingSource = /^https:\/\/github\.com\/2listic\/coral\/(blob|tree|raw)\/main\//
 
 const guides = new Map([
+  ['backends/node/examples/fourc/README.md', 'platform/guides/fourc-solid'],
+  ['backends/node/examples/lethe/README.md', 'platform/guides/lethe-cavity'],
+  ['backends/node/examples/poisson/README.md', 'platform/guides/poisson-lab'],
   ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
   ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],
   ['docs/run-coral-docker.md', 'platform/guides/run-coral-docker'],
@@ -98,6 +101,7 @@ export function linkFromGuide({ base }) {
     visit(tree, ['link', 'definition', 'image'], (node) => {
       node.url = node.url.replace(movingSource, `${github}/$1/${revision}/`)
       if (!source) return
+      node.url = node.url.replace('https://2listic.github.io/coral/platform/tutorials/', `${base}/platform/tutorials/`)
       if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
       const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), destination))
@@ -118,6 +122,10 @@ export function linkFromGuide({ base }) {
         throw new Error(`Broken repository link in ${source}: ${target}`, { cause: error })
       })
       for (const { node, suffix } of links) {
+        if (target.startsWith('public/manual/examples/')) {
+          node.url = `${base}/${target.slice('public/'.length)}${suffix}`
+          continue
+        }
         const view = entry.isDirectory() ? 'tree' : node.type === 'image' ? 'raw' : 'blob'
         node.url = `${github}/${view}/${revision}/${target}${suffix}`
       }

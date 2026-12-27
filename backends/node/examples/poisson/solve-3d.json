@@ -1,0 +1,1809 @@
+{
+  "version": 1,
+  "registry": "root",
+  "registries": {
+    "root": {
+      "orchestrator::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "name": "Produced by",
+            "type": "orchestrator::file"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "name": "Read by",
+            "type": "orchestrator::file"
+          }
+        }
+      },
+      "orchestrator::Parameters": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "orchestrator::dependency",
+            "max_connections": null
+          },
+          "template": {
+            "name": "Template",
+            "type": "orchestrator::file",
+            "max_connections": 1,
+            "min_connections": 0
+          },
+          "schema": {
+            "name": "JSON Schema",
+            "type": "orchestrator::file",
+            "max_connections": 1,
+            "min_connections": 0
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "orchestrator::dependency"
+          },
+          "Output files": {
+            "name": "Parameter file",
+            "type": "orchestrator::file",
+            "max_connections": 1
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          }
+        }
+      },
+      "orchestrator::immersx::coral": {
+        "inputs": {},
+        "outputs": {},
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          },
+          "outputs": {
+            "type": "orchestrator::file",
+            "label": "Output file",
+            "binding": "alias"
+          }
+        }
+      }
+    },
+    "immersx": {
+      "std::string": {
+        "inputs": {
+          "value": {
+            "type": "std::string",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "std::string",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::DomainParameters<3,3>": {
+        "inputs": {
+          "subsection": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter subsection"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::DomainParameters<3,3>",
+            "bases": [
+              "dealii::ParameterAcceptor"
+            ],
+            "name": "Domain parameters"
+          }
+        }
+      },
+      "ImmersX::FiniteElementSpaceParameters<3,3>": {
+        "inputs": {
+          "subsection": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter subsection"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::FiniteElementSpaceParameters<3,3>",
+            "bases": [
+              "dealii::ParameterAcceptor"
+            ],
+            "name": "Finite element space parameters"
+          }
+        }
+      },
+      "ImmersX::LinearAdapterParameters": {
+        "inputs": {
+          "subsection": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter subsection"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::LinearAdapterParameters",
+            "bases": [
+              "dealii::ParameterAcceptor"
+            ],
+            "name": "Linear solver parameters"
+          }
+        }
+      },
+      "ImmersX::OutputHandlerParameters": {
+        "inputs": {
+          "subsection": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter subsection"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::OutputHandlerParameters",
+            "bases": [
+              "dealii::ParameterAcceptor"
+            ],
+            "name": "Output parameters"
+          }
+        }
+      },
+      "ImmersX::initialize_parameters<4>": {
+        "inputs": {
+          "parameter_1": {
+            "type": "dealii::ParameterAcceptor",
+            "min_connections": 1,
+            "name": "Parameters 1"
+          },
+          "parameter_2": {
+            "type": "dealii::ParameterAcceptor",
+            "min_connections": 1,
+            "name": "Parameters 2"
+          },
+          "parameter_3": {
+            "type": "dealii::ParameterAcceptor",
+            "min_connections": 1,
+            "name": "Parameters 3"
+          },
+          "parameter_4": {
+            "type": "dealii::ParameterAcceptor",
+            "min_connections": 1,
+            "name": "Parameters 4"
+          },
+          "parameter_file": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter file"
+          }
+        },
+        "outputs": {
+          "parameter_1": {
+            "type": "dealii::ParameterAcceptor",
+            "passthrough_input": "parameter_1",
+            "name": "Parameters 1"
+          },
+          "parameter_2": {
+            "type": "dealii::ParameterAcceptor",
+            "passthrough_input": "parameter_2",
+            "name": "Parameters 2"
+          },
+          "parameter_3": {
+            "type": "dealii::ParameterAcceptor",
+            "passthrough_input": "parameter_3",
+            "name": "Parameters 3"
+          },
+          "parameter_4": {
+            "type": "dealii::ParameterAcceptor",
+            "passthrough_input": "parameter_4",
+            "name": "Parameters 4"
+          }
+        }
+      },
+      "ImmersX::create_domain<3,3>": {
+        "inputs": {
+          "parameters": {
+            "type": "ImmersX::DomainParameters<3,3>",
+            "min_connections": 1,
+            "name": "Parameters"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::OwnedDomain<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::generate_domain<3,3>": {
+        "inputs": {
+          "domain": {
+            "type": "ImmersX::OwnedDomain<3,3>",
+            "min_connections": 1,
+            "name": "Domain"
+          }
+        },
+        "outputs": {
+          "domain": {
+            "type": "ImmersX::OwnedDomain<3,3>",
+            "passthrough_input": "domain",
+            "name": "Domain"
+          }
+        }
+      },
+      "ImmersX::space_from_domain<3,3>": {
+        "inputs": {
+          "domain": {
+            "type": "ImmersX::OwnedDomain<3,3>",
+            "min_connections": 1,
+            "name": "Domain"
+          },
+          "parameters": {
+            "type": "ImmersX::FiniteElementSpaceParameters<3,3>",
+            "min_connections": 1,
+            "name": "Parameters"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::OwnedFiniteElementSpace<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::boundary_conditions<3,3,Scalar>": {
+        "inputs": {
+          "field": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Field"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::BoundaryConditions<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::space_view<3,3>": {
+        "inputs": {
+          "space": {
+            "type": "ImmersX::OwnedFiniteElementSpace<3,3>",
+            "min_connections": 1,
+            "name": "Space"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::FiniteElementSpaceView<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::scalar_field<3,3>": {
+        "inputs": {
+          "space": {
+            "type": "ImmersX::FiniteElementSpaceView<3,3>",
+            "min_connections": 1,
+            "name": "Space"
+          },
+          "name": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Name"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::test<3,3,Scalar>": {
+        "inputs": {
+          "field": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Field"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::TestExpression<3,3,Scalar>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::test_gradient<3,3,Scalar>": {
+        "inputs": {
+          "expression": {
+            "type": "ImmersX::TestExpression<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Expression"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::TestExpression<3,3,Scalar,gradient>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::create_linear_execution": {
+        "inputs": {
+          "parameters": {
+            "type": "ImmersX::LinearAdapterParameters",
+            "min_connections": 1,
+            "name": "Parameters"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::LinearExecution",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::register_field<3,3,Scalar>": {
+        "inputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "min_connections": 1,
+            "name": "Adapter"
+          },
+          "field": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Field"
+          },
+          "prefix": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Prefix"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "name": "result"
+          },
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "passthrough_input": "adapter",
+            "name": "Adapter"
+          }
+        }
+      },
+      "ImmersX::gradient_term<3,3>": {
+        "inputs": {
+          "trial_gradient": {
+            "type": "ImmersX::Observable<3,3,Scalar,gradient>",
+            "min_connections": 1,
+            "name": "Trial gradient"
+          },
+          "test_gradient": {
+            "type": "ImmersX::TestExpression<3,3,Scalar,gradient>",
+            "min_connections": 1,
+            "name": "Test gradient"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::WeakTerm<3,3,ScalarGradient,ScalarTestExpressionGradient>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::add_gradient_term<3,3>": {
+        "inputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "min_connections": 1,
+            "name": "Adapter"
+          },
+          "term": {
+            "type": "ImmersX::WeakTerm<3,3,ScalarGradient,ScalarTestExpressionGradient>",
+            "min_connections": 1,
+            "name": "Term"
+          },
+          "prefix": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Prefix"
+          }
+        },
+        "outputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "passthrough_input": "adapter",
+            "name": "Adapter"
+          }
+        }
+      },
+      "ImmersX::static_scalar_field<3,3>": {
+        "inputs": {
+          "domain": {
+            "type": "ImmersX::OwnedDomain<3,3>",
+            "min_connections": 1,
+            "name": "Domain"
+          },
+          "name": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Name"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::StaticScalarField<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::static_term<3,3>": {
+        "inputs": {
+          "rhs": {
+            "type": "ImmersX::StaticScalarField<3,3>",
+            "min_connections": 1,
+            "name": "Right-hand side"
+          },
+          "test": {
+            "type": "ImmersX::TestExpression<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Test"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::WeakTerm<3,3,ScalarStaticFieldRhs,ScalarTestExpression>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::add_static_term<3,3>": {
+        "inputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "min_connections": 1,
+            "name": "Adapter"
+          },
+          "term": {
+            "type": "ImmersX::WeakTerm<3,3,ScalarStaticFieldRhs,ScalarTestExpression>",
+            "min_connections": 1,
+            "name": "Term"
+          },
+          "prefix": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Prefix"
+          }
+        },
+        "outputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "passthrough_input": "adapter",
+            "name": "Adapter"
+          }
+        }
+      },
+      "double": {
+        "inputs": {
+          "value": {
+            "type": "double",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "double",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::constant<3>": {
+        "inputs": {
+          "value": {
+            "type": "double",
+            "min_connections": 1,
+            "name": "Value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::Function<3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::dirichlet<3,3>": {
+        "inputs": {
+          "conditions": {
+            "type": "ImmersX::BoundaryConditions<3,3>",
+            "min_connections": 1,
+            "name": "Conditions"
+          },
+          "boundary_id": {
+            "type": "unsigned int",
+            "min_connections": 1,
+            "name": "Boundary id"
+          },
+          "function": {
+            "type": "ImmersX::Function<3>",
+            "min_connections": 1,
+            "name": "Function"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::BoundaryConditions<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::apply_boundary_conditions<3,3,Scalar>": {
+        "inputs": {
+          "conditions": {
+            "type": "ImmersX::BoundaryConditions<3,3>",
+            "min_connections": 1,
+            "name": "Conditions"
+          },
+          "field": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Field"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "name": "result"
+          }
+        }
+      },
+      "unsigned int": {
+        "inputs": {
+          "value": {
+            "type": "unsigned int",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "unsigned int",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::create_linear_state": {
+        "inputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "min_connections": 1,
+            "name": "Adapter"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::LinearState",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::solve_linear_state": {
+        "inputs": {
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "min_connections": 1,
+            "name": "Adapter"
+          },
+          "state": {
+            "type": "ImmersX::LinearState",
+            "min_connections": 1,
+            "name": "State"
+          }
+        },
+        "outputs": {
+          "state": {
+            "type": "ImmersX::LinearState",
+            "passthrough_input": "state",
+            "name": "State"
+          }
+        }
+      },
+      "ImmersX::OutputHandler<3,3>::create": {
+        "inputs": {
+          "space": {
+            "type": "ImmersX::FiniteElementSpaceView<3,3>",
+            "min_connections": 1,
+            "name": "Space"
+          },
+          "parameters": {
+            "type": "ImmersX::OutputHandlerParameters",
+            "min_connections": 1,
+            "name": "Parameters"
+          },
+          "basename": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Basename"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::OutputHandlerHandle<3,3>",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::OutputHandler<3,3>::add_scalar_field": {
+        "inputs": {
+          "output": {
+            "type": "ImmersX::OutputHandlerHandle<3,3>",
+            "min_connections": 1,
+            "name": "Output"
+          },
+          "field": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Field"
+          }
+        },
+        "outputs": {
+          "output": {
+            "type": "ImmersX::OutputHandlerHandle<3,3>",
+            "passthrough_input": "output",
+            "name": "Output"
+          }
+        }
+      },
+      "ImmersX::OutputHandler<3,3>::write_output": {
+        "inputs": {
+          "output": {
+            "type": "ImmersX::OutputHandlerHandle<3,3>",
+            "min_connections": 1,
+            "name": "Output"
+          },
+          "adapter": {
+            "type": "ImmersX::LinearExecution",
+            "min_connections": 1,
+            "name": "Adapter"
+          },
+          "state": {
+            "type": "ImmersX::LinearState",
+            "min_connections": 1,
+            "name": "State"
+          },
+          "time": {
+            "type": "double",
+            "min_connections": 1,
+            "name": "Time"
+          }
+        },
+        "outputs": {}
+      },
+      "ImmersX::gradient<3,3,Scalar>": {
+        "inputs": {
+          "field": {
+            "type": "ImmersX::Field<3,3,Scalar>",
+            "min_connections": 1,
+            "name": "Field"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::Observable<3,3,Scalar,gradient>",
+            "name": "result"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "1": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "source.vtu",
+        "configuration": {
+          "path": "source.vtu",
+          "location": "workdir",
+          "input_file": "true",
+          "output_file": "false"
+        },
+        "position": {
+          "x": 600,
+          "y": 0
+        }
+      },
+      "2": {
+        "kind": "registered",
+        "type": "orchestrator::Parameters",
+        "name": "Set domain",
+        "file_inputs": [
+          {
+            "id": "mesh",
+            "port_id": "mesh"
+          }
+        ],
+        "configuration": {
+          "parameters": {
+            "Primitive domain": {
+              "Grid generator": "{input:mesh}",
+              "Initial refinement": "0",
+              "Triangulation type": "distributed",
+              "VTK support": {
+                "Read fields": "true",
+                "Boundary id field": "BoundaryID"
+              }
+            },
+            "Primitive space": {
+              "Finite element": "FE_Q<3>(1)"
+            },
+            "Primitive adapter": {
+              "Solver": "iterative",
+              "Preconditioner": "none",
+              "Maximum iterations": "1000",
+              "Tolerance": "1.e-12"
+            },
+            "Primitive output": {
+              "Output directory": "output"
+            }
+          }
+        },
+        "position": {
+          "x": 1200,
+          "y": 0
+        }
+      },
+      "3": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "poisson.prm",
+        "configuration": {
+          "path": "poisson.prm",
+          "location": "rundir",
+          "input_file": "true",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 1800,
+          "y": 0
+        }
+      },
+      "4": {
+        "kind": "delegated",
+        "type": "orchestrator::immersx::coral",
+        "registry": "immersx",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "/Primitive domain/",
+              "position": {
+                "x": 0,
+                "y": 0
+              }
+            },
+            "1": {
+              "kind": "registered",
+              "type": "ImmersX::DomainParameters<3,3>",
+              "position": {
+                "x": 650,
+                "y": 0
+              }
+            },
+            "2": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "/Primitive space/",
+              "position": {
+                "x": 0,
+                "y": 435
+              }
+            },
+            "3": {
+              "kind": "registered",
+              "type": "ImmersX::FiniteElementSpaceParameters<3,3>",
+              "position": {
+                "x": 650,
+                "y": 435
+              }
+            },
+            "4": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "/Primitive adapter/",
+              "position": {
+                "x": 0,
+                "y": 870
+              }
+            },
+            "5": {
+              "kind": "registered",
+              "type": "ImmersX::LinearAdapterParameters",
+              "position": {
+                "x": 650,
+                "y": 870
+              }
+            },
+            "6": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "/Primitive output/",
+              "position": {
+                "x": 0,
+                "y": 1305
+              }
+            },
+            "7": {
+              "kind": "registered",
+              "type": "ImmersX::OutputHandlerParameters",
+              "position": {
+                "x": 650,
+                "y": 1305
+              }
+            },
+            "8": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "{input:settings}",
+              "position": {
+                "x": 0,
+                "y": 1740
+              }
+            },
+            "9": {
+              "kind": "registered",
+              "type": "ImmersX::initialize_parameters<4>",
+              "position": {
+                "x": 1300,
+                "y": 0
+              }
+            },
+            "10": {
+              "kind": "registered",
+              "type": "ImmersX::create_domain<3,3>",
+              "position": {
+                "x": 1950,
+                "y": 0
+              }
+            },
+            "11": {
+              "kind": "registered",
+              "type": "ImmersX::generate_domain<3,3>",
+              "position": {
+                "x": 2600,
+                "y": 0
+              }
+            },
+            "12": {
+              "kind": "registered",
+              "type": "ImmersX::space_from_domain<3,3>",
+              "position": {
+                "x": 3250,
+                "y": 0
+              }
+            },
+            "13": {
+              "kind": "registered",
+              "type": "ImmersX::boundary_conditions<3,3,Scalar>",
+              "position": {
+                "x": 5200,
+                "y": 0
+              }
+            },
+            "14": {
+              "kind": "registered",
+              "type": "ImmersX::space_view<3,3>",
+              "position": {
+                "x": 3900,
+                "y": 0
+              }
+            },
+            "15": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "u",
+              "position": {
+                "x": 0,
+                "y": 2175
+              }
+            },
+            "16": {
+              "kind": "registered",
+              "type": "ImmersX::scalar_field<3,3>",
+              "position": {
+                "x": 4550,
+                "y": 0
+              }
+            },
+            "17": {
+              "kind": "registered",
+              "type": "ImmersX::test<3,3,Scalar>",
+              "position": {
+                "x": 7800,
+                "y": 0
+              }
+            },
+            "18": {
+              "kind": "registered",
+              "type": "ImmersX::test_gradient<3,3,Scalar>",
+              "position": {
+                "x": 8450,
+                "y": 0
+              }
+            },
+            "19": {
+              "kind": "registered",
+              "type": "ImmersX::create_linear_execution",
+              "position": {
+                "x": 1300,
+                "y": 435
+              }
+            },
+            "20": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "solution",
+              "position": {
+                "x": 0,
+                "y": 2610
+              }
+            },
+            "21": {
+              "kind": "registered",
+              "type": "ImmersX::register_field<3,3,Scalar>",
+              "position": {
+                "x": 7150,
+                "y": 0
+              }
+            },
+            "22": {
+              "kind": "registered",
+              "type": "ImmersX::gradient_term<3,3>",
+              "position": {
+                "x": 9100,
+                "y": 0
+              }
+            },
+            "23": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "laplace",
+              "position": {
+                "x": 0,
+                "y": 3045
+              }
+            },
+            "24": {
+              "kind": "registered",
+              "type": "ImmersX::add_gradient_term<3,3>",
+              "position": {
+                "x": 9750,
+                "y": 0
+              }
+            },
+            "25": {
+              "kind": "registered",
+              "type": "ImmersX::static_scalar_field<3,3>",
+              "position": {
+                "x": 3250,
+                "y": 435
+              }
+            },
+            "26": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "rhs",
+              "position": {
+                "x": 0,
+                "y": 3480
+              }
+            },
+            "27": {
+              "kind": "registered",
+              "type": "ImmersX::static_term<3,3>",
+              "position": {
+                "x": 8450,
+                "y": 435
+              }
+            },
+            "28": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "rhs",
+              "position": {
+                "x": 0,
+                "y": 3915
+              }
+            },
+            "29": {
+              "kind": "registered",
+              "type": "ImmersX::add_static_term<3,3>",
+              "position": {
+                "x": 10400,
+                "y": 0
+              }
+            },
+            "30": {
+              "kind": "registered",
+              "type": "double",
+              "value": "0.0",
+              "position": {
+                "x": 0,
+                "y": 4350
+              }
+            },
+            "31": {
+              "kind": "registered",
+              "type": "ImmersX::constant<3>",
+              "position": {
+                "x": 650,
+                "y": 1740
+              }
+            },
+            "32": {
+              "kind": "registered",
+              "type": "ImmersX::dirichlet<3,3>",
+              "position": {
+                "x": 5850,
+                "y": 0
+              }
+            },
+            "33": {
+              "kind": "registered",
+              "type": "ImmersX::apply_boundary_conditions<3,3,Scalar>",
+              "position": {
+                "x": 6500,
+                "y": 0
+              }
+            },
+            "34": {
+              "kind": "registered",
+              "type": "unsigned int",
+              "value": "7",
+              "position": {
+                "x": 0,
+                "y": 4785
+              }
+            },
+            "35": {
+              "kind": "registered",
+              "type": "ImmersX::create_linear_state",
+              "position": {
+                "x": 11050,
+                "y": 0
+              }
+            },
+            "36": {
+              "kind": "registered",
+              "type": "ImmersX::solve_linear_state",
+              "position": {
+                "x": 11700,
+                "y": 0
+              }
+            },
+            "37": {
+              "kind": "registered",
+              "type": "ImmersX::OutputHandler<3,3>::create",
+              "position": {
+                "x": 4550,
+                "y": 435
+              }
+            },
+            "38": {
+              "kind": "registered",
+              "type": "ImmersX::OutputHandler<3,3>::add_scalar_field",
+              "position": {
+                "x": 7800,
+                "y": 435
+              }
+            },
+            "39": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "solution",
+              "position": {
+                "x": 0,
+                "y": 5220
+              }
+            },
+            "40": {
+              "kind": "registered",
+              "type": "ImmersX::OutputHandler<3,3>::write_output",
+              "position": {
+                "x": 12350,
+                "y": 0
+              }
+            },
+            "41": {
+              "kind": "registered",
+              "type": "double",
+              "value": "0.0",
+              "position": {
+                "x": 0,
+                "y": 5655
+              }
+            },
+            "42": {
+              "kind": "registered",
+              "type": "ImmersX::gradient<3,3,Scalar>",
+              "position": {
+                "x": 7800,
+                "y": 870
+              }
+            }
+          },
+          "edges": {
+            "0": {
+              "source": {
+                "node": "0",
+                "port": "result"
+              },
+              "target": {
+                "node": "1",
+                "port": "subsection"
+              }
+            },
+            "1": {
+              "source": {
+                "node": "2",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "subsection"
+              }
+            },
+            "2": {
+              "source": {
+                "node": "4",
+                "port": "result"
+              },
+              "target": {
+                "node": "5",
+                "port": "subsection"
+              }
+            },
+            "3": {
+              "source": {
+                "node": "6",
+                "port": "result"
+              },
+              "target": {
+                "node": "7",
+                "port": "subsection"
+              }
+            },
+            "4": {
+              "source": {
+                "node": "1",
+                "port": "result"
+              },
+              "target": {
+                "node": "9",
+                "port": "parameter_1"
+              }
+            },
+            "5": {
+              "source": {
+                "node": "3",
+                "port": "result"
+              },
+              "target": {
+                "node": "9",
+                "port": "parameter_2"
+              }
+            },
+            "6": {
+              "source": {
+                "node": "5",
+                "port": "result"
+              },
+              "target": {
+                "node": "9",
+                "port": "parameter_3"
+              }
+            },
+            "7": {
+              "source": {
+                "node": "7",
+                "port": "result"
+              },
+              "target": {
+                "node": "9",
+                "port": "parameter_4"
+              }
+            },
+            "8": {
+              "source": {
+                "node": "8",
+                "port": "result"
+              },
+              "target": {
+                "node": "9",
+                "port": "parameter_file"
+              }
+            },
+            "9": {
+              "source": {
+                "node": "9",
+                "port": "parameter_1"
+              },
+              "target": {
+                "node": "10",
+                "port": "parameters"
+              }
+            },
+            "10": {
+              "source": {
+                "node": "10",
+                "port": "result"
+              },
+              "target": {
+                "node": "11",
+                "port": "domain"
+              }
+            },
+            "11": {
+              "source": {
+                "node": "11",
+                "port": "domain"
+              },
+              "target": {
+                "node": "12",
+                "port": "domain"
+              }
+            },
+            "12": {
+              "source": {
+                "node": "3",
+                "port": "result"
+              },
+              "target": {
+                "node": "12",
+                "port": "parameters"
+              }
+            },
+            "13": {
+              "source": {
+                "node": "16",
+                "port": "result"
+              },
+              "target": {
+                "node": "13",
+                "port": "field"
+              }
+            },
+            "14": {
+              "source": {
+                "node": "12",
+                "port": "result"
+              },
+              "target": {
+                "node": "14",
+                "port": "space"
+              }
+            },
+            "15": {
+              "source": {
+                "node": "14",
+                "port": "result"
+              },
+              "target": {
+                "node": "16",
+                "port": "space"
+              }
+            },
+            "16": {
+              "source": {
+                "node": "15",
+                "port": "result"
+              },
+              "target": {
+                "node": "16",
+                "port": "name"
+              }
+            },
+            "17": {
+              "source": {
+                "node": "21",
+                "port": "result"
+              },
+              "target": {
+                "node": "17",
+                "port": "field"
+              }
+            },
+            "19": {
+              "source": {
+                "node": "17",
+                "port": "result"
+              },
+              "target": {
+                "node": "18",
+                "port": "expression"
+              }
+            },
+            "20": {
+              "source": {
+                "node": "5",
+                "port": "result"
+              },
+              "target": {
+                "node": "19",
+                "port": "parameters"
+              }
+            },
+            "21": {
+              "source": {
+                "node": "19",
+                "port": "result"
+              },
+              "target": {
+                "node": "21",
+                "port": "adapter"
+              }
+            },
+            "23": {
+              "source": {
+                "node": "20",
+                "port": "result"
+              },
+              "target": {
+                "node": "21",
+                "port": "prefix"
+              }
+            },
+            "24": {
+              "source": {
+                "node": "42",
+                "port": "result"
+              },
+              "target": {
+                "node": "22",
+                "port": "trial_gradient"
+              }
+            },
+            "25": {
+              "source": {
+                "node": "18",
+                "port": "result"
+              },
+              "target": {
+                "node": "22",
+                "port": "test_gradient"
+              }
+            },
+            "26": {
+              "source": {
+                "node": "21",
+                "port": "adapter"
+              },
+              "target": {
+                "node": "24",
+                "port": "adapter"
+              }
+            },
+            "27": {
+              "source": {
+                "node": "22",
+                "port": "result"
+              },
+              "target": {
+                "node": "24",
+                "port": "term"
+              }
+            },
+            "28": {
+              "source": {
+                "node": "23",
+                "port": "result"
+              },
+              "target": {
+                "node": "24",
+                "port": "prefix"
+              }
+            },
+            "29": {
+              "source": {
+                "node": "11",
+                "port": "domain"
+              },
+              "target": {
+                "node": "25",
+                "port": "domain"
+              }
+            },
+            "30": {
+              "source": {
+                "node": "26",
+                "port": "result"
+              },
+              "target": {
+                "node": "25",
+                "port": "name"
+              }
+            },
+            "31": {
+              "source": {
+                "node": "25",
+                "port": "result"
+              },
+              "target": {
+                "node": "27",
+                "port": "rhs"
+              }
+            },
+            "32": {
+              "source": {
+                "node": "17",
+                "port": "result"
+              },
+              "target": {
+                "node": "27",
+                "port": "test"
+              }
+            },
+            "33": {
+              "source": {
+                "node": "24",
+                "port": "adapter"
+              },
+              "target": {
+                "node": "29",
+                "port": "adapter"
+              }
+            },
+            "34": {
+              "source": {
+                "node": "27",
+                "port": "result"
+              },
+              "target": {
+                "node": "29",
+                "port": "term"
+              }
+            },
+            "35": {
+              "source": {
+                "node": "28",
+                "port": "result"
+              },
+              "target": {
+                "node": "29",
+                "port": "prefix"
+              }
+            },
+            "37": {
+              "source": {
+                "node": "13",
+                "port": "result"
+              },
+              "target": {
+                "node": "32",
+                "port": "conditions"
+              }
+            },
+            "38": {
+              "source": {
+                "node": "34",
+                "port": "result"
+              },
+              "target": {
+                "node": "32",
+                "port": "boundary_id"
+              }
+            },
+            "39": {
+              "source": {
+                "node": "30",
+                "port": "result"
+              },
+              "target": {
+                "node": "31",
+                "port": "value"
+              }
+            },
+            "40": {
+              "source": {
+                "node": "31",
+                "port": "result"
+              },
+              "target": {
+                "node": "32",
+                "port": "function"
+              }
+            },
+            "41": {
+              "source": {
+                "node": "32",
+                "port": "result"
+              },
+              "target": {
+                "node": "33",
+                "port": "conditions"
+              }
+            },
+            "42": {
+              "source": {
+                "node": "16",
+                "port": "result"
+              },
+              "target": {
+                "node": "33",
+                "port": "field"
+              }
+            },
+            "43": {
+              "source": {
+                "node": "33",
+                "port": "result"
+              },
+              "target": {
+                "node": "21",
+                "port": "field"
+              }
+            },
+            "44": {
+              "source": {
+                "node": "29",
+                "port": "adapter"
+              },
+              "target": {
+                "node": "35",
+                "port": "adapter"
+              }
+            },
+            "45": {
+              "source": {
+                "node": "29",
+                "port": "adapter"
+              },
+              "target": {
+                "node": "36",
+                "port": "adapter"
+              }
+            },
+            "46": {
+              "source": {
+                "node": "35",
+                "port": "result"
+              },
+              "target": {
+                "node": "36",
+                "port": "state"
+              }
+            },
+            "47": {
+              "source": {
+                "node": "14",
+                "port": "result"
+              },
+              "target": {
+                "node": "37",
+                "port": "space"
+              }
+            },
+            "48": {
+              "source": {
+                "node": "7",
+                "port": "result"
+              },
+              "target": {
+                "node": "37",
+                "port": "parameters"
+              }
+            },
+            "49": {
+              "source": {
+                "node": "39",
+                "port": "result"
+              },
+              "target": {
+                "node": "37",
+                "port": "basename"
+              }
+            },
+            "50": {
+              "source": {
+                "node": "37",
+                "port": "result"
+              },
+              "target": {
+                "node": "38",
+                "port": "output"
+              }
+            },
+            "51": {
+              "source": {
+                "node": "21",
+                "port": "result"
+              },
+              "target": {
+                "node": "38",
+                "port": "field"
+              }
+            },
+            "52": {
+              "source": {
+                "node": "38",
+                "port": "output"
+              },
+              "target": {
+                "node": "40",
+                "port": "output"
+              }
+            },
+            "53": {
+              "source": {
+                "node": "29",
+                "port": "adapter"
+              },
+              "target": {
+                "node": "40",
+                "port": "adapter"
+              }
+            },
+            "54": {
+              "source": {
+                "node": "36",
+                "port": "state"
+              },
+              "target": {
+                "node": "40",
+                "port": "state"
+              }
+            },
+            "55": {
+              "source": {
+                "node": "41",
+                "port": "result"
+              },
+              "target": {
+                "node": "40",
+                "port": "time"
+              }
+            },
+            "56": {
+              "source": {
+                "node": "21",
+                "port": "result"
+              },
+              "target": {
+                "node": "42",
+                "port": "field"
+              }
+            }
+          }
+        },
+        "name": "Solve Poisson",
+        "file_inputs": [
+          {
+            "id": "settings",
+            "port_id": "settings"
+          }
+        ],
+        "file_outputs": [
+          {
+            "id": "collection",
+            "port_id": "collection"
+          },
+          {
+            "id": "solution",
+            "port_id": "solution"
+          }
+        ],
+        "position": {
+          "x": 2400,
+          "y": 0
+        }
+      },
+      "5": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "output/solution.pvd",
+        "configuration": {
+          "path": "output/solution.pvd",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 3000,
+          "y": -230
+        }
+      },
+      "6": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "output/solution_0.vtu",
+        "configuration": {
+          "path": "output/solution_0.vtu",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 3000,
+          "y": 230
+        }
+      }
+    },
+    "edges": {
+      "1": {
+        "source": {
+          "node": "1",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "2",
+          "port": "mesh"
+        }
+      },
+      "2": {
+        "source": {
+          "node": "2",
+          "port": "Output files"
+        },
+        "target": {
+          "node": "3",
+          "port": "Produced by"
+        }
+      },
+      "3": {
+        "source": {
+          "node": "3",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "4",
+          "port": "settings"
+        }
+      },
+      "4": {
+        "source": {
+          "node": "4",
+          "port": "collection"
+        },
+        "target": {
+          "node": "5",
+          "port": "Produced by"
+        }
+      },
+      "5": {
+        "source": {
+          "node": "4",
+          "port": "solution"
+        },
+        "target": {
+          "node": "6",
+          "port": "Produced by"
+        }
+      }
+    }
+  }
+}

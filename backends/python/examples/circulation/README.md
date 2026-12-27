@@ -13,7 +13,7 @@ and parameters from the integration example, zero refinements, and a 2 ms
 solve. This exercises the file handoff and numerical startup. The upstream
 8 s validation is tracked separately. [MOX inputs and model preparation](https://github.com/dealii-X/dealii-X/issues/42) · [ADAN56 validation](https://github.com/dealii-X/dealii-X/issues/33)
 
-From the Platform checkout, with the orchestrator Python environment active:
+Use Node.js 22 and activate the Python environment for the preparation script. Run from the Coral checkout.
 
 ```sh
 example=backends/python/examples/circulation
@@ -25,9 +25,9 @@ ln -s "$PWD/$example/filter_mox.py" "$workspace/inputs/filter_mox.py"
 python "$example/prepare.py" --output "$workspace" --workspace "$workspace" \
   --python "$(command -v python)" --blood-flow /path/to/blood_flow \
   --parameters /path/to/prepared/adan56/parameters.prm
-backends/python/src/orchestrator --configuration "$workspace/backend.config.json" \
+backends/node/bin/coral-backend --configuration "$workspace/backend.config.json" \
   validate "$workspace/network.json"
-backends/python/src/orchestrator --configuration "$workspace/backend.config.json" \
+backends/node/bin/coral-backend --configuration "$workspace/backend.config.json" \
   run "$workspace/network.json"
 ```
 

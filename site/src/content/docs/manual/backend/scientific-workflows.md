@@ -13,6 +13,9 @@ description: Delegate runtime graphs, connect standalone solvers and verify mult
 | [From a laptop to a cluster](/manual/backend/scientific-computing/) | Two solver installations, MPI and Slurm, shared GPU viewer | Compare a coarse solution and inspect a remote PVTU dataset. |
 | [ImmersX tutorial stack](/platform/guides/tutorial-stack/) | Poisson, parameter edits, Slurm and Visualizer | The refinement used by the solver and the resulting dataset. |
 | [Mesh, field and ParaView scene](/platform/guides/python-mesh-scene/) | A mesh output feeding field generation and scene creation | Mesh and array consistency and a scene that opens with its dataset in a new directory. |
+| [Poisson on an edited mesh](/platform/guides/poisson-lab/) | Pass a deal.II mesh to ImmersX and edit boundary IDs and point fields in Visualizer | Compare the 2D and 3D solutions at the same x coordinate. |
+| [Run a Lethe cavity with Docker](/platform/guides/lethe-cavity/) | Set viscosity and refinement in a generated PRM using dashboard controls | Compare the 64 and 256 cell meshes. |
+| [Load a 4C solid from YAML with Docker](/platform/guides/fourc-solid/) | Change a surface pressure while preserving the original VTU mesh and material data | Compare the final displacement at two pressures. |
 | [Reduced circulation example](/platform/guides/circulation-example/) | Transfer from MOX input to MetricFlowX, then a scalar pressure handoff | Correct units, prepared input files and a short validation of the transfer. |
 
 ## Delegate a runtime graph

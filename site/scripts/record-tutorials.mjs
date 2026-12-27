@@ -109,6 +109,12 @@ if (!args.includes('--render-only')) {
       )
     try {
       if (clipIds.includes('open-vtk')) await withVisualizer(record)
+      else if (id === 'lethe-streamlines')
+        await withVisualizer(record, { mesh: 'lethe-cavity.vtu', directory })
+      else if (id === 'warp-by-vector')
+        await withVisualizer(record, { mesh: 'fourc-solid.vtu', directory })
+      else if (spec === 'tutorial-poisson')
+        await withVisualizer(record, { mesh: id + '.vtk', directory })
       else record()
       for (const clip of clipIds) directories.set(clip, directory)
     } catch (error) {

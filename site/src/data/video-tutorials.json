@@ -90,6 +90,46 @@
     "firstSteps": true
   },
   {
+    "id": "mesh-2d",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Prepare a 2D mesh for Poisson",
+    "description": "Tag the four left edges of a square, calculate a point field and save the VTU for ImmersX.",
+    "spec": "tutorial-poisson",
+    "test": "prepares a 2D mesh for Poisson",
+    "firstSteps": false
+  },
+  {
+    "id": "mesh-3d",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Prepare a 3D mesh for Poisson",
+    "description": "Rotate a cube and tag its left face, calculate a point field and save the VTU for ImmersX.",
+    "spec": "tutorial-poisson",
+    "test": "prepares a 3D mesh for Poisson",
+    "firstSteps": false
+  },
+  {
+    "id": "lethe-streamlines",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Trace streamlines in a Lethe cavity",
+    "description": "Color the cavity by speed, trace the velocity field from 18 seeds and save the curves as VTP.",
+    "spec": "tutorial-streamlines",
+    "test": "traces velocity in the Lethe cavity",
+    "firstSteps": false
+  },
+  {
+    "id": "warp-by-vector",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Deform a 4C solid with Warp by Vector",
+    "description": "Color the final 4C frame by displacement, compare scale factors 1, 0 and 10 and save the amplified mesh.",
+    "spec": "tutorial-warp",
+    "test": "deforms the 4C solid with Warp by Vector",
+    "firstSteps": false
+  },
+  {
     "id": "add-a-new-node",
     "area": "Workflow editor",
     "section": "Canvas",

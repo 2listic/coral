@@ -1,0 +1,1016 @@
+{
+  "version": 1,
+  "registry": "root",
+  "registries": {
+    "root": {
+      "orchestrator::CoralLocal": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "orchestrator::dependency",
+            "max_connections": null
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "orchestrator::dependency"
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          },
+          "outputs": {
+            "type": "orchestrator::file",
+            "label": "Output file",
+            "binding": "alias"
+          }
+        }
+      },
+      "orchestrator::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "name": "Produced by",
+            "type": "orchestrator::file"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "name": "Read by",
+            "type": "orchestrator::file"
+          }
+        }
+      },
+      "orchestrator::Parameters": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "orchestrator::dependency",
+            "max_connections": null
+          },
+          "template": {
+            "name": "Template",
+            "type": "orchestrator::file",
+            "max_connections": 1,
+            "min_connections": 0
+          },
+          "schema": {
+            "name": "JSON Schema",
+            "type": "orchestrator::file",
+            "max_connections": 1,
+            "min_connections": 0
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "orchestrator::dependency"
+          },
+          "Output files": {
+            "name": "Parameter file",
+            "type": "orchestrator::file",
+            "max_connections": 1
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          }
+        }
+      },
+      "orchestrator::immersx::coral": {
+        "inputs": {},
+        "outputs": {},
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          },
+          "outputs": {
+            "type": "orchestrator::file",
+            "label": "Output file",
+            "binding": "alias"
+          }
+        }
+      }
+    },
+    "dealii": {
+      "dealii::Triangulation<2, 2>": {
+        "inputs": {},
+        "outputs": {
+          "result": {
+            "type": "dealii::Triangulation<2, 2>",
+            "name": "result"
+          }
+        }
+      },
+      "std::string": {
+        "inputs": {
+          "value": {
+            "type": "std::string",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "std::string",
+            "name": "result"
+          }
+        }
+      },
+      "GridGenerator::generate_from_name_and_arguments<2>": {
+        "inputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<2, 2>",
+            "min_connections": 1,
+            "name": "triangulation"
+          },
+          "grid_generator_function_name": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "grid_generator_function_name"
+          },
+          "grid_generator_function_arguments": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "grid_generator_function_arguments"
+          }
+        },
+        "outputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<2, 2>",
+            "passthrough_input": "triangulation",
+            "name": "triangulation"
+          }
+        }
+      },
+      "Triangulation<2>::refine_global": {
+        "inputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<2, 2>",
+            "min_connections": 1,
+            "name": "triangulation"
+          },
+          "n_refinements": {
+            "type": "unsigned int",
+            "min_connections": 1,
+            "name": "n_refinements"
+          }
+        },
+        "outputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<2, 2>",
+            "passthrough_input": "triangulation",
+            "name": "triangulation"
+          }
+        }
+      },
+      "unsigned int": {
+        "inputs": {
+          "value": {
+            "type": "unsigned int",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "unsigned int",
+            "name": "result"
+          }
+        }
+      },
+      "dealii::GridOut": {
+        "inputs": {},
+        "outputs": {
+          "result": {
+            "type": "dealii::GridOut",
+            "name": "result"
+          }
+        }
+      },
+      "std::ofstream": {
+        "inputs": {
+          "file_name": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "file_name"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "std::ofstream",
+            "bases": [
+              "std::ostream"
+            ],
+            "name": "result"
+          }
+        }
+      },
+      "GridOut::write_vtk<2>": {
+        "inputs": {
+          "grid_out": {
+            "type": "dealii::GridOut",
+            "min_connections": 1,
+            "name": "grid_out"
+          },
+          "triangulation": {
+            "type": "dealii::Triangulation<2, 2>",
+            "min_connections": 1,
+            "name": "triangulation"
+          },
+          "output_file": {
+            "type": "std::ostream",
+            "min_connections": 1,
+            "name": "output_file"
+          }
+        },
+        "outputs": {
+          "output_file": {
+            "type": "std::ostream",
+            "passthrough_input": "output_file",
+            "name": "output_file"
+          }
+        }
+      }
+    },
+    "immersx": {
+      "std::string": {
+        "inputs": {
+          "value": {
+            "type": "std::string",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "std::string",
+            "name": "result"
+          }
+        }
+      },
+      "ImmersX::PoissonParameters<2,2>": {
+        "inputs": {
+          "subsection": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter subsection"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::PoissonParameters<2,2>",
+            "bases": [
+              "dealii::ParameterAcceptor"
+            ],
+            "name": "Poisson parameters"
+          }
+        }
+      },
+      "ImmersX::initialize_parameters<1>": {
+        "inputs": {
+          "parameter_1": {
+            "type": "dealii::ParameterAcceptor",
+            "min_connections": 1,
+            "name": "Parameters 1"
+          },
+          "parameter_file": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "Parameter file"
+          }
+        },
+        "outputs": {
+          "parameter_1": {
+            "type": "dealii::ParameterAcceptor",
+            "passthrough_input": "parameter_1",
+            "name": "Parameters 1"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>": {
+        "inputs": {
+          "parameters": {
+            "type": "ImmersX::PoissonParameters<2,2>",
+            "min_connections": 1,
+            "name": "Parameters"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "ImmersX::Poisson<2,2>",
+            "name": "Poisson"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>::make_grid": {
+        "inputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "min_connections": 1,
+            "name": "Problem"
+          }
+        },
+        "outputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "passthrough_input": "problem",
+            "name": "Problem"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>::setup_fe": {
+        "inputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "min_connections": 1,
+            "name": "Problem"
+          }
+        },
+        "outputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "passthrough_input": "problem",
+            "name": "Problem"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>::setup_system": {
+        "inputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "min_connections": 1,
+            "name": "Problem"
+          }
+        },
+        "outputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "passthrough_input": "problem",
+            "name": "Problem"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>::assemble_system": {
+        "inputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "min_connections": 1,
+            "name": "Problem"
+          }
+        },
+        "outputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "passthrough_input": "problem",
+            "name": "Problem"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>::solve": {
+        "inputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "min_connections": 1,
+            "name": "Problem"
+          }
+        },
+        "outputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "passthrough_input": "problem",
+            "name": "Problem"
+          }
+        }
+      },
+      "ImmersX::Poisson<2,2>::output_results": {
+        "inputs": {
+          "problem": {
+            "type": "ImmersX::Poisson<2,2>",
+            "min_connections": 1,
+            "name": "Problem"
+          }
+        },
+        "outputs": {}
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "delegated",
+        "type": "orchestrator::CoralLocal",
+        "registry": "dealii",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "dealii::Triangulation<2, 2>",
+              "position": {
+                "x": 0,
+                "y": -460
+              }
+            },
+            "1": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "hyper_cube",
+              "position": {
+                "x": 0,
+                "y": 0
+              }
+            },
+            "2": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "0: 1: false",
+              "position": {
+                "x": 0,
+                "y": 460
+              }
+            },
+            "3": {
+              "kind": "registered",
+              "type": "GridGenerator::generate_from_name_and_arguments<2>",
+              "position": {
+                "x": 600,
+                "y": -230
+              }
+            },
+            "5": {
+              "kind": "registered",
+              "type": "Triangulation<2>::refine_global",
+              "position": {
+                "x": 1200,
+                "y": -460
+              }
+            },
+            "6": {
+              "kind": "registered",
+              "type": "unsigned int",
+              "value": "2",
+              "position": {
+                "x": 600,
+                "y": 230
+              }
+            },
+            "8": {
+              "kind": "registered",
+              "type": "dealii::GridOut",
+              "position": {
+                "x": 1200,
+                "y": 0
+              }
+            },
+            "9": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "{output:mesh}",
+              "position": {
+                "x": 1200,
+                "y": 460
+              }
+            },
+            "10": {
+              "kind": "registered",
+              "type": "std::ofstream",
+              "position": {
+                "x": 1800,
+                "y": 0
+              }
+            },
+            "11": {
+              "kind": "registered",
+              "type": "GridOut::write_vtk<2>",
+              "position": {
+                "x": 2400,
+                "y": 0
+              }
+            }
+          },
+          "edges": {
+            "0": {
+              "source": {
+                "node": "0",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "triangulation"
+              }
+            },
+            "1": {
+              "source": {
+                "node": "1",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "grid_generator_function_name"
+              }
+            },
+            "2": {
+              "source": {
+                "node": "2",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "grid_generator_function_arguments"
+              }
+            },
+            "3": {
+              "source": {
+                "node": "3",
+                "port": "triangulation"
+              },
+              "target": {
+                "node": "5",
+                "port": "triangulation"
+              }
+            },
+            "4": {
+              "source": {
+                "node": "6",
+                "port": "result"
+              },
+              "target": {
+                "node": "5",
+                "port": "n_refinements"
+              }
+            },
+            "5": {
+              "source": {
+                "node": "9",
+                "port": "result"
+              },
+              "target": {
+                "node": "10",
+                "port": "file_name"
+              }
+            },
+            "6": {
+              "source": {
+                "node": "8",
+                "port": "result"
+              },
+              "target": {
+                "node": "11",
+                "port": "grid_out"
+              }
+            },
+            "7": {
+              "source": {
+                "node": "5",
+                "port": "triangulation"
+              },
+              "target": {
+                "node": "11",
+                "port": "triangulation"
+              }
+            },
+            "8": {
+              "source": {
+                "node": "10",
+                "port": "result"
+              },
+              "target": {
+                "node": "11",
+                "port": "output_file"
+              }
+            }
+          }
+        },
+        "name": "Generate mesh",
+        "file_outputs": [
+          {
+            "id": "mesh",
+            "port_id": "mesh"
+          }
+        ],
+        "position": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "1": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "mesh.vtk",
+        "configuration": {
+          "path": "mesh.vtk",
+          "location": "rundir",
+          "input_file": "true",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 600,
+          "y": 0
+        }
+      },
+      "2": {
+        "kind": "registered",
+        "type": "orchestrator::Parameters",
+        "name": "Set domain",
+        "file_inputs": [
+          {
+            "id": "mesh",
+            "port_id": "mesh"
+          }
+        ],
+        "configuration": {
+          "parameters": {
+            "ImmersX Coral Poisson": {
+              "Dirichlet boundary ids": "0",
+              "FE degree": "1",
+              "Output directory": "output",
+              "Output name": "poisson_2d",
+              "Output results also before solving": "false",
+              "Estimate condition number": "false",
+              "Dirichlet boundary conditions": {
+                "Function constants": "",
+                "Function expression": "0",
+                "Variable names": "x,y,t"
+              },
+              "Domain": {
+                "Grid generator": "{input:mesh}",
+                "Grid generator arguments": "",
+                "Initial refinement": "0",
+                "Triangulation type": "distributed"
+              },
+              "Refinement and remeshing": {
+                "Strategy": "global",
+                "Coarsening fraction": "0",
+                "Refinement fraction": "0.3",
+                "Maximum number of cells": "20000",
+                "Number of refinement cycles": "1"
+              },
+              "Right hand side": {
+                "Function constants": "",
+                "Function expression": "1",
+                "Variable names": "x,y,t"
+              },
+              "Solver": {
+                "Control": {
+                  "Log frequency": "1",
+                  "Log history": "false",
+                  "Log result": "true",
+                  "Max steps": "100",
+                  "Reduction": "1.e-10",
+                  "Tolerance": "1.e-12"
+                }
+              }
+            }
+          }
+        },
+        "position": {
+          "x": 1200,
+          "y": 0
+        }
+      },
+      "3": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "poisson.prm",
+        "configuration": {
+          "path": "poisson.prm",
+          "location": "rundir",
+          "input_file": "true",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 1800,
+          "y": 0
+        }
+      },
+      "4": {
+        "kind": "delegated",
+        "type": "orchestrator::immersx::coral",
+        "registry": "immersx",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "std::string",
+              "position": {
+                "x": 40,
+                "y": 40
+              },
+              "value": "/ImmersX Coral Poisson/"
+            },
+            "1": {
+              "kind": "registered",
+              "type": "ImmersX::PoissonParameters<2,2>",
+              "position": {
+                "x": 260,
+                "y": 40
+              }
+            },
+            "2": {
+              "kind": "registered",
+              "type": "std::string",
+              "position": {
+                "x": 40,
+                "y": 180
+              },
+              "value": "{input:settings}"
+            },
+            "3": {
+              "kind": "registered",
+              "type": "ImmersX::initialize_parameters<1>",
+              "position": {
+                "x": 500,
+                "y": 80
+              }
+            },
+            "4": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>",
+              "position": {
+                "x": 700,
+                "y": 80
+              }
+            },
+            "5": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>::make_grid",
+              "position": {
+                "x": 900,
+                "y": 40
+              }
+            },
+            "6": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>::setup_fe",
+              "position": {
+                "x": 1100,
+                "y": 40
+              }
+            },
+            "7": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>::setup_system",
+              "position": {
+                "x": 1300,
+                "y": 40
+              }
+            },
+            "8": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>::assemble_system",
+              "position": {
+                "x": 1500,
+                "y": 40
+              }
+            },
+            "9": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>::solve",
+              "position": {
+                "x": 1700,
+                "y": 40
+              }
+            },
+            "10": {
+              "kind": "registered",
+              "type": "ImmersX::Poisson<2,2>::output_results",
+              "position": {
+                "x": 1900,
+                "y": 40
+              }
+            }
+          },
+          "edges": {
+            "0": {
+              "source": {
+                "node": "0",
+                "port": "result"
+              },
+              "target": {
+                "node": "1",
+                "port": "subsection"
+              }
+            },
+            "1": {
+              "source": {
+                "node": "1",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "parameter_1"
+              }
+            },
+            "2": {
+              "source": {
+                "node": "2",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "parameter_file"
+              }
+            },
+            "3": {
+              "source": {
+                "node": "3",
+                "port": "parameter_1"
+              },
+              "target": {
+                "node": "4",
+                "port": "parameters"
+              }
+            },
+            "4": {
+              "source": {
+                "node": "4",
+                "port": "result"
+              },
+              "target": {
+                "node": "5",
+                "port": "problem"
+              }
+            },
+            "5": {
+              "source": {
+                "node": "5",
+                "port": "problem"
+              },
+              "target": {
+                "node": "6",
+                "port": "problem"
+              }
+            },
+            "6": {
+              "source": {
+                "node": "6",
+                "port": "problem"
+              },
+              "target": {
+                "node": "7",
+                "port": "problem"
+              }
+            },
+            "7": {
+              "source": {
+                "node": "7",
+                "port": "problem"
+              },
+              "target": {
+                "node": "8",
+                "port": "problem"
+              }
+            },
+            "8": {
+              "source": {
+                "node": "8",
+                "port": "problem"
+              },
+              "target": {
+                "node": "9",
+                "port": "problem"
+              }
+            },
+            "9": {
+              "source": {
+                "node": "9",
+                "port": "problem"
+              },
+              "target": {
+                "node": "10",
+                "port": "problem"
+              }
+            }
+          }
+        },
+        "name": "Solve Poisson",
+        "file_inputs": [
+          {
+            "id": "settings",
+            "port_id": "settings"
+          }
+        ],
+        "file_outputs": [
+          {
+            "id": "collection",
+            "port_id": "collection"
+          },
+          {
+            "id": "solution",
+            "port_id": "solution"
+          }
+        ],
+        "position": {
+          "x": 2400,
+          "y": 0
+        }
+      },
+      "5": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "output/poisson_2d.pvd",
+        "configuration": {
+          "path": "output/poisson_2d.pvd",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 3000,
+          "y": -230
+        }
+      },
+      "6": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "output/poisson_2d_0.vtu",
+        "configuration": {
+          "path": "output/poisson_2d_0.vtu",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 3000,
+          "y": 230
+        }
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "0",
+          "port": "mesh"
+        },
+        "target": {
+          "node": "1",
+          "port": "Produced by"
+        }
+      },
+      "1": {
+        "source": {
+          "node": "1",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "2",
+          "port": "mesh"
+        }
+      },
+      "2": {
+        "source": {
+          "node": "2",
+          "port": "Output files"
+        },
+        "target": {
+          "node": "3",
+          "port": "Produced by"
+        }
+      },
+      "3": {
+        "source": {
+          "node": "3",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "4",
+          "port": "settings"
+        }
+      },
+      "4": {
+        "source": {
+          "node": "4",
+          "port": "collection"
+        },
+        "target": {
+          "node": "5",
+          "port": "Produced by"
+        }
+      },
+      "5": {
+        "source": {
+          "node": "4",
+          "port": "solution"
+        },
+        "target": {
+          "node": "6",
+          "port": "Produced by"
+        }
+      }
+    }
+  }
+}
