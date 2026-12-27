@@ -86,11 +86,11 @@ class Workflow:
         node = self.nodes[str(key)]
         generator = node["type"].removeprefix("orchestrator::") in self.parameter_generators
         if generator and side == "outputs":
-            return 1  # Parameter file follows the dependency port.
+            return "Output files"
         ports = node.setdefault(f"file_{side}", [])
         port_id = f"{side[:-1]}_{len(ports) + 1}"
         ports.append({"id": port_id, "port_id": port_id})
-        return len(ports) + 1 if generator else len(ports)  # Generators also have Template.
+        return port_id
 
     def file(self, path, producer=None, consumer=None):
         key = self.add(self.file_kind, path, parameters({
@@ -110,12 +110,21 @@ class Workflow:
                 side: node["file_" + side] for side in ("inputs", "outputs")
                 if "file_" + side in node
             }
-            if not directions:
+            if not directions and node["type"].removeprefix("orchestrator::") not in self.parameter_generators:
                 continue
             definition = describe_target(config, node["type"], {})
             for side, entries in directions.items():
                 definition = instance_file_ports(definition, side, entries)
             node.update({key: definition[key] for key in ("arguments", "inputs", "outputs")})
+
+        # Resolve only after all static and instance ports have been declared.
+        for edge in self.edges.values():
+            for endpoint, field, side in (("source", "source_output", "outputs"),
+                                          ("target", "target_input", "inputs")):
+                if isinstance(edge[field], str):
+                    node = self.nodes[str(edge[endpoint])]
+                    ids = [node["arguments"][index]["port_id"] for index in node[side]]
+                    edge[field] = ids.index(edge[field])
 
 
 def metric_parameters(source, model, smoke=False):
