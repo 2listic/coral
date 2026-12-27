@@ -24,7 +24,7 @@ sharing the compute nodes’ scratch directory.
 
 - **Run a workflow** · [Use a dashboard](/manual/platform/dashboards/), [validate and submit](/manual/platform/runs/) or [recover a run](/manual/platform/runs/#recover-or-compare).
 - **Build a workflow** · [Connect nodes](/manual/workflow-canvas/), [reuse a subnetwork](/manual/platform/reuse/) and [connect stages](/platform/guides/pipelines/).
-- **Connect a backend** · [Choose a service](/manual/platform/setup/), [save a profile](/manual/platform/configuration/) or [start a local bridge with Compose](/manual/backend/profiles/#run-the-python-backend-with-docker-compose).
+- **Connect a backend** · [Choose a service](/manual/platform/setup/), [serve a local command with coral-serve](/manual/platform/coral-serve/), [save a profile](/manual/platform/configuration/) or [start a local bridge with Compose](/manual/backend/profiles/#run-the-python-backend-with-docker-compose).
 - **Run your code** · [Register an executable](/platform/guides/run-executable-local/), [pass files](/manual/backend/files-and-parameters/) or [choose a scientific example](/manual/backend/scientific-workflows/).
 - **Inspect and share** · [Inspect results](/manual/platform/results-and-sharing/), [open VTK datasets](/manual/components/visualizer/) or [share a project](/manual/components/remote-server/).
 - **Automate and extend** · [Set up Pi](/manual/platform/assistant/), [connect MCP](/manual/extend/mcp-and-assistant/) or [implement a backend](/manual/extend/backend-contract/).

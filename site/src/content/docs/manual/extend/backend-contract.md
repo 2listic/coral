@@ -36,6 +36,9 @@ the draft before submitting it through `configure`.
 
 Test the installed command from outside the source tree to catch dependencies on the build directory. In editions with directory selection, follow **Build a backend**, **Distribute a backend directory** and **Select a backend in Coral** in the [backend integration guide](/platform/reference/backend-integration/). On Linux and macOS, a checkout with the mock launcher lets you try the selector after `npm ci`. Choose `backends/mock` and save.
 
+To offer the same command in the web editor, [serve it with coral-serve](/manual/platform/coral-serve/#select-another-backend).
+Compare the palette with the registry returned by a direct `describe` request.
+
 ## Check compatibility before shipping
 
 Test discovery with a small independent registry. Save and reopen a graph
