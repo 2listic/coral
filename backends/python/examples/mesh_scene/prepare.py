@@ -2,7 +2,9 @@
 """Generate a local profile and canonical CORAL mesh and Python field workflow."""
 
 import argparse
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -30,10 +32,10 @@ def executable(binary, name, script, input_port, output_port, filename):
     }
 
 
-def fixture_scope(native):
-    """Use the declared endpoints of CORAL's graph-no-name fixture."""
+def fixture_scope(native, registry):
+    """Resolve native indices against the installed plugin, even for a graph without signatures."""
     nodes, edges = native["nodes"], native["edges"]
-    signatures = {node["type"]: {side: named_ports(node, side) for side in ("inputs", "outputs")}
+    signatures = {node["type"]: {side: named_ports(registry[node["type"]], side) for side in ("inputs", "outputs")}
                   for node in nodes.values()}
     canonical = {
         key: {"kind": "registered", **{field: node[field] for field in ("type", "position", "name", "value")
@@ -82,7 +84,11 @@ def main():
     if args.disk:
         nodes["1"]["value"] = "hyper_ball"
         nodes["2"]["value"] = "0,0 : 1 : false"
-    child_signatures, child_workflow = fixture_scope(child["workflow"])
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run([args.coral.absolute(), "-p", args.plugin.absolute(), "register"],
+                       cwd=directory, check=True)
+        child_signatures, child_workflow = fixture_scope(
+            child["workflow"], read(Path(directory) / "node_types.json"))
     refinement = child_workflow["nodes"]["6"]
     refinement.update(name="N refinements", configuration={"value": refinement["value"]})
     dataset = "field.vtk" if args.pvpython else "field.vtu"

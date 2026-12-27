@@ -1,6 +1,6 @@
 # Mesh, field and ParaView scene
 
-Use the Python orchestrator to create a unit disk, add a scalar field and open
+Use the Node.js orchestrator to create a unit disk, add a scalar field and open
 the result in Coral Visualizer. The dashboard controls the number of global
 refinements inside the delegated coral-cpp graph.
 
@@ -49,7 +49,7 @@ mkdir -p "$workspace/runs"
   --host 127.0.0.1 --port 8123 --data-directory "$workspace/runs"
 ```
 
-1. In Coral Desktop, select the local `backends/python/src/orchestrator` in Frontend
+1. In Coral Desktop, select `builtin:node` in Frontend
    Settings and import the generated `network.json` with its embedded profile.
 2. Open **Dashboard**, choose **N refinements** and select **Start run**.
 3. Once the run succeeds, select **Open field in Visualizer**. Choose
@@ -66,9 +66,9 @@ to check the point coordinates, cell types, connectivity and scalar values.
 This check only needs VTK and runs independently of the visualizer.
 
 ```sh
-backends/python/src/orchestrator --configuration "$workspace/backend.config.json" \
+backends/node/bin/coral-backend --configuration "$workspace/backend.config.json" \
   validate "$workspace/network.json"
-backends/python/src/orchestrator --configuration "$workspace/backend.config.json" \
+backends/node/bin/coral-backend --configuration "$workspace/backend.config.json" \
   run "$workspace/network.json" > "$workspace/run.json"
 run_id=$(python -c 'import json, sys; print(json.load(sys.stdin)["run_id"])' < "$workspace/run.json")
 "$vtk_python" "$example/verify_scene.py" --vtu "$workspace/runs/$run_id"
