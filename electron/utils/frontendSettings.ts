@@ -24,7 +24,10 @@ import {
   type BackendLaunch,
   type WorkflowLaunch,
 } from './workflowService.js'
-import { localPythonUrl, remotePythonUrl } from '../../protocol/workflowHttp.js'
+import {
+  localBackendUrl,
+  remoteBackendUrl,
+} from '../../protocol/workflowHttp.js'
 
 function selectConnection(
   input: BackendConnection,
@@ -45,12 +48,12 @@ function selectConnection(
     !/^https?:\/\//.test(origin)
   )
     throw new Error(
-      'Enter the HTTP or HTTPS origin configured on the Python bridge.'
+      'Enter the HTTP or HTTPS origin configured on the HTTP server.'
     )
   const endpoint =
     kind === 'local'
-      ? localPythonUrl(input.port)
-      : remotePythonUrl(input.endpoint)
+      ? localBackendUrl(input.port)
+      : remoteBackendUrl(input.endpoint)
   return {
     choice:
       kind === 'local'

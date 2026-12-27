@@ -17,6 +17,29 @@ printf '%s\n' '{"version":1,"operation":"describe"}' | bin/coral-backend exchang
 
 The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The archive includes the launcher, orchestrator and matching schemas. Coral discovers backend operations through `describe`. The examples below use a full checkout.
 
+## Serve the orchestrator
+
+From the checkout or extracted archive, `tools/coral-serve/coral-serve --backend .`
+serves the full local command, including settings changes and execution.
+Only pair a trusted client. For a fixed machine profile, run
+
+```sh
+tools/coral-serve/coral-serve --configuration machine.json -- bin/coral-backend --service-mode fixed
+```
+
+The orchestrator applies the service policy on every `exchange`. It publishes
+the permitted operations and enforces them even on direct stdin requests.
+Place server options before `--` and orchestrator options after the backend
+command. Omitting both policy options exposes the full command.
+
+| Orchestrator arguments before `exchange` | Access                                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `--service-mode fixed`                   | Fixed programs, workflow validation and execution, status and results                               |
+| `--service-mode demo`                    | Also change the counting mode of the bundled example                                                |
+| `--service-mode editable`                | Edit programs, discover nodes and import source. HTTP requires a native server and a loopback page. |
+| `--service-mode workflow`                | Trust workflow programs with the execution account's permissions                                    |
+| `--permissions FILE`                     | Apply machine directory grants to workflow programs on Linux                                        |
+
 ## Run from a checkout
 
 Use Python 3.10 or later on macOS or Linux. Copy the example configuration and
@@ -61,8 +84,14 @@ path. For a child orchestrator configured under `Executables`, put
 
 ## Run workflow programs under directory permissions
 
-Start the HTTP bridge with `--permissions FILE` to accept programs defined in
-a trusted workflow. The machine owns the execution hosts, run records,
+To accept programs defined in a trusted workflow, give the orchestrator
+a machine-owned permissions file.
+
+```sh
+tools/coral-serve/coral-serve --configuration machine.json -- bin/coral-backend --permissions permissions.json
+```
+
+The machine owns the execution hosts, run records,
 concurrency limit and optional workflow collections. The example machine
 has an empty `Executables` section. A workflow supplies its own executable,
 arguments, file ports and parameter templates through an embedded
@@ -71,7 +100,7 @@ arguments, file ports and parameter templates through an embedded
 and scheduler settings. The same check applies to linked profiles. Legacy
 `portable: true` profiles still obtain executable paths from the installation.
 
-For a trusted execution account, use `--workflow-profiles` in place of
+For a trusted execution account, use `--service-mode workflow` in place of
 `--permissions FILE`. A paired client can then run arbitrary programs with
 the account's normal OS permissions, including access to its credentials
 and network. This mode adds no filesystem isolation. On SSH and Slurm
@@ -95,9 +124,8 @@ The image includes a machine profile and a fixed directory policy. It mounts
 `executables` read-only under `/opt/programs` and gives the backend read/write
 access to `work` and `runs`. Stage grants exclude `/runs/records`.
 
-The HTTP bridge is intended for a trusted paired client. It handles requests
-concurrently without a concurrency limit. Each exchange can start a separate
-orchestrator process. The 180-second timeout stops that direct child.
+The server accepts up to 16 concurrent exchanges from a trusted paired client.
+Each exchange starts a separate orchestrator process. The 180-second timeout stops that direct child.
 Descendants and already submitted jobs can continue running.
 
 ### Grant semantics and limits
@@ -205,7 +233,7 @@ Use [candidate discovery](../../schemas/workflow-contract-v1.md#discover-nodes-t
 
 For SSH hosts the search runs with Python 3 on the SSH host, in its command environment. A Slurm job can have a different PATH or filesystem. Inspection rechecks the chosen paths without launching the commands. An ID identifies a host and path. Replacing the binary at the same path can change what runs.
 
-Discovery does not filter candidates for safety. A shell, interpreter or SSH client can run arbitrary commands with the execution account's permissions. Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Only the trusted native loopback mode `--edit-local-profile` exposes discovery through the demo HTTP bridge. The restricted demo and read-only modes omit it.
+Discovery does not filter candidates for safety. A shell, interpreter or SSH client can run arbitrary commands with the execution account's permissions. Review the proposed directories, binary paths, fixed `argv` and file ports before applying. Among the restricted service modes, only `--service-mode editable` exposes discovery. For HTTP, use a trusted loopback page and a native server.
 
 ### Translate source into a workflow
 

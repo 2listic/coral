@@ -38,6 +38,65 @@ Coral starts one desktop MCP endpoint by default on a fresh install. An existing
 
 To test the integration, check **Enable MCP** in **Frontend Settings**, connect a client to the displayed `/mcp` endpoint and call `describe_service`. Compare its operations with the active backend. See the [MCP guide](../tools/workflow-mcp/README.md#discover-and-register-nodes) for a complete example.
 
+## Serve a local backend over HTTP
+
+Run `tools/coral-serve/coral-serve` from the checkout or the standalone archive.
+The server is a single Python 3.10+ script that uses only the standard library.
+The selected backend needs its own runtime. For example, with the Node dependencies
+installed, start the mock from the repository root.
+
+```sh
+tools/coral-serve/coral-serve --backend backends/mock
+```
+
+Open the printed **Open demo** link in a new tab. Confirm the local port,
+select **Connect** and confirm the switch. The web editor sends `describe`
+to the local server and shows the mock's node types, including **Model controls**.
+The server starts a fresh exchange process per request. The backend owns run
+storage, so a later process can reconnect using the run ID.
+
+**Trust the page as you would a local client of this command.** The paired
+client can use every operation the backend allows, including configuration
+changes, program execution and file access. A configuration file selects
+settings and does not by itself limit these permissions. For restricted
+access, start a backend that enforces the desired policy.
+
+For a second backend, use another terminal and port. The following alternatives
+show how to select a directory with a configuration or supply a command with
+its own arguments. Use a compiled settings document for the Python orchestrator.
+
+```sh
+tools/coral-serve/coral-serve --port 8766 --backend backends/python --configuration machine.json
+tools/coral-serve/coral-serve --port 8766 --configuration machine.json -- backends/python/bin/coral-backend --service-mode fixed
+```
+
+- `--backend DIR` selects `DIR/bin/coral-backend`. Alternatively, pass a program and arguments after `--`. The server appends the optional `--configuration FILE` and then `exchange`. It never invokes a shell or takes the command from a request.
+- Each process binds to `127.0.0.1` on port 8765 by default. Use `--port 0` for a free port. Stop the server with Ctrl+C to invalidate its token. Stopping the server does not cancel submitted jobs.
+- The default page is `https://2listic.github.io/coral/demo/`. For a local build, pass `--demo-url http://127.0.0.1:4173/demo/`. The URL fragment carries the port and token. Keep the link and terminal output private. The server checks the exact origin, which includes the scheme, host and port and excludes the path.
+- For manual pairing in Electron or MCP, `--origin ORIGIN` alone prints the endpoint and token without a page link. Supply the same origin and token to the client.
+- Use `--container` only inside a container. It listens on all container interfaces on 8765. Publish only to host loopback, for example `-p 127.0.0.1:8766:8765` with `--port 8766`. The server does not terminate TLS.
+
+The server sets `CORAL_HTTP_LOCAL=1` for exchanges when both the native
+listener and the configured page origin use loopback. It sets the variable
+to `0` for container listeners or remote origins. A backend can use this
+information to restrict access. It never comes from the request body.
+
+### HTTP exchange
+
+Send one UTF-8 JSON object to `POST /exchange` with `Content-Type: application/json`,
+`Origin` and `Authorization: Bearer TOKEN`. The server accepts CORS preflight
+requests for this endpoint. It forwards the request bytes unchanged, including
+an optional `backend_profile` envelope. HTTP 200 carries the original JSON
+reply, including any v1 diagnostic. The server never retries a submission.
+
+| HTTP status | Meaning                                                                                 |
+| ----------- | --------------------------------------------------------------------------------------- |
+| 400, 413    | Invalid JSON object, content type or framing, or body outside the 1 byte to 9 MiB range |
+| 401, 403    | Wrong or missing token, or disallowed host, origin or path                              |
+| 502         | The command failed or did not return a JSON object                                      |
+| 503         | All 16 exchange slots are busy                                                          |
+| 504         | The exchange exceeded 180 seconds. Check run state before retrying.                     |
+
 ## Build a backend
 
 Start with a command that accepts `exchange`. Test the installed directory from an unrelated working directory, including a path with spaces.

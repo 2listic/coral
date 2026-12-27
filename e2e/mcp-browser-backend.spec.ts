@@ -11,7 +11,7 @@ import { startPythonBridge } from './pythonBridge'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expect, test } from '@playwright/test'
-import { exchangeOverHttp, remotePythonUrl } from '../protocol/workflowHttp'
+import { exchangeOverHttp, remoteBackendUrl } from '../protocol/workflowHttp'
 
 const origin = 'http://127.0.0.1:4173'
 const connect = async (
@@ -156,7 +156,7 @@ test('authenticated HTTPS root configuration persists and rejects a stale write'
 
   // The documented demo mode allows the same restricted edit in a container.
   // Keep the backend on loopback; terminate TLS in a test-only reverse proxy.
-  const bridge = await startPythonBridge(info, origin, true)
+  const bridge = await startPythonBridge(info, origin, 'demo')
   const proxy = createHttpsServer(tls, (incoming, outgoing) => {
     const request = requestHttp(
       bridge.endpoint,
@@ -178,7 +178,7 @@ test('authenticated HTTPS root configuration persists and rejects a stale write'
     const address = proxy.address()
     if (!address || typeof address === 'string')
       throw new Error('Missing HTTPS listener')
-    const endpoint = remotePythonUrl(
+    const endpoint = remoteBackendUrl(
       `https://127.0.0.1:${address.port}/exchange`
     )
     const token = await bridge.ready
@@ -302,7 +302,7 @@ test('authenticated HTTPS root configuration persists and rejects a stale write'
 })
 
 test('one MCP client discovers, checks and publishes a node through the editable bridge', async ({}, info) => {
-  const bridge = await startPythonBridge(info, origin, 'profile')
+  const bridge = await startPythonBridge(info, origin, 'editable')
   try {
     const client = await connect(bridge.endpoint, await bridge.ready)
     try {

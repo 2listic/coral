@@ -8,7 +8,7 @@ import type { TestInfo } from '@playwright/test'
 export async function startPythonBridge(
   info: TestInfo,
   origin: string,
-  editable: boolean | 'profile' | 'workflow' = false
+  mode: 'fixed' | 'demo' | 'editable' | 'workflow' = 'fixed'
 ) {
   const host = '127.0.0.1'
   const listener = createServer()
@@ -21,7 +21,7 @@ export async function startPythonBridge(
   const profile = JSON.parse(
     await readFile('backends/python/examples/browser-demo.profile.json', 'utf8')
   )
-  if (editable === 'workflow') {
+  if (mode === 'workflow') {
     profile.Executables = {}
     profile.Parameters = {}
   }
@@ -45,20 +45,18 @@ export async function startPythonBridge(
   const bridge = spawn(
     'python3',
     [
-      'backends/python/src/demo_http.py',
-      ...(editable === 'profile'
-        ? ['--edit-local-profile']
-        : editable === 'workflow'
-          ? ['--workflow-profiles']
-          : editable
-            ? ['--edit-demo-executable']
-            : []),
+      'tools/coral-serve/coral-serve',
       '--origin',
       origin,
-      '--published-port',
+      '--port',
       String(port),
       '--configuration',
       compiled,
+      '--',
+      'python3',
+      'backends/python/src/orchestrator',
+      '--service-mode',
+      mode,
     ],
     { stdio: ['ignore', 'pipe', 'pipe'] }
   )

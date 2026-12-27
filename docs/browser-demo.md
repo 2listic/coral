@@ -8,13 +8,17 @@ Electron installation is required. The selected backend may itself use
 other machines for computation. An external viewer or a remote backend
 uses its own configured address.
 
+To serve any local v1 command, see [Serve a local backend over HTTP](backend-integration.md#serve-a-local-backend-over-http).
+The client gets all capabilities of that command. The Docker demo starts
+`coral-serve` with the Python orchestrator in `--service-mode demo`.
+
 Use a self-contained workflow whose node types are available on the selected
 backend. Embed linked workflows on the desktop before importing them.
-By default the HTTP bridge requires fixed solver commands in its machine
+By default the Python demo requires fixed solver commands in its machine
 profile. For trusted workflows that declare their own executables, use the
 [Docker quickstart for directory permissions](../backends/python/README.md#run-workflow-programs-under-directory-permissions).
 For a backend running with the execution account's normal permissions,
-replace `--permissions FILE` with `--workflow-profiles`. Only pair a trusted
+replace `--permissions FILE` with `--service-mode workflow`. Only pair a trusted
 page and activate trusted workflows. In this mode a program has the same
 access to files and services as the account running it.
 
@@ -159,7 +163,7 @@ generates a parameter file and runs `wc -l` inside the container.
 Use current Chrome for pairing (Chrome 142+ can prompt for local network
 access). The automated tests use Chromium. Other browsers may block
 loopback requests without prompting. In that case the demo reports that
-Local Python is unreachable and keeps the mock active.
+Local HTTP backend is unreachable and keeps the mock active.
 
 Open the link in a new tab. Pairing reads the fragment only at startup.
 The link carries the session token in its fragment. The demo removes it on
@@ -172,7 +176,7 @@ container. See [Chrome's Local Network Access guide](https://developer.chrome.co
 Without the link, open **Settings → Frontend Settings → Connect local backend**
 on Pages, paste the token printed by Docker or the native bridge, and select
 **Connect**. The regular backend dropdown on Pages still offers mock and
-remote Python.
+remote HTTPS.
 
 `docker run ghcr.io/2listic/coral-backend` starts the same backend. The browser
 needs the `-p 127.0.0.1:8765:8765` mapping to reach it from the host.
@@ -186,33 +190,33 @@ docker run --rm -p 127.0.0.1:8765:8765 ghcr.io/2listic/coral-backend \
 ```
 
 The bridge accepts requests from the origin of the demo URL. With the local
-override, the link opens **Frontend Settings** with **Local Python** selected.
+override, the link opens **Frontend Settings** with **Local HTTP backend** selected.
 
 If the default port is occupied, publish the container on another loopback port
 and pass that same port to the bridge. The container still listens on 8765.
 
 ```sh
 docker run --rm -p 127.0.0.1:18765:8765 ghcr.io/2listic/coral-backend \
-  --demo-url https://2listic.github.io/coral/demo/ --published-port 18765
+  --demo-url https://2listic.github.io/coral/demo/ --port 18765
 ```
 
 The link fills in the port as well as the token. For manual pairing, enter
 the port in **Frontend Settings**. Changing the port clears the token field.
-For a native bridge, `--published-port` also changes the listening port.
+For a native bridge, `--port` also changes the listening port.
 
-## Connect to a remote Python backend
+## Connect to a remote backend
 
-Open **Settings → Frontend Settings**, select **Remote Python**, and enter the
+Open **Settings → Frontend Settings**, select **Remote HTTPS backend**, and enter the
 full HTTPS exchange URL and its session token. The browser sends the token in
 the Authorization header and rejects redirects. The regular Pages selector
-offers mock and remote Python. The **Local Python** option is available in the
+offers mock and remote HTTPS. The **Local HTTP backend** option is available in the
 selector when the web editor runs on a loopback origin.
 
 In Electron, **Settings → Frontend Settings → Backend** offers four choices.
 **Local command** uses the saved command and configuration file. **Browser
-mock** opens the simulated sample graph. **Local Python** connects over HTTP
-to the specified loopback port. **Remote Python** requires HTTPS. For either
-Python option, set **Bridge origin** to the origin accepted by the bridge
+mock** opens the simulated sample graph. **Local HTTP backend** connects over HTTP
+to the specified loopback port. **Remote HTTPS backend** requires HTTPS. For either
+network option, set **Bridge origin** to the origin accepted by the bridge
 and enter its session token. Electron starts with the local command on the
 next launch. HTTP credentials stay in memory.
 
@@ -240,11 +244,12 @@ python3 -m venv .venv.local
 .venv.local/bin/python -m pip install -r backends/python/requirements.txt
 .venv.local/bin/python backends/python/src/orchestrator compile-profile \
   backends/python/examples/browser-demo.profile.json > browser-demo.backend.local
-.venv.local/bin/python backends/python/src/demo_http.py --origin http://127.0.0.1:4173 \
-  --configuration browser-demo.backend.local
+tools/coral-serve/coral-serve --origin http://127.0.0.1:4173 \
+  --configuration browser-demo.backend.local \
+  -- .venv.local/bin/python backends/python/src/orchestrator --service-mode fixed
 ```
 
-Open **Settings → Frontend Settings**, select **Local Python**, paste the
+Open **Settings → Frontend Settings**, select **Local HTTP backend**, paste the
 printed session token, and select **Connect**. Confirm **Switch backend**
 if prompted. Switching closes the current graph and clears its run list.
 The app loads the Python example. Validate
@@ -276,19 +281,19 @@ results. It exposes configuration editing when the connector enables it.
 Desktop canvas, native file selection and assistant proposal review belong to
 the desktop session. [Coral MCP guide](../tools/workflow-mcp/README.md)
 
-| Connection | Available scope | Integration check |
-| --- | --- | --- |
-| Standalone MCP over stdio with a local backend command | Saved workflow editing, execution and configuration through the supported backend operations | [Standalone mock demo](../tools/workflow-mcp/demo.mjs) and [configuration test](../e2e/mcp-backend-configuration.spec.ts) |
-| Standalone MCP over stdio with the browser's HTTP connector | Saved workflow editing and the subset of execution operations published by the connector | [Browser connector test](../e2e/mcp-browser-backend.spec.ts) |
-| Desktop MCP over Streamable HTTP | Live canvas, linked workflows, dashboard inputs, native file chooser and operations advertised by the selected backend | [Managed MCP test](../e2e/mcp-settings.spec.ts) and [dashboard run test](../e2e/dashboard-file-input.spec.ts) |
-| Embedded AI Assistant | Reads, previews, approved workflow proposals and backend configuration proposals | [Pi assistant test](../e2e/workflow-assistant.spec.ts) |
+| Connection                                                  | Available scope                                                                                                        | Integration check                                                                                                         |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Standalone MCP over stdio with a local backend command      | Saved workflow editing, execution and configuration through the supported backend operations                           | [Standalone mock demo](../tools/workflow-mcp/demo.mjs) and [configuration test](../e2e/mcp-backend-configuration.spec.ts) |
+| Standalone MCP over stdio with the browser's HTTP connector | Saved workflow editing and the execution operations published by the backend                                           | [Browser connector test](../e2e/mcp-browser-backend.spec.ts)                                                              |
+| Desktop MCP over Streamable HTTP                            | Live canvas, linked workflows, dashboard inputs, native file chooser and operations advertised by the selected backend | [Managed MCP test](../e2e/mcp-settings.spec.ts) and [dashboard run test](../e2e/dashboard-file-input.spec.ts)             |
+| Embedded AI Assistant                                       | Reads, previews, approved workflow proposals and backend configuration proposals                                       | [Pi assistant test](../e2e/workflow-assistant.spec.ts)                                                                    |
 
 With the demo connector, run logs and scheduling controls are available only
 if the selected endpoint advertises them. The desktop MCP endpoint follows the selected
-backend. A bridge running with `--workflow-profiles` or `--permissions`
+backend. The Python orchestrator running with `--service-mode workflow` or `--permissions FILE`
 accepts embedded profiles and keeps machine configuration, node discovery
-and source import unavailable. A trusted loopback bridge can expose those
-operations with `--edit-local-profile`.
+and source import unavailable. The orchestrator exposes these operations
+in `--service-mode editable` to a trusted local page on a native server.
 
 ## Executables and frontend preferences
 
@@ -296,7 +301,7 @@ operations with `--edit-local-profile`.
 `configure`. It opens the backend configuration editor directly. The mock
 offers synthetic runs and has no backend settings. With the bundled Docker profile, edit
 **Executables → CountLines → argv → 0**. Its choices are `-l` for lines, `-w`
-for words, and `-c` for bytes. The bridge validates the other fields against
+for words, and `-c` for bytes. The orchestrator validates the other fields against
 its trusted profile before applying any changes.
 
 Select **Save to workflow** to attach the configuration to the network and
@@ -307,11 +312,13 @@ the backend machine profile for host resources and executable paths.
 Choose **Download Graph without backend configuration** to omit the profile. The endpoint and token are session data
 and are omitted from both downloads.
 
-For the native bridge, add `--edit-demo-executable` with the bundled profile
-to enable the same editor. To edit a full profile, a trusted local web page
-can use a native bridge started with `--edit-local-profile`. The bridge
-continues to reject workflow-selected scripts and unrestricted instance
-argument lists. A remote HTTPS backend can offer its own authenticated
+In the [native command](#run-the-python-backend-directly), replace
+`--service-mode fixed` with `--service-mode demo` to enable the same editor
+with the bundled profile. To edit a full profile, use `--service-mode editable`
+with a trusted local page. The orchestrator checks the server scope on each
+exchange and rejects editable mode in a container or with a remote page.
+It continues to reject workflow-selected scripts and unrestricted instance
+argument lists in this mode. A remote HTTPS backend can offer its own authenticated
 configuration and workflow-profile capabilities.
 
 **Settings → Frontend Settings** saves browser preferences for theme, preview

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { ExecutionRequest } from '../types/executionService'
 import { httpTimeoutMs } from '../../../protocol/workflowTimeouts'
-import { isPagesDemo, localPython, remotePython } from './browserTransport'
+import { isPagesDemo, localBackend, remoteBackend } from './browserTransport'
 
 const accepts = (path: string, origin = 'https://2listic.github.io') =>
   isPagesDemo(new URL(path, origin))
@@ -42,7 +42,7 @@ it('distinguishes a Pages timeout from a loopback connection failure', async () 
       .mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
   )
-  const { exchange } = localPython('test-token', 8765, true)
+  const { exchange } = localBackend('test-token', 8765, true)
   await expect(exchange(describe)).rejects.toMatchObject({
     name: 'TimeoutError',
     message: expect.stringContaining(
@@ -60,7 +60,7 @@ async function requestWith(
     'fetch',
     vi.fn(async () => Response.json(reply))
   )
-  return remotePython(endpoint, 'test-token').exchange(request)
+  return remoteBackend(endpoint, 'test-token').exchange(request)
 }
 
 it.each([

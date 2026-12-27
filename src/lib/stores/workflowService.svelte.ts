@@ -1,7 +1,7 @@
 import { workflowProgramsSchema } from '../demo/workflowPrograms'
 import { carryRunOverrides } from '../dashboard/runOverrides'
 import { requireSettingsTarget } from '../../../protocol/workflowResponse'
-import { localPythonUrl } from '../../../protocol/workflowHttp'
+import { localBackendUrl } from '../../../protocol/workflowHttp'
 import { pendingSubmit } from './pendingSubmit'
 import { linkedWorkflows } from './linkedWorkflows.svelte'
 import { snapshotRootWorkflow } from './graphNavigation.svelte'
@@ -844,6 +844,9 @@ export const workflowService = {
       workflowService.operations.includes('status') &&
       (state === 'queued' || state === 'running')
     )
+  },
+  get backendId() {
+    return registry?.__backend.id
   },
   get operations() {
     if (this.inspectingWorkflow) return []
@@ -1759,7 +1762,8 @@ async function retryScope(backend: string) {
   if (!browserExchange) {
     const saved = await window.electron?.frontendSettings?.get()
     const connection = saved?.connection
-    if (connection?.kind === 'local') endpoint = localPythonUrl(connection.port)
+    if (connection?.kind === 'local')
+      endpoint = localBackendUrl(connection.port)
     if (connection?.kind === 'remote') endpoint = connection.endpoint
   }
   return endpoint ? JSON.stringify([backend, endpoint]) : backend
