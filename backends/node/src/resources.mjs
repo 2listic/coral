@@ -10,7 +10,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join } from 'node:path'
 import { location } from './bindings.mjs'
 import { configuration } from './configuration.mjs'
 import {
@@ -77,7 +77,9 @@ async function candidates(config, r) {
   const path = mediated(host)
     ? (await call(host, ['sh', '-c', 'printf %s "$PATH"'])).stdout.toString()
     : process.env.PATH
-  scan: for (const dir of new Set(path.split(':').filter(isAbsolute))) {
+  scan: for (const dir of new Set(
+    (path ?? '').split(mediated(host) ? ':' : delimiter).filter(isAbsolute)
+  )) {
     let names
     try {
       names = mediated(host)

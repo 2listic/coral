@@ -1,6 +1,8 @@
 # Use the workflow service in the desktop editor
 
-Open **Settings → Frontend Settings → Select backend…**. Choose a [backend directory](backend-integration.md#select-a-backend-in-coral) and click **Save** to load its registry. To use the JavaScript mock in a checkout after `npm ci`, choose `backends/mock` on Linux or macOS.
+New desktop profiles use the bundled [Node.js orchestrator](../backends/node/README.md). Existing profiles keep their saved command, including an empty command for offline editing. To switch back, choose **Local command** in **Settings → Frontend Settings**, enter `builtin:node` in **Backend command** and save. Clear both backend fields to edit offline.
+
+To use another backend, open **Settings → Frontend Settings → Select backend…**. Choose a [backend directory](backend-integration.md#select-a-backend-in-coral) and click **Save** to load its registry. To use the JavaScript mock in a checkout after `npm ci`, choose `backends/mock` on Linux or macOS.
 
 ## Start with a selected backend
 
@@ -13,7 +15,7 @@ npm start -- --backend python --python .venv/bin/python --configuration ./backen
 npm start -- --backend none
 ```
 
-With `--backend`, the launcher uses a temporary desktop profile and removes it
+With `--backend` or `--configuration`, the launcher uses a temporary desktop profile and removes it
 when Electron exits. Your saved desktop settings are unchanged. A named backend
 ignores inherited `CORAL_CONFIGURATION` and `DEALIIX_CONFIGURATION` values.
 Pass `--configuration` to select a file for the mock, Node.js or Python backend.
@@ -29,8 +31,7 @@ Without backend options, `npm start` uses your saved desktop settings as before.
 For a custom backend command, `CORAL_BACKEND_COMMAND` still takes a JSON array
 starting with an absolute executable path, and `CORAL_CONFIGURATION` supplies the
 default profile path. These environment values initialize a profile without
-saved settings. Pass `--configuration` with that command in the environment to
-start in a temporary profile with the specified file. A backend must advertise
+saved settings. Pass `--configuration` alone to use the file with the bundled backend or the command supplied in the environment. A backend must advertise
 configuration-file support to use the file.
 
 Choose the active backend in **Settings → Frontend Settings**. Desktop options

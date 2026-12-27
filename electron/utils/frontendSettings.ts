@@ -15,7 +15,7 @@ import type {
 import { readShortcuts, shortcutConflict } from '../../src/lib/shortcuts.js'
 import { migrateNotificationDurations } from '../../src/lib/parameters/frontendPreferenceDefaults.js'
 import store from './storage.js'
-import { frontendDefaults } from './frontendDefaults.js'
+import { builtinNode, frontendDefaults } from './frontendDefaults.js'
 import { launchSetting } from './launchEnv.js'
 import { desktopMcpSettings } from './managedMcp.js'
 import { pickSettingsFile } from './settingsFiles.js'
@@ -62,15 +62,26 @@ function selectConnection(
 
 function backendLaunch(
   commandValue: string,
-  configuration: string
+  configuration: string,
+  root: string
 ): BackendLaunch | undefined {
   if (!commandValue && !configuration) return
   let command: unknown
   try {
-    command = JSON.parse(commandValue)
+    command =
+      commandValue === builtinNode
+        ? [
+            join(
+              root,
+              'bin',
+              process.platform === 'win32' ? 'node.exe' : 'node'
+            ),
+            join(root, 'src', 'main.mjs'),
+          ]
+        : JSON.parse(commandValue)
   } catch {
     throw new Error(
-      'Backend command must be a JSON array of executable and arguments.'
+      'Backend command must be builtin:node or a JSON array of executable and arguments.'
     )
   }
   if (
@@ -163,7 +174,11 @@ export function registerFrontendSettings(
     desktopMcpSettings(document)
     return backendLaunch(
       document['Backend command'].value,
-      document['Backend configuration file'].value
+      document['Backend configuration file'].value,
+      join(
+        app.isPackaged ? process.resourcesPath : join(appPath, 'dist-electron'),
+        'node-backend'
+      )
     )
   }
 

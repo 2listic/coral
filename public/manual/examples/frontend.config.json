@@ -1,8 +1,8 @@
 {
   "Backend command": {
-    "value": "",
-    "default_value": "",
-    "documentation": "JSON array of executable and arguments. The first entry must be an absolute path.",
+    "value": "builtin:node",
+    "default_value": "builtin:node",
+    "documentation": "Use builtin:node for the bundled backend or enter a JSON array starting with an absolute executable path. Clear both backend fields for offline editing.",
     "pattern": "[Anything]",
     "pattern_description": "[Anything]"
   },

@@ -6,6 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Workflows and integrations
 
+- New desktop profiles start with the bundled Node.js orchestrator on Linux, macOS and Windows. It shares the Python backend’s profiles and workflow protocol. Existing selections are preserved. Set **Backend command** to `builtin:node` to switch, or clear both backend fields for offline editing.
 - In a checkout, select `backends/python` or `backends/mock` in Frontend Settings. Direct commands now use `backends/python/src/orchestrator` and `backends/mock/src/backend.cjs`. The standalone archive still starts with `bin/coral-backend`.
 - MCP can find concrete node types by category, operation, overload group and variant. The editor respects explicit groups across classes and methods.
 - [#438](https://github.com/2listic/coral/pull/438) **Breaking pre-release v1 change.** Discovery uses the registry key as each type ID. Workflow instances retain `type`. Read results from the declared output ports and scalar status from `port_values`. File ports need explicit IDs. Regenerate offline signatures with the editor or MCP and rebuild plugins against the matching SDK. See the [workflow contract](schemas/workflow-contract-v1.md#type-ids-and-ports).

@@ -79,6 +79,13 @@ it('isolates the selected mock and resolves config paths from the caller', () =>
   expect(env.ELECTRON_USERDATA).toBe(original)
 })
 
+it('accepts a configuration file with the built-in backend', () => {
+  const plan = launch(['--configuration', 'settings file.json'])
+  expect(plan.env.CORAL_BACKEND_COMMAND).toBeUndefined()
+  expect(plan.env.CORAL_CONFIGURATION).toBe(config)
+  expect(plan.env.ELECTRON_USERDATA).toBeTruthy()
+})
+
 it('launches the Node orchestrator with the current runtime', () => {
   const plan = launch(['--backend', 'node'])
   expect(JSON.parse(plan.env.CORAL_BACKEND_COMMAND)).toEqual([
@@ -140,9 +147,11 @@ it('reports missing artifacts and invalid options without launching Electron', (
   expect(() =>
     launch(['--backend', 'none', '--configuration', 'settings file.json'])
   ).toThrow('needs a backend')
-  expect(() => launch(['--configuration', 'settings file.json'])).toThrow(
-    'CORAL_BACKEND_COMMAND'
-  )
+  expect(() =>
+    launch(['--configuration', 'settings file.json'], {
+      env: { CORAL_BACKEND_COMMAND: '' },
+    })
+  ).toThrow('CORAL_BACKEND_COMMAND')
   expect(() =>
     launch(['--backend', 'mock', '--configuration', 'missing.json'])
   ).toThrow('settings file not found')

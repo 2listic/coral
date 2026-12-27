@@ -1,8 +1,8 @@
 // Bundle the CLI and its dependencies. The worker starts this same entry point
 // again, so neither the checkout nor a node_modules directory is needed at run time.
 import { build } from 'esbuild'
-import { copyFileSync, mkdirSync, readdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -16,6 +16,18 @@ for (const name of readdirSync(join(root, 'schemas')))
   if (name.endsWith('.schema.json')) copy('schemas/' + name)
 copy('schemas/desktop/frontend-settings.schema.json')
 copy('backends/node/bin/coral-backend', 'bin/coral-backend')
+if (process.argv[3] === '--runtime') {
+  const windows = process.platform === 'win32'
+  const license = join(
+    dirname(process.execPath),
+    windows ? 'LICENSE' : '../LICENSE'
+  )
+  copyFileSync(
+    process.execPath,
+    join(output, 'bin', windows ? 'node.exe' : 'node')
+  )
+  if (existsSync(license)) copyFileSync(license, join(output, 'LICENSE.node'))
+}
 for (const name of [
   'archive_access',
   'parameter_access',

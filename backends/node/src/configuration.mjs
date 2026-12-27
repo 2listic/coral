@@ -17,8 +17,20 @@ import {
   values,
 } from './core.mjs'
 import Ajv from 'ajv/dist/2020.js'
-import schema from '../../python/configuration.schema.json' with { type: 'json' }
+import sharedSchema from '../../python/configuration.schema.json' with { type: 'json' }
 
+const schema = structuredClone(sharedSchema)
+if (process.platform === 'win32') {
+  // Local directories can use drive letters. SSH hosts still use POSIX paths.
+  for (const key of ['absolutePath', 'optionalPath']) {
+    const field = schema.$defs[key].properties.value
+    field.pattern = field.pattern.replace('/', '(?:/|[A-Za-z]:[\\\\/])')
+    field.description =
+      key === 'absolutePath'
+        ? 'An absolute path.'
+        : 'An absolute path or empty.'
+  }
+}
 export const configurationSchema = { ...schema }
 delete configurationSchema.$id
 export const restricted = () =>

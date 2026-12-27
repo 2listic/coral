@@ -9,6 +9,8 @@ Use a package from [Coral Releases](https://github.com/2listic/coral/releases) t
 
 To learn the canvas, [try the browser demo](/manual/platform/browser/). For a solver-free developer exercise, use the [JavaScript protocol mock](/platform/reference/protocol-mock/). It is a fixture for testing editor and service behavior. For a real local workflow, begin with [thermal inspection](/manual/backend/thermal-dashboard/).
 
+New profiles use the built-in Node.js backend. You can open **Backend Settings** right away to configure your programs. A separate backend directory is optional.
+
 ## Select a backend directory
 
 If **Settings → Frontend Settings** offers **Select backend…**, choose the folder containing `bin/coral-backend` (`bin/coral-backend.exe` on Windows). Select the folder above `bin/`. Check the **Backend command** it fills in, click **Save** and look for a known node in the palette. The launcher prepares the environment and dependencies.
@@ -19,7 +21,7 @@ For the [Python orchestrator](/manual/backend/profiles/#install-the-python-orche
 
 ## Choose and verify a workflow service
 
-1. Open **Settings → Frontend Settings**. Choose **Local command** and set **Backend command** to a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Coral backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backends/python/src/orchestrator"]`, replacing both paths with those on your machine.
+1. Open **Settings → Frontend Settings**. Choose **Local command** and enter `builtin:node` in **Backend command** for the bundled orchestrator. For a custom command, use a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Python backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backends/python/src/orchestrator"]`, replacing both paths with those on your machine.
 2. Select a backend configuration file if discovery offers that option. Keep the installation's connection details separate from the graph you plan to share.
 3. Save and wait for the palette to refresh. Search for a type you expect to see. Partial discovery can leave other node types available while reporting a missing target.
 4. Open **Backend Settings** if the service advertises `configure`. Use [configuration and profiles](/manual/platform/configuration/) to choose where changes are saved. Use a placed node’s gear for settings on that instance.

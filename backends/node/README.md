@@ -5,6 +5,15 @@ It uses the same `orchestrator` identity, settings, workflow documents and
 run directory as the [Python implementation](../python/README.md).
 The [mock](../mock/README.md) remains a separate service.
 
+## Desktop default
+
+A fresh desktop profile starts with `builtin:node`. The app includes its own
+Node runtime and resolves the executable relative to the installation on
+each launch. To switch an existing profile, choose **Local command** in
+**Frontend Settings**, enter `builtin:node` in **Backend command** and save.
+Keep the configuration file if it belongs to the orchestrator. Clear both
+backend fields for offline editing.
+
 ## Run from the checkout
 
 Use Node.js 22 on macOS or Linux. From the repository root, run
@@ -15,9 +24,9 @@ npm run build
 npm start -- --backend node --configuration ./backend.config.json
 ```
 
-Omit `--configuration` to start with the default profile. To keep the
-selection across launches, choose `backends/node` in **Settings → Frontend
-Settings → Select backend**. The launcher expects `node` on PATH.
+Use plain `npm start` for the desktop default or your saved settings.
+The explicit `--backend node` option tests the checkout sources with a
+temporary desktop profile. The standalone shell launcher expects `node` on PATH.
 
 For the CLI, use the same commands and [profile examples](../python/examples/)
 as with Python. For example, to inspect the default registry and submit a

@@ -8,14 +8,20 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const [desktopArgument, backendArgument] = process.argv.slice(2)
-if (!desktopArgument || !backendArgument || process.argv.length !== 4)
+if (!desktopArgument || process.argv.length > 4)
   throw new Error(
-    'Usage: node scripts/check-packaged-local.mjs /path/to/Coral /path/to/coral-backend'
+    'Usage: node scripts/check-packaged-local.mjs /path/to/Coral [/path/to/coral-backend]'
   )
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const desktop = await realpath(desktopArgument)
-const backend = await realpath(backendArgument)
+const resources = join(
+  dirname(desktop),
+  process.platform === 'darwin' ? '../Resources' : 'resources'
+)
+const backend = backendArgument
+  ? await realpath(backendArgument)
+  : join(resources, 'node-backend')
 const launcher = join(backend, 'bin', 'coral-backend')
 const inTree = (root, path) => {
   const part = relative(root, path)
@@ -26,10 +32,12 @@ for (const path of [desktop, backend])
     !inTree(repo, path),
     'Unpack the installers outside the source checkout'
   )
-assert.ok(!inTree(dirname(desktop), backend), 'Install the backend separately')
-assert.ok(
-  (await stat(join(dirname(desktop), 'resources', 'app.asar'))).isFile()
-)
+if (backendArgument)
+  assert.ok(
+    !inTree(dirname(desktop), backend),
+    'Install the backend separately'
+  )
+assert.ok((await stat(join(resources, 'app.asar'))).isFile())
 assert.ok(
   (
     await stat(join(backend, 'schemas', 'execution-service.schema.json'))
@@ -47,12 +55,17 @@ const env = {
   XDG_CONFIG_HOME: join(workspace, 'config'),
   XDG_STATE_HOME: join(workspace, 'state'),
   ELECTRON_USERDATA: join(workspace, 'desktop user'),
-  CORAL_BACKEND_COMMAND: JSON.stringify([launcher]),
   CORAL_CONFIGURATION: profile,
   CORAL_SETTINGS_PRESET: '',
   CORAL_DEV_SERVER_URL: '',
 }
 delete env.ELECTRON_RUN_AS_NODE
+delete env.DEALIIX_BACKEND_COMMAND
+if (backendArgument) env.CORAL_BACKEND_COMMAND = JSON.stringify([launcher])
+else {
+  delete env.CORAL_BACKEND_COMMAND
+  env.PATH = '/usr/bin:/bin'
+}
 let app
 let desktopLog = ''
 
@@ -159,7 +172,7 @@ const discover = (send) =>
       const registry = await exchange(send, 'describe')
       return registry.__backend.id === 'orchestrator' ? registry : undefined
     },
-    'packaged desktop discovers the standalone backend',
+    'packaged desktop discovers the orchestrator',
     { retryErrors: true }
   )
 const knownRun = async (send, runId) =>

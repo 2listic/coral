@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "Backend command": {
-      "description": "JSON array of the backend executable, as an absolute path, and its arguments. The desktop appends `exchange`, preceded by `--configuration CONFIG_FILE` when one is used.",
+      "description": "Use `builtin:node` (default) or a JSON array of the absolute executable path and its arguments. Clear both backend fields for offline editing. The desktop appends `exchange`, preceded by `--configuration CONFIG_FILE` when one is used.",
       "$ref": "../parameters.schema.json#/$defs/leaf"
     },
     "Backend configuration file": {

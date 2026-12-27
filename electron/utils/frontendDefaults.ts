@@ -4,6 +4,8 @@ import {
   sharedFrontendDefaults,
 } from '../../src/lib/parameters/frontendPreferenceDefaults.js'
 
+export const builtinNode = 'builtin:node'
+
 export function frontendDefaults({
   backendCommand,
   configurationFile,
@@ -19,8 +21,8 @@ export function frontendDefaults({
 } = {}): FrontendPreferences {
   return {
     'Backend command': leaf(
-      backendCommand ?? '',
-      'JSON array of executable and arguments. The first entry must be an absolute path.'
+      backendCommand ?? builtinNode,
+      'Use builtin:node for the bundled backend or enter a JSON array starting with an absolute executable path. Clear both backend fields for offline editing.'
     ),
     'Backend configuration file': leaf(
       configurationFile ?? '',

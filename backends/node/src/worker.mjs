@@ -55,7 +55,7 @@ function mark(run, plan, id, state) {
 export function terminate(pid, signal = 'SIGTERM') {
   if (Number.isSafeInteger(pid) && pid > 1)
     try {
-      process.kill(-pid, signal)
+      process.kill(process.platform === 'win32' ? pid : -pid, signal)
     } catch (e) {
       if (e.code !== 'ESRCH') throw e
     }

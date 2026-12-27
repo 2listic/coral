@@ -13,7 +13,14 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative as between, resolve } from 'node:path'
+import {
+  dirname,
+  isAbsolute,
+  join,
+  relative as between,
+  resolve,
+  sep,
+} from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import schemas from '../../../schemas/validator.cjs'
 
@@ -48,7 +55,7 @@ export function atomic(file, data) {
 export const write = (file, data) => atomic(file, encode(data))
 export function inside(root, path) {
   const rel = between(resolve(root), resolve(path))
-  return rel !== '..' && !rel.startsWith('../') && !rel.startsWith('/')
+  return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
 }
 
 export function regular(root, path) {

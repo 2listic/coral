@@ -6,23 +6,23 @@ These defaults apply to a fresh desktop profile. Environment variables supply in
 
 Follow [desktop setup](/manual/platform/setup/) for the launch command and [configuration and profiles](/manual/platform/configuration/) for save destinations. See the [schema and example index](/manual/reference/formats/) for document structure.
 
-| Setting                              | Default   | Meaning                                                                                                                                                     |
-| ------------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Backend command`                    | Empty     | JSON array of executable and arguments. The first entry must be an absolute path.                                                                           |
-| `Backend configuration file`         | Empty     | Optional absolute file path. Used if the backend advertises configuration-file support.                                                                     |
-| `Enable MCP`                         | `true`    | Allow authenticated local MCP clients to edit settings and workflows and run them with your permissions.                                                    |
-| `MCP port`                           | `38123`   | Local port for the Coral MCP server.                                                                                                                        |
-| `Workflow directory`                 | Empty     | Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.              |
-| `Theme`                              | `auto`    | Follow the system appearance with auto.                                                                                                                     |
-| `Success notification duration (ms)` | Empty     | Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations. |
-| `Error notification duration (ms)`   | Empty     | Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.                                |
-| `Preview refresh interval`           | `1000`    | Milliseconds between checks for a new revision of a visible dashboard preview.                                                                              |
-| `Activity animation`                 | `pulse`   | Animation for running nodes and palette discovery.                                                                                                          |
-| `Dashboard`                          | See below | Personal display preferences for the dashboard player.                                                                                                      |
-| `Shortcuts`                          | See below | Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.  |
-| `VTK visualizer URL`                 | Empty     | Use the final VTK visualizer URL. If HTTP redirects to HTTPS, enter the HTTPS URL directly. The viewer blocks changes of scheme, host or port.              |
-| `Project server URL`                 | Empty     | HTTP(S) endpoint for login and shared projects.                                                                                                             |
-| `Pi profile directory`               | Empty     | Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.                                               |
+| Setting                              | Default        | Meaning                                                                                                                                                     |
+| ------------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Backend command`                    | `builtin:node` | Use builtin:node for the bundled backend or enter a JSON array starting with an absolute executable path. Clear both backend fields for offline editing.    |
+| `Backend configuration file`         | Empty          | Optional absolute file path. Used if the backend advertises configuration-file support.                                                                     |
+| `Enable MCP`                         | `true`         | Allow authenticated local MCP clients to edit settings and workflows and run them with your permissions.                                                    |
+| `MCP port`                           | `38123`        | Local port for the Coral MCP server.                                                                                                                        |
+| `Workflow directory`                 | Empty          | Absolute local directory shown when opening or saving a workflow. Blank uses the selected backend configuration file directory when supported.              |
+| `Theme`                              | `auto`         | Follow the system appearance with auto.                                                                                                                     |
+| `Success notification duration (ms)` | Empty          | Milliseconds to display green notifications, including MCP confirmations. Enter a whole number from 1 to 300000, or leave blank for the original durations. |
+| `Error notification duration (ms)`   | Empty          | Milliseconds to display red notifications. Enter a whole number from 1 to 300000, or leave blank for the original durations.                                |
+| `Preview refresh interval`           | `1000`         | Milliseconds between checks for a new revision of a visible dashboard preview.                                                                              |
+| `Activity animation`                 | `pulse`        | Animation for running nodes and palette discovery.                                                                                                          |
+| `Dashboard`                          | See below      | Personal display preferences for the dashboard player.                                                                                                      |
+| `Shortcuts`                          | See below      | Optional keyboard bindings for the active editor. Mod means Command on macOS and Control on other platforms. Missing entries use the application defaults.  |
+| `VTK visualizer URL`                 | Empty          | Use the final VTK visualizer URL. If HTTP redirects to HTTPS, enter the HTTPS URL directly. The viewer blocks changes of scheme, host or port.              |
+| `Project server URL`                 | Empty          | HTTP(S) endpoint for login and shared projects.                                                                                                             |
+| `Pi profile directory`               | Empty          | Absolute path to the Pi profile that supplies the assistant’s credentials and model. Blank uses Pi’s default.                                               |
 
 ## Dashboard
 

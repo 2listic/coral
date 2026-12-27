@@ -11,6 +11,8 @@ const root = dirname(dirname(script))
 const require = createRequire(import.meta.url)
 const usage = `Usage: npm start -- [--backend mock|node|python|none] [options]
 
+The desktop uses saved preferences or the bundled Node backend on first launch.
+
 Options:
   --python <path>          Interpreter for --backend python (default: python3;
                            python on Windows)
@@ -110,7 +112,7 @@ export function prepareLaunch(
     next.CORAL_BACKEND_COMMAND = ''
   }
   if (values.configuration !== undefined) {
-    if (!(next.CORAL_BACKEND_COMMAND ?? next.DEALIIX_BACKEND_COMMAND))
+    if ((next.CORAL_BACKEND_COMMAND ?? next.DEALIIX_BACKEND_COMMAND) === '')
       throw new Error(
         'Use --configuration with --backend mock, node or python, or set CORAL_BACKEND_COMMAND.'
       )

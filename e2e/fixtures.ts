@@ -22,7 +22,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
    *
    * Launches the Electron app with an isolated userData directory so the real
    * electron-store is never read or written. The app starts from a clean state:
-   * - the editor uses the bundled node definitions until a root backend is configured
+   * - canvas fixtures need the offline palette, including the deal.II overloads
    *
    * The cold-start wait (up to 60 s) is paid once per worker; subsequent tests
    * share the same Electron instance.
@@ -38,6 +38,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           ...process.env,
           E2E_TEST: '1',
           ELECTRON_USERDATA: tempUserData,
+          CORAL_BACKEND_COMMAND: '',
+          CORAL_CONFIGURATION: '',
           CORAL_SETTINGS_PRESET: 'docker/presets/dev-stack.json',
         },
       })

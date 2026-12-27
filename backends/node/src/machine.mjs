@@ -1,7 +1,7 @@
 import { pipeline } from 'node:stream/promises'
 import { spawn } from 'node:child_process'
 import { accessSync, constants, readFileSync, statSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { entries, fail } from './core.mjs'
 
 export const quote = (value) =>
@@ -102,7 +102,7 @@ export async function accessible(t, file, flag = '-x') {
 }
 
 export async function lookup(t, name) {
-  if (name.startsWith('/')) return (await accessible(t, name)) ? name : null
+  if (isAbsolute(name)) return (await accessible(t, name)) ? name : null
   if (mediated(t)) {
     const result = await call(
       t,
@@ -116,7 +116,7 @@ export async function lookup(t, name) {
     delimiter
   )) {
     const path = join(dir, name)
-    if (path.startsWith('/') && (await accessible(t, path))) return path
+    if (isAbsolute(path) && (await accessible(t, path))) return path
   }
   return null
 }

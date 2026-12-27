@@ -24,7 +24,7 @@
 | **Additional properties** | Not allowed                           |
 | **Defined in**            | ../parameters.schema.json#/$defs/leaf |
 
-**Description:** JSON array of the backend executable, as an absolute path, and its arguments. The desktop appends `exchange`, preceded by `--configuration CONFIG_FILE` when one is used.
+**Description:** Use `builtin:node` (default) or a JSON array of the absolute executable path and its arguments. Clear both backend fields for offline editing. The desktop appends `exchange`, preceded by `--configuration CONFIG_FILE` when one is used.
 
 <blockquote>
 

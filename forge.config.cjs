@@ -1,3 +1,5 @@
+const { join } = require('node:path')
+const { existsSync } = require('node:fs')
 const { FusesPlugin } = require('@electron-forge/plugin-fuses')
 const { FuseV1Options, FuseVersion } = require('@electron/fuses')
 const { name, productName, build } = require('./package.json')
@@ -5,13 +7,30 @@ const { name, productName, build } = require('./package.json')
 // Linux packages expose /usr/bin/coral and point it at the case-sensitive binary.
 const linuxPackage = { name, bin: productName }
 
+const backend = join(__dirname, 'dist-electron', 'node-backend')
+
 module.exports = {
+  hooks: {
+    prePackage: async (_config, platform, arch) => {
+      if (platform !== process.platform || arch !== process.arch)
+        throw new Error(
+          'Package Coral on the target platform and architecture.'
+        )
+      if (!existsSync(join(backend, 'LICENSE.node')))
+        throw new Error(
+          'Run npm run build with an official Node distribution before packaging.'
+        )
+    },
+  },
   packagerConfig: {
     appBundleId: build.appId,
+    // Detached workers use the bundled Node executable outside app.asar.
+    extraResource: [backend],
     asar: { unpack: '**/node-pty/**/{spawn-helper,*.dll,*.exe}' },
     // Packager visits parent directories first. Regexes retain its built-in
     // exclusions and production dependency pruning.
     ignore: [
+      /^\/dist-electron\/node-backend(?:\/|$)/,
       /^\/(?!package\.json$|(?:dist|dist-electron|node_modules|schemas|electron)(?:\/|$))/,
       /^\/electron\/(?!assets$|assets\/coral-orange\.png$)/,
       /^\/schemas\/(?!desktop$|(?:desktop\/)?[^/]+\.schema\.json$)/,

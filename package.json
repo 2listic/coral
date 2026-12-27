@@ -23,7 +23,7 @@
     "build:backend:node": "node backends/node/bundle.mjs",
     "build:dev": "vite build --config vite.config.dev.js",
     "build": "npm run build:electron && vite build",
-    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json && npm run build:mcp",
+    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json && npm run build:mcp && node backends/node/bundle.mjs dist-electron/node-backend --runtime",
     "preview": "vite preview",
     "start": "node scripts/start.mjs",
     "start:debug": "node scripts/start.mjs --debug",
