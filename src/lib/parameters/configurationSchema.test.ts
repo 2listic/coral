@@ -1,6 +1,6 @@
 import { renameParameterSection } from './parameterSectionRename'
 import { describe, expect, it } from 'vitest'
-import backendSchema from '../../../backend/configuration.schema.json'
+import backendSchema from '../../../backends/python/configuration.schema.json'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
 import type {
   ConfigurationSchema,

@@ -7,7 +7,7 @@ test('creates an empty linked workflow without leaving the parent canvas', async
   const child = info.outputPath('new-organ.network.json')
   const profile = info.outputPath('backend.json')
   const original = await readFile(
-    resolve('test_files/protocol-mock/example-workflow.json'),
+    resolve('backends/mock/examples/example-workflow.json'),
     'utf8'
   )
   await mkdir(resolve(parent, '..'), { recursive: true })
@@ -36,7 +36,7 @@ test('creates an empty linked workflow without leaving the parent canvas', async
       CORAL_CONFIGURATION: profile,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })

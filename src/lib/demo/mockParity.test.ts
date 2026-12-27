@@ -19,7 +19,7 @@ it('runs the same dashboard and serves identical files in Node and the browser',
           process.execPath,
           [
             '-e',
-            "require('./test_files/protocol-mock/exchange.cjs').exchange(undefined, {demo:true,now:()=>Number(process.argv[1])})",
+            "require('./backends/mock/src/exchange.cjs').exchange(undefined, {demo:true,now:()=>Number(process.argv[1])})",
             String(time),
           ],
           {

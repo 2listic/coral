@@ -35,7 +35,7 @@ if (!values.mock && !(values.python && values.coral && values.plugin)) {
 const dashboardPython = values['preview-python']
 if (values['run-dashboard'] && (!dashboardPython || values.mock))
   throw new Error('--run-dashboard requires CORAL and --preview-python')
-const scene = join(root, 'backend/examples/mesh_scene')
+const scene = join(root, 'backends/python/examples/mesh_scene')
 const directory = await mkdtemp(join(tmpdir(), 'coral-workflow-mcp-'))
 const profile = join(directory, 'backend.config.json')
 const write = (path, data) =>
@@ -91,8 +91,8 @@ const args = [
   join(
     root,
     values.mock
-      ? 'test_files/protocol-mock/backend.cjs'
-      : 'backend/orchestrator'
+      ? 'backends/mock/src/backend.cjs'
+      : 'backends/python/src/orchestrator'
   ),
   ...(values.mock ? [] : ['--configuration', profile]),
 ]
@@ -264,7 +264,7 @@ try {
     )
 
     const withPorts = await read(
-      join(root, 'test_files/protocol-mock/example-workflow.json')
+      join(root, 'backends/mock/examples/example-workflow.json')
     )
     const dashboard = 'dealiix.dashboard.v1'
     withPorts.extensions = {

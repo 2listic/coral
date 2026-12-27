@@ -68,7 +68,7 @@ and check the binary and plugin inside the container. If you changed
 ```
 
 ```sh
-python backend/orchestrator compile-profile lab.source.json > lab.config.json
+python backends/python/src/orchestrator compile-profile lab.source.json > lab.config.json
 ```
 
 Use the local Python backend with `lab.config.json` in **Frontend Settings**.

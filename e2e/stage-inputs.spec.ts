@@ -65,7 +65,7 @@ test("a literal's value port forwarded to a CORAL stage becomes a locked stage i
       CORAL_CONFIGURATION: profile,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })

@@ -229,7 +229,7 @@ for (const linked of [false, true]) {
         encoding: 'utf8',
       }
     ).trim()
-    const backend = resolve('backend/orchestrator')
+    const backend = resolve('backends/python/src/orchestrator')
     const profile = {
       runs_directory: records,
       Hosts: { local: rootHost },

@@ -17,10 +17,10 @@ detection and the build options in [coral-cpp](https://github.com/2listic/coral-
 
 ## Register a delegated stage
 
-1. Connect the [Python orchestrator](../backend/README.md) through **Frontend Settings**. Select a writable installation profile. In **Backend Settings**, create a local host with an empty address and absolute `workdir` and `rundir` paths.
+1. Connect the [Python orchestrator](../backends/python/README.md) through **Frontend Settings**. Select a writable installation profile. In **Backend Settings**, create a local host with an empty address and absolute `workdir` and `rundir` paths.
 2. Add an executable with `node_id` set to `dealii` and `target` set to that host's name. Set `binary` and `plugin` to the absolute paths used by the registration command. Check and **Save to backend settings**.
 3. Place the new stage on the root canvas. Open its child canvas and build a small graph with the registered operations. For a file writer, [bind the output at the stage boundary](parameter-files-in-runs.md).
-4. Return to the root, validate and run. Check the stage log and the declared output. The [mesh and scene example](../backend/examples/mesh_scene/README.md) shows a complete handoff.
+4. Return to the root, validate and run. Check the stage log and the declared output. The [mesh and scene example](../backends/python/examples/mesh_scene/README.md) shows a complete handoff.
 
 ## Enable MPI when the runtime supports it
 

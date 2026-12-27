@@ -31,7 +31,7 @@ test('slider and switch take ownership of exposed inputs and edit only the run d
       CORAL_CONFIGURATION: profile,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })

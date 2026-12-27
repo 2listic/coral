@@ -70,7 +70,7 @@ it('isolates the selected mock and resolves config paths from the caller', () =>
   )
   expect(JSON.parse(plan.env.CORAL_BACKEND_COMMAND)).toEqual([
     process.execPath,
-    join(app, 'test_files', 'protocol-mock', 'backend.cjs'),
+    join(app, 'backends', 'mock', 'src', 'backend.cjs'),
   ])
   expect(plan.env.CORAL_CONFIGURATION).toBe(config)
   expect(plan.env.ELECTRON_USERDATA).toBe(plan.profile)
@@ -89,7 +89,7 @@ it('uses the selected Python interpreter without shell quoting', () => {
   expect(python).toHaveBeenCalledWith('./python env/python', cwd)
   expect(JSON.parse(plan.env.CORAL_BACKEND_COMMAND)).toEqual([
     binary,
-    join(app, 'backend', 'orchestrator'),
+    join(app, 'backends', 'python', 'src', 'orchestrator'),
   ])
 })
 

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test, vi } from 'vitest'
 import { browserMock } from './browserMock'
 
 const { registerConformance } = createRequire(import.meta.url)(
-  '../../../test_files/conformance/scenarios.cjs'
+  '../../../backends/conformance/scenarios/scenarios.cjs'
 )
 
 beforeEach(() => {

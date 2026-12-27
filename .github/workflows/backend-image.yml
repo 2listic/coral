@@ -5,12 +5,11 @@ on:
     paths:
       - .github/workflows/backend-image.yml
       - docker/backend.Dockerfile*
-      - backend/*.py
-      - '!backend/test_*.py'
-      - backend/orchestrator
-      - backend/configuration.schema.json
-      - backend/requirements.txt
-      - backend/examples/browser*.json
+      - backends/python/src/*.py
+      - backends/python/src/orchestrator
+      - backends/python/configuration.schema.json
+      - backends/python/requirements.txt
+      - backends/python/examples/browser*.json
       - docker/coral-directories
       - docker/test-backend-compose.sh
       - public/manual/examples/compose.yaml

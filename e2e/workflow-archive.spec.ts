@@ -41,7 +41,7 @@ test('opens and saves workflows in backend collections with revision protection'
       CORAL_CONFIGURATION: profile,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })
@@ -119,7 +119,9 @@ test('opens and saves workflows in backend collections with revision protection'
     await expect(page.getByText(/Workflow changed on disk/)).toBeVisible()
     expect(await readFile(nativeFile, 'utf8')).toBe(nativeExternal)
     const conflict = page.locator('#confirm-action')
-    await conflict.getByRole('button', { name: 'Keep draft', exact: true }).click()
+    await conflict
+      .getByRole('button', { name: 'Keep draft', exact: true })
+      .click()
     await expect(conflict).toBeHidden()
 
     await choose('Import Remote Graph')

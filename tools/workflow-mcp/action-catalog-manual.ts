@@ -83,13 +83,13 @@ async function writePage(relative: string, lines: string[]) {
 }
 
 const registryMock = new Backend(process.execPath, [
-  join(cwd, 'test_files/protocol-mock/backend.cjs'),
+  join(cwd, 'backends/mock/src/backend.cjs'),
 ])
 const demoMock = new Backend(process.execPath, [
-  join(cwd, 'test_files/protocol-mock/backend.cjs'),
+  join(cwd, 'backends/mock/src/backend.cjs'),
   '--demo',
 ])
-const python = new Backend(join(cwd, 'backend/orchestrator'), [])
+const python = new Backend(join(cwd, 'backends/python/src/orchestrator'), [])
 const mark = (value: boolean) => (value ? 'Yes' : '—')
 const code = (value: string) => '`' + value + '`'
 const cell = (value: string) =>

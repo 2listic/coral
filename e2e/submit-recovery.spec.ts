@@ -30,7 +30,7 @@ test('recovers a submit whose reply was lost before the desktop restarted', asyn
     const run_id = 'run-' + 'e'.repeat(32)
     if (request.operation !== 'submit') {
       const result = require('node:child_process').spawnSync(process.execPath, [
-        ${JSON.stringify(resolve('test_files/protocol-mock/backend.cjs'))}, ...process.argv.slice(2)
+        ${JSON.stringify(resolve('backends/mock/src/backend.cjs'))}, ...process.argv.slice(2)
       ], {input: JSON.stringify(request)})
       process.stdout.write(result.stdout)
       process.exit(result.status)

@@ -67,7 +67,9 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       XDG_CONFIG_HOME: xdg,
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   try {
@@ -209,7 +211,9 @@ test('explains each field from the backend schema', async ({}, info) => {
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   try {
@@ -340,7 +344,9 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   try {
@@ -411,7 +417,9 @@ test('marks the required fields and adds the fields a choice requires', async ({
       XDG_CONFIG_HOME: info.outputPath('configuration'),
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   try {

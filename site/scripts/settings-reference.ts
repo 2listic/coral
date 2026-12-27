@@ -11,7 +11,7 @@ const parameters = JSON.parse(
   await readFile('schemas/parameters.schema.json', 'utf8')
 )
 const backend = JSON.parse(
-  await readFile('backend/configuration.schema.json', 'utf8')
+  await readFile('backends/python/configuration.schema.json', 'utf8')
 )
 const defaults = frontendDefaults()
 const example = { ...defaults, Shortcuts: shortcutSection(defaultShortcuts) }

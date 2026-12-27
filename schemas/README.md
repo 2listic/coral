@@ -26,10 +26,10 @@ The following reference formats also cover native CORAL interchange and the refe
 | [network.schema.json](network.schema.json)                                     | Native network interchange for adapters and imports                      | [network of executables](examples/network-executables.json), [examples/graphs/](../examples/graphs)             | [page](reference/network.schema.md)                   |
 | [network-execution.schema.json](network-execution.schema.json)                 | A workflow as a backend validates and runs it                            | [example](examples/network-execution.json)                                                                      | [page](reference/network-execution.schema.md)         |
 | [execution-service.schema.json](execution-service.schema.json)                 | Requests, results and diagnostics for the workflow service               | [`describe` reply of a configurable service](examples/describe-reply.json)                                      | [page](reference/execution-service.schema.md)         |
-| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      | [Python backend profile](../backend/examples/backend.config.json)                                               | [page](reference/backend-settings.schema.md)          |
+| [backend-settings.schema.json](backend-settings.schema.json)                   | A portable backend profile with its target identity                      | [Python backend profile](../backends/python/examples/backend.config.json)                                               | [page](reference/backend-settings.schema.md)          |
 | [desktop/frontend-settings.schema.json](desktop/frontend-settings.schema.json) | Local desktop preferences                                                | [Desktop profile](../public/manual/examples/frontend.config.json)                                               | [page](reference/desktop/frontend-settings.schema.md) |
 
-CI checks each example against its schema. The [JavaScript protocol mock](../test_files/protocol-mock/README.md) exercises the service operations. The two-scope example illustrates the document format and requires a backend offering `example.coral`.
+CI checks each example against its schema. The [JavaScript protocol mock](../backends/mock/README.md) exercises the service operations. The two-scope example illustrates the document format and requires a backend offering `example.coral`.
 
 ## Execution service
 
@@ -73,7 +73,7 @@ A [portable one-node workflow](examples/portable-workflow.json) is a complete in
 A saved scope is a logical identifier. Adapters resolve the types and connected ports in each scope against the selected installation. A refresh can add types, add optional ports or reorder a registry without invalidating those connections.
 
 A backend settings document carries backend identity and a full parameter
-tree. The [Python orchestrator schema](../backend/configuration.schema.json)
+tree. The [Python orchestrator schema](../backends/python/configuration.schema.json)
 applies to the configuration inside that wrapper. Node instances in a saved
 workflow store explicit overrides instead of the full tree. Check the
 effective tree against the schema advertised by discovery.

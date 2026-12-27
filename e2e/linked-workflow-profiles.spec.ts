@@ -98,7 +98,9 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       E2E_TEST: '1',
       ELECTRON_USERDATA: info.outputPath('userdata'),
       CORAL_CONFIGURATION: profile,
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   try {
@@ -383,7 +385,9 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
       CORAL_MCP_SOCKET: socket,
       ELECTRON_USERDATA: info.outputPath('userdata'),
       CORAL_CONFIGURATION: profile,
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   const client = new Client({ name: 'linked-profile-test', version: '1' })

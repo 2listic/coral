@@ -12,7 +12,7 @@ Use a self-contained workflow whose node types are available on the selected
 backend. Embed linked workflows on the desktop before importing them.
 By default the HTTP bridge requires fixed solver commands in its machine
 profile. For trusted workflows that declare their own executables, use the
-[Docker quickstart for directory permissions](../backend/README.md#run-workflow-programs-under-directory-permissions).
+[Docker quickstart for directory permissions](../backends/python/README.md#run-workflow-programs-under-directory-permissions).
 For a backend running with the execution account's normal permissions,
 replace `--permissions FILE` with `--workflow-profiles`. Only pair a trusted
 page and activate trusted workflows. In this mode a program has the same
@@ -71,7 +71,7 @@ and outputs in its palette. To run from the graph editor, use **Validate
 graph**, then **Run**. The run table updates automatically. When no samples meet the threshold, the
 count is zero and the filtered mean has no value.
 
-Run `npx playwright install chromium` and install `backend/requirements.txt`
+Run `npx playwright install chromium` and install `backends/python/requirements.txt`
 before running `npm run test:web` against the built site. This checks the
 mock with browser storage disabled and connects to an isolated local Python
 bridge. The mock keeps its runs in memory. Real submissions require browser
@@ -100,7 +100,7 @@ outer graph. The mock checks connections and reports synthetic per-node run
 states in dependency order.
 
 After **Start run**, the two lower panels show the temperature map and CSV
-profile from the [thermal dashboard example](../backend/examples/thermal-dashboard/).
+profile from the [thermal dashboard example](../backends/python/examples/thermal-dashboard/).
 Select **Preview file** to inspect either output. These prepared Board A files
 use an 8 K threshold, a 6 mm² minimum area and visible contours. Changing the
 sample threshold updates the statistics above and leaves this reference scan
@@ -237,10 +237,10 @@ The example profile uses the Python parameter generator and `/usr/bin/wc -l`.
 
 ```sh
 python3 -m venv .venv.local
-.venv.local/bin/python -m pip install -r backend/requirements.txt
-.venv.local/bin/python backend/orchestrator compile-profile \
-  backend/examples/browser-demo.profile.json > browser-demo.backend.local
-.venv.local/bin/python backend/demo_http.py --origin http://127.0.0.1:4173 \
+.venv.local/bin/python -m pip install -r backends/python/requirements.txt
+.venv.local/bin/python backends/python/src/orchestrator compile-profile \
+  backends/python/examples/browser-demo.profile.json > browser-demo.backend.local
+.venv.local/bin/python backends/python/src/demo_http.py --origin http://127.0.0.1:4173 \
   --configuration browser-demo.backend.local
 ```
 

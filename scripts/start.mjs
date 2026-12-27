@@ -88,7 +88,7 @@ export function prepareLaunch(
   if (backend === 'mock') {
     next.CORAL_BACKEND_COMMAND = JSON.stringify([
       node,
-      join(application, 'test_files', 'protocol-mock', 'backend.cjs'),
+      join(application, 'backends', 'mock', 'src', 'backend.cjs'),
     ])
   } else if (backend === 'python') {
     next.CORAL_BACKEND_COMMAND = JSON.stringify([
@@ -96,7 +96,7 @@ export function prepareLaunch(
         values.python ?? (process.platform === 'win32' ? 'python' : 'python3'),
         cwd
       ),
-      join(application, 'backend', 'orchestrator'),
+      join(application, 'backends', 'python', 'src', 'orchestrator'),
     ])
   } else if (backend === 'none') {
     next.CORAL_BACKEND_COMMAND = ''

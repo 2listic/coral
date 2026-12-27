@@ -96,10 +96,10 @@ jobs:
       - name: Package the Python backend with its matching schemas
         run: |
           git archive --prefix=coral-backend/ -o coral-backend.tar.gz HEAD \
-            LICENSE bin/coral-backend \
-            backend/orchestrator backend/README.md \
-            backend/requirements.txt backend/configuration.schema.json \
-            ':(glob)backend/*.py' ':(exclude,glob)backend/test_*.py' ':(glob)schemas/*.schema.json'
+            LICENSE bin/coral-backend backends/python/bin/coral-backend \
+            backends/python/src/orchestrator backends/python/README.md \
+            backends/python/requirements.txt backends/python/configuration.schema.json \
+            ':(glob)backends/python/src/*.py' ':(glob)schemas/*.schema.json'
       - name: Check discovery outside the checkout
         run: |
           tar xzf coral-backend.tar.gz -C "$RUNNER_TEMP"

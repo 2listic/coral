@@ -15,7 +15,7 @@ import {
 import { protocolErrors } from './protocolSchemas'
 
 it('round-trips an offline graph using its native registry fixture', async () => {
-  const fixture = resolve('test_files/protocol-mock')
+  const fixture = resolve('backends/mock/examples')
   const registry = JSON.parse(
     await readFile(join(fixture, 'registry.json'), 'utf8')
   )

@@ -9,7 +9,7 @@ test('a new workflow detaches from its source and offers to save before running'
   const directory = info.outputPath('workflows')
   const saved = resolve(directory, 'new-workflow.json')
   const source = await readFile(
-    resolve('test_files/protocol-mock/example-workflow.json'),
+    resolve('backends/mock/examples/example-workflow.json'),
     'utf8'
   )
   const setting = (value: string) => ({
@@ -38,7 +38,7 @@ test('a new workflow detaches from its source and offers to save before running'
       CORAL_CONFIGURATION: profile,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })

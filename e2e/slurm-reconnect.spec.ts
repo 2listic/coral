@@ -34,9 +34,9 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
     )
     await writeFile(knownHosts, '[127.0.0.1]:' + port + ' ' + publicKey)
   } else {
-    docker('exec', service, 'mkdir', '-p', root)
+    docker('exec', service, 'mkdir', '-p', root + '/backends')
     docker('cp', 'schemas', service + ':' + root + '/schemas')
-    docker('cp', 'backend', service + ':' + root + '/backend')
+    docker('cp', 'backends/python', service + ':' + root + '/backends/python')
   }
   const records = key ? info.outputPath('records') : root + '/records'
   const leaf = (value: string) => ({
@@ -81,14 +81,14 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
   )
   if (!key) docker('cp', file, service + ':' + root + '/profile.json')
   const command = key
-    ? [resolve('backend/orchestrator'), '--configuration', file]
+    ? [resolve('backends/python/src/orchestrator'), '--configuration', file]
     : [
         execFileSync('which', ['docker'], { encoding: 'utf8' }).trim(),
         'exec',
         '-i',
         service,
         'python3',
-        root + '/backend/orchestrator',
+        root + '/backends/python/src/orchestrator',
         '--configuration',
         root + '/profile.json',
       ]

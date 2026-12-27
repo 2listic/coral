@@ -28,7 +28,7 @@ export async function mcpSetup(info: TestInfo) {
   await mkdir(workflowDirectory, { recursive: true })
   await writeFile(
     backend,
-    `require(${JSON.stringify(join(process.cwd(), 'test_files/protocol-mock/backend.cjs'))})`
+    `require(${JSON.stringify(join(process.cwd(), 'backends/mock/src/backend.cjs'))})`
   )
   await writeFile(
     profile,

@@ -27,8 +27,8 @@ must be accessible inside the appropriate containers.
 
 ## Connect the workstation
 
-Use a copy of the [ImmersX profile](../backend/examples/immersx.config.json)
-with the [Python orchestrator](../backend/README.md). In **Frontend Settings**
+Use a copy of the [ImmersX profile](../backends/python/examples/immersx.config.json)
+with the [Python orchestrator](../backends/python/README.md). In **Frontend Settings**
 choose the local command and that profile. Check these values against your
 stack in **Backend Settings**.
 

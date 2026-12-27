@@ -11,21 +11,21 @@ to a compiled settings file and `workflow` to a saved workflow JSON. With the
 `backend.config.json` and `cli.json`.
 
 ```sh
-python backend/orchestrator --configuration "$profile" validate "$workflow"
-python backend/orchestrator --configuration "$profile" run "$workflow"
+python backends/python/src/orchestrator --configuration "$profile" validate "$workflow"
+python backends/python/src/orchestrator --configuration "$profile" run "$workflow"
 ```
 
 Use `run` for a foreground job whose final state you want immediately. Use
 `submit` for a background job and set `run_id` to the ID returned by that command.
 
 ```sh
-python backend/orchestrator --configuration "$profile" submit "$workflow"
-python backend/orchestrator --configuration "$profile" status "$run_id"
-python backend/orchestrator --configuration "$profile" logs "$run_id"
-python backend/orchestrator --configuration "$profile" outputs "$run_id"
+python backends/python/src/orchestrator --configuration "$profile" submit "$workflow"
+python backends/python/src/orchestrator --configuration "$profile" status "$run_id"
+python backends/python/src/orchestrator --configuration "$profile" logs "$run_id"
+python backends/python/src/orchestrator --configuration "$profile" outputs "$run_id"
 ```
 
-Pass a stage ID to `logs` for a focused view. For long logs use the reported pagination cursor. Use the same profile when retrieving a run. Consult `backend/orchestrator --help` for the local version's available actions.
+Pass a stage ID to `logs` for a focused view. For long logs use the reported pagination cursor. Use the same profile when retrieving a run. Consult `backends/python/src/orchestrator --help` for the local version's available actions.
 
 ## Trace the schedule and data flow
 
@@ -44,7 +44,7 @@ contain sensitive values.
 
 ```sh
 out=$(mktemp -d)
-python backend/orchestrator --configuration "$profile" \
+python backends/python/src/orchestrator --configuration "$profile" \
   export-run-bash "$run_id" > "$out/replay.sh"
 bash -n "$out/replay.sh"
 less "$out/replay.sh"

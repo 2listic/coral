@@ -1,4 +1,7 @@
-import { boardScan, mockDefinitions } from '../../../protocol/mockDemo.mjs'
+import {
+  boardScan,
+  mockDefinitions,
+} from '../../../backends/mock/src/mockDemo.mjs'
 import { dashboardKey } from '../dashboard/layout'
 import type { DashboardDocument } from '../dashboard/model'
 import type { SavedWorkflow } from '../types/executionService'

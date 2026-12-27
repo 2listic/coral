@@ -18,5 +18,51 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install -r backend/requirements.txt
+      - run: python -m pip install -r backends/python/requirements.txt
       - run: npm run test:conformance
+
+  coral-cpp:
+    name: Installed coral-cpp main
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: dealii/dealii:v9.7.1-noble
+      options: --user root
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # Check upstream main independently of the platform's pinned submodule.
+      - uses: actions/checkout@v4
+        with:
+          repository: 2listic/coral-cpp
+          ref: main
+          path: cpp-source
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and install the SDK and the external plugin
+        run: |
+          cmake -S cpp-source -B build-cpp -GNinja \
+            -DCMAKE_BUILD_TYPE=Debug -DCORAL_BUILD_TESTS=OFF
+          cmake --build build-cpp --parallel 2
+          cmake --install build-cpp --prefix "$PWD/sdk"
+          cmake -S cpp-source/tools/contract -B build-contract -GNinja \
+            -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="$PWD/sdk"
+          cmake --build build-contract
+      - name: Check ports, MCP and delegated workflows
+        run: |
+          # Use the container's Python and matching OpenSSL libraries.
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv
+          /usr/bin/python3 -m venv contract-venv
+          export PYTHON="$PWD/contract-venv/bin/python"
+          "$PYTHON" -m pip install -r backends/python/requirements.txt
+          npm ci --ignore-scripts
+          npm run build:mcp
+          export CORAL_CPP_BINARY="$PWD/sdk/bin/Debug/coral-cpp"
+          export CORAL_DEALII_PLUGIN="$PWD/sdk/lib/Debug/libcoral_backend_dealii.so"
+          export CORAL_CONTRACT_PLUGIN="$PWD/build-contract/libcontract.so"
+          npm run test:conformance:cpp

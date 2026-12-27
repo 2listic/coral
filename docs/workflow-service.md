@@ -1,6 +1,6 @@
 # Use the workflow service in the desktop editor
 
-Open **Settings → Frontend Settings → Select backend…**. Choose a [backend directory](backend-integration.md#select-a-backend-in-coral) and click **Save** to load its registry. To use the JavaScript mock in a checkout after `npm ci`, choose `test_files/protocol-mock` on Linux or macOS.
+Open **Settings → Frontend Settings → Select backend…**. Choose a [backend directory](backend-integration.md#select-a-backend-in-coral) and click **Save** to load its registry. To use the JavaScript mock in a checkout after `npm ci`, choose `backends/mock` on Linux or macOS.
 
 ## Start with a selected backend
 
@@ -17,7 +17,7 @@ when Electron exits. Your saved desktop settings are unchanged. A named backend
 ignores inherited `CORAL_CONFIGURATION` and `DEALIIX_CONFIGURATION` values.
 Pass `--configuration` to select a file for the mock or Python backend. The Python
 launcher uses `python3` by default (`python` on Windows); see the
-[profile guide](../backend/README.md) to prepare its dependencies and settings.
+[profile guide](../backends/python/README.md) to prepare its dependencies and settings.
 Paths passed explicitly are relative to the starting directory. An explicitly
 selected backend file is not copied: saving Backend Settings can still write
 that file.
@@ -68,7 +68,7 @@ the same menu.
   **Latest run → Reconnect to run** with its run ID. **View latest outputs** lists
   artifacts for the selected run. **Replay latest run** starts a new job
   from the saved graph. **Export replay script** downloads the recorded
-  commands after the latest run succeeds. Review the [Bash replay limits](../backend/README.md#export-a-bash-replay)
+  commands after the latest run succeeds. Review the [Bash replay limits](../backends/python/README.md#export-a-bash-replay)
   before executing the script. The job table shows state, logs and per-node status.
   The menu offers each action when the active backend supports it.
 - Use a node's gear to edit or expose a configuration entry. Inside a CORAL
@@ -96,7 +96,7 @@ Backends receive the
 
 When running through the Python backend, a string can reference a declared
 output on its execution stage, for example `{output:bulk-grid.vtk}`. See
-[Python backend file references](../backend/README.md#file-references)
+[Python backend file references](../backends/python/README.md#file-references)
 for resolution rules and examples.
 
 ## Ordered file inputs on executables

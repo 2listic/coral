@@ -11,7 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const lab = await mkdtemp(join(tmpdir(), 'coral-bash-'))
 const python = process.argv[2] ?? 'python3'
-const backend = join(root, 'backend/orchestrator')
+const backend = join(root, 'backends/python/src/orchestrator')
 const profile = join(lab, 'backend.config.json')
 const workdir = join(lab, 'work')
 const rundir = join(lab, 'runs')

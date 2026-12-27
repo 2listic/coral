@@ -19,7 +19,7 @@ For the [Python orchestrator](/manual/backend/profiles/#install-the-python-orche
 
 ## Choose and verify a workflow service
 
-1. Open **Settings → Frontend Settings**. Choose **Local command** and set **Backend command** to a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Coral backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backend/orchestrator"]`, replacing both paths with those on your machine.
+1. Open **Settings → Frontend Settings**. Choose **Local command** and set **Backend command** to a JSON array with one string per argument and an absolute executable path as the first entry. For example, with the Coral backend enter `["/opt/coral/venv/bin/python", "/opt/coral/backends/python/src/orchestrator"]`, replacing both paths with those on your machine.
 2. Select a backend configuration file if discovery offers that option. Keep the installation's connection details separate from the graph you plan to share.
 3. Save and wait for the palette to refresh. Search for a type you expect to see. Partial discovery can leave other node types available while reporting a missing target.
 4. Open **Backend Settings** if the service advertises `configure`. Use [configuration and profiles](/manual/platform/configuration/) to choose where changes are saved. Use a placed node’s gear for settings on that instance.

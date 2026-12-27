@@ -33,7 +33,7 @@ test('Forge ignores local files, lookalike directories and development artifacts
     '/.env',
     '/local_runs',
     '/new-directory',
-    '/backend',
+    '/backends',
     '/dist-backup',
     '/dist-electron/electron/main.js.map',
     '/dist-electron/electron/packaging.test.js',

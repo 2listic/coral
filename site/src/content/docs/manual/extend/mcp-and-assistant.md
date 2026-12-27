@@ -56,7 +56,7 @@ CLI, run this from the repository root.
 codex mcp add coral-workflow -- "$(command -v node)" \
   "$PWD/dist-electron/tools/workflow-mcp/server.mjs" \
   --backend "$(command -v node)" \
-  --backend-arg "$PWD/test_files/protocol-mock/backend.cjs"
+  --backend-arg "$PWD/backends/mock/src/backend.cjs"
 ```
 
 For another configurable service pass `--configuration` with the profile

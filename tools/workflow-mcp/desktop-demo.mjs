@@ -34,7 +34,7 @@ try {
       CORAL_MCP_SOCKET: socket,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        join(root, 'test_files/protocol-mock/backend.cjs'),
+        join(root, 'backends/mock/src/backend.cjs'),
       ]),
     },
   })

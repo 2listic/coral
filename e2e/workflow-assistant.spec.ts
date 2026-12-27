@@ -260,7 +260,7 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
   const profileFile = resolve(xdg, 'dealiix/orchestrator.json')
   const workflowFile = info.outputPath('workflow.json')
   const piProfile = info.outputPath('pi-profile')
-  const backend = resolve('backend/orchestrator')
+  const backend = resolve('backends/python/src/orchestrator')
   const leaf = (value: string) => ({
     ...backendConfiguration.Greeting,
     value,
@@ -591,7 +591,7 @@ await import(${JSON.stringify(pathToFileURL(cli).href)})
         ELECTRON_USERDATA: info.outputPath('userdata'),
         CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
-          resolve('test_files/protocol-mock/backend.cjs'),
+          resolve('backends/mock/src/backend.cjs'),
         ]),
         CORAL_PI_EXECUTABLE: launcher,
         PI_CODING_AGENT_DIR: info.outputPath('default-pi-profile'),
@@ -673,7 +673,7 @@ test('desktop MCP and Pi describe the Browser mock selected in Frontend Settings
         ELECTRON_USERDATA: userData,
         CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
-          resolve('test_files/protocol-mock/backend.cjs'),
+          resolve('backends/mock/src/backend.cjs'),
         ]),
         OPENAI_API_KEY: '',
         PI_CODING_AGENT_DIR: profile,

@@ -88,7 +88,7 @@ test('standalone MCP uses the browser connector’s authenticated v1 exchange', 
       expect(names).toContain('validate_workflow')
       expect(names).not.toContain('get_active_workflow')
       const document = JSON.parse(
-        await readFile('backend/examples/network.json', 'utf8')
+        await readFile('backends/python/examples/network.json', 'utf8')
       )
       document.workflow.nodes = Object.fromEntries(
         ['1', '2', '3'].map((key) => [key, document.workflow.nodes[key]])

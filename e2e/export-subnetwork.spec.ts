@@ -12,7 +12,7 @@ test('exports a reusable group with scalar and file ports and only links it on r
   const profile = info.outputPath('backend.json')
   await mkdir(dirname(child), { recursive: true })
   const original = await read(
-    resolve('test_files/protocol-mock/example-workflow.json')
+    resolve('backends/mock/examples/example-workflow.json')
   )
   const { nodes, edges } = original.workflow
   const group = {
@@ -99,7 +99,7 @@ test('exports a reusable group with scalar and file ports and only links it on r
       CORAL_CONFIGURATION: profile,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })
