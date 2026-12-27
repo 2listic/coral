@@ -208,6 +208,33 @@ function create(
   return run
 }
 
+function workerCommand(run) {
+  const command = [
+    process.execPath,
+    fileURLToPath(new URL('./main.mjs', import.meta.url)),
+    '_worker',
+    run,
+  ]
+  if (process.platform !== 'linux') return command
+
+  // Electron leaves Chromium sockets and profile files open across exec on
+  // Linux. Detaching changes the session but does not close those handles.
+  // Close them before Node starts, preserving stdio, argv and the worker PID.
+  // Bash -p skips startup files such as BASH_ENV. Pass arguments verbatim.
+  return [
+    '/bin/bash',
+    '-p',
+    '-c',
+    `for path in /proc/self/fd/*; do
+       fd=\${path##*/}
+       if ((fd > 2)); then exec {fd}>&-; fi
+     done
+     exec "$@"`,
+    'coral-worker',
+    ...command,
+  ]
+}
+
 async function launch(run) {
   await locked(join(run, 'launch'), async () => {
     if (
@@ -219,11 +246,11 @@ async function launch(run) {
     if (existsSync(lease) && alive(read(lease).pid)) return
     const log = openSync(join(run, 'worker.log'), 'a')
     try {
-      const child = spawn(
-        process.execPath,
-        [fileURLToPath(new URL('./main.mjs', import.meta.url)), '_worker', run],
-        { detached: true, stdio: ['ignore', log, log] }
-      )
+      const [executable, ...args] = workerCommand(run)
+      const child = spawn(executable, args, {
+        detached: true,
+        stdio: ['ignore', log, log],
+      })
       await new Promise((resolve, reject) => {
         child.once('spawn', resolve)
         child.once('error', reject)

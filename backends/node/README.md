@@ -55,6 +55,8 @@ Node.js runtime and does not require the Coral checkout or an npm install
 at the destination.
 
 Local orchestration and ordinary executable stages work without Python.
+On Linux, launching detached workers uses `/bin/bash` (4.1 or later) and
+`/proc/self/fd` to close inherited desktop files and sockets.
 The SSH host needs Python 3.10+ for file operations. A managed Linux host
 using `CORAL_DIRECTORY_PERMISSIONS` also needs Python for the shared
 Landlock guard. Python stages, native plugins, SSH, MPI and Slurm require

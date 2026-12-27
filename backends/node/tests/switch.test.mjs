@@ -16,7 +16,7 @@ const python = [
   process.env.PYTHON || 'python3',
   fileURLToPath(new URL('../../python/src/orchestrator', import.meta.url)),
 ]
-function fixture(t) {
+function fixture(t, { script = 'echo done > result.txt', stdio } = {}) {
   const cwd = mkdtempSync(join(tmpdir(), 'coral switch-'))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))
   const config = join(cwd, 'profile.json')
@@ -33,7 +33,7 @@ function fixture(t) {
           node_id: 'Create',
           target: 'local',
           binary: '/bin/sh',
-          argv: ['-c', 'echo done > result.txt'],
+          argv: ['-c', script],
           outputs: { result: { type: 'file', path: 'result.txt' } },
         },
       },
@@ -46,6 +46,7 @@ function fixture(t) {
     return JSON.parse(
       execFileSync(bin, [script, ...args], {
         cwd,
+        stdio,
         input: JSON.stringify(input),
         env,
         encoding: 'utf8',
@@ -130,6 +131,25 @@ test('local submit and detached worker need no interpreter on PATH', async (t) =
   await finished(node, run_id)
   assert.equal(readFileSync(join(cwd, 'work/result.txt'), 'utf8'), 'done\n')
 })
+
+test(
+  'a detached worker releases inherited desktop descriptors',
+  {
+    skip: process.platform !== 'linux',
+  },
+  async (t) => {
+    // Model an extra Electron descriptor passed through exec to the CLI.
+    const stdio = Array(43).fill('ignore')
+    stdio.fill('pipe', 0, 3)
+    stdio[42] = 2
+    const { exchange, finished, request } = fixture(t, {
+      stdio,
+      script: 'test ! -e /proc/$PPID/fd/42 && echo done > result.txt',
+    })
+    const { run_id } = exchange(node, 'submit', request)
+    await finished(node, run_id)
+  }
+)
 
 test('registries and portable settings are interchangeable', (t) => {
   const { exchange, registry, compiled, raw, invoke } = fixture(t)
