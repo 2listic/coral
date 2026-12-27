@@ -96,7 +96,7 @@ jobs:
       - name: Package the Python backend with its matching schemas
         run: |
           git archive --prefix=coral-backend/ -o coral-backend.tar.gz HEAD \
-            LICENSE bin/coral-backend backends/python/bin/coral-backend \
+            LICENSE bin/coral-backend tools/coral-serve/coral-serve backends/python/bin/coral-backend \
             backends/python/src/orchestrator backends/python/README.md \
             backends/python/requirements.txt backends/python/configuration.schema.json \
             ':(glob)backends/python/src/*.py' ':(glob)schemas/*.schema.json'

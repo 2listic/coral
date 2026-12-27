@@ -19,6 +19,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install -r backends/python/requirements.txt
+      - run: python tools/coral-serve/test_server.py
       - run: npm run test:conformance
 
   coral-cpp:

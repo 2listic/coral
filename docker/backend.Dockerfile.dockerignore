@@ -12,3 +12,6 @@
 !docker/coral-directories
 !schemas/
 !schemas/*.schema.json
+!tools/
+!tools/coral-serve/
+!tools/coral-serve/coral-serve

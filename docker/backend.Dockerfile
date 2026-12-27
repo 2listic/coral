@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 COPY backends/python/requirements.txt backends/python/
 RUN python -m pip install --no-cache-dir --only-binary=:all: -r backends/python/requirements.txt
 
+COPY tools/coral-serve/coral-serve tools/coral-serve/
 COPY schemas/*.schema.json schemas/
 COPY backends/python/src/*.py backends/python/src/orchestrator backends/python/src/
 COPY backends/python/configuration.schema.json backends/python/

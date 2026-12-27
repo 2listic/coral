@@ -86,7 +86,7 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
             configuration(compile_tree(self.settings))
 
     def test_validation_locates_semantic_errors_and_bridge_restrictions(self):
-        from demo_http import check_http_candidate
+        from service_policy import check_service_candidate
 
         current = configuration(compile_tree(self.settings))
         for changes, path in [
@@ -102,13 +102,13 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
             with self.subTest(path=path):
                 draft = {**self.settings, "Executables": {"Program": {**self.program, **changes}}}
                 request = {"configuration": compile_tree(draft), "configuration_digest": configuration_digest(current)}
-                result = validate_configuration(request, current, check_http_candidate)
+                result = validate_configuration(request, current, check_service_candidate)
                 self.assertFalse(result["valid"])
                 self.assertEqual(result["problems"][0]["path"], ["Executables", "Program", *path])
 
     def test_http_policy_applies_to_every_linked_profile(self):
         from copy import deepcopy
-        from demo_http import check_linked_profiles
+        from service_policy import check_linked_profiles
         from protocol import IDENTITY, LINKED_PROFILE_FEATURE
 
         example = Path(__file__).resolve().parents[1] / "examples" / "browser-demo.profile.json"
