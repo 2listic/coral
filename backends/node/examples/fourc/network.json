@@ -1,0 +1,324 @@
+{
+  "version": 1,
+  "registry": "root",
+  "registries": {
+    "root": {
+      "orchestrator::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "type": "orchestrator::file",
+            "name": "Produced by"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "type": "orchestrator::file",
+            "name": "Read by"
+          }
+        }
+      },
+      "orchestrator::Load": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "orchestrator::dependency",
+            "max_connections": null
+          },
+          "template": {
+            "type": "orchestrator::file",
+            "name": "Template",
+            "min_connections": 0,
+            "max_connections": 1
+          },
+          "schema": {
+            "type": "orchestrator::file",
+            "name": "JSON Schema",
+            "min_connections": 0,
+            "max_connections": 1
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "orchestrator::dependency"
+          },
+          "Output files": {
+            "type": "orchestrator::file",
+            "name": "Parameter file",
+            "max_connections": 1
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          }
+        }
+      },
+      "orchestrator::FourC": {
+        "inputs": {
+          "settings": {
+            "name": "settings",
+            "type": "orchestrator::file",
+            "min_connections": 1
+          },
+          "model": {
+            "name": "model",
+            "type": "orchestrator::file",
+            "min_connections": 1
+          },
+          "mesh": {
+            "name": "mesh",
+            "type": "orchestrator::file",
+            "min_connections": 1
+          }
+        },
+        "outputs": {
+          "result": {
+            "name": "result · result-structure.pvd",
+            "type": "orchestrator::file",
+            "file_path": "result-structure.pvd"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "load.yaml",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "configuration": {
+          "path": "load.yaml",
+          "location": "workdir",
+          "input_file": "true",
+          "output_file": "false"
+        }
+      },
+      "1": {
+        "kind": "registered",
+        "type": "orchestrator::Load",
+        "name": "Set pressure",
+        "position": {
+          "x": 540,
+          "y": 0
+        },
+        "configuration": {
+          "parameters": {
+            "pressure": "-40"
+          }
+        },
+        "instance_ports": {
+          "inputs": [
+            {
+              "port_id": "pressure",
+              "name": "Surface pressure",
+              "type": "int",
+              "configuration_path": [
+                "parameters",
+                "pressure"
+              ]
+            }
+          ]
+        }
+      },
+      "2": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "pressure.yaml",
+        "position": {
+          "x": 1080,
+          "y": 0
+        },
+        "configuration": {
+          "path": "pressure.yaml",
+          "location": "rundir",
+          "input_file": "true",
+          "output_file": "true"
+        }
+      },
+      "3": {
+        "kind": "registered",
+        "type": "orchestrator::FourC",
+        "name": "Solve structure",
+        "position": {
+          "x": 1620,
+          "y": 0
+        }
+      },
+      "4": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "result-structure.pvd",
+        "position": {
+          "x": 2160,
+          "y": 0
+        },
+        "configuration": {
+          "path": "result-structure.pvd",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        }
+      },
+      "5": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "tutorial_solid_vtu.4C.yaml",
+        "position": {
+          "x": 1080,
+          "y": 370
+        },
+        "configuration": {
+          "path": "tutorial_solid_vtu.4C.yaml",
+          "location": "workdir",
+          "input_file": "true",
+          "output_file": "false"
+        }
+      },
+      "6": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "tutorial_vtu.vtu",
+        "position": {
+          "x": 1080,
+          "y": 740
+        },
+        "configuration": {
+          "path": "tutorial_vtu.vtu",
+          "location": "workdir",
+          "input_file": "true",
+          "output_file": "false"
+        }
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "0",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "1",
+          "port": "template"
+        }
+      },
+      "1": {
+        "source": {
+          "node": "1",
+          "port": "Output files"
+        },
+        "target": {
+          "node": "2",
+          "port": "Produced by"
+        }
+      },
+      "2": {
+        "source": {
+          "node": "2",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "3",
+          "port": "settings"
+        }
+      },
+      "3": {
+        "source": {
+          "node": "3",
+          "port": "result"
+        },
+        "target": {
+          "node": "4",
+          "port": "Produced by"
+        }
+      },
+      "4": {
+        "source": {
+          "node": "5",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "3",
+          "port": "model"
+        }
+      },
+      "5": {
+        "source": {
+          "node": "6",
+          "port": "Read by"
+        },
+        "target": {
+          "node": "3",
+          "port": "mesh"
+        }
+      }
+    }
+  },
+  "extensions": {
+    "dealiix.dashboard.v1": {
+      "version": 1,
+      "default_view": "experiment",
+      "views": {
+        "experiment": {
+          "name": "4C · Pressurized solid",
+          "panels": [
+            {
+              "id": "settings",
+              "label": "4C · Pressurized solid",
+              "grid": {
+                "x": 0,
+                "y": 0,
+                "w": 8,
+                "h": 9
+              },
+              "items": [
+                {
+                  "id": "pressure",
+                  "kind": "slider",
+                  "label": "Surface pressure",
+                  "start": -60,
+                  "end": -10,
+                  "destination": {
+                    "node_path": [
+                      "1"
+                    ],
+                    "configuration_path": [
+                      "parameters",
+                      "pressure"
+                    ]
+                  }
+                },
+                {
+                  "id": "run",
+                  "kind": "run_controls"
+                },
+                {
+                  "id": "status",
+                  "kind": "run_status"
+                },
+                {
+                  "id": "open",
+                  "kind": "open_artifact",
+                  "label": "Open result in Visualizer",
+                  "source": {
+                    "node_path": [
+                      "3"
+                    ],
+                    "name": "result-structure.pvd"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ Each guide includes importable networks, a local profile builder and editor, CLI
 
 - [Generate a deal.II mesh, edit it and solve Poisson with ImmersX](examples/poisson/README.md)
 - [Run a Lethe cavity with Docker](examples/lethe/README.md)
+- [Load a 4C solid from YAML with Docker](examples/fourc/README.md)
 
 ## Desktop default
 
