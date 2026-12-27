@@ -33,6 +33,8 @@
     "make:dmg": "npm run build && electron-forge make --targets=@electron-forge/maker-zip,@electron-forge/maker-dmg",
     "make:exe": "npm run build && electron-forge make --targets=@electron-forge/maker-squirrel",
     "test": "vitest run",
+    "test:backend:node": "node --test backends/node/tests/*.test.mjs && CORAL_TEST_BACKEND=node PYTHONPATH=backends/python/src ${PYTHON:-python3} -m unittest discover -s backends/python/tests -v",
+    "test:conformance:node": "CORAL_TEST_BACKEND=node npm run test:conformance",
     "test:conformance": "node --test backends/conformance/*.test.cjs backends/conformance/adapters/*.test.cjs && vitest run src/lib/demo/conformance.test.ts",
     "test:conformance:adapters": "node --test --test-reporter=spec backends/conformance/adapters/adapters.cjs",
     "test:conformance:cpp": "node --test --test-name-pattern='^dealii /|PORTS-' backends/conformance/coral-cpp/ports.cjs && node --test backends/conformance/coral-cpp/mcp.cjs && CORAL_ADAPTER=coral-cpp npm run test:conformance:adapters",

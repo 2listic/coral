@@ -121,7 +121,7 @@ def demo_configuration_schema(tree, path=()):
     }
 
 
-def main():
+def main(backend=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", help="Exact origin of the browser demo")
     parser.add_argument("--demo-url", help="Demo page URL, also used to derive its allowed origin")
@@ -185,7 +185,7 @@ def main():
             if any(location["writable"] for location in locations):
                 operations.add("write_workflow")
     command = [
-        sys.executable, str(Path(__file__).with_name("orchestrator").resolve()),
+        *(backend or [sys.executable, str(Path(__file__).with_name("orchestrator").resolve())]),
         "--configuration", str(configuration), "exchange",
     ]
     token = secrets.token_urlsafe(32)

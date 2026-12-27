@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from orchestrator_cli import COMMAND
 from directory_permissions import (
     POLICY_ENV, check_profile_resources, guarded, permitted_locations, policy_rules, preflight,
 )
@@ -160,7 +161,7 @@ assert subprocess.call(['cat', 'link']) != 0
         def exchange(operation, **fields):
             message = {"version": 1, "operation": operation, **fields}
             result = subprocess.run(
-                [sys.executable, str(Path(__file__).resolve().parents[1] / "src/orchestrator"),
+                [*COMMAND,
                  "--configuration", str(machine), "exchange"],
                 input=json.dumps({"request": message, "backend_profile": profile}),
                 text=True, capture_output=True, check=True, timeout=30,

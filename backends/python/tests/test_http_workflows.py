@@ -10,6 +10,7 @@ import tempfile
 import time
 import unittest
 
+from orchestrator_cli import COMMAND
 from demo_http import BACKEND_TIMEOUT
 from executable_ports import compile_tree
 from protocol import check
@@ -40,7 +41,7 @@ class BrowserWorkflows(unittest.TestCase):
             }}),
         }
         self.machine = machine
-        self.start_bridge("demo_http.py")
+        self.start_bridge()
         registry = self.send("describe")["result"]
         self.header = registry["__backend"]
         name = "orchestrator::Echo"
@@ -52,13 +53,14 @@ class BrowserWorkflows(unittest.TestCase):
             "backend_configuration": self.profile,
         }
 
-    def start_bridge(self, *program):
+    def start_bridge(self, timeout=BACKEND_TIMEOUT):
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
         origin = "https://2listic.github.io"
         server = subprocess.Popen([
-            sys.executable, *program, "--workflow-profiles",
+            sys.executable, "-c", f"import demo_http; demo_http.BACKEND_TIMEOUT = {timeout}; demo_http.main({COMMAND!r})",
+            "--workflow-profiles",
             "--configuration", str(self.machine), "--origin", origin, "--published-port", str(self.port),
         ], stdout=subprocess.PIPE, text=True, cwd=Path(__file__).resolve().parents[1] / "src")
         self.addCleanup(server.stdout.close)
@@ -96,7 +98,7 @@ class BrowserWorkflows(unittest.TestCase):
     def test_time_limit(self):
         limits = (Path(__file__).resolve().parents[3] / "protocol" / "workflowTimeouts.ts").read_text()
         self.assertIn(f"backendTimeoutMs = {BACKEND_TIMEOUT}_000\n", limits)
-        self.start_bridge("-c", "import demo_http; demo_http.BACKEND_TIMEOUT = 0.001; demo_http.main()")
+        self.start_bridge(0.001)
         error = self.send("describe")["error"]
         self.assertEqual(error["code"], "backend_unavailable")
         self.assertIn("did not answer within 0.001 seconds", error["message"])

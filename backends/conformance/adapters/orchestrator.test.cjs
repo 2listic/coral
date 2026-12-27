@@ -5,7 +5,9 @@ const { orchestrator } = require('./orchestrator.cjs')
 
 registerConformance(
   test,
-  'Python orchestrator',
+  process.env.CORAL_TEST_BACKEND === 'node'
+    ? 'Node orchestrator'
+    : 'Python orchestrator',
   orchestrator,
   historicalArtifactScenario
 )

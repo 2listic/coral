@@ -150,7 +150,7 @@ unstaged. Rebuild any C++ plugins against the updated SDK.
 
 - `npm start` runs the last Electron and renderer builds and prints their timestamps. Run `npm run build` first.
 - `npm run start:debug` uses the same launcher and enables the main-process inspector on localhost port 9229.
-- `npm start -- --backend mock` selects the checkout's mock backend without changing your regular desktop preferences. Use `python` or `none` for the Python backend or offline editing, respectively. See [launcher options](docs/workflow-service.md#start-with-a-selected-backend).
+- `npm start -- --backend mock` selects the checkout's mock backend without changing your regular desktop preferences. Use [`node`](backends/node/README.md) or `python` to run workflows, or `none` for offline editing. See [launcher options](docs/workflow-service.md#start-with-a-selected-backend).
 
 A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
 

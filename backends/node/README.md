@@ -1,0 +1,74 @@
+# Node.js workflow orchestrator
+
+This backend speaks execution service v1 over standard input and output.
+It uses the same `orchestrator` identity, settings, workflow documents and
+run directory as the [Python implementation](../python/README.md).
+The [mock](../mock/README.md) remains a separate service.
+
+## Run from the checkout
+
+Use Node.js 22 on macOS or Linux. From the repository root, run
+
+```sh
+npm ci
+npm run build
+npm start -- --backend node --configuration ./backend.config.json
+```
+
+Omit `--configuration` to start with the default profile. To keep the
+selection across launches, choose `backends/node` in **Settings → Frontend
+Settings → Select backend**. The launcher expects `node` on PATH.
+
+For the CLI, use the same commands and [profile examples](../python/examples/)
+as with Python. For example, to inspect the default registry and submit a
+workflow with an existing profile, run
+
+```sh
+echo '{"version":1,"operation":"describe"}' | backends/node/bin/coral-backend exchange
+backends/node/bin/coral-backend --configuration backend.config.json submit workflow.json
+backends/node/bin/coral-backend --configuration backend.config.json status RUN_ID
+```
+
+Submit starts a detached worker. Keep the executable and profile available
+until outstanding runs have finished. To switch implementations, point the
+other launcher at the same profile. A new client can observe the run, retry
+a submission with its original request key, or replay a successful run. Use
+one orchestrator at a time for writes. The two implementations use different
+filesystem locking mechanisms.
+
+## Distribute a backend directory
+
+`npm run build:backend:node` produces `out/node-backend`. Copy the whole
+directory and select it in Coral. To choose another destination, pass it
+after `--` in the build command. The directory includes the JavaScript
+dependencies, JSON schemas, launcher and small host utilities. It needs a
+Node.js runtime and does not require the Coral checkout or an npm install
+at the destination.
+
+Local orchestration and ordinary executable stages work without Python.
+The SSH host needs Python 3.10+ for file operations. A managed Linux host
+using `CORAL_DIRECTORY_PERMISSIONS` also needs Python for the shared
+Landlock guard. Python stages, native plugins, SSH, MPI and Slurm require
+their respective tools on the execution host. Discovery validates native
+registries against the same schema as the Python orchestrator.
+
+## Verify both implementations
+
+Install the [Python test dependencies](../python/requirements.txt) in the
+active environment. The following commands run the Node-specific tests,
+the existing orchestrator suite and the public contract scenarios.
+
+```sh
+npm run test:backend:node
+npm run test:conformance:node
+```
+
+Set `CORAL_NODE_ENTRY` to the absolute path of a bundled `src/main.mjs` to
+test its CLI. The Python suite defaults to the Python executable. Setting
+`CORAL_TEST_BACKEND=node` redirects CLI, exchange, worker, HTTP bridge and
+source translation fixtures to Node. Tests that inspect Python objects or
+patch Python internals still exercise that code. Separate Node tests cover
+switching implementations, SSH quoting, streaming failures and Slurm holds.
+
+For the native adapters, follow the [conformance setup](../conformance/README.md)
+and run `CORAL_TEST_BACKEND=node npm run test:conformance:cpp`.

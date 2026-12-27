@@ -151,3 +151,25 @@ jobs:
 
       - name: Run Python orchestrator tests
         run: PYTHONPATH=backends/python/src python -m unittest discover -s backends/python/tests -v
+
+  node-orchestrator:
+    name: Node orchestrator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --ignore-scripts
+      - run: python -m pip install -r backends/python/requirements.txt
+      - name: Bundle the backend outside the checkout
+        run: npm run build:backend:node -- "$RUNNER_TEMP/node-backend"
+      - name: Exercise the bundle with the shared orchestrator and conformance suites
+        env:
+          CORAL_NODE_ENTRY: ${{ runner.temp }}/node-backend/src/main.mjs
+        run: |
+          npm run test:backend:node
+          npm run test:conformance:node

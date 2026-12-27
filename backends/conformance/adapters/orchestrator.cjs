@@ -1,3 +1,4 @@
+const [command, script] = require('../orchestrator-command.cjs')
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -152,13 +153,8 @@ function orchestrator(t, profileName, target) {
       writeFileSync(path, bytes)
     },
     exchange: subprocess(
-      process.env.PYTHON || 'python3',
-      [
-        join(__dirname, '../../python/src/orchestrator'),
-        '--configuration',
-        file,
-        'exchange',
-      ],
+      command,
+      [script, '--configuration', file, 'exchange'],
       {
         ...process.env,
         HOME: home,

@@ -1,8 +1,8 @@
 # Workflow v1 conformance
 
 The suite checks the [published contract](../../schemas/workflow-contract-v1.md)
-through JSON documents and public exchanges. It uses two services, the JavaScript
-mock and the Python orchestrator. Node and the browser exercise the same mock
+through JSON documents and public exchanges. It runs the JavaScript
+mock alongside the Python or Node.js orchestrator. Node and the browser exercise the same mock
 dispatcher. The browser profile uses an in-memory store and a simulated clock.
 Each CLI request starts a new process against a disposable profile.
 
@@ -14,6 +14,7 @@ Use Node 22 and an active Python virtual environment from the repository root.
 npm ci --ignore-scripts
 python -m pip install -r backends/python/requirements.txt
 npm run test:conformance
+npm run test:conformance:node
 ```
 
 Set `PYTHON` to choose another interpreter. No desktop or solver is required.

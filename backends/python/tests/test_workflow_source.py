@@ -5,11 +5,16 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from bash_import import parse, propose, registered
+from orchestrator_cli import BACKEND
 from executable_ports import compile_tree
 from protocol import Error, check, configuration, describe
 from public_registry import public_registry, python_input_orders
-from workflow_source import import_source, python_graph
+
+if BACKEND == "node":
+    from node_source import import_source, parse, propose, python_graph, registered
+else:
+    from bash_import import parse, propose, registered
+    from workflow_source import import_source, python_graph
 
 
 class SourceTest(unittest.TestCase):

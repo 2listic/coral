@@ -4,12 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from orchestrator_cli import COMMAND
 from protocol import leaf, write
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -37,7 +37,7 @@ class PublicContractTest(unittest.TestCase):
                     command = ["node", str(ROOT / "backends/mock/src/backend.cjs")]
                     write(profile, {"backend": {"id": backend}, "configuration": parameters({"Greeting": "hello", "Archive": "true"})})
                 else:
-                    command = [sys.executable, str(ROOT / "backends/python/src/orchestrator")]
+                    command = [*COMMAND]
                     binary = directory / "stage"
                     binary.write_text('#!/bin/sh\nwhile test -e "' + str(directory / "hold") + '"; do sleep 0.1; done\ndd if=/dev/zero of=sample.txt bs=1048576 count=2 2>/dev/null\n')
                     binary.chmod(0o700)

@@ -14,6 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from orchestrator_cli import COMMAND
 from execution import (
     Machine, SlurmHold, SlurmQueue, materialize, slurm_input_failure, stage_argv, stream_copy,
     submit_slurm, sync_slurm_hold,
@@ -332,8 +333,7 @@ printf 'message to stderr' >&2
     def invoke(self, *args, success=True):
         result = subprocess.run(
             [
-                sys.executable,
-                str(CLI),
+                *COMMAND,
                 "--configuration",
                 str(self.config),
                 *map(str, args),
@@ -355,7 +355,7 @@ printf 'message to stderr' >&2
         if backend_profile is not None:
             request = {"request": request, "backend_profile": backend_profile}
         result = subprocess.run(
-            [sys.executable, str(CLI), "--configuration", str(self.config), "exchange"],
+            [*COMMAND, "--configuration", str(self.config), "exchange"],
             input=json.dumps(request),
             cwd=self.root, capture_output=True, text=True, check=False, timeout=15,
         )
@@ -473,7 +473,7 @@ printf 'message to stderr' >&2
     def test_partial_discovery_reports_each_omitted_target(self):
         for name in ("Slow", "Failure"):
             (self.root / name).unlink()
-        capture = subprocess.run([sys.executable, str(CLI), "--configuration", str(self.config), "exchange"],
+        capture = subprocess.run([*COMMAND, "--configuration", str(self.config), "exchange"],
                                  input=json.dumps({"version": 1, "operation": "describe"}),
                                  capture_output=True, text=True, check=True)
         registry = json.loads(capture.stdout)["result"]
@@ -729,7 +729,7 @@ printf 'message to stderr' >&2
 
         def send(operation, **fields):
             response = subprocess.run(
-                [sys.executable, str(CLI), "exchange"],
+                [*COMMAND, "exchange"],
                 env={**os.environ, "XDG_CONFIG_HOME": str(self.root), "XDG_STATE_HOME": str(self.root)},
                 input=json.dumps({"version": 1, "operation": operation, **fields}),
                 capture_output=True, check=True, text=True, timeout=15,
@@ -1212,13 +1212,13 @@ printf 'message to stderr' >&2
             "workflow": {"nodes": {"0": stage("Success")}, "edges": {}},
         }, indent=2)
         child_argv = (
-            str(CLI), "--configuration", str(child_profile), "run", "--workflow-json", child_json,
+            COMMAND[1], "--configuration", str(child_profile), "run", "--workflow-json", child_json,
         )
         settings["Executables"]["Child"] = {
             "target": leaf("local", "[Anything]", ""),
             "dependency_ports": leaf("true", "[Bool]", ""),
             "node_id": leaf("Child", "[Anything]", ""),
-            "binary": leaf(sys.executable, "[FileName]", ""),
+            "binary": leaf(COMMAND[0], "[FileName]", ""),
             "argv": {
                 str(index): leaf(arg, "[Anything]", "") for index, arg in enumerate(child_argv)
             },
