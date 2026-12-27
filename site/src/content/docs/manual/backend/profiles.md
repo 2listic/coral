@@ -28,6 +28,34 @@ printf '%s\n' '{"version":1,"operation":"describe"}' |
 
 Check that `result.__backend.id` is `orchestrator`. For a manual installation on the same host as the desktop, use the absolute paths to `.venv/bin/python` and `backends/python/src/orchestrator` in the [launch array](/manual/platform/setup/#choose-and-verify-a-workflow-service). For the CLI commands below, activate the manual environment with `. .venv/bin/activate` or replace `python backends/python/src/orchestrator` with `bin/coral-backend` when using the launcher.
 
+## Serve a fixed program with coral-serve
+
+From the root of a Coral checkout on Linux or macOS, compile the bundled
+CountLines profile and [start the HTTP server](/manual/platform/coral-serve/).
+The example requires `/usr/bin/wc`. Use a free port such as 8766 if the mock
+is already running on 8765.
+
+```sh
+profile=$(mktemp)
+bin/coral-backend compile-profile \
+  backends/python/examples/browser-demo.profile.json > "$profile"
+tools/coral-serve/coral-serve --port 8766 --configuration "$profile" \
+  -- bin/coral-backend --service-mode fixed
+```
+
+Open the new **Open demo** link and confirm the switch. Look for
+**Parameters → LocalFile → CountLines** on the canvas. Choose **Validate**,
+then **Run**. The orchestrator creates a parameter file and runs `wc -l`
+on it. Check for **Succeeded** in the run table. The profile stores run
+records under `/tmp/coral-browser-demo/runs`.
+
+The options before `--` belong to the server. The orchestrator enforces
+`--service-mode fixed` on each exchange. It keeps program definitions on the
+machine and omits **Backend Settings**. Passing only `--configuration`
+selects settings and leaves the full command available. To let a workflow
+supply its own programs, use the directory grants below or review the
+[orchestrator service modes](/platform/reference/python-orchestrator/#serve-the-orchestrator).
+
 ## Run the Python backend with Docker Compose
 
 [Download compose.yaml](/manual/examples/compose.yaml) and save it in a new directory. This example connects the [Coral web app](https://2listic.github.io/coral/demo/) to a local Python backend. It starts with an empty program registry. Use it for your own programs and workflows.

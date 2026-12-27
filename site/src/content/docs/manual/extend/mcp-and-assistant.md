@@ -61,7 +61,7 @@ codex mcp add coral-workflow -- "$(command -v node)" \
 
 For another configurable service pass `--configuration` with the profile
 path. For HTTP set `--backend-url` and supply the token through
-`CORAL_BACKEND_TOKEN`. Use `--backend-origin` if the connector requires it.
+`CORAL_BACKEND_TOKEN`. For [coral-serve](/manual/platform/coral-serve/#connect-another-client), pass the printed allowed origin with `--backend-origin`.
 See the [workflow MCP procedures](/platform/reference/workflow-mcp/) for
 client migration, administration and runnable workflows.
 
