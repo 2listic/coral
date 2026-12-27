@@ -68,6 +68,18 @@
   ],
   "snapshots": [
     {
+      "id": "fourc-displacement",
+      "spec": "e2e/tutorial-warp.spec.ts",
+      "test": "deforms the 4C solid with Warp by Vector",
+      "mesh": "fourc-solid.vtu"
+    },
+    {
+      "id": "fourc-warp",
+      "spec": "e2e/tutorial-warp.spec.ts",
+      "test": "deforms the 4C solid with Warp by Vector",
+      "mesh": "fourc-solid.vtu"
+    },
+    {
       "id": "nodes-panel-pinned",
       "spec": "e2e/tutorial-nodes-panel.spec.ts",
       "test": "shows, pins and collapses the Nodes panel"

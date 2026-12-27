@@ -42,6 +42,18 @@ the supported import case before depending on a complex scene.
 
 Follow [the deal.II and ImmersX labs](/platform/guides/poisson-lab/) to edit a square or cube. The [2D recording](/platform/tutorials/?scope=all#mesh-2d) shows how to select edges. The [3D recording](/platform/tutorials/?scope=all#mesh-3d) shows how to grow a selection across one face. Both create a cell array for boundary IDs and use the Calculator for a point field. Save the filter result as a VTU and check it before running Poisson.
 
+## See how a solid moves
+
+Open the [4C solid at time 50](/manual/examples/visualizer/fourc-solid.vtu). Choose **Color by → displacement (Point)** and rotate the arc until both ends are visible. Color encodes the magnitude of the displacement at each original point.
+
+![The reference mesh of the 4C solid, colored by displacement magnitude.](snapshot:fourc-displacement)
+
+Choose **Filter → Warp by Vector**. Under **Properties → Default**, set **Scale Factor** and choose **Apply**. Zero restores the original coordinates, one gives the physical deformation and ten amplifies it for inspection. Keep the camera and color range fixed.
+
+![At scale 10 the outer surface moves outward. The color bar still reports the physical displacement.](snapshot:fourc-warp)
+
+Follow the [4C exercise](/platform/guides/fourc-solid/#compare-the-original-and-deformed-solid) to export and check the result, or [watch Warp by Vector](/platform/tutorials/?scope=all#warp-by-vector).
+
 ## Diagnose display problems
 
 For a blank view check the loaded pipeline, array selection and camera. If

@@ -122,6 +122,10 @@ export function linkFromGuide({ base }) {
         throw new Error(`Broken repository link in ${source}: ${target}`, { cause: error })
       })
       for (const { node, suffix } of links) {
+        if (target.startsWith('public/manual/examples/')) {
+          node.url = `${base}/${target.slice('public/'.length)}${suffix}`
+          continue
+        }
         const view = entry.isDirectory() ? 'tree' : node.type === 'image' ? 'raw' : 'blob'
         node.url = `${github}/${view}/${revision}/${target}${suffix}`
       }

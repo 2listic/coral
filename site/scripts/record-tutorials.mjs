@@ -109,6 +109,8 @@ if (!args.includes('--render-only')) {
       )
     try {
       if (clipIds.includes('open-vtk')) await withVisualizer(record)
+      else if (id === 'warp-by-vector')
+        await withVisualizer(record, { mesh: 'fourc-solid.vtu', directory })
       else if (spec === 'tutorial-poisson')
         await withVisualizer(record, { mesh: id + '.vtk', directory })
       else record()

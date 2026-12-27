@@ -8,6 +8,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises'
+import { withVisualizer } from './tutorial-visualizer.mjs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -75,34 +76,38 @@ try {
   }
 
   for (const group of groups.values()) {
-    const [{ spec, test }] = group
+    const [{ spec, test, mesh }] = group
     const literal = test.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const report = path.join(temp, 'report.json')
-    execFileSync(
-      process.execPath,
-      [
-        'node_modules/@playwright/test/cli.js',
-        'test',
-        spec,
-        '--grep',
-        `${literal}$`,
-        '--output',
-        path.join(temp, 'test-results'),
-        '--retries',
-        '0',
-        '--reporter',
-        'list,json',
-      ],
-      {
-        cwd: root,
-        stdio: 'inherit',
-        env: {
-          ...process.env,
-          CORAL_MANUAL_CAPTURE: '1',
-          PLAYWRIGHT_JSON_OUTPUT_FILE: report,
-        },
-      }
-    )
+    const record = (env = {}) =>
+      execFileSync(
+        process.execPath,
+        [
+          'node_modules/@playwright/test/cli.js',
+          'test',
+          spec,
+          '--grep',
+          `${literal}$`,
+          '--output',
+          path.join(temp, 'test-results'),
+          '--retries',
+          '0',
+          '--reporter',
+          'list,json',
+        ],
+        {
+          cwd: root,
+          stdio: 'inherit',
+          env: {
+            ...process.env,
+            ...env,
+            CORAL_MANUAL_CAPTURE: '1',
+            PLAYWRIGHT_JSON_OUTPUT_FILE: report,
+          },
+        }
+      )
+    if (mesh) await withVisualizer(record, { mesh, directory: temp })
+    else record()
     const { suites, stats } = JSON.parse(await readFile(report, 'utf8'))
     function results(suites) {
       return suites.flatMap((suite) => [

@@ -5,12 +5,20 @@ import { setTimeout as wait } from 'node:timers/promises'
 // The multi-architecture v0.3.0 image matches the pinned Visualizer submodule.
 const image =
   'ghcr.io/2listic/coral-visualizer@sha256:bd65531f53657c0e918f27ed7977f7f65b4c185ae38d245d40f727fd7316dc76'
-const checker = fileURLToPath(
-  new URL('../../backends/node/examples/poisson/check.py', import.meta.url)
-)
 const results = fileURLToPath(
   new URL('../../e2e/tutorials/results', import.meta.url)
 )
+
+// The manual and video record the same interaction against the same datasets.
+const examples = fileURLToPath(
+  new URL('../../public/manual/examples/visualizer/', import.meta.url)
+)
+const lessons = {
+  'fourc-solid.vtu': {
+    checker: 'fourc/check-warp.py',
+    output: 'warped.vtu',
+  },
+}
 
 function docker(...args) {
   return execFileSync('docker', args, {
@@ -28,14 +36,28 @@ export async function withVisualizer(record, { mesh, directory } = {}) {
       'Set both CORAL_TUTORIAL_VISUALIZER_URL and CORAL_TUTORIAL_VTK_FILE or neither.'
     )
 
+  const lesson = lessons[mesh]
+  const output = lesson?.output ?? 'source.vtu'
+  const input = lesson ? mesh : 'results/' + (mesh ?? 'flow.vtu')
+  const checker = fileURLToPath(
+    new URL(
+      '../../backends/node/examples/' + (lesson?.checker ?? 'poisson/check.py'),
+      import.meta.url
+    )
+  )
+  const mounts = lesson
+    ? [mesh, ...(lesson.files ?? [])].flatMap((file) => [
+        '--volume',
+        examples + file + ':/deploy/data/' + file + ':ro',
+      ])
+    : ['--volume', results + ':/deploy/data/results:ro']
   const container = docker(
     'run',
     '--detach',
     '--rm',
     '--publish',
     '127.0.0.1::8080',
-    '--volume',
-    results + ':/deploy/data/results:ro',
+    ...mounts,
     ...(mesh ? ['--volume', checker + ':/tmp/check.py:ro'] : []),
     image,
     ...(mesh
@@ -50,7 +72,7 @@ export async function withVisualizer(record, { mesh, directory } = {}) {
           '--data-directory',
           '/deploy/data',
           '--file',
-          '/deploy/data/results/' + mesh,
+          '/deploy/data/' + input,
         ]
       : [])
   )
@@ -65,24 +87,24 @@ export async function withVisualizer(record, { mesh, directory } = {}) {
       if (response?.ok) {
         const result = await record({
           CORAL_TUTORIAL_VISUALIZER_URL: origin,
-          CORAL_TUTORIAL_VTK_FILE: 'results/' + (mesh ?? 'flow.vtu'),
+          CORAL_TUTORIAL_VTK_FILE: input,
           CORAL_TUTORIAL_FLOW_EXAMPLE: '1',
         })
-        // Keep the actual solver input alongside the Playwright results.
+        // Keep the exported mesh alongside the Playwright results.
         if (mesh) {
-          // A different face can have the same selection count.
+          // Verify the saved coordinates or boundary tags independently of the UI.
           docker(
             'exec',
             container,
             '/opt/conda/envs/coral/bin/python',
             '/tmp/check.py',
-            '--source',
-            '/deploy/data/source.vtu'
+            lesson ? '/deploy/data/' + input : '--source',
+            '/deploy/data/' + output
           )
           docker(
             'cp',
-            container + ':/deploy/data/source.vtu',
-            directory + '/source.vtu'
+            container + ':/deploy/data/' + output,
+            directory + '/' + output
           )
         }
         return result

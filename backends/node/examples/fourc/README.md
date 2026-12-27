@@ -50,3 +50,21 @@ Run `node "$examples/mcp.mjs" "$w" "$case_dir/network.json"`. The [client](../mc
 Open `runs/<run-id>/3/result-structure.pvd` in Visualizer. Keep the sibling `result-vtk-files` directory in place. Select **displacement** and compare the same time step in both runs. The collection contains five frames at times 10 through 50. To launch the viewer from the dashboard, set `VISUALIZER_URL` before preparing the profile and serve the workspace's `runs` directory.
 
 For a quantitative comparison, inspect the magnitude of the displacement at time 50. With the pinned solver and the 369-cell tutorial mesh, the largest nodal magnitude was about 0.08545 at −40 and 0.07867 at −39. These values illustrate the parameter change. Use the original 4C checks at −40 for verification.
+
+## Compare the original and deformed solid
+
+[Download the final 4C frame](../../../../public/manual/examples/visualizer/fourc-solid.vtu) to try this exercise without Docker or a solver installation. This standalone VTU contains 369 cells and 2,952 points from the run at pressure −40 and time 50. You can also use the last frame of your own collection. [Watch the Warp by Vector recording](https://2listic.github.io/coral/platform/tutorials/?scope=all#warp-by-vector).
+
+1. Open `fourc-solid.vtu` in Coral Visualizer. From the default view, drag from the center slightly up and to the left until you can see the inner arc and both end faces. Leave the camera there for the comparison.
+2. In **Display**, set **Color by** to **displacement (Point)**. Inspect the magnitude scale. The points are still in their original positions.
+
+<!-- figure: fourc-displacement | The original 4C solid at time 50. Color shows the displacement magnitude. -->
+
+3. Select the reader, choose **Filter → Warp by Vector** and open **Properties → Default**. The frame has one three-component point vector, `displacement`. The filter moves each point from `x` to `x + s × displacement`.
+4. Set **Scale Factor** to 0 and click **Apply** to recover the original outline. Repeat with 1 for the physical shape, then 10 to make the radial motion visible. The color scale still measures the original field.
+
+<!-- figure: fourc-warp | Warp by Vector at scale 10. Compare the outer radius with the original mesh from the same camera. -->
+
+5. With **Warp by Vector** selected, use **Save Result** to write `warped.vtu`. This file has exaggerated coordinates. Return the factor to 1 and apply it before interpreting physical dimensions. Always start a new comparison from the original frame.
+
+For the supplied frame, [check the export](check-warp.py) with Python and VTK. Run `python "$case_dir/check-warp.py" fourc-solid.vtu warped.vtu` with the paths to the two files. The check compares every exported point with the original coordinates plus ten times its displacement.

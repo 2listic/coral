@@ -68,3 +68,12 @@ test('checks and retains the edited mesh before removing the viewer', async (t) 
   )
   assert.deepEqual(commands, ['run', 'port', 'recorded', 'exec', 'cp', 'stop'])
 })
+
+test('mounts the downloadable solid and checks the exported warp', async (t) => {
+  const commands = simulateDocker(t, () => '')
+  await withVisualizer(
+    async (env) => assert.equal(env.CORAL_TUTORIAL_VTK_FILE, 'fourc-solid.vtu'),
+    { mesh: 'fourc-solid.vtu', directory: 'test-results' }
+  )
+  assert.deepEqual(commands, ['run', 'port', 'exec', 'cp', 'stop'])
+})

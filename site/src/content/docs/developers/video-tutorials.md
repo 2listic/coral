@@ -121,3 +121,7 @@ Run `node --test site/scripts/*.test.mjs` and `python3 site/scripts/test_check_p
 ### Record the Poisson edits
 
 Run `npm run tutorials:record -- mesh-2d mesh-3d`. Each clip uses a separate Visualizer container with a writable data directory. The fixtures are the stage 0 outputs of the [two mesh graphs](/platform/guides/poisson-lab/), renamed to match the tutorial IDs with trailing whitespace trimmed. The test selects edges or faces in a fixed viewport, assigns ID 7, computes the point field and saves the Calculator output. Before stopping the container the recorder checks the selected coordinates and point values using VTK and retains `test-results/video-tutorials/<id>/source.vtu` for the solve graph.
+
+### Compare deformation scales
+
+Run `npm run tutorials:record -- warp-by-vector` for the clip and `npm run docs:snapshots -- fourc-displacement fourc-warp` for the guide and manual. Both commands use the same Playwright test and start a temporary Visualizer container. The input is the final single-piece `structure-00005-0.vtu` at pressure −40 from the 4C example. The recorder checks all point coordinates in the scale-10 export before removing the container.

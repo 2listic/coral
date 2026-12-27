@@ -110,6 +110,16 @@
     "firstSteps": false
   },
   {
+    "id": "warp-by-vector",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Deform a 4C solid with Warp by Vector",
+    "description": "Color the final 4C frame by displacement, compare scale factors 1, 0 and 10 and save the amplified mesh.",
+    "spec": "tutorial-warp",
+    "test": "deforms the 4C solid with Warp by Vector",
+    "firstSteps": false
+  },
+  {
     "id": "add-a-new-node",
     "area": "Workflow editor",
     "section": "Canvas",
