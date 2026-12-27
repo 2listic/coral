@@ -54,7 +54,7 @@ export default defineConfig({
           items: [
             'run-executable-local', 'run-coral-local', 'parameter-files', 'pipelines',
             'remote-setup', 'run-executable-remote', 'run-coral-docker', 'tutorial-stack',
-            'python-mesh-scene', 'circulation-example', 'workflow-dashboard',
+            'poisson-lab', 'python-mesh-scene', 'circulation-example', 'workflow-dashboard',
             'workflow-dashboard-editor', 'workflow-service',
           ].map((guide) => ({ slug: `platform/guides/${guide}` })),
         },

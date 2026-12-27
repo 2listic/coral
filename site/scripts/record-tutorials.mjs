@@ -109,6 +109,8 @@ if (!args.includes('--render-only')) {
       )
     try {
       if (clipIds.includes('open-vtk')) await withVisualizer(record)
+      else if (spec === 'tutorial-poisson')
+        await withVisualizer(record, { mesh: id + '.vtk', directory })
       else record()
       for (const clip of clipIds) directories.set(clip, directory)
     } catch (error) {

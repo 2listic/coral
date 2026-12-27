@@ -93,11 +93,11 @@ Edit the test or fixture and rerun it. When the recording looks right, use `npm 
 
 ### Capture the Visualizer
 
-Start Docker and run `npm run tutorials:record -- open-vtk`. Both this command and the full catalog recording start a temporary Coral Visualizer on a random loopback port. The recorder mounts `e2e/tutorials/results/` read-only and stops the container after the test. Ordinary tests and recordings of other clips do not need Docker.
+Start Docker and run `npm run tutorials:record -- open-vtk`. Both this command and the full catalog recording start a temporary Coral Visualizer on a random loopback port. The recorder mounts `e2e/tutorials/results/` read-only and stops the container after the test. The two Poisson recordings also use Docker.
 
 The test backend reports a completed run with an illustrative channel mesh. Playwright clicks **Open VTK dataset**, follows the Electron window opened by Coral, checks that the pipeline contains `flow.vtu` and selects **Color by → Speed**. The encoder requires both the desktop and Visualizer recordings.
 
-To use your own isolated Visualizer instead of Docker, set both `CORAL_TUTORIAL_VISUALIZER_URL` and `CORAL_TUTORIAL_VTK_FILE`. The latter is a VTU path relative to the viewer's data directory. Opening the file adds a reader to that session. Custom datasets can have different fields, so the recorder skips the Speed selection.
+For `open-vtk`, to use your own isolated Visualizer instead of Docker, set both `CORAL_TUTORIAL_VISUALIZER_URL` and `CORAL_TUTORIAL_VTK_FILE`. The latter is a VTU path relative to the viewer's data directory. Opening the file adds a reader to that session. Custom datasets can have different fields, so the recorder skips the Speed selection.
 
 ### Recover a failed recording on Pages
 
@@ -116,3 +116,8 @@ Playwright excludes the dedicated tutorial specs from ordinary regression runs. 
 Run `node --test site/scripts/*.test.mjs` and `python3 site/scripts/test_check_publication.py` for the fast checks. The Pages workflow runs these on PRs before recording and retains the complete preview and figure artifacts for review.
 
 `./start_recording.sh` uses Playwright's private recorder method `_enableRecorder`. Run `npx playwright test e2e/tutorial-recorder.spec.ts` after building the app. It clicks Settings in Electron and checks the generated Playwright action. If the bridge changes, update `site/scripts/start-recording.mjs` before upgrading Playwright.
+
+
+### Record the Poisson edits
+
+Run `npm run tutorials:record -- mesh-2d mesh-3d`. Each clip uses a separate Visualizer container with a writable data directory. The fixtures are the stage 0 outputs of the [two mesh graphs](/platform/guides/poisson-lab/), renamed to match the tutorial IDs with trailing whitespace trimmed. The test selects edges or faces in a fixed viewport, assigns ID 7, computes the point field and saves the Calculator output. Before stopping the container the recorder checks the selected coordinates and point values using VTK and retains `test-results/video-tutorials/<id>/source.vtu` for the solve graph.

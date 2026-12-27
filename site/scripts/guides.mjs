@@ -15,6 +15,7 @@ const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
 const movingSource = /^https:\/\/github\.com\/2listic\/coral\/(blob|tree|raw)\/main\//
 
 const guides = new Map([
+  ['backends/node/examples/poisson/README.md', 'platform/guides/poisson-lab'],
   ['docs/run-coral-local.md', 'platform/guides/run-coral-local'],
   ['docs/run-executable-local.md', 'platform/guides/run-executable-local'],
   ['docs/run-coral-docker.md', 'platform/guides/run-coral-docker'],
@@ -98,6 +99,7 @@ export function linkFromGuide({ base }) {
     visit(tree, ['link', 'definition', 'image'], (node) => {
       node.url = node.url.replace(movingSource, `${github}/$1/${revision}/`)
       if (!source) return
+      node.url = node.url.replace('https://2listic.github.io/coral/platform/tutorials/', `${base}/platform/tutorials/`)
       if (/^(?:[a-z][a-z\d+.-]*:|\/|[?#])/i.test(node.url)) return
       const [, destination, suffix] = node.url.match(/^([^?#]*)(.*)$/)
       const target = path.posix.normalize(path.posix.join(path.posix.dirname(source), destination))

@@ -5,6 +5,12 @@ It uses the same `orchestrator` identity, settings, workflow documents and
 run directory as the [Python implementation](../python/README.md).
 The [mock](../mock/README.md) remains a separate service.
 
+## Scientific examples
+
+Each guide includes importable networks, a local profile builder and editor, CLI and MCP instructions.
+
+- [Generate a deal.II mesh, edit it and solve Poisson with ImmersX](examples/poisson/README.md)
+
 ## Desktop default
 
 A fresh desktop profile starts with `builtin:node`. The app includes its own

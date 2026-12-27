@@ -56,3 +56,15 @@ test('waits for recording and reports a cleanup failure on success', async (t) =
   )
   assert.deepEqual(commands, ['run', 'port', 'recorded', 'stop'])
 })
+
+test('checks and retains the edited mesh before removing the viewer', async (t) => {
+  const commands = simulateDocker(t, () => '')
+  await withVisualizer(
+    async (env) => {
+      assert.equal(env.CORAL_TUTORIAL_VTK_FILE, 'results/mesh-3d.vtk')
+      commands.push('recorded')
+    },
+    { mesh: 'mesh-3d.vtk', directory: 'test-results' }
+  )
+  assert.deepEqual(commands, ['run', 'port', 'recorded', 'exec', 'cp', 'stop'])
+})

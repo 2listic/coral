@@ -90,6 +90,26 @@
     "firstSteps": true
   },
   {
+    "id": "mesh-2d",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Prepare a 2D mesh for Poisson",
+    "description": "Tag the four left edges of a square, calculate a point field and save the VTU for ImmersX.",
+    "spec": "tutorial-poisson",
+    "test": "prepares a 2D mesh for Poisson",
+    "firstSteps": false
+  },
+  {
+    "id": "mesh-3d",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Prepare a 3D mesh for Poisson",
+    "description": "Rotate a cube and tag its left face, calculate a point field and save the VTU for ImmersX.",
+    "spec": "tutorial-poisson",
+    "test": "prepares a 3D mesh for Poisson",
+    "firstSteps": false
+  },
+  {
     "id": "add-a-new-node",
     "area": "Workflow editor",
     "section": "Canvas",

@@ -38,6 +38,10 @@ are missing. Keep the referenced files together. For scene data, use the
 [mesh and scene walkthrough](/platform/guides/python-mesh-scene/) to test
 the supported import case before depending on a complex scene.
 
+## Prepare a mesh for a solver
+
+Follow [the deal.II and ImmersX labs](/platform/guides/poisson-lab/) to edit a square or cube. The [2D recording](/platform/tutorials/?scope=all#mesh-2d) shows how to select edges. The [3D recording](/platform/tutorials/?scope=all#mesh-3d) shows how to grow a selection across one face. Both create a cell array for boundary IDs and use the Calculator for a point field. Save the filter result as a VTU and check it before running Poisson.
+
 ## Diagnose display problems
 
 For a blank view check the loaded pipeline, array selection and camera. If

@@ -5,6 +5,9 @@ import { setTimeout as wait } from 'node:timers/promises'
 // The multi-architecture v0.3.0 image matches the pinned Visualizer submodule.
 const image =
   'ghcr.io/2listic/coral-visualizer@sha256:bd65531f53657c0e918f27ed7977f7f65b4c185ae38d245d40f727fd7316dc76'
+const checker = fileURLToPath(
+  new URL('../../backends/node/examples/poisson/check.py', import.meta.url)
+)
 const results = fileURLToPath(
   new URL('../../e2e/tutorials/results', import.meta.url)
 )
@@ -16,11 +19,11 @@ function docker(...args) {
   }).trim()
 }
 
-export async function withVisualizer(record) {
+export async function withVisualizer(record, { mesh, directory } = {}) {
   const { CORAL_TUTORIAL_VISUALIZER_URL: url, CORAL_TUTORIAL_VTK_FILE: file } =
     process.env
-  if (url && file) return record()
-  if (url || file)
+  if (url && file && !mesh) return record()
+  if (!mesh && (url || file))
     throw new Error(
       'Set both CORAL_TUTORIAL_VISUALIZER_URL and CORAL_TUTORIAL_VTK_FILE or neither.'
     )
@@ -33,7 +36,23 @@ export async function withVisualizer(record) {
     '127.0.0.1::8080',
     '--volume',
     results + ':/deploy/data/results:ro',
-    image
+    ...(mesh ? ['--volume', checker + ':/tmp/check.py:ro'] : []),
+    image,
+    ...(mesh
+      ? [
+          '/opt/conda/envs/coral/bin/python',
+          '/deploy/app.py',
+          '--server',
+          '--host',
+          '0.0.0.0',
+          '--port',
+          '8080',
+          '--data-directory',
+          '/deploy/data',
+          '--file',
+          '/deploy/data/results/' + mesh,
+        ]
+      : [])
   )
   let failed = false
   try {
@@ -43,12 +62,31 @@ export async function withVisualizer(record) {
         signal: AbortSignal.timeout(2000),
       }).catch(() => null)
       await response?.body?.cancel()
-      if (response?.ok)
-        return await record({
+      if (response?.ok) {
+        const result = await record({
           CORAL_TUTORIAL_VISUALIZER_URL: origin,
-          CORAL_TUTORIAL_VTK_FILE: 'results/flow.vtu',
+          CORAL_TUTORIAL_VTK_FILE: 'results/' + (mesh ?? 'flow.vtu'),
           CORAL_TUTORIAL_FLOW_EXAMPLE: '1',
         })
+        // Keep the actual solver input alongside the Playwright results.
+        if (mesh) {
+          // A different face can have the same selection count.
+          docker(
+            'exec',
+            container,
+            '/opt/conda/envs/coral/bin/python',
+            '/tmp/check.py',
+            '--source',
+            '/deploy/data/source.vtu'
+          )
+          docker(
+            'cp',
+            container + ':/deploy/data/source.vtu',
+            directory + '/source.vtu'
+          )
+        }
+        return result
+      }
       await wait(500)
     }
     throw new Error('Coral Visualizer did not start at ' + origin)

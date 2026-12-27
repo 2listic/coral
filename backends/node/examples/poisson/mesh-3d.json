@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "registry": "root",
+  "registries": {
+    "root": {
+      "orchestrator::CoralLocal": {
+        "inputs": {
+          "After": {
+            "name": "After",
+            "type": "orchestrator::dependency",
+            "max_connections": null
+          }
+        },
+        "outputs": {
+          "Completed": {
+            "name": "Completed",
+            "type": "orchestrator::dependency"
+          }
+        },
+        "dynamic_ports": {
+          "inputs": {
+            "type": "orchestrator::file",
+            "label": "Input file",
+            "binding": "alias"
+          },
+          "outputs": {
+            "type": "orchestrator::file",
+            "label": "Output file",
+            "binding": "alias"
+          }
+        }
+      },
+      "orchestrator::LocalFile": {
+        "inputs": {
+          "Produced by": {
+            "name": "Produced by",
+            "type": "orchestrator::file"
+          }
+        },
+        "outputs": {
+          "Read by": {
+            "name": "Read by",
+            "type": "orchestrator::file"
+          }
+        }
+      }
+    },
+    "dealii": {
+      "dealii::Triangulation<3, 3>": {
+        "inputs": {},
+        "outputs": {
+          "result": {
+            "type": "dealii::Triangulation<3, 3>",
+            "name": "result"
+          }
+        }
+      },
+      "std::string": {
+        "inputs": {
+          "value": {
+            "type": "std::string",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "std::string",
+            "name": "result"
+          }
+        }
+      },
+      "GridGenerator::generate_from_name_and_arguments<3>": {
+        "inputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<3, 3>",
+            "min_connections": 1,
+            "name": "triangulation"
+          },
+          "grid_generator_function_name": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "grid_generator_function_name"
+          },
+          "grid_generator_function_arguments": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "grid_generator_function_arguments"
+          }
+        },
+        "outputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<3, 3>",
+            "passthrough_input": "triangulation",
+            "name": "triangulation"
+          }
+        }
+      },
+      "Triangulation<3>::refine_global": {
+        "inputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<3, 3>",
+            "min_connections": 1,
+            "name": "triangulation"
+          },
+          "n_refinements": {
+            "type": "unsigned int",
+            "min_connections": 1,
+            "name": "n_refinements"
+          }
+        },
+        "outputs": {
+          "triangulation": {
+            "type": "dealii::Triangulation<3, 3>",
+            "passthrough_input": "triangulation",
+            "name": "triangulation"
+          }
+        }
+      },
+      "unsigned int": {
+        "inputs": {
+          "value": {
+            "type": "unsigned int",
+            "configuration_path": [
+              "value"
+            ],
+            "name": "value"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "unsigned int",
+            "name": "result"
+          }
+        }
+      },
+      "dealii::GridOut": {
+        "inputs": {},
+        "outputs": {
+          "result": {
+            "type": "dealii::GridOut",
+            "name": "result"
+          }
+        }
+      },
+      "std::ofstream": {
+        "inputs": {
+          "file_name": {
+            "type": "std::string",
+            "min_connections": 1,
+            "name": "file_name"
+          }
+        },
+        "outputs": {
+          "result": {
+            "type": "std::ofstream",
+            "bases": [
+              "std::ostream"
+            ],
+            "name": "result"
+          }
+        }
+      },
+      "GridOut::write_vtk<3>": {
+        "inputs": {
+          "grid_out": {
+            "type": "dealii::GridOut",
+            "min_connections": 1,
+            "name": "grid_out"
+          },
+          "triangulation": {
+            "type": "dealii::Triangulation<3, 3>",
+            "min_connections": 1,
+            "name": "triangulation"
+          },
+          "output_file": {
+            "type": "std::ostream",
+            "min_connections": 1,
+            "name": "output_file"
+          }
+        },
+        "outputs": {
+          "output_file": {
+            "type": "std::ostream",
+            "passthrough_input": "output_file",
+            "name": "output_file"
+          }
+        }
+      }
+    }
+  },
+  "workflow": {
+    "nodes": {
+      "0": {
+        "kind": "delegated",
+        "type": "orchestrator::CoralLocal",
+        "registry": "dealii",
+        "workflow": {
+          "nodes": {
+            "0": {
+              "kind": "registered",
+              "type": "dealii::Triangulation<3, 3>",
+              "position": {
+                "x": 0,
+                "y": 0
+              }
+            },
+            "1": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "hyper_cube",
+              "position": {
+                "x": 0,
+                "y": 435
+              }
+            },
+            "2": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "0: 1: false",
+              "position": {
+                "x": 0,
+                "y": 870
+              }
+            },
+            "3": {
+              "kind": "registered",
+              "type": "GridGenerator::generate_from_name_and_arguments<3>",
+              "position": {
+                "x": 650,
+                "y": 0
+              }
+            },
+            "5": {
+              "kind": "registered",
+              "type": "Triangulation<3>::refine_global",
+              "position": {
+                "x": 1300,
+                "y": 0
+              }
+            },
+            "6": {
+              "kind": "registered",
+              "type": "unsigned int",
+              "value": "2",
+              "position": {
+                "x": 0,
+                "y": 1305
+              }
+            },
+            "8": {
+              "kind": "registered",
+              "type": "dealii::GridOut",
+              "position": {
+                "x": 0,
+                "y": 1740
+              }
+            },
+            "9": {
+              "kind": "registered",
+              "type": "std::string",
+              "value": "{output:mesh}",
+              "position": {
+                "x": 0,
+                "y": 2175
+              }
+            },
+            "10": {
+              "kind": "registered",
+              "type": "std::ofstream",
+              "position": {
+                "x": 650,
+                "y": 435
+              }
+            },
+            "11": {
+              "kind": "registered",
+              "type": "GridOut::write_vtk<3>",
+              "position": {
+                "x": 1950,
+                "y": 0
+              }
+            }
+          },
+          "edges": {
+            "0": {
+              "source": {
+                "node": "0",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "triangulation"
+              }
+            },
+            "1": {
+              "source": {
+                "node": "1",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "grid_generator_function_name"
+              }
+            },
+            "2": {
+              "source": {
+                "node": "2",
+                "port": "result"
+              },
+              "target": {
+                "node": "3",
+                "port": "grid_generator_function_arguments"
+              }
+            },
+            "3": {
+              "source": {
+                "node": "3",
+                "port": "triangulation"
+              },
+              "target": {
+                "node": "5",
+                "port": "triangulation"
+              }
+            },
+            "4": {
+              "source": {
+                "node": "6",
+                "port": "result"
+              },
+              "target": {
+                "node": "5",
+                "port": "n_refinements"
+              }
+            },
+            "5": {
+              "source": {
+                "node": "9",
+                "port": "result"
+              },
+              "target": {
+                "node": "10",
+                "port": "file_name"
+              }
+            },
+            "6": {
+              "source": {
+                "node": "8",
+                "port": "result"
+              },
+              "target": {
+                "node": "11",
+                "port": "grid_out"
+              }
+            },
+            "7": {
+              "source": {
+                "node": "5",
+                "port": "triangulation"
+              },
+              "target": {
+                "node": "11",
+                "port": "triangulation"
+              }
+            },
+            "8": {
+              "source": {
+                "node": "10",
+                "port": "result"
+              },
+              "target": {
+                "node": "11",
+                "port": "output_file"
+              }
+            }
+          }
+        },
+        "name": "Generate mesh",
+        "file_outputs": [
+          {
+            "id": "mesh",
+            "port_id": "mesh"
+          }
+        ],
+        "position": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "1": {
+        "kind": "registered",
+        "type": "orchestrator::LocalFile",
+        "name": "mesh.vtk",
+        "configuration": {
+          "path": "mesh.vtk",
+          "location": "rundir",
+          "input_file": "false",
+          "output_file": "true"
+        },
+        "position": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    },
+    "edges": {
+      "0": {
+        "source": {
+          "node": "0",
+          "port": "mesh"
+        },
+        "target": {
+          "node": "1",
+          "port": "Produced by"
+        }
+      }
+    }
+  }
+}
