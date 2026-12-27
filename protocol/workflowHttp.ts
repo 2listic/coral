@@ -26,19 +26,19 @@ export async function exchangeOverHttp(
   return fetch(endpoint, fetchOptions)
 }
 
-export const defaultLocalPythonPort = 8765
+export const defaultLocalBackendPort = 8765
 
-export function isLocalPythonPort(port: number) {
+export function isLocalBackendPort(port: number) {
   return Number.isInteger(port) && port >= 1 && port <= 65535
 }
 
-export function localPythonUrl(port: number) {
-  if (!isLocalPythonPort(port))
+export function localBackendUrl(port: number) {
+  if (!isLocalBackendPort(port))
     throw new Error('Enter a port between 1 and 65535.')
   return `http://127.0.0.1:${port}/exchange`
 }
 
-export function remotePythonUrl(endpoint: string) {
+export function remoteBackendUrl(endpoint: string) {
   const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined
   if (
     !url ||
@@ -53,16 +53,16 @@ export function remotePythonUrl(endpoint: string) {
   return url.href
 }
 
-export class PythonHttpError extends Error {
+export class BackendHttpError extends Error {
   constructor(
     public readonly status: number,
-    message = `Python backend returned HTTP ${status}.`
+    message = `Backend returned HTTP ${status}.`
   ) {
     super(message)
   }
 }
 
-export async function pythonExchange(
+export async function httpExchange(
   endpoint: string,
   token: string,
   request: { operation: string },
@@ -79,30 +79,35 @@ export async function pythonExchange(
       options
     )
     if (response.status === 401)
-      throw new PythonHttpError(
+      throw new BackendHttpError(
         401,
-        'Python backend rejected the session token (HTTP 401). ' +
+        'Backend rejected the session token (HTTP 401). ' +
           (pairing
-            ? 'Open the latest link printed by Docker.'
+            ? 'Open the latest link printed by the server.'
             : 'Enter the current session token.')
       )
-    if (!response.ok) throw new PythonHttpError(response.status)
+    if (response.status === 504)
+      throw new BackendHttpError(
+        504,
+        `Backend request "${request.operation}" timed out (HTTP 504).`
+      )
+    if (!response.ok) throw new BackendHttpError(response.status)
     return await response.json()
   } catch (cause) {
     if (cause instanceof Error && cause.name === 'TimeoutError')
       throw new DOMException(
-        `Python backend request "${request.operation}" timed out after ${httpTimeoutMs / 1000} seconds.`,
+        `Backend request "${request.operation}" timed out after ${httpTimeoutMs / 1000} seconds.`,
         'TimeoutError'
       )
     if (cause instanceof TypeError) {
       if (pairing)
         throw new TypeError(
-          'Could not reach Local Python. Check the connector’s port and allow loopback access in your browser’s site settings.'
+          'Could not reach Local HTTP backend. Check the connector’s port and allow loopback access in your browser’s site settings.'
         )
       throw new TypeError(
         local
-          ? 'Could not reach Local Python. Check the connector’s port and make sure the bridge is running.'
-          : 'Could not reach Remote Python. Check the HTTPS exchange URL and network connection.'
+          ? 'Could not reach Local HTTP backend. Check the connector’s port and make sure the bridge is running.'
+          : 'Could not reach Remote HTTPS backend. Check the HTTPS exchange URL and network connection.'
       )
     }
     throw cause

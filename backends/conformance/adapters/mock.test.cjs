@@ -1,3 +1,4 @@
+const { served } = require('../http.cjs')
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { join } = require('node:path')
@@ -53,8 +54,16 @@ function mock(t, profileName) {
       run.plan.contents[file] = replacement
       write(path, run)
     },
+    serve: ['--backend', join(__dirname, '../../mock'), '--configuration', client.profile],
     exchange: client.exchange,
   }
 }
 
 registerConformance(test, 'Node mock', mock, historicalArtifactScenario)
+
+registerConformance(
+  test,
+  'Node mock over HTTP',
+  served(mock),
+  historicalArtifactScenario
+)

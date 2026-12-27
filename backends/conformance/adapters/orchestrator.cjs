@@ -1,4 +1,4 @@
-const [command, script] = require('../orchestrator-command.cjs')
+const orchestratorCommand = require('../orchestrator-command.cjs')
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -107,6 +107,14 @@ function orchestrator(t, profileName, target) {
     file,
     JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
   )
+  const command = [...orchestratorCommand, '--configuration', file]
+  const env = {
+    ...process.env,
+    HOME: home,
+    PATH: home + ':' + process.env.PATH,
+    XDG_CONFIG_HOME: home,
+    XDG_STATE_HOME: home,
+  }
   return {
     requireReplaySource: true,
     replayArtifactBytes: ['original sample', 'replayed sample'],
@@ -152,17 +160,9 @@ function orchestrator(t, profileName, target) {
       bytes[0] ^= 1
       writeFileSync(path, bytes)
     },
-    exchange: subprocess(
-      command,
-      [script, '--configuration', file, 'exchange'],
-      {
-        ...process.env,
-        HOME: home,
-        PATH: home + ':' + process.env.PATH,
-        XDG_CONFIG_HOME: home,
-        XDG_STATE_HOME: home,
-      }
-    ),
+    serve: ['--', ...command],
+    env,
+    exchange: subprocess(command[0], [...command.slice(1), 'exchange'], env),
   }
 }
 module.exports = { orchestrator }

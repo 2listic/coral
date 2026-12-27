@@ -10,6 +10,7 @@
       "label": "Coral Platform",
       "chapters": [
         "manual/platform/browser",
+        "manual/platform/coral-serve",
         "manual/platform/setup",
         "manual/platform/configuration",
         "manual/workflow-canvas",

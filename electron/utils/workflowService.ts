@@ -4,7 +4,7 @@ import {
   requireSettingsTarget,
 } from '../../protocol/workflowResponse.js'
 import { backendTimeoutMs } from '../../protocol/workflowTimeouts.js'
-import { pythonExchange } from '../../protocol/workflowHttp.js'
+import { httpExchange } from '../../protocol/workflowHttp.js'
 import { execFile } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
@@ -487,7 +487,7 @@ export function registerWorkflowService(
     let document: unknown
     if ('http' in launch) {
       const { endpoint, token, origin } = launch.http
-      document = await pythonExchange(endpoint, token, request, profile, {
+      document = await httpExchange(endpoint, token, request, profile, {
         origin,
       })
     } else {

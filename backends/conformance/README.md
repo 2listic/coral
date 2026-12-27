@@ -4,7 +4,10 @@ The suite checks the [published contract](../../schemas/workflow-contract-v1.md)
 through JSON documents and public exchanges. It runs the JavaScript
 mock alongside the Python or Node.js orchestrator. Node and the browser exercise the same mock
 dispatcher. The browser profile uses an in-memory store and a simulated clock.
-Each CLI request starts a new process against a disposable profile.
+The portable suite repeats the mock and orchestrator scenarios through
+`tools/coral-serve/coral-serve` on ephemeral loopback ports. Each HTTP fixture
+first compares the complete discovery reply with the direct command.
+Each exchange starts a new process against a disposable profile.
 
 ## Run the portable checks
 

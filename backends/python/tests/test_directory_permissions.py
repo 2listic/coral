@@ -15,7 +15,7 @@ from orchestrator_cli import COMMAND
 from directory_permissions import (
     POLICY_ENV, check_profile_resources, guarded, permitted_locations, policy_rules, preflight,
 )
-from demo_http import check_linked_profiles, check_profile
+from service_policy import check_linked_profiles, check_profile
 from executable_ports import compile_tree
 from execution import Machine
 from protocol import Error, LINKED_PROFILE_FEATURE, Target

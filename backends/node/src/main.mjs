@@ -18,6 +18,7 @@ import {
   read,
   write,
 } from './core.mjs'
+import { servicePolicy } from './servicePolicy.mjs'
 import { registryFor } from './registry.mjs'
 
 const settings = (configuration) => ({
@@ -29,12 +30,13 @@ function requireCurrent(request, config) {
     fail('stale_configuration', 'Refresh the active backend configuration')
 }
 
-async function configure(request, file) {
+async function configure(request, file, policy) {
   const save = async () => {
     requireCurrent(request, load(file))
     let candidate
     try {
       candidate = configuration(request.configuration)
+      policy?.checkCandidate(candidate)
     } catch (e) {
       if (request.validate_only && e.problems)
         return { valid: false, problems: e.problems }
@@ -48,16 +50,18 @@ async function configure(request, file) {
   return request.validate_only ? save() : locked(file || defaultFile(), save)
 }
 
-async function dispatch(request, file, overlay) {
+async function dispatch(request, file, overlay, policy) {
   const op = request.operation
   if (op === 'configure') {
     if (overlay)
       fail('invalid_request', 'Use describe to validate a workflow profile')
-    return configure(request, file)
+    return configure(request, file, policy)
   }
   const machine =
-    !overlay || overlay.portable || restricted() ? load(file) : null
-  const config = overlay ? profile(overlay, machine) : machine
+    policy?.machine ??
+    (!overlay || overlay.portable || restricted() ? load(file) : null)
+  const config =
+    policy?.config ?? (overlay ? profile(overlay, machine) : machine)
   if (op === 'describe')
     return registryFor(config, {
       embedded: Boolean(overlay),
@@ -106,7 +110,7 @@ async function dispatch(request, file, overlay) {
   )
 }
 
-async function exchange(file) {
+async function exchange(file, mode, permissions) {
   const reply = { version: 1 }
   try {
     let request
@@ -129,7 +133,12 @@ async function exchange(file) {
       fail('incompatible_protocol', 'Expected execution protocol 1')
     check('execution-service#/$defs/request', request, 'invalid_request')
     reply.operation = request.operation
-    reply.result = await dispatch(request, file, overlay)
+    const policy =
+      mode || permissions !== undefined
+        ? servicePolicy(file, mode, permissions, request, overlay)
+        : undefined
+    reply.result = await dispatch(request, file, overlay, policy)
+    if (reply.result.__backend) policy?.publish(reply.result.__backend)
     check('execution-service#/$defs/response', reply, 'invalid_response')
   } catch (e) {
     delete reply.result
@@ -143,6 +152,8 @@ async function main() {
     [
       'configuration',
       'plugin',
+      'service-mode',
+      'permissions',
       'registry-path',
       'workflow-json',
       'touch-dir',
@@ -162,7 +173,16 @@ async function main() {
     positionals: [op, source, id, ...rest],
   } = args
   const file = flags.configuration ?? flags.plugin
-  if (op === 'exchange') return exchange(file)
+  const mode = flags['service-mode']
+  if (
+    mode !== undefined &&
+    (!['demo', 'workflow', 'editable', 'fixed'].includes(mode) ||
+      flags.permissions !== undefined)
+  )
+    fail('invalid_arguments', 'Choose one service mode or a permissions file')
+  if (op === 'exchange') return exchange(file, mode, flags.permissions)
+  if (mode || flags.permissions !== undefined)
+    fail('invalid_arguments', 'Service policies apply only to exchange')
   if (op === '_worker') {
     const { worker } = await import('./worker.mjs')
     process.exitCode = (await worker(source)).state === 'succeeded' ? 0 : 1

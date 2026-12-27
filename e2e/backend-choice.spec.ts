@@ -4,7 +4,7 @@ import { startPythonBridge } from './pythonBridge'
 
 test('Frontend Settings switches between the desktop command, mock and Python connections', async ({}, info) => {
   const origin = 'http://127.0.0.1:4173'
-  const bridge = await startPythonBridge(info, origin, true)
+  const bridge = await startPythonBridge(info, origin, 'demo')
   try {
     const token = await bridge.ready
     const userData = info.outputPath('userdata')

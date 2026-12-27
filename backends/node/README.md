@@ -63,6 +63,16 @@ Landlock guard. Python stages, native plugins, SSH, MPI and Slurm require
 their respective tools on the execution host. Discovery validates native
 registries against the same schema as the Python orchestrator.
 
+## Serve the orchestrator
+
+The [service modes](../python/README.md#serve-the-orchestrator) apply to
+the Node command as well. To serve a fixed profile through the optional
+Python HTTP transport, run
+
+```sh
+tools/coral-serve/coral-serve --configuration machine.json -- backends/node/bin/coral-backend --service-mode fixed
+```
+
 ## Verify both implementations
 
 Install the [Python test dependencies](../python/requirements.txt) in the

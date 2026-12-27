@@ -1,6 +1,6 @@
 ---
 title: Try Coral in a browser
-description: Run a simulated workflow, inspect a saved file offline or connect a Python backend.
+description: Run a simulated workflow, inspect a saved file offline or connect a v1 backend.
 ---
 
 ## Run the simulated example
@@ -32,8 +32,12 @@ a local copy. Activate before updating a file in the backend collection.
 
 ## Connect a real service
 
+[Serve a local backend with coral-serve](/manual/platform/coral-serve/) to
+connect this tab to a v1 command on your computer. The exercise uses the
+Node mock so you can check the connection before choosing a solver.
+
 - **On this computer**, follow the [Docker Compose exercise](/manual/backend/profiles/#run-the-python-backend-with-docker-compose). Use the link printed by the bridge and confirm the loopback destination before connecting.
-- **On another machine**, select **Settings → Frontend Settings → Remote Python**, enter the HTTPS exchange URL and session token supplied by the operator and choose **Connect**. Files and commands resolve on the backend's hosts.
+- **On another machine**, select **Settings → Frontend Settings → Remote HTTPS backend**, enter the HTTPS exchange URL and session token supplied by the operator and choose **Connect**. Files and commands resolve on the backend's hosts.
 
 Save your work before switching services. For local orchestration of a
 remote cluster, use [Coral Desktop with the Python orchestrator](/manual/backend/scientific-computing/).

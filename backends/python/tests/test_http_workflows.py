@@ -3,16 +3,15 @@ from contextlib import closing
 import http.client
 import json
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
-from orchestrator_cli import COMMAND
-from demo_http import BACKEND_TIMEOUT
 from executable_ports import compile_tree
+from orchestrator_cli import COMMAND
 from protocol import check
 from workflow_archive import WORKFLOW_BYTES
 
@@ -53,38 +52,36 @@ class BrowserWorkflows(unittest.TestCase):
             "backend_configuration": self.profile,
         }
 
-    def start_bridge(self, timeout=BACKEND_TIMEOUT):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            self.port = sock.getsockname()[1]
-        origin = "https://2listic.github.io"
+    def start_bridge(self, mode="workflow", origin="https://2listic.github.io"):
+        root = Path(__file__).resolve().parents[3]
         server = subprocess.Popen([
-            sys.executable, "-c", f"import demo_http; demo_http.BACKEND_TIMEOUT = {timeout}; demo_http.main({COMMAND!r})",
-            "--workflow-profiles",
-            "--configuration", str(self.machine), "--origin", origin, "--published-port", str(self.port),
-        ], stdout=subprocess.PIPE, text=True, cwd=Path(__file__).resolve().parents[1] / "src")
+            sys.executable, str(root / "tools/coral-serve/coral-serve"), "--port", "0",
+            "--configuration", str(self.machine), "--demo-url", origin + "/coral/demo/",
+            "--", *COMMAND, "--service-mode", mode,
+        ], stdout=subprocess.PIPE, text=True)
         self.addCleanup(server.stdout.close)
         self.addCleanup(server.wait, timeout=10)
         self.addCleanup(server.terminate)
         for line in server.stdout:
-            if line.startswith("Session token: "):
-                self.headers = {"Origin": origin, "Authorization": "Bearer " + line.split()[-1],
+            if line.startswith("Open demo: "):
+                pair = parse_qs(urlsplit(line.split()[-1]).fragment)
+                self.port = int(pair["coral-demo-port"][0])
+                self.headers = {"Origin": origin, "Authorization": "Bearer " + pair["coral-demo-token"][0],
                                 "Content-Type": "application/json"}
                 break
         else:
-            self.fail("Bridge exited before pairing")
+            self.fail("Server exited before pairing")
 
-    def send(self, operation, status=200, **fields):
+    def send(self, operation, **fields):
         request = {"version": 1, "operation": operation, **fields}
         body = json.dumps({"request": request, "backend_profile": self.profile}, ensure_ascii=False).encode()
         with closing(http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)) as client:
             client.request("POST", "/exchange", body, self.headers)
             response = client.getresponse()
-            self.assertEqual(response.status, status)
-            if status == 200:
-                reply = json.load(response)
-                check("execution-service#/$defs/response", reply, "invalid_response")
-                return reply
+            self.assertEqual(response.status, 200)
+            reply = json.load(response)
+            check("execution-service#/$defs/response", reply, "invalid_response")
+            return reply
 
     def finished(self, run_id, expected='succeeded'):
         for _ in range(60):
@@ -95,19 +92,68 @@ class BrowserWorkflows(unittest.TestCase):
             time.sleep(0.1)
         self.fail("Run did not finish")
 
-    def test_time_limit(self):
-        limits = (Path(__file__).resolve().parents[3] / "protocol" / "workflowTimeouts.ts").read_text()
-        self.assertIn(f"backendTimeoutMs = {BACKEND_TIMEOUT}_000\n", limits)
-        self.start_bridge(0.001)
-        error = self.send("describe")["error"]
-        self.assertEqual(error["code"], "backend_unavailable")
-        self.assertIn("did not answer within 0.001 seconds", error["message"])
+    def test_editable_service_requires_a_local_page(self):
+        self.profile = json.loads(self.machine.read_text())
+        self.start_bridge("editable")
+        self.assertEqual(self.send("describe")["error"]["code"], "permission_denied")
+        self.start_bridge("editable", "http://127.0.0.1:4173")
+        self.assertIn("configure", self.send("describe")["result"]["__backend"]["operations"])
+
+    def test_service_modes_limit_the_same_exchange_command(self):
+        def direct(*options, operation="describe", **fields):
+            return json.loads(subprocess.check_output(
+                [*COMMAND, "--configuration", str(self.machine), *options, "exchange"],
+                input=json.dumps({"version": 1, "operation": operation, **fields}), text=True,
+            ))
+
+        fixed = direct("--service-mode", "fixed")["result"]["__backend"]
+        self.assertNotIn("workflow_configuration", fixed)
+        self.assertNotIn("configure", fixed["operations"])
+        grants = self.machine.with_name("permissions.json")
+        grants.write_text(json.dumps({"permissions": [
+            {"path": str(self.machine.parent), "allow": ["read"]},
+        ]}))
+        limited = direct("--permissions", str(grants))["result"]["__backend"]
+        self.assertIn("read_workflow", limited["operations"])
+        self.assertNotIn("write_workflow", limited["operations"])
+        self.assertFalse(limited["workflow_locations"][0]["writable"])
+
+        example = Path(__file__).resolve().parents[1] / "examples/browser-demo.profile.json"
+        tree = compile_tree(json.loads(example.read_text()))
+        self.machine.write_text(json.dumps({"backend": {"id": "orchestrator"}, "configuration": tree}))
+        demo = direct("--service-mode", "demo")["result"]["__backend"]
+        tree["Executables"]["CountLines"]["binary"]["value"] = "/bin/echo"
+        denied = direct("--service-mode", "demo", operation="configure",
+                        configuration_digest=demo["configuration_digest"], configuration=tree)
+        self.assertEqual(denied["error"]["code"], "invalid_configuration")
+
+    def test_policy_belongs_to_the_command(self):
+        command = [*COMMAND, "--configuration", str(self.machine)]
+
+        def direct(request, *, restricted=True):
+            policy = ["--service-mode", "workflow"] if restricted else []
+            return json.loads(subprocess.check_output(
+                [*command, *policy, "exchange"], input=json.dumps(request), text=True
+            ))
+
+        request = {"version": 1, "operation": "describe"}
+        wrapped = {"request": request, "backend_profile": self.profile}
+        self.assertEqual(direct(wrapped), self.send("describe"))
+        original = self.machine.read_bytes()
+        header = direct(request)["result"]["__backend"]
+        self.assertNotIn("configuration", header)
+        local = direct(request, restricted=False)["result"]["__backend"]
+        denied = {"version": 1, "operation": "configure",
+                  "configuration_digest": local["configuration_digest"],
+                  "configuration": local["configuration"]}
+        self.assertEqual(direct(denied)["error"]["code"], "unsupported_operation")
+        self.assertEqual(self.machine.read_bytes(), original)
 
     def test_program_and_run_controls(self):
         self.assertNotIn("configuration", self.header)
         for op in ("configure", "discover_nodes", "inspect_discovered_nodes", "import_workflow_source"):
             self.assertNotIn(op, self.header["operations"])
-            self.send(op, status=403)
+            self.assertIn("error", self.send(op))
         features = self.header.get("features", [])
         self.assertNotIn("configure_validation", features)
         self.assertFalse(any(feature.startswith("source_language:") for feature in features))

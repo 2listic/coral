@@ -1,3 +1,6 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { existsSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { preview, type PreviewServer } from 'vite'
@@ -92,7 +95,7 @@ test('the published demo runs without storage and renders the prepared map', asy
 test('handoff waits for confirmation and a failed switch keeps the sample graph', async ({
   page,
 }, info) => {
-  const bridge = await startPythonBridge(info, origin, true)
+  const bridge = await startPythonBridge(info, origin, 'demo')
   try {
     const token = await bridge.ready
     const requests: string[] = []
@@ -301,4 +304,53 @@ test('workflow actions stay joined on a short canvas and open the correct menu',
   await expect(
     actions.getByRole('button', { name: 'Linked workflows' })
   ).toHaveCount(0)
+})
+
+test('coral-serve pairs the standalone Node backend without a Python example', async ({
+  page,
+}, info) => {
+  const server = spawn(
+    'python3',
+    [
+      'tools/coral-serve/coral-serve',
+      '--port',
+      '0',
+      '--demo-url',
+      demo,
+      '--backend',
+      'backends/mock',
+    ],
+    {
+      env: { ...process.env, XDG_CONFIG_HOME: info.outputPath('config') },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    }
+  )
+  const output = createInterface({ input: server.stdout })
+  try {
+    let link = ''
+    for await (const line of output) {
+      if (line.startsWith('Open demo: ')) {
+        link = line.slice('Open demo: '.length)
+        break
+      }
+    }
+    await page.goto(link)
+    await expect(page).toHaveURL(demo)
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
+    await page
+      .getByRole('button', { name: 'Switch backend', exact: true })
+      .click()
+    await expect(page.locator('#frontend-settings-modal')).toBeHidden()
+    await expect(page.locator('.svelte-flow__node')).toHaveCount(0)
+    await expect(
+      page.getByTestId('sidebar-node').filter({ hasText: 'Model controls' })
+    ).toHaveCount(1)
+  } finally {
+    output.close()
+    if (server.exitCode === null && server.signalCode === null) {
+      const closed = once(server, 'close')
+      server.kill()
+      await closed
+    }
+  }
 })

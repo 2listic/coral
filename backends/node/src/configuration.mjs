@@ -51,7 +51,7 @@ function problems(items) {
   throw err
 }
 
-function invalid(message, ...path) {
+export function invalid(message, ...path) {
   problems([{ message, path }])
 }
 let validateTree

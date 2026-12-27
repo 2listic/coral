@@ -5,6 +5,7 @@ on:
     paths:
       - .github/workflows/backend-image.yml
       - docker/backend.Dockerfile*
+      - tools/coral-serve/coral-serve
       - backends/python/src/*.py
       - backends/python/src/orchestrator
       - backends/python/configuration.schema.json

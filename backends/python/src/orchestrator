@@ -102,6 +102,10 @@ class Parser(argparse.ArgumentParser):
 def parser():
     result = Parser(description=__doc__)
     result.add_argument("--configuration", "-p", "--plugin", metavar="FILE", type=Path)
+    policy = result.add_mutually_exclusive_group()
+    policy.add_argument("--service-mode", choices=("fixed", "demo", "editable", "workflow"),
+                        help="Restrict exchange to a configured service profile")
+    policy.add_argument("--permissions", type=Path, help="Machine directory grants for workflow exchange")
     commands = result.add_subparsers(dest="operation", required=True)
     compile_profile = commands.add_parser(
         "compile-profile", help="Validate concise JSON and emit a backend settings document"
@@ -1182,7 +1186,7 @@ def dispatch(request, path, registry_progress=None, profile=None):
     return locate(public_status(state), stored_paths(run))
 
 
-def exchange(path):
+def exchange(path, mode=None, permissions=None):
     response = {"version": VERSION}
     try:
         def reject_constant(value):
@@ -1206,7 +1210,12 @@ def exchange(path):
             and os.environ.get("CORAL_REGISTRY_PROGRESS", os.environ.get("DEALIIX_REGISTRY_PROGRESS")) == "1"
             else None
         )
-        response["result"] = dispatch(request, path, progress, profile)
+        if mode or permissions:
+            from service_policy import ServicePolicy
+            policy = ServicePolicy(path, mode, permissions)
+            response["result"] = policy.exchange(dispatch, request, path, progress, profile)
+        else:
+            response["result"] = dispatch(request, path, progress, profile)
         check("execution-service#/$defs/response", response, "invalid_response")
     except (Error, OSError, ValueError, RecursionError) as error:
         response.pop("result", None)
@@ -1229,7 +1238,9 @@ def main():
             return 0 if result["state"] == "succeeded" else 1
         if args.operation == "exchange":
             path = args.configuration.resolve() if args.configuration is not None else None
-            return exchange(path)
+            return exchange(path, args.service_mode, args.permissions)
+        if args.service_mode or args.permissions:
+            raise Error("invalid_arguments", "Service policies apply only to exchange")
         if args.operation == "compile-profile":
             from executable_ports import compile_tree
 

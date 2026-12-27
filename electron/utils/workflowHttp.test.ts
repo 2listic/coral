@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { exchangeOverHttp, pythonExchange } from '../../protocol/workflowHttp'
+import { exchangeOverHttp, httpExchange } from '../../protocol/workflowHttp'
 import { httpTimeoutMs } from '../../protocol/workflowTimeouts'
 
 afterEach(() => {
@@ -23,8 +23,8 @@ it('leaves the bridge time to report its own timeout', async () => {
 })
 
 it.each([
-  ['http://127.0.0.1:8765/exchange', 'Local Python'],
-  ['https://backend.example/exchange', 'Remote Python'],
+  ['http://127.0.0.1:8765/exchange', 'Local HTTP backend'],
+  ['https://backend.example/exchange', 'Remote HTTPS backend'],
 ])(
   'distinguishes authentication, timeout and network errors at %s',
   async (endpoint, label) => {
@@ -37,7 +37,7 @@ it.each([
         .mockRejectedValueOnce(new TypeError('fetch failed'))
     )
     const call = () =>
-      pythonExchange(endpoint, 'secret', { operation: 'describe' })
+      httpExchange(endpoint, 'secret', { operation: 'describe' })
     await expect(call()).rejects.toThrow(
       'rejected the session token (HTTP 401)'
     )
