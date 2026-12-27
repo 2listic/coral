@@ -57,7 +57,7 @@ for each request. Omit `--configuration` to use the backend's defaults. If
 your backend needs its own arguments, supply the command after `--` instead.
 
 ```sh
-tools/coral-serve/coral-serve --port 0 -- /opt/solver/bin/solver --batch
+tools/coral-serve/coral-serve --port 0 -- /opt/bin/solver --batch
 ```
 
 Here `--port 0` asks the operating system for a free port. Leave off the final
@@ -82,8 +82,8 @@ for the command contract.
 For manual pairing, use `--origin` with an exact origin and no path in place
 of `--demo-url`. The server prints the endpoint and token without a page link.
 For Docker, follow the [Compose instructions](/manual/backend/profiles/#run-the-python-backend-with-docker-compose).
-Use `--container` only inside a container. Publish its port 8765 on host
-loopback and pass the published port to `--port`.
+Inside the container, use `--container`. Publish port 8765 on host loopback
+and pass the published port to `--port`.
 
 ## Stop or reconnect
 
