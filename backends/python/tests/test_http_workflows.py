@@ -3,12 +3,12 @@ from contextlib import closing
 import http.client
 import json
 from pathlib import Path
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
 from executable_ports import compile_tree
 from protocol import check
@@ -51,25 +51,25 @@ class BrowserWorkflows(unittest.TestCase):
             "backend_configuration": self.profile,
         }
 
-    def start_bridge(self):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            self.port = sock.getsockname()[1]
-        origin = "https://2listic.github.io"
+    def start_bridge(self, mode="workflow", origin="https://2listic.github.io"):
+        root = Path(__file__).resolve().parents[3]
         server = subprocess.Popen([
-            sys.executable, "demo_http.py", "--workflow-profiles",
-            "--configuration", str(self.machine), "--origin", origin, "--published-port", str(self.port),
-        ], stdout=subprocess.PIPE, text=True, cwd=Path(__file__).resolve().parents[1] / "src")
+            sys.executable, str(root / "tools/coral-serve/coral-serve"), "--port", "0",
+            "--configuration", str(self.machine), "--demo-url", origin + "/coral/demo/",
+            "--", sys.executable, str(root / "backends/python/src/orchestrator"), "--service-mode", mode,
+        ], stdout=subprocess.PIPE, text=True)
         self.addCleanup(server.stdout.close)
         self.addCleanup(server.wait, timeout=10)
         self.addCleanup(server.terminate)
         for line in server.stdout:
-            if line.startswith("Session token: "):
-                self.headers = {"Origin": origin, "Authorization": "Bearer " + line.split()[-1],
+            if line.startswith("Open demo: "):
+                pair = parse_qs(urlsplit(line.split()[-1]).fragment)
+                self.port = int(pair["coral-demo-port"][0])
+                self.headers = {"Origin": origin, "Authorization": "Bearer " + pair["coral-demo-token"][0],
                                 "Content-Type": "application/json"}
                 break
         else:
-            self.fail("Bridge exited before pairing")
+            self.fail("Server exited before pairing")
 
     def send(self, operation, **fields):
         request = {"version": 1, "operation": operation, **fields}
@@ -90,6 +90,13 @@ class BrowserWorkflows(unittest.TestCase):
                 return
             time.sleep(0.1)
         self.fail("Run did not finish")
+
+    def test_editable_service_requires_a_local_page(self):
+        self.profile = json.loads(self.machine.read_text())
+        self.start_bridge("editable")
+        self.assertEqual(self.send("describe")["error"]["code"], "permission_denied")
+        self.start_bridge("editable", "http://127.0.0.1:4173")
+        self.assertIn("configure", self.send("describe")["result"]["__backend"]["operations"])
 
     def test_policy_belongs_to_the_command(self):
         command = [sys.executable, str(Path(__file__).resolve().parents[1] / "src/orchestrator"),

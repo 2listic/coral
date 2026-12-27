@@ -95,7 +95,7 @@ test('the published demo runs without storage and renders the prepared map', asy
 test('handoff waits for confirmation and a failed switch keeps the sample graph', async ({
   page,
 }, info) => {
-  const bridge = await startPythonBridge(info, origin, true)
+  const bridge = await startPythonBridge(info, origin, 'demo')
   try {
     const token = await bridge.ready
     const requests: string[] = []

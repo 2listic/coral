@@ -76,6 +76,11 @@ tools/coral-serve/coral-serve --port 8766 --configuration machine.json -- backen
 - For manual pairing in Electron or MCP, `--origin ORIGIN` alone prints the endpoint and token without a page link. Supply the same origin and token to the client.
 - Use `--container` only inside a container. It listens on all container interfaces on 8765. Publish only to host loopback, for example `-p 127.0.0.1:8766:8765` with `--port 8766`. The server does not terminate TLS.
 
+The server sets `CORAL_HTTP_LOCAL=1` for exchanges when both the native
+listener and the configured page origin use loopback. It sets the variable
+to `0` for container listeners or remote origins. A backend can use this
+information to restrict access. It never comes from the request body.
+
 ### HTTP exchange
 
 Send one UTF-8 JSON object to `POST /exchange` with `Content-Type: application/json`,

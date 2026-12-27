@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 COPY backends/python/requirements.txt backends/python/
 RUN python -m pip install --no-cache-dir --only-binary=:all: -r backends/python/requirements.txt
 
-COPY tools/coral-serve/coral-serve tools/coral-serve/
+COPY --chmod=755 tools/coral-serve/coral-serve /usr/local/bin/coral-serve
 COPY schemas/*.schema.json schemas/
 COPY backends/python/src/*.py backends/python/src/orchestrator backends/python/src/
 COPY backends/python/configuration.schema.json backends/python/
@@ -21,5 +21,6 @@ RUN mkdir -p /var/lib/coral \
 USER 65534:65534
 EXPOSE 8765/tcp
 STOPSIGNAL SIGINT
-ENTRYPOINT ["python", "-u", "backends/python/src/demo_http.py", "--container", "--edit-demo-executable", "--configuration", "/var/lib/coral/demo.config.json"]
+# Keep docker run arguments before the backend command separator.
+ENTRYPOINT ["sh", "-c", "exec coral-serve --container --configuration /var/lib/coral/demo.config.json \"$@\" -- python /app/backends/python/src/orchestrator --service-mode demo", "coral-serve"]
 CMD ["--demo-url", "https://2listic.github.io/coral/demo/"]

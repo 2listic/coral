@@ -2,6 +2,6 @@
 set -eu
 umask 077
 mkdir -p /work/projects /runs/stages /runs/records
-exec python -u backends/python/src/demo_http.py --container \
-  --configuration /app/machine.json \
-  --permissions /app/backends/python/examples/browser.permissions.json "$@"
+exec coral-serve --container --configuration /app/machine.json "$@" \
+  -- python /app/backends/python/src/orchestrator \
+  --permissions /app/backends/python/examples/browser.permissions.json

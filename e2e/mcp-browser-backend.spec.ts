@@ -156,7 +156,7 @@ test('authenticated HTTPS root configuration persists and rejects a stale write'
 
   // The documented demo mode allows the same restricted edit in a container.
   // Keep the backend on loopback; terminate TLS in a test-only reverse proxy.
-  const bridge = await startPythonBridge(info, origin, true)
+  const bridge = await startPythonBridge(info, origin, 'demo')
   const proxy = createHttpsServer(tls, (incoming, outgoing) => {
     const request = requestHttp(
       bridge.endpoint,
@@ -302,7 +302,7 @@ test('authenticated HTTPS root configuration persists and rejects a stale write'
 })
 
 test('one MCP client discovers, checks and publishes a node through the editable bridge', async ({}, info) => {
-  const bridge = await startPythonBridge(info, origin, 'profile')
+  const bridge = await startPythonBridge(info, origin, 'editable')
   try {
     const client = await connect(bridge.endpoint, await bridge.ready)
     try {

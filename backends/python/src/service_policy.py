@@ -102,6 +102,8 @@ class ServicePolicy:
             raise Error("invalid_configuration", "A service policy requires --configuration FILE")
         self.demo = mode == "demo"
         self.editable = mode == "editable"
+        if self.editable and os.environ.get("CORAL_HTTP_LOCAL", "1") != "1":
+            raise Error("permission_denied", "Editable service mode requires a native server and a loopback origin")
         self.configurable = self.demo or self.editable
         self.workflow = mode == "workflow" or permissions is not None
         os.environ.pop(POLICY_ENV, None)

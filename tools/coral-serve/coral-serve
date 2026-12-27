@@ -16,6 +16,7 @@ from urllib.parse import urlencode, urlsplit
 
 HOST = "127.0.0.1"
 PORT = 8765
+LOOPBACK_NAMES = (HOST, "localhost", "::1")
 DEFAULT_PAGE = "https://2listic.github.io/coral/demo/"
 # Allow two 4 MiB workflow documents (profile and request), plus metadata.
 MAX_BODY = 9 * 1024 * 1024
@@ -26,7 +27,7 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--backend", type=Path, help="Directory containing bin/coral-backend")
     parser.add_argument("--configuration", type=Path, help="Local backend configuration file")
-    parser.add_argument("--port", "--published-port", type=int, default=PORT,
+    parser.add_argument("--port", type=int, default=PORT,
                         help="Loopback port (default 8765, 0 selects a free native port)")
     parser.add_argument("--container", action="store_true",
                         help="Listen on all interfaces inside Docker on 8765. Publish only to host loopback.")
@@ -60,8 +61,9 @@ def arguments():
     url = urlsplit(args.origin)
     if (url.scheme not in ("https", "http") or not url.hostname or url.username is not None
             or args.origin != f"{url.scheme}://{url.netloc}"
-            or (url.scheme == "http" and url.hostname not in (HOST, "localhost", "::1"))):
+            or (url.scheme == "http" and url.hostname not in LOOPBACK_NAMES)):
         parser.error("--origin must be an HTTPS or local HTTP origin without a path")
+    args.local = not args.container and url.hostname in LOOPBACK_NAMES
     return args
 
 
@@ -135,7 +137,7 @@ class Exchange(BaseHTTPRequestHandler):
             # Preserve the original bytes, including numeric precision and profiled requests.
             try:
                 reply = subprocess.run(self.server.command, input=body, stdout=subprocess.PIPE,
-                                       check=True, timeout=BACKEND_TIMEOUT).stdout
+                                       env=self.server.environment, check=True, timeout=BACKEND_TIMEOUT).stdout
             except subprocess.TimeoutExpired:
                 return self.reply(504)
             except (OSError, subprocess.SubprocessError) as error:
@@ -160,6 +162,8 @@ def main():
         server.hosts = {host, HOST} if port == 80 else {host}
         server.origin = args.origin
         server.command = args.command
+        # The command decides whether a given operation requires a local page.
+        server.environment = {**os.environ, "CORAL_HTTP_LOCAL": "1" if args.local else "0"}
         server.slots = threading.BoundedSemaphore(16)
         print(f"Coral HTTP server: http://{host}/exchange")
         print(f"Allowed origin: {server.origin}")

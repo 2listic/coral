@@ -9,8 +9,8 @@ other machines for computation. An external viewer or a remote backend
 uses its own configured address.
 
 To serve any local v1 command, see [Serve a local backend over HTTP](backend-integration.md#serve-a-local-backend-over-http).
-The client gets all capabilities of that command. The Python demo launcher
-selects a restricted service policy before starting the same server.
+The client gets all capabilities of that command. The Docker demo starts
+`coral-serve` with the Python orchestrator in `--service-mode demo`.
 
 Use a self-contained workflow whose node types are available on the selected
 backend. Embed linked workflows on the desktop before importing them.
@@ -18,7 +18,7 @@ By default the Python demo requires fixed solver commands in its machine
 profile. For trusted workflows that declare their own executables, use the
 [Docker quickstart for directory permissions](../backends/python/README.md#run-workflow-programs-under-directory-permissions).
 For a backend running with the execution account's normal permissions,
-replace `--permissions FILE` with `--workflow-profiles`. Only pair a trusted
+replace `--permissions FILE` with `--service-mode workflow`. Only pair a trusted
 page and activate trusted workflows. In this mode a program has the same
 access to files and services as the account running it.
 
@@ -197,12 +197,12 @@ and pass that same port to the bridge. The container still listens on 8765.
 
 ```sh
 docker run --rm -p 127.0.0.1:18765:8765 ghcr.io/2listic/coral-backend \
-  --demo-url https://2listic.github.io/coral/demo/ --published-port 18765
+  --demo-url https://2listic.github.io/coral/demo/ --port 18765
 ```
 
 The link fills in the port as well as the token. For manual pairing, enter
 the port in **Frontend Settings**. Changing the port clears the token field.
-For a native bridge, `--published-port` also changes the listening port.
+For a native bridge, `--port` also changes the listening port.
 
 ## Connect to a remote backend
 
@@ -244,8 +244,9 @@ python3 -m venv .venv.local
 .venv.local/bin/python -m pip install -r backends/python/requirements.txt
 .venv.local/bin/python backends/python/src/orchestrator compile-profile \
   backends/python/examples/browser-demo.profile.json > browser-demo.backend.local
-.venv.local/bin/python backends/python/src/demo_http.py --origin http://127.0.0.1:4173 \
-  --configuration browser-demo.backend.local
+tools/coral-serve/coral-serve --origin http://127.0.0.1:4173 \
+  --configuration browser-demo.backend.local \
+  -- .venv.local/bin/python backends/python/src/orchestrator --service-mode fixed
 ```
 
 Open **Settings → Frontend Settings**, select **Local HTTP backend**, paste the
@@ -289,10 +290,10 @@ the desktop session. [Coral MCP guide](../tools/workflow-mcp/README.md)
 
 With the demo connector, run logs and scheduling controls are available only
 if the selected endpoint advertises them. The desktop MCP endpoint follows the selected
-backend. A bridge running with `--workflow-profiles` or `--permissions`
+backend. The Python orchestrator running with `--service-mode workflow` or `--permissions FILE`
 accepts embedded profiles and keeps machine configuration, node discovery
-and source import unavailable. A trusted loopback bridge can expose those
-operations with `--edit-local-profile`.
+and source import unavailable. The orchestrator exposes these operations
+in `--service-mode editable` to a trusted local page on a native server.
 
 ## Executables and frontend preferences
 
@@ -311,11 +312,13 @@ the backend machine profile for host resources and executable paths.
 Choose **Download Graph without backend configuration** to omit the profile. The endpoint and token are session data
 and are omitted from both downloads.
 
-For the native bridge, add `--edit-demo-executable` with the bundled profile
-to enable the same editor. To edit a full profile, a trusted local web page
-can use a native bridge started with `--edit-local-profile`. The orchestrator
-continues to reject workflow-selected scripts and unrestricted instance
-argument lists. A remote HTTPS backend can offer its own authenticated
+In the [native command](#run-the-python-backend-directly), replace
+`--service-mode fixed` with `--service-mode demo` to enable the same editor
+with the bundled profile. To edit a full profile, use `--service-mode editable`
+with a trusted local page. The orchestrator checks the server scope on each
+exchange and rejects editable mode in a container or with a remote page.
+It continues to reject workflow-selected scripts and unrestricted instance
+argument lists in this mode. A remote HTTPS backend can offer its own authenticated
 configuration and workflow-profile capabilities.
 
 **Settings → Frontend Settings** saves browser preferences for theme, preview
