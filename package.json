@@ -20,6 +20,7 @@
   "scripts": {
     "dev:vite": "vite",
     "dev": "npm run build:electron && npm run build:dev && node scripts/start.mjs",
+    "build:backend:node": "node backends/node/bundle.mjs",
     "build:dev": "vite build --config vite.config.dev.js",
     "build": "npm run build:electron && vite build",
     "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json && npm run build:mcp",

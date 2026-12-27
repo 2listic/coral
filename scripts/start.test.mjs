@@ -79,6 +79,14 @@ it('isolates the selected mock and resolves config paths from the caller', () =>
   expect(env.ELECTRON_USERDATA).toBe(original)
 })
 
+it('launches the Node orchestrator with the current runtime', () => {
+  const plan = launch(['--backend', 'node'])
+  expect(JSON.parse(plan.env.CORAL_BACKEND_COMMAND)).toEqual([
+    process.execPath,
+    join(app, 'backends', 'node', 'src', 'main.mjs'),
+  ])
+})
+
 it('uses the selected Python interpreter without shell quoting', () => {
   const binary = join(root, 'python env', 'python')
   const python = vi.fn(() => binary)
@@ -93,7 +101,7 @@ it('uses the selected Python interpreter without shell quoting', () => {
   ])
 })
 
-it.each(['mock', 'python'])(
+it.each(['mock', 'node', 'python'])(
   'isolates the %s configuration unless supplied explicitly',
   (backend) => {
     const env = {
@@ -140,7 +148,7 @@ it('reports missing artifacts and invalid options without launching Electron', (
   ).toThrow('settings file not found')
   rmSync(renderer)
   expect(() => launch([])).toThrow('npm run build')
-  expect(launch(['--help']).help).toContain('--backend mock|python|none')
+  expect(launch(['--help']).help).toContain('--backend mock|node|python|none')
 })
 
 it('only skips the renderer for a development URL accepted by Electron', () => {
