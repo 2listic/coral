@@ -6,6 +6,8 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Workflows and integrations
 
+- [Serve a local backend over HTTP](docs/backend-integration.md#serve-a-local-backend-over-http) with `tools/coral-serve/coral-serve --backend DIR`. Each instance pairs one port and token with a v1 command. The Python demo keeps its restricted operations through the orchestrator's service policy. Frontend Settings now calls the connections **Local HTTP backend** and **Remote HTTPS backend**.
+
 - In a checkout, select `backends/python` or `backends/mock` in Frontend Settings. Direct commands now use `backends/python/src/orchestrator` and `backends/mock/src/backend.cjs`. The standalone archive still starts with `bin/coral-backend`.
 - MCP can find concrete node types by category, operation, overload group and variant. The editor respects explicit groups across classes and methods.
 - [#438](https://github.com/2listic/coral/pull/438) **Breaking pre-release v1 change.** Discovery uses the registry key as each type ID. Workflow instances retain `type`. Read results from the declared output ports and scalar status from `port_values`. File ports need explicit IDs. Regenerate offline signatures with the editor or MCP and rebuild plugins against the matching SDK. See the [workflow contract](schemas/workflow-contract-v1.md#type-ids-and-ports).

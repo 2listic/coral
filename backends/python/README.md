@@ -17,6 +17,28 @@ printf '%s\n' '{"version":1,"operation":"describe"}' | bin/coral-backend exchang
 
 The first invocation downloads dependencies with pip into a private virtual environment under `$XDG_CACHE_HOME/coral/python` (default `~/.cache/coral/python`). Later calls reuse it. Look for `"id": "orchestrator"` in the reply. The archive includes the launcher, orchestrator and matching schemas. Coral discovers backend operations through `describe`. The examples below use a full checkout.
 
+## Serve the orchestrator
+
+From the checkout or extracted archive, `tools/coral-serve/coral-serve --backend .`
+serves the full local command, including settings changes and execution.
+Only pair a trusted client. For a fixed machine profile, run
+
+```sh
+tools/coral-serve/coral-serve --configuration machine.json -- bin/coral-backend --service-mode fixed
+```
+
+The orchestrator applies the service policy on every `exchange`. It publishes
+the permitted operations and enforces them even on direct stdin requests.
+The legacy Python demo launcher selects the same policies and starts `coral-serve`.
+
+| Demo launcher option     | Orchestrator arguments before `exchange` | Access                                                                               |
+| ------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------ |
+| Default                  | `--service-mode fixed`                   | Fixed programs, workflow validation and execution, status and results                |
+| `--edit-demo-executable` | `--service-mode demo`                    | Also change the counting mode of the bundled example                                 |
+| `--edit-local-profile`   | `--service-mode editable`                | Edit programs, discover nodes and import source. Use only with a trusted local page. |
+| `--workflow-profiles`    | `--service-mode workflow`                | Trust workflow programs with the execution account's permissions                     |
+| `--permissions FILE`     | `--permissions FILE`                     | Apply machine directory grants to workflow programs on Linux                         |
+
 ## Run from a checkout
 
 Use Python 3.10 or later on macOS or Linux. Copy the example configuration and

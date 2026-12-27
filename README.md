@@ -99,7 +99,7 @@ before using them with a shared configuration.
 
 <!-- coral-intro:end -->
 
-[Workflow contract](schemas/workflow-contract-v1.md) · [Backend integration guide](docs/backend-integration.md)
+[Workflow contract](schemas/workflow-contract-v1.md) · [Backend integration guide](docs/backend-integration.md) · [Serve a local backend over HTTP](docs/backend-integration.md#serve-a-local-backend-over-http)
 
 # Installation
 
