@@ -68,7 +68,7 @@ test('opens VTK datasets from configured File nodes and string literals', async 
       CORAL_SETTINGS_PRESET: preset,
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
     },
   })

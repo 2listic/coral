@@ -9,7 +9,7 @@ The Coral execution backend is the Python workflow service shipped in the Coral 
 
 Install the orchestrator on the machine that starts the backend process. For a CLI or remote service, prepare that host separately. Selecting a local directory in the desktop configures only the local command.
 
-On Linux or macOS, check the [installation guide](/platform/installation/) for your release. The [Python backend download](/download/#python-backend-only) is named `coral-backend.tar.gz`. Extract it into a fresh directory. Keep `backend/` and `schemas/` side by side. The [desktop MCP server](/manual/extend/mcp-and-assistant/#desktop-settings) reads capabilities from the selected backend.
+On Linux or macOS, check the [installation guide](/platform/installation/) for your release. The [Python backend download](/download/#python-backend-only) is named `coral-backend.tar.gz`. Extract it into a fresh directory. Keep `backends/` and `schemas/` side by side. The [desktop MCP server](/manual/extend/mcp-and-assistant/#desktop-settings) reads capabilities from the selected backend.
 
 **Package with a launcher.** For the archive with `bin/coral-backend`, [select the extracted directory](/manual/platform/setup/#select-a-backend-directory) or enter the absolute launcher path as a one-element command array. The first launch needs Python 3.10 or later with `venv`, pip and access to download dependencies. The launcher prepares the environment in the user's cache. To check discovery from the extracted directory, run the same command twice. The second call reuses the environment.
 
@@ -17,16 +17,16 @@ On Linux or macOS, check the [installation guide](/platform/installation/) for y
 printf '%s\n' '{"version":1,"operation":"describe"}' | bin/coral-backend exchange
 ```
 
-**Manual setup.** For a checkout or an archive without a launcher, run these commands from the directory containing `backend/` and `schemas/` with Python 3.10 or later.
+**Manual setup.** For a checkout or an archive without a launcher, run these commands from the directory containing `backends/` and `schemas/` with Python 3.10 or later.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python -m pip install -r backends/python/requirements.txt
 printf '%s\n' '{"version":1,"operation":"describe"}' |
-  .venv/bin/python backend/orchestrator exchange
+  .venv/bin/python backends/python/src/orchestrator exchange
 ```
 
-Check that `result.__backend.id` is `orchestrator`. For a manual installation on the same host as the desktop, use the absolute paths to `.venv/bin/python` and `backend/orchestrator` in the [launch array](/manual/platform/setup/#choose-and-verify-a-workflow-service). For the CLI commands below, activate the manual environment with `. .venv/bin/activate` or replace `python backend/orchestrator` with `bin/coral-backend` when using the launcher.
+Check that `result.__backend.id` is `orchestrator`. For a manual installation on the same host as the desktop, use the absolute paths to `.venv/bin/python` and `backends/python/src/orchestrator` in the [launch array](/manual/platform/setup/#choose-and-verify-a-workflow-service). For the CLI commands below, activate the manual environment with `. .venv/bin/activate` or replace `python backends/python/src/orchestrator` with `bin/coral-backend` when using the launcher.
 
 ## Run the Python backend with Docker Compose
 
@@ -94,8 +94,8 @@ The [thermal example](/manual/backend/thermal-dashboard/) provides a complete lo
 A concise JSON profile maps a target to its executable, host, argument vector and optional plugins or typed ports. Compile it before using it as a settings document.
 
 ```sh
-python backend/orchestrator compile-profile source.json > backend.config.json
-python backend/orchestrator --configuration backend.config.json register --registry-path node_types.json
+python backends/python/src/orchestrator compile-profile source.json > backend.config.json
+python backends/python/src/orchestrator --configuration backend.config.json register --registry-path node_types.json
 ```
 
 Keep these names stable once graphs refer to them.

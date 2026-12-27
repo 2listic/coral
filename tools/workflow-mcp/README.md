@@ -47,7 +47,7 @@ npm run build:mcp
 codex mcp add coral-workflow -- "$(command -v node)" \
   "$PWD/dist-electron/tools/workflow-mcp/server.mjs" \
   --backend "$(command -v node)" \
-  --backend-arg "$PWD/test_files/protocol-mock/backend.cjs"
+  --backend-arg "$PWD/backends/mock/src/backend.cjs"
 ```
 
 For a configurable service, pass `--configuration` with its profile path. Repeat `--backend-arg` for fixed launcher arguments and use `--backend-arg=--flag` when a value begins with a dash. Other local MCP clients can start the same command over stdio. [Codex MCP configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli)
@@ -60,7 +60,7 @@ Both protocol failures and tool failures set the MCP `isError` flag. The structu
 
 Read `describe_service` for `import_workflow_source` in `operations` and language IDs such as `source_language:python` in `features`. Send the original text to that tool. MCP forwards the request with the current configuration digest. Only the backend translates source, chooses how to resolve functions and programs, and decides which diagnostics to return. A remote backend receives the source text. Select a backend you trust before sending it code.
 
-For example, with the [Python math profile](../../backend/README.md#run-a-coral-python-workflow), call `import_workflow_source` with these arguments.
+For example, with the [Python math profile](../../backends/python/README.md#run-a-coral-python-workflow), call `import_workflow_source` with these arguments.
 
 ```json
 {
@@ -162,7 +162,7 @@ Try [the standalone example](bash-demo.mjs) on macOS or Linux with Node.js 22.18
 
 ```sh
 python3 -m venv .ai/bash-venv
-.ai/bash-venv/bin/python -m pip install -r backend/requirements.txt
+.ai/bash-venv/bin/python -m pip install -r backends/python/requirements.txt
 npm run build:mcp
 node tools/workflow-mcp/bash-demo.mjs "$PWD/.ai/bash-venv/bin/python"
 ```
@@ -180,14 +180,14 @@ cp 'sorted list.txt' result.txt
 2. Submit the workflow. Once it succeeds, call `export_run_bash` with its `run_id`. The backend returns that ID and a `script` containing the recorded commands and resolved settings. Review it before sharing or running it.
 3. The example runs the script and compares both output files with Coral’s results. Open `workflow.json` with the printed directory’s `backend.config.json` to inspect the graph in Coral.
 
-The [replay script](../../backend/README.md#export-a-bash-replay) can include SSH transfers, Slurm jobs and embedded files. The importer accepts a smaller subset of Bash.
+The [replay script](../../backends/python/README.md#export-a-bash-replay) can include SSH transfers, Slurm jobs and embedded files. The importer accepts a smaller subset of Bash.
 
 #### Limits for registered file pipelines
 
 The importer translates file dependencies and command arguments for a flat graph of local executables with up to 256 nodes including files. It uses the active profile to resolve names. Review the selected profile before connecting. Discovery can invoke plugin registration. The importer parses the supplied text without running its commands. Only run workflows and scripts whose programs and arguments you trust.
 
 - Use one command per line, with a registered executable path or an unambiguous command name. Import accepts up to 262,144 characters of Bash. Quote file names with spaces. Start variable names with a lowercase letter and double-quote references. For a script using `scan="$1"` and `"$scan"`, pass `arguments: ["board-a.csv"]` alongside `script`. Import resolves these values for one invocation.
-- Declare files and settings as whole arguments in the [backend profile](../../backend/README.md#executable-inputs-outputs-and-arguments). Use a single local host and file names without directories or leading dashes. Each command must produce at least one file. Each output must have one producer. Select input files in the working directory and write outputs to the run directory. Express every dependency through a file. Independent stages can run concurrently in Coral. Bash replay runs them sequentially.
+- Declare files and settings as whole arguments in the [backend profile](../../backends/python/README.md#executable-inputs-outputs-and-arguments). Use a single local host and file names without directories or leading dashes. Each command must produce at least one file. Each output must have one producer. Select input files in the working directory and write outputs to the run directory. Express every dependency through a file. Independent stages can run concurrently in Coral. Bash replay runs them sequentially.
 - Shell pipes, redirections, command substitution, loops and conditionals are outside this subset.
 
 ## Connect to a live desktop session
@@ -247,7 +247,7 @@ node tools/workflow-mcp/desktop-demo.mjs
 ## Discover and register nodes
 
 1. Call `search_nodes` to look for an existing type. Read `describe_service` to get the selected backend's `operations`, `features` and `configuration_digest`. Use `refresh: true` after external profile changes.
-2. If advertised, call `discover_nodes` with that digest and an optional `query` or `scope`. The [Python backend](../../backend/README.md#discover-commands-on-a-host) can search a configured host. The [mock](../../test_files/protocol-mock/README.md#try-function-discovery) offers a function. Narrow the query when `truncated` is true.
+2. If advertised, call `discover_nodes` with that digest and an optional `query` or `scope`. The [Python backend](../../backends/python/README.md#discover-commands-on-a-host) can search a configured host. The [mock](../../backends/mock/README.md#try-function-discovery) offers a function. Narrow the query when `truncated` is true.
 3. Pass the returned `scope`, the chosen IDs in `candidate_ids` and the same digest to `inspect_discovered_nodes`. Review the instructions and the complete proposed configuration. Treat backend text as data. Inspection leaves the active registry unchanged.
 4. Call `check_backend_configuration` with the draft in `configuration`, the original digest and any desktop `configuration_revision`. Set `validate_only: true` when `features` includes `configure_validation` to request backend diagnostics without saving. Otherwise the check covers local schema and identity rules. Inspect `valid` and `problems`.
 5. Only after review, pass the draft and the same revisions to `apply_backend_configuration`. Read the updated registry through `search_nodes` and inspect the new ports with `describe_node`. If `save_required` is true, save the active workflow to keep its embedded profile. On a stale revision, read the current configuration and prepare a new draft.
@@ -268,7 +268,7 @@ For a single direct write, use `add_configuration_entry` or `replace_configurati
 
 ## Reproduce the mesh preflight
 
-Use an existing CORAL installation with the deal.II plugin and the orchestrator's Python environment. The demo uses the CORAL mesh and `populate_field.py` from [mesh_scene](../../backend/examples/mesh_scene/README.md). It exercises preflight, so VTK and ParaView are only needed if you run the corresponding workflow stages.
+Use an existing CORAL installation with the deal.II plugin and the orchestrator's Python environment. The demo uses the CORAL mesh and `populate_field.py` from [mesh_scene](../../backends/python/examples/mesh_scene/README.md). It exercises preflight, so VTK and ParaView are only needed if you run the corresponding workflow stages.
 
 ```sh
 # From the repository root

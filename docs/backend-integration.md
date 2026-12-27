@@ -9,9 +9,9 @@ Start with `describe` to populate the editor. Add `validate`, `submit` and `stat
 3. Choose **Save**. Coral runs the launcher with your permissions, checks its `describe` reply and populates the palette. If discovery fails, the previous saved settings remain active. **Cancel** discards the draft.
 4. Open **Settings → Backend Settings** if the backend advertises `configure`. A workflow names operations. The active backend, its profile and its environment determine which programs actually run.
 
-For a first test on Linux or macOS, use Node.js 24 and run `npm ci` at the repository root. Select `test_files/protocol-mock` and look for **Model controls**. Use the [mock workflow](../test_files/protocol-mock/README.md) to try a run without external solvers.
+For a first test on Linux or macOS, use Node.js 24 and run `npm ci` at the repository root. Select `backends/mock` and look for **Model controls**. Use the [mock workflow](../backends/mock/README.md) to try a run without external solvers.
 
-For the [Python orchestrator](../backend/README.md), select the extracted `coral-backend` directory. From a checkout, select the repository root. The launcher handles its own dependencies.
+For the [Python orchestrator](../backends/python/README.md), select the extracted `coral-backend` directory. From a checkout, select `backends/python`. The launcher handles its own dependencies.
 
 ## Distribute a backend directory
 
@@ -140,11 +140,11 @@ any required field. Without a machine profile, resolution fails with
 To verify the handoff, set `steps` to 4 in the original template and 9 in
 the destination template. The portable child should produce `settings.json`
 with `steps` equal to 9, even when the parent supplies its own profile.
-The [Orchestrator test](../backend/test_orchestrator.py) exercises both
-cases. With the backend dependencies installed, run it from `backend/`.
+The [Orchestrator test](../backends/python/tests/test_orchestrator.py) exercises both
+cases. With the backend dependencies installed, run it from `backends/python/tests/`.
 
 ```sh
-python3 -m unittest test_orchestrator.OrchestratorTest.test_linked_parameters_use_the_child_profile_for_validation_and_execution
+PYTHONPATH=../src python3 -m unittest test_orchestrator.OrchestratorTest.test_linked_parameters_use_the_child_profile_for_validation_and_execution
 ```
 
 See [profile resolution on open](../schemas/workflow-contract-v1.md#backend-configuration-association)

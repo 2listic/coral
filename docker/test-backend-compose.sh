@@ -32,7 +32,7 @@ for i in {1..30}; do
   sleep 1
 done
 # Compile only the workflow programs. The bridge must supply its own host and grants.
-docker compose exec -T -w /app/backend backend python - >profile.json <<'PY'
+docker compose exec -T -w /app/backends/python/src backend python - >profile.json <<'PY'
 import json
 import os
 from executable_ports import compile_tree

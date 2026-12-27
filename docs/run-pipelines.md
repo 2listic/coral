@@ -11,4 +11,4 @@ each stage when its dependencies are satisfied.
 Use a dependency port to impose ordering when stages exchange no data.
 Independent branches can run concurrently within the backend's limits.
 
-[Scientific computing walkthrough](../site/src/content/docs/manual/backend/scientific-computing.md) · [File handoffs](parameter-files-in-runs.md) · [Python backend reference](../backend/README.md)
+[Scientific computing walkthrough](../site/src/content/docs/manual/backend/scientific-computing.md) · [File handoffs](parameter-files-in-runs.md) · [Python backend reference](../backends/python/README.md)

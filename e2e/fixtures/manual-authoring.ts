@@ -14,7 +14,7 @@ export async function typedWorkflow(info: TestInfo) {
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_BACKEND_COMMAND: JSON.stringify([
         process.execPath,
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
       ]),
       CORAL_CONFIGURATION: '',
     },

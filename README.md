@@ -237,7 +237,7 @@ Test files follow the pattern `src/**/*.test.{js,ts}` and cover utility function
 ### E2E tests — Tier 1 (Playwright + Electron)
 
 Tier 1 runs without a separate project server. The MCP browser tests start
-a local Python bridge using the dependencies in `backend/requirements.txt`.
+a local Python bridge using the dependencies in `backends/python/requirements.txt`.
 For the HTTPS test in `e2e/mcp-browser-backend.spec.ts`, put an `openssl`
 executable that supports `openssl req -addext` on your PATH. Check for
 `-addext` in `openssl req -help`. The test generates a temporary certificate
@@ -321,7 +321,7 @@ Available keys are defined in [electron/utils/storage.ts](electron/utils/storage
 
 The editor opens the workflow graph with the root backend registry. A graph can
 contain local and remote stages, executable stages and CORAL subnetworks when
-the root backend publishes them. See the [Python orchestrator guide](backend/README.md)
+the root backend publishes them. See the [Python orchestrator guide](backends/python/README.md)
 for target configuration and workflow examples.
 
 See also the [dealii-X tutorial stack](docs/run-dealiix-tutorial-stack.md).

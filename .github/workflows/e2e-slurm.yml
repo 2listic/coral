@@ -5,7 +5,7 @@ on:
     paths:
       - '.github/workflows/e2e-slurm.yml'
       - 'e2e/slurm*'
-      - 'backend/**'
+      - 'backends/python/**'
       - 'electron/**'
       - 'schemas/**'
       - 'containers/**'
@@ -47,7 +47,7 @@ jobs:
           echo "CORAL_SLURM_CONTAINER=$(docker compose ps -q scheduler)" >> "$GITHUB_ENV"
       - name: Build the desktop and install service dependencies
         run: |
-          python -m pip install -r backend/requirements.txt
+          python -m pip install -r backends/python/requirements.txt
           npm ci
           npm run build
       - name: Submit, restart Electron, read an artifact and cancel a second job

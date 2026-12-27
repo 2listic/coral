@@ -32,8 +32,8 @@ The Markdown caption appears in both editions. A capture requires one passing te
 Install the root and site dependencies and use Node.js 24 or later. Run the following from the repository root in an environment with Python 3.10 or later. Install FFmpeg and FFprobe for the video catalog. Start Docker or [configure a test Visualizer](../video-tutorials/#capture-the-visualizer) for the VTK clip. Use an isolated Xvfb display for the Electron capture steps on Linux.
 
 ```sh
-python -m pip install -r backend/requirements.txt \
-  -r backend/examples/thermal-dashboard/requirements.txt
+python -m pip install -r backends/python/requirements.txt \
+  -r backends/python/examples/thermal-dashboard/requirements.txt
 npx playwright install chromium ffmpeg
 npm run docs:actions -- --check
 npm run docs:settings -- --check

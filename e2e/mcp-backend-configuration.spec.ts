@@ -28,7 +28,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
   await writeFile(
     profile,
     execFileSync(interpreter, [
-      'backend/orchestrator',
+      'backends/python/src/orchestrator',
       'compile-profile',
       source,
     ])
@@ -43,7 +43,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
         '--backend',
         interpreter,
         '--backend-arg',
-        resolve('backend/orchestrator'),
+        resolve('backends/python/src/orchestrator'),
         '--configuration',
         profile,
       ],
@@ -277,7 +277,7 @@ test('the unified MCP checks a mock draft without writing the profile', async ({
         '--backend',
         process.execPath,
         '--backend-arg',
-        resolve('test_files/protocol-mock/backend.cjs'),
+        resolve('backends/mock/src/backend.cjs'),
         '--configuration',
         profile,
       ],

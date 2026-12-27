@@ -12,7 +12,7 @@ test('select a backend directory, verify on Save and switch to the protocol mock
   const root = info.outputPath('Test backend')
   const entry = join(root, 'bin', 'coral-backend')
   const marker = join(root, 'discovered')
-  const mock = resolve('test_files/protocol-mock')
+  const mock = resolve('backends/mock')
   await mkdir(join(root, 'bin'), { recursive: true })
   await writeFile(
     entry,

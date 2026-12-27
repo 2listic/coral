@@ -1,4 +1,4 @@
-import schema from '../../../backend/configuration.schema.json'
+import schema from '../../../backends/python/configuration.schema.json'
 
 // A view of the existing orchestrator tree for a workflow author. Machine
 // settings stay private, so there is no list of host names to offer here.

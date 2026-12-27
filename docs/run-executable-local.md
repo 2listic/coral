@@ -1,6 +1,6 @@
 # Run a local program with two file ports
 
-Use the [Python orchestrator](../backend/README.md) to copy one file with
+Use the [Python orchestrator](../backends/python/README.md) to copy one file with
 `/bin/cp` on Linux or macOS. This checks argument expansion, input discovery
 and output collection before you introduce your solver.
 
@@ -40,7 +40,7 @@ absolute home path throughout. Use the actual path to `cp` on your machine.
 ```
 
 ```sh
-python backend/orchestrator compile-profile copy.source.json > copy.config.json
+python backends/python/src/orchestrator compile-profile copy.source.json > copy.config.json
 ```
 
 In **Settings → Frontend Settings**, select **Local command**, set the

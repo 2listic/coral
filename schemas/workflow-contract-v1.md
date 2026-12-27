@@ -853,7 +853,7 @@ gets a new key.
 
 **Example.** Supply the [expanded graph](examples/linked-profiles.json)
 as `network` to a compatible service. Its `required_features` includes
-`linked_workflow_profiles`. The [validation scenarios](../test_files/conformance/scenarios.cjs)
+`linked_workflow_profiles`. The [validation scenarios](../backends/conformance/scenarios/scenarios.cjs)
 exercise the checks common to both backends.
 
 ## Observe and control
@@ -921,7 +921,7 @@ executable content and leave execution to the user.
 **Example.** In this [paused snapshot](examples/paused-status.json), `state` is still
 `running`. The scheduler has paused admission. Compare the run revision
 with the last snapshot for that run and use `scheduling.revision` to follow
-changes to admission. The [control scenarios](../test_files/conformance/controls.cjs)
+changes to admission. The [control scenarios](../backends/conformance/scenarios/controls.cjs)
 exercise cancellation during a pause.
 
 ## Results and editing
@@ -975,14 +975,14 @@ shows how a view refers to results.
 ## Acceptance
 
 Exercise the same public request scenarios against the JavaScript mock and
-Python backend. Run the local [mesh and scene example](../backend/examples/mesh_scene/README.md)
+Python backend. Run the local [mesh and scene example](../backends/python/examples/mesh_scene/README.md)
 through CORAL and Python. From the desktop, build a graph from declared
 capabilities, reconnect to its run and open the dataset and scene. Verify a
 real upstream-to-ImmersX handoff in the Virtual Human integration.
 
-Use the [shared conformance suite](../test_files/conformance/README.md) to compare implementations against the same requests.
+Use the [shared conformance suite](../backends/conformance/README.md) to compare implementations against the same requests.
 
-**Example.** The [public contract test](../backend/test_public_contract.py)
+**Example.** The [public contract test](../backends/python/tests/test_public_contract.py)
 validates and submits the same [integer workflow](examples/portable-workflow.json)
 to the mock and the Python backend. Sending the same request with the
 same `request_key` returns the original run ID.

@@ -62,7 +62,7 @@ has its own history, use the actions in that modal.
 Set up the [protocol mock](/platform/reference/protocol-mock/) as the active
 workflow service. Run `npm ci` in the checkout, then set **Backend command**
 to a JSON array with the absolute Node executable and the absolute path to
-`test_files/protocol-mock/backend.cjs`. For a disposable run store, use a
+`backends/mock/src/backend.cjs`. For a disposable run store, use a
 separate test profile. The mock guide describes its profile format.
 
 1. With an empty canvas, open the Nodes panel and place **int**, another

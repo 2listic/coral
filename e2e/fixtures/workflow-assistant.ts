@@ -279,7 +279,7 @@ export async function assistantScene(info: TestInfo) {
         ELECTRON_USERDATA: info.outputPath('userdata'),
         CORAL_BACKEND_COMMAND: JSON.stringify([
           process.execPath,
-          resolve('test_files/protocol-mock/backend.cjs'),
+          resolve('backends/mock/src/backend.cjs'),
         ]),
         CORAL_CONFIGURATION: backendProfile,
         OPENAI_API_KEY: '',

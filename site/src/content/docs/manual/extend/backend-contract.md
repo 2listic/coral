@@ -34,7 +34,7 @@ Advertise supported operations and features in `describe`. To offer
 implement `discover_nodes` and `inspect_discovered_nodes`. The client reviews
 the draft before submitting it through `configure`.
 
-Test the installed command from outside the source tree to catch dependencies on the build directory. In editions with directory selection, follow **Build a backend**, **Distribute a backend directory** and **Select a backend in Coral** in the [backend integration guide](/platform/reference/backend-integration/). On Linux and macOS, a checkout with the mock launcher lets you try the selector after `npm ci`. Choose `test_files/protocol-mock` and save.
+Test the installed command from outside the source tree to catch dependencies on the build directory. In editions with directory selection, follow **Build a backend**, **Distribute a backend directory** and **Select a backend in Coral** in the [backend integration guide](/platform/reference/backend-integration/). On Linux and macOS, a checkout with the mock launcher lets you try the selector after `npm ci`. Choose `backends/mock` and save.
 
 ## Check compatibility before shipping
 
@@ -43,7 +43,7 @@ that uses only those types. Include a complete run and a rejected run, then
 reconnect with a fresh process. Test dropped or unknown types, optional
 operations, per-resource limits, conflicting revisions and linked data
 availability where your service supports them. Run the protocol fixtures
-with `node --test test_files/protocol-mock/*.test.cjs` as a reference check
+with `node --test backends/mock/tests/*.test.cjs` as a reference check
 for the mock.
 
 Treat reusable and typed child graphs as part of the scope model. Connect

@@ -737,7 +737,7 @@ test('one MCP endpoint starts by default, serves graph and backend tools and rem
         .getByRole('button', { name: 'Graph editor', exact: true })
         .click()
       const fixture = JSON.parse(
-        await readFile('test_files/protocol-mock/example-workflow.json', 'utf8')
+        await readFile('backends/mock/examples/example-workflow.json', 'utf8')
       )
       const removedEdgeWorkflow = {
         version: 1,

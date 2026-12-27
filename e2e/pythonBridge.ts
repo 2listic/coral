@@ -19,7 +19,7 @@ export async function startPythonBridge(
   await new Promise<void>((ready) => listener.close(() => ready()))
 
   const profile = JSON.parse(
-    await readFile('backend/examples/browser-demo.profile.json', 'utf8')
+    await readFile('backends/python/examples/browser-demo.profile.json', 'utf8')
   )
   if (editable === 'workflow') {
     profile.Executables = {}
@@ -34,14 +34,18 @@ export async function startPythonBridge(
   const compiled = info.outputPath('backend.config.json')
   await writeFile(
     compiled,
-    execFileSync('python3', ['backend/orchestrator', 'compile-profile', config])
+    execFileSync('python3', [
+      'backends/python/src/orchestrator',
+      'compile-profile',
+      config,
+    ])
   )
 
   const endpoint = `http://${host}:${port}/exchange`
   const bridge = spawn(
     'python3',
     [
-      'backend/demo_http.py',
+      'backends/python/src/demo_http.py',
       ...(editable === 'profile'
         ? ['--edit-local-profile']
         : editable === 'workflow'

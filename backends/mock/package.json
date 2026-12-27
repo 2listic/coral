@@ -1,0 +1,11 @@
+{
+  "name": "coral-protocol-mock",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "ajv": "8.18.0",
+    "proper-lockfile": "^4.1.2"
+  }
+}

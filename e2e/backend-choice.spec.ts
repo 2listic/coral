@@ -15,7 +15,7 @@ test('Frontend Settings switches between the desktop command, mock and Python co
         E2E_TEST: '1',
         ELECTRON_USERDATA: userData,
         CORAL_BACKEND_COMMAND: JSON.stringify([
-          process.cwd() + '/backend/orchestrator',
+          process.cwd() + '/backends/python/src/orchestrator',
         ]),
         CORAL_CONFIGURATION: info.outputPath('backend.config.json'),
       },

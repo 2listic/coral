@@ -38,6 +38,6 @@ the rank count. To display remote data, configure `visualizer_root` and
 `visualizer_url` on the producing host and verify the viewer can read the
 same subtree.
 
-See [host settings](../backend/README.md#hosts-and-executables),
+See [host settings](../backends/python/README.md#hosts-and-executables),
 [an executable over SSH](run-executable-remote.md) or the
 [isolated Docker lab](run-coral-docker.md).

@@ -33,7 +33,7 @@ mesh, such as the outlet flux at the last time step.
 3. From an activated backend checkout, compile the edited source into a new profile. In **Settings → Frontend Settings**, select **Local command**, the [backend command](/manual/platform/setup/#choose-and-verify-a-workflow-service) and the compiled configuration file. Save and find the local solver in the palette.
 
 ```sh
-python backend/orchestrator compile-profile flow.source.json > flow.config.json
+python backends/python/src/orchestrator compile-profile flow.source.json > flow.config.json
 ```
 
 4. Connect a **LocalFile** (`workdir`, `small.msh`) to the local solver's `mesh` input. Connect `field` to a **LocalFile** marked as an output with path `flow.pvtu` and location `rundir`. Keep the pieces together in the stage directory.

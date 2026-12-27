@@ -30,7 +30,7 @@ test('aborts locally and submits the accepted preflight offer', async ({}, info)
       const request = JSON.parse(fs.readFileSync(0, 'utf8'))
       const { operation, version, accept_partial } = request
       if (operation !== 'validate' && operation !== 'submit') {
-        const backend = ${JSON.stringify(resolve('test_files/protocol-mock/backend.cjs'))}
+        const backend = ${JSON.stringify(resolve('backends/mock/src/backend.cjs'))}
         const passThrough = spawnSync(process.execPath, [backend, ...process.argv.slice(2)], {
           input: JSON.stringify(request),
           encoding: 'utf8',

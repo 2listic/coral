@@ -13,7 +13,7 @@ export async function thermalDashboard(info: TestInfo, python = 'python3') {
   ).trim()
   execFileSync(
     interpreter,
-    [resolve('backend/examples/thermal-dashboard/prepare.py'), base],
+    [resolve('backends/python/examples/thermal-dashboard/prepare.py'), base],
     { stdio: 'inherit' }
   )
   const file = join(base, 'dashboard.json')
@@ -27,7 +27,7 @@ export async function thermalDashboard(info: TestInfo, python = 'python3') {
       CORAL_CONFIGURATION: join(base, 'backend.config.json'),
       CORAL_BACKEND_COMMAND: JSON.stringify([
         interpreter,
-        resolve('backend/orchestrator'),
+        resolve('backends/python/src/orchestrator'),
       ]),
       ELECTRON_USERDATA: info.outputPath('userdata'),
     },

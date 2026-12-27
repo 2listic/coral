@@ -1,5 +1,5 @@
-import { demoService } from '../../../protocol/mockDemo.mjs'
-import { mockDiagnostic } from '../../../protocol/mockService.mjs'
+import { demoService } from '../../../backends/mock/src/mockDemo.mjs'
+import { mockDiagnostic } from '../../../backends/mock/src/mockService.mjs'
 import Ajv2020 from 'ajv/dist/2020.js'
 import parameters from '../../../schemas/parameters.schema.json'
 import { configurationKeyKeyword } from '../../../protocol/configurationKeys'
@@ -11,8 +11,8 @@ import type { ExecutionReply, SavedWorkflow } from '../types/executionService'
 import { browserMockFixture } from './browserMockExamples'
 import type { BrowserMockExample } from './browserMockLabels'
 import type { BrowserExchange } from './browserTransport'
-import mapUrl from './board-a/map.png?inline'
-import profile from './board-a/profile.csv?raw'
+import mapUrl from '../../../backends/mock/examples/board-a/map.png?inline'
+import profile from '../../../backends/mock/examples/board-a/profile.csv?raw'
 
 const validator = new Ajv2020({
   strictTypes: false,

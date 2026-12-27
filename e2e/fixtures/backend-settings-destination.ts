@@ -83,7 +83,9 @@ export async function backendDestination(
       XDG_CONFIG_HOME: xdg,
       XDG_STATE_HOME: info.outputPath('state'),
       CORAL_CONFIGURATION: withFile ? profile : '',
-      CORAL_BACKEND_COMMAND: JSON.stringify([resolve('backend/orchestrator')]),
+      CORAL_BACKEND_COMMAND: JSON.stringify([
+        resolve('backends/python/src/orchestrator'),
+      ]),
     },
   })
   try {

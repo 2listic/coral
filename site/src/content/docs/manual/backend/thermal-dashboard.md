@@ -24,16 +24,16 @@ profile and input data.
 lab=$(mktemp -d)
 python3 -m venv "$lab/venv"
 . "$lab/venv/bin/activate"
-python -m pip install -r backend/requirements.txt \
-  -r backend/examples/thermal-dashboard/requirements.txt
-python backend/examples/thermal-dashboard/prepare.py "$lab/thermal"
+python -m pip install -r backends/python/requirements.txt \
+  -r backends/python/examples/thermal-dashboard/requirements.txt
+python backends/python/examples/thermal-dashboard/prepare.py "$lab/thermal"
 ```
 
 From the repository root with the virtual environment active, print the two
 values for **Settings → Frontend Settings**.
 
 ```sh
-python -c 'import json, os, sys; print(json.dumps([sys.executable, os.path.abspath("backend/orchestrator")]))'
+python -c 'import json, os, sys; print(json.dumps([sys.executable, os.path.abspath("backends/python/src/orchestrator")]))'
 printf '%s\n' "$lab/thermal/backend.config.json"
 ```
 
@@ -41,7 +41,7 @@ Paste the first line into **Backend command** and the second into **Backend
 configuration file**. Save and find Prepare, Profile, Segment and Render in
 the Nodes panel. The profile provides
 four local executables and writes outputs to the generated `runs/` directory.
-The [example README](https://github.com/2listic/coral/tree/main/backend/examples/thermal-dashboard)
+The [example README](https://github.com/2listic/coral/tree/main/backends/python/examples/thermal-dashboard)
 also contains a CLI run and a command for launching an isolated desktop.
 
 ## Connect the processing stages

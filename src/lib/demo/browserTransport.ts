@@ -3,7 +3,7 @@ import {
   remotePythonUrl,
   localPythonUrl,
 } from '../../../protocol/workflowHttp'
-import network from '../../../backend/examples/network.json'
+import network from '../../../backends/python/examples/network.json'
 import type {
   ExecutionReply,
   ExecutionRequest,
