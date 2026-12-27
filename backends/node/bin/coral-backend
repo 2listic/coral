@@ -1,0 +1,5 @@
+#!/bin/sh
+bin=$(dirname "$0")
+runtime="$bin/node"
+if [ ! -x "$runtime" ]; then runtime=node; fi
+exec "$runtime" "$bin/../src/main.mjs" "$@"

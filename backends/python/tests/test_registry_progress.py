@@ -4,12 +4,12 @@ import json
 import os
 import select
 import subprocess
-import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 
+from orchestrator_cli import COMMAND
 from protocol import configuration, describe, leaf, read, write
 
 
@@ -26,7 +26,7 @@ class RegistryProgressTest(unittest.TestCase):
         self.config = self.root / "config.json"
         self.request = self.root / "request.json"
         write(self.request, {"version": 1, "operation": "describe"})
-        self.cli = [sys.executable, str(CLI), "--configuration", str(self.config)]
+        self.cli = [*COMMAND, "--configuration", str(self.config)]
         self.env = {key: value for key, value in os.environ.items() if key != EVENT_ENV}
 
     def exchange(self, progress=False):

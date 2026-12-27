@@ -317,8 +317,9 @@ token verbatim. See the [request and response contract](../schemas/workflow-cont
 
 The **Coral packages** workflow runs `linux-smoke` on Ubuntu before release
 publication. It installs the Debian package with its sandbox helper, unpacks
-the matching backend outside the checkout and runs the probe as the runner
-user under Xvfb. Both launches require the sandbox. A startup failure fails
+the matching Python backend outside the checkout and runs the probe twice
+under Xvfb. The first pass uses the bundled Node.js backend and the second
+selects Python explicitly. Both passes require the sandbox. A startup failure fails
 the job without retrying with the sandbox disabled.
 
 To repeat the check on Linux, use the `coral-linux-x64.deb` and `coral-backend.tar.gz` artifacts
@@ -343,9 +344,10 @@ tar -xzf /path/to/coral-backend.tar.gz -C "$test_install/backend"
 desktop=$(find "$test_install/desktop" -type f -name Coral -print -quit)
 ```
 
-With a working sandbox, run the following command from the source checkout.
+With a working sandbox, run both checks from the source checkout.
 
 ```sh
+xvfb-run --auto-servernum node scripts/check-packaged-local.mjs "$desktop"
 xvfb-run --auto-servernum node scripts/check-packaged-local.mjs \
   "$desktop" "$test_install/backend/coral-backend"
 ```
@@ -368,9 +370,7 @@ greater than `before`, and a `pages` count greater than one. The container
 test covers workflow behavior. Verify sandboxed startup separately on a
 supported desktop host.
 
-The probe starts the actual packaged app with a disposable user profile,
-while the separately unpacked backend uses its own schemas and dependency
-cache. It discovers, validates and submits a one-stage local workflow through
+Each pass starts the packaged app with a disposable user profile. It discovers, validates and submits a one-stage local workflow through
 the desktop. The stage writes a start marker to its log and waits; the probe
 restarts the desktop, follows the same run ID, releases the stage and verifies
 a successful status update and complete bounded log reads. It prints the run

@@ -1,18 +1,20 @@
 ---
 title: Installation
-description: Choose a desktop and backend from the same release or build both from source.
+description: Install the desktop with its bundled backend or build from source.
 ---
 
 ## Desktop release
 
-For Coral 2.0, use the [download page](../../download/) to pair the desktop
-installer with a backend from the same release. Check the [release assets](https://github.com/2listic/coral/releases)
-for your OS and architecture. If the release lacks a matching pair, use the source
-build below and the [Python orchestrator from that checkout](../../manual/backend/profiles/#install-the-python-orchestrator).
+Choose the [installer](../../download/) for your OS and architecture.
+Current builds include the Node.js orchestrator and its runtime. On first
+launch, open **Backend Settings** to configure your programs. Existing
+profiles keep their saved command. To use the bundled backend, enter
+`builtin:node` in **Frontend Settings → Backend command**.
 
-After installation, [select a backend directory](../../manual/platform/setup/#select-a-backend-directory)
-and [run your first program](../guides/run-executable-local/). For a simulated
-workflow, [open the browser demo](../../manual/platform/browser/).
+You can also [select a different backend directory](../../manual/platform/setup/#select-a-backend-directory)
+or [install the Python orchestrator](../../manual/backend/profiles/#install-the-python-orchestrator).
+To get started, [run your first program](../guides/run-executable-local/)
+or [open the browser demo](../../manual/platform/browser/).
 
 ## Build from source
 

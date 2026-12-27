@@ -7,12 +7,8 @@ const { subprocess } = require('./subprocess.cjs')
 const { checkExchange, validates } = require('./client.cjs')
 
 for (const [id, command, script] of [
-  ['mock', process.execPath, '../mock/src/backend.cjs'],
-  [
-    'orchestrator',
-    process.env.PYTHON || 'python3',
-    '../python/src/orchestrator',
-  ],
+  ['mock', process.execPath, join(__dirname, '../mock/src/backend.cjs')],
+  ['orchestrator', ...require('./orchestrator-command.cjs')],
 ]) {
   test(
     id + ' / initial discovery, configuration file and isolated overrides',
@@ -20,7 +16,7 @@ for (const [id, command, script] of [
       const home = mkdtempSync(join(tmpdir(), 'coral-discovery-'))
       t.after(() => rmSync(home, { recursive: true, force: true }))
       const launch = (...flags) =>
-        subprocess(command, [join(__dirname, script), ...flags, 'exchange'], {
+        subprocess(command, [script, ...flags, 'exchange'], {
           ...process.env,
           HOME: home,
           XDG_CONFIG_HOME: home,

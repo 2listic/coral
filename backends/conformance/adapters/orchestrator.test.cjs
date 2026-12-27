@@ -4,16 +4,16 @@ const { registerConformance } = require('../scenarios/scenarios.cjs')
 const { historicalArtifactScenario } = require('../scenarios/capabilities.cjs')
 const { orchestrator } = require('./orchestrator.cjs')
 
-registerConformance(
-  test,
-  'Python orchestrator',
-  orchestrator,
-  historicalArtifactScenario
-)
+const name =
+  process.env.CORAL_TEST_BACKEND === 'node'
+    ? 'Node orchestrator'
+    : 'Python orchestrator'
+
+registerConformance(test, name, orchestrator, historicalArtifactScenario)
 
 registerConformance(
   test,
-  'Python orchestrator over HTTP',
+  name + ' over HTTP',
   served(orchestrator),
   historicalArtifactScenario
 )

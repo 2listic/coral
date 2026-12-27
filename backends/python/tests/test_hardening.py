@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from orchestrator_cli import COMMAND
 from executable_ports import compile_tree
 from protocol import Error, configuration, leaf, read, write
 
@@ -72,7 +73,7 @@ class HardeningTest(unittest.TestCase):
 
     def send(self, operation, **fields):
         result = subprocess.run(
-            [sys.executable, CLI, "--configuration", self.profile, "exchange"],
+            [*COMMAND, "--configuration", self.profile, "exchange"],
             input=json.dumps({"version": 1, "operation": operation, **fields}),
             capture_output=True, check=True, text=True, timeout=20,
         )

@@ -9,7 +9,9 @@ import { parseArgs } from 'node:util'
 const script = fileURLToPath(import.meta.url)
 const root = dirname(dirname(script))
 const require = createRequire(import.meta.url)
-const usage = `Usage: npm start -- [--backend mock|python|none] [options]
+const usage = `Usage: npm start -- [--backend mock|node|python|none] [options]
+
+The desktop uses saved preferences or the bundled Node backend on first launch.
 
 Options:
   --python <path>          Interpreter for --backend python (default: python3;
@@ -66,8 +68,11 @@ export function prepareLaunch(
   if (values.help) return { help: usage }
 
   const backend = values.backend
-  if (backend !== undefined && !['mock', 'python', 'none'].includes(backend))
-    throw new Error('Choose --backend mock, python or none.')
+  if (
+    backend !== undefined &&
+    !['mock', 'node', 'python', 'none'].includes(backend)
+  )
+    throw new Error('Choose --backend mock, node, python or none.')
   if (values.python !== undefined && (backend !== 'python' || !values.python))
     throw new Error('--python <path> requires --backend python.')
   if (
@@ -90,6 +95,11 @@ export function prepareLaunch(
       node,
       join(application, 'backends', 'mock', 'src', 'backend.cjs'),
     ])
+  } else if (backend === 'node') {
+    next.CORAL_BACKEND_COMMAND = JSON.stringify([
+      node,
+      join(application, 'backends', 'node', 'src', 'main.mjs'),
+    ])
   } else if (backend === 'python') {
     next.CORAL_BACKEND_COMMAND = JSON.stringify([
       python(
@@ -102,9 +112,9 @@ export function prepareLaunch(
     next.CORAL_BACKEND_COMMAND = ''
   }
   if (values.configuration !== undefined) {
-    if (!(next.CORAL_BACKEND_COMMAND ?? next.DEALIIX_BACKEND_COMMAND))
+    if ((next.CORAL_BACKEND_COMMAND ?? next.DEALIIX_BACKEND_COMMAND) === '')
       throw new Error(
-        'Use --configuration with --backend mock or python, or set CORAL_BACKEND_COMMAND.'
+        'Use --configuration with --backend mock, node or python, or set CORAL_BACKEND_COMMAND.'
       )
     const path = resolve(cwd, values.configuration)
     checkFile(path, `Backend settings file not found: ${path}`)

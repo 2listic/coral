@@ -3,7 +3,6 @@
 import base64
 import runpy
 import subprocess
-import sys
 import tempfile
 import unittest
 from dataclasses import replace
@@ -11,6 +10,7 @@ from pathlib import Path
 
 from protocol import Error, configuration, describe, leaf, read, write
 
+from orchestrator_cli import COMMAND
 from test_orchestrator import CLI, file_edge, file_node, fixture_file_ports
 
 backend = runpy.run_path(str(CLI))
@@ -24,7 +24,7 @@ class RunDirectoryTest(unittest.TestCase):
 
     def run_worker(self, run):
         process = subprocess.run(
-            [sys.executable, str(CLI), "_worker", str(run)],
+            [*COMMAND, "_worker", str(run)],
             capture_output=True,
             text=True,
             timeout=12,

@@ -11,6 +11,7 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 from executable_ports import compile_tree
+from orchestrator_cli import COMMAND
 from protocol import check
 from workflow_archive import WORKFLOW_BYTES
 
@@ -56,7 +57,7 @@ class BrowserWorkflows(unittest.TestCase):
         server = subprocess.Popen([
             sys.executable, str(root / "tools/coral-serve/coral-serve"), "--port", "0",
             "--configuration", str(self.machine), "--demo-url", origin + "/coral/demo/",
-            "--", sys.executable, str(root / "backends/python/src/orchestrator"), "--service-mode", mode,
+            "--", *COMMAND, "--service-mode", mode,
         ], stdout=subprocess.PIPE, text=True)
         self.addCleanup(server.stdout.close)
         self.addCleanup(server.wait, timeout=10)
@@ -98,9 +99,36 @@ class BrowserWorkflows(unittest.TestCase):
         self.start_bridge("editable", "http://127.0.0.1:4173")
         self.assertIn("configure", self.send("describe")["result"]["__backend"]["operations"])
 
+    def test_service_modes_limit_the_same_exchange_command(self):
+        def direct(*options, operation="describe", **fields):
+            return json.loads(subprocess.check_output(
+                [*COMMAND, "--configuration", str(self.machine), *options, "exchange"],
+                input=json.dumps({"version": 1, "operation": operation, **fields}), text=True,
+            ))
+
+        fixed = direct("--service-mode", "fixed")["result"]["__backend"]
+        self.assertNotIn("workflow_configuration", fixed)
+        self.assertNotIn("configure", fixed["operations"])
+        grants = self.machine.with_name("permissions.json")
+        grants.write_text(json.dumps({"permissions": [
+            {"path": str(self.machine.parent), "allow": ["read"]},
+        ]}))
+        limited = direct("--permissions", str(grants))["result"]["__backend"]
+        self.assertIn("read_workflow", limited["operations"])
+        self.assertNotIn("write_workflow", limited["operations"])
+        self.assertFalse(limited["workflow_locations"][0]["writable"])
+
+        example = Path(__file__).resolve().parents[1] / "examples/browser-demo.profile.json"
+        tree = compile_tree(json.loads(example.read_text()))
+        self.machine.write_text(json.dumps({"backend": {"id": "orchestrator"}, "configuration": tree}))
+        demo = direct("--service-mode", "demo")["result"]["__backend"]
+        tree["Executables"]["CountLines"]["binary"]["value"] = "/bin/echo"
+        denied = direct("--service-mode", "demo", operation="configure",
+                        configuration_digest=demo["configuration_digest"], configuration=tree)
+        self.assertEqual(denied["error"]["code"], "invalid_configuration")
+
     def test_policy_belongs_to_the_command(self):
-        command = [sys.executable, str(Path(__file__).resolve().parents[1] / "src/orchestrator"),
-                   "--configuration", str(self.machine)]
+        command = [*COMMAND, "--configuration", str(self.machine)]
 
         def direct(request, *, restricted=True):
             policy = ["--service-mode", "workflow"] if restricted else []

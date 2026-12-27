@@ -6,6 +6,7 @@ directory has a `bin/coral-backend` launcher for Linux and macOS.
 | Directory                            | Purpose                                                                     |
 | ------------------------------------ | --------------------------------------------------------------------------- |
 | [python](python/README.md)           | Run executables and delegated workflows locally, over SSH or through Slurm. |
+| [node](node/README.md)               | Run the same workflows and profiles using the Node.js orchestrator.         |
 | [mock](mock/README.md)               | Simulate runs for tests and the browser demo.                               |
 | [conformance](conformance/README.md) | Exercise the same public exchanges against each service.                    |
 

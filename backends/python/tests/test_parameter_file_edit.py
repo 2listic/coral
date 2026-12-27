@@ -2,13 +2,12 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 
+from orchestrator_cli import COMMAND
 from protocol import configuration, configuration_digest, leaf, write
 
-CLI = Path(__file__).resolve().parents[1] / "src/orchestrator"
 READ = "read_parameters"
 WRITE = "write_parameters"
 
@@ -49,7 +48,7 @@ class ParameterFileEditTest(unittest.TestCase):
             def exchange(operation, **overrides):
                 request = {**fields, "operation": operation, **overrides}
                 result = subprocess.run(
-                    [sys.executable, str(CLI), "--configuration", str(profile), "exchange"],
+                    [*COMMAND, "--configuration", str(profile), "exchange"],
                     input=json.dumps(request), encoding="utf-8", capture_output=True, check=True,
                 )
                 return json.loads(result.stdout)
@@ -96,7 +95,7 @@ class ParameterFileEditTest(unittest.TestCase):
 
             def exchange(operation, **overrides):
                 result = subprocess.run(
-                    [sys.executable, CLI, "--configuration", profile, "exchange"],
+                    [*COMMAND, "--configuration", profile, "exchange"],
                     input=json.dumps({**fields, **overrides, "operation": operation}),
                     capture_output=True, check=True, text=True, timeout=15,
                 )

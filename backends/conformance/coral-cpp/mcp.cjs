@@ -8,6 +8,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 const root = resolve(__dirname, '../../..')
 const { Client } = require('@modelcontextprotocol/client')
 const { StdioClientTransport } = require('@modelcontextprotocol/client/stdio')
+const [command, script] = require('../orchestrator-command.cjs')
 const { leaf } = require('../scenarios/capabilities.cjs')
 
 test(
@@ -48,9 +49,9 @@ test(
         args: [
           join(root, 'dist-electron/tools/workflow-mcp/server.mjs'),
           '--backend',
-          resolve(process.env.PYTHON),
+          resolve(command),
           '--backend-arg',
-          join(root, 'backends/python/src/orchestrator'),
+          script,
           '--configuration',
           profile,
         ],

@@ -3,7 +3,7 @@ title: Configure the Coral execution backend
 description: Install the Python orchestrator, declare hosts and targets and verify discovery.
 ---
 
-The Coral execution backend is the Python workflow service shipped in the Coral repository. The chapter covers its profile format and CLI. To write a service that uses a different execution model, follow [the backend contract guide](/manual/extend/backend-contract/).
+The desktop starts the bundled Node.js orchestrator by default. It shares its profile format and workflow protocol with the Python orchestrator. This chapter uses the Python CLI for the examples. To write a service that uses a different execution model, follow [the backend contract guide](/manual/extend/backend-contract/).
 
 ## Install the Python orchestrator
 

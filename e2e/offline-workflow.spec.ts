@@ -27,6 +27,8 @@ test('opens a delegated workflow offline and preserves its scopes and extensions
     env: {
       ...process.env,
       E2E_TEST: '1',
+      CORAL_BACKEND_COMMAND: '',
+      CORAL_CONFIGURATION: '',
       ELECTRON_USERDATA: info.outputPath('userdata'),
     },
   })

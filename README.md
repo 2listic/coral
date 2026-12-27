@@ -143,14 +143,14 @@ unstaged. Rebuild any C++ plugins against the updated SDK.
 ### Build or run the front-end only
 
 - `npm run build` to compile the Electron TypeScript and build the front-end
-- `npm run build:electron` to compile only the Electron TypeScript (outputs to `dist-electron/`)
+- `npm run build:electron` to compile Electron and bundle the Node.js backend and runtime in `dist-electron/`
 - `npm run dev:vite` to run only the front-end with hot-reload
 
 ### Run the Electron app
 
-- `npm start` runs the last Electron and renderer builds and prints their timestamps. Run `npm run build` first.
+- `npm start` runs the last Electron and renderer builds and prints their timestamps. Run `npm run build` first. New profiles use the bundled [Node.js orchestrator](backends/node/README.md). Existing profiles keep their saved backend.
 - `npm run start:debug` uses the same launcher and enables the main-process inspector on localhost port 9229.
-- `npm start -- --backend mock` selects the checkout's mock backend without changing your regular desktop preferences. Use `python` or `none` for the Python backend or offline editing, respectively. See [launcher options](docs/workflow-service.md#start-with-a-selected-backend).
+- `npm start -- --backend mock` selects the checkout's mock backend without changing your regular desktop preferences. Use [`node`](backends/node/README.md) or `python` to run workflows, or `none` for offline editing. See [launcher options](docs/workflow-service.md#start-with-a-selected-backend).
 
 A workflow can use files in the host's permanent workspace across runs. Each run also has its own execution directory for generated files and logs. Stages consuming an upstream file wait for its producer. Results can be downloaded through the backend, including when the desktop has no access to the worker filesystem.
 
@@ -399,7 +399,7 @@ The GitHub Actions workflows are defined in the [.github/workflows](.github/work
 
 - **[ci.yml](.github/workflows/ci.yml)**: runs on every push and pull request to `main` — Svelte type check (`npm run check`), Electron type check (`npm run check:electron`), unit tests (`npm run test`), and Tier 1 E2E tests (`npm run test:e2e`). No Docker required.
 - **[e2e-remote.yml](.github/workflows/e2e-remote.yml)**: runs on every push and pull request to `main` — checks out the `coral-remote-server` submodule using a read-only SSH deploy key (stored as the `CORAL_REMOTE_SERVER_DEPLOY_KEY` repository secret), builds its Docker image, starts the container, and runs Tier 2 E2E tests (`npm run test:e2e:remote`) covering auth and project-management flows.
-- [Coral packages](.github/workflows/packages.yml) builds a Debian package for Linux x64, a DMG for Apple silicon and a Windows x64 setup executable. A separate `coral-backend.tar.gz` contains the Python orchestrator and its schemas. Open the [workflow run](https://github.com/2listic/coral/actions/workflows/packages.yml) and download the installer under **Artifacts**. Pull requests, pushes to `main` and manual runs provide these downloads until the repository’s artifact retention limit expires (currently one day).
+- [Coral packages](.github/workflows/packages.yml) builds a Debian package for Linux x64, a DMG for Apple silicon and a Windows x64 setup executable. Each installer includes the Node.js orchestrator and runtime. The optional `coral-backend.tar.gz` contains the Python orchestrator and its schemas. Open the [workflow run](https://github.com/2listic/coral/actions/workflows/packages.yml) and download the installer under **Artifacts**. Pull requests, pushes to `main` and manual runs provide these downloads until the repository’s artifact retention limit expires (currently one day).
 
 ### Creating a Release
 

@@ -91,68 +91,7 @@ except ModuleNotFoundError as error:
 RUN_ID = re.compile(r"run-[a-f0-9]{32}")
 TERMINAL = {"succeeded", "failed", "cancelled"}
 ARTIFACT_CHUNK = 1024 * 1024
-ARTIFACT_METADATA = """
-import hashlib
-import json
-import os
-import stat
-import sys
-from pathlib import Path
-
-def open_artifact(path, root):
-    if not path.resolve().is_relative_to(root.resolve()):
-        raise FileNotFoundError(path)
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    stream = os.fdopen(fd, 'rb')
-    if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-        stream.close()
-        raise FileNotFoundError(path)
-    return stream
-
-def revision(info):
-    fields = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-    return hashlib.sha256(repr(fields).encode()).hexdigest()
-
-def checksum(stream):
-    digest = hashlib.sha256()
-    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-        digest.update(chunk)
-    return digest.hexdigest()
-"""
-
-LIST_ARTIFACTS = ARTIFACT_METADATA + """
-result = {}
-for name, filename, directory, recorded in json.load(sys.stdin):
-    try:
-        with open_artifact(Path(filename), Path(directory)) as stream:
-            before = revision(os.fstat(stream.fileno()))
-            current = not recorded or checksum(stream) == recorded
-            if current and before == revision(os.fstat(stream.fileno())):
-                result[name] = before
-    except OSError:
-        pass
-print(json.dumps(result))
-"""
-
-READ_ARTIFACT = ARTIFACT_METADATA + """
-path, root = map(Path, sys.argv[1:3])
-offset, size = map(int, sys.argv[3:5])
-expected, recorded = sys.argv[5:7]
-try:
-    with open_artifact(path, root) as stream:
-        before = revision(os.fstat(stream.fileno()))
-        if (expected and before != expected) or (offset == 0 and recorded and checksum(stream) != recorded):
-            sys.stdout.buffer.write(b"changed")
-            sys.exit(0)
-        stream.seek(offset)
-        data = stream.read(size)
-        if before != revision(os.fstat(stream.fileno())):
-            sys.stdout.buffer.write(b"changed")
-        else:
-            sys.stdout.buffer.write(before.encode() + b"\\n" + data)
-except OSError:
-    sys.stdout.buffer.write(b"changed")
-"""
+ARTIFACT_ACCESS = Path(__file__).with_name("artifact_access.py").read_text(encoding="utf-8")
 
 
 class Parser(argparse.ArgumentParser):
@@ -541,7 +480,8 @@ def worker(run, lease_fd=None):
             state = read(run / "state.json")
             if state["state"] not in TERMINAL and not (run / "worker.started").exists():
                 (run / "worker.managed").touch()
-                (run / "worker.started").touch()
+                # The Node status reader can observe this lease without flock.
+                (run / "worker.started").write_text(str(os.getpid()))
                 execute_run(run)
     return status(run)
 
@@ -934,7 +874,7 @@ def describe_outputs(run):
             machine = Machine(target)
             python = "python3" if machine.ssh else sys.executable
             request = json.dumps([(name, str(path), folder, checksum) for name, path, folder, checksum in locations])
-            revisions = json.loads(machine.call([python, "-c", LIST_ARTIFACTS], data=request.encode()).stdout)
+            revisions = json.loads(machine.call([python, "-c", ARTIFACT_ACCESS], data=request.encode()).stdout)
             for name, path, _, checksum in locations:
                 revision = revisions.get(name)
                 if revision is None and checksum is None:
@@ -965,7 +905,7 @@ def artifact(run, qid, name, offset, expected=None):
     path, root, checksum = artifact_location(record, name, target)
     machine = Machine(target)
     python = "python3" if machine.ssh else sys.executable
-    packet = machine.call([python, "-c", READ_ARTIFACT, str(path), root, str(offset),
+    packet = machine.call([python, "-c", ARTIFACT_ACCESS, str(path), root, str(offset),
                            str(ARTIFACT_CHUNK + 1), expected or "", checksum or ""]).stdout
     if packet == b"changed":
         raise Error("artifact_changed", "Artifact is missing or differs from the recorded result", qualified_id=qid)

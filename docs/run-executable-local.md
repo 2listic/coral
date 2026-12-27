@@ -1,12 +1,12 @@
 # Run a local program with two file ports
 
-Use the [Python orchestrator](../backends/python/README.md) to copy one file with
+Use the bundled [Node.js orchestrator](../backends/node/README.md) to copy one file with
 `/bin/cp` on Linux or macOS. This checks argument expansion, input discovery
 and output collection before you introduce your solver.
 
 ## Register the program
 
-From a checkout with the backend environment active, create writable folders.
+Create writable folders.
 
 ```sh
 mkdir -p "$HOME/coral-test/work" "$HOME/coral-test/runs" "$HOME/coral-test/records"
@@ -40,11 +40,14 @@ absolute home path throughout. Use the actual path to `cp` on your machine.
 ```
 
 ```sh
-python backends/python/src/orchestrator compile-profile copy.source.json > copy.config.json
+backend=/usr/lib/coral/resources/node-backend/bin/coral-backend
+# macOS: backend=/Applications/Coral.app/Contents/Resources/node-backend/bin/coral-backend
+# Source checkout: backend=backends/node/bin/coral-backend
+"$backend" compile-profile copy.source.json > copy.config.json
 ```
 
-In **Settings → Frontend Settings**, select **Local command**, set the
-orchestrator command and choose `copy.config.json` as the backend
+In **Settings → Frontend Settings**, select **Local command**, set
+**Backend command** to `builtin:node` and choose `copy.config.json` as the backend
 configuration file. Save and find **Copy** in the palette.
 
 ## Check the result

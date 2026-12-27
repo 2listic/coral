@@ -24,6 +24,7 @@ tools/workflow-mcp/*
 examples/executables/*/build
 !backends/
 backends/*
+!backends/node/
 !backends/python/
 backends/python/*
 !backends/mock/
@@ -32,6 +33,13 @@ backends/mock/*
 !backends/mock/examples/
 backends/mock/examples/*
 !backends/mock/examples/board-a/
+!backends/python/src/
+backends/python/src/*
+!backends/python/src/archive_access.py
+!backends/python/src/parameter_access.py
+!backends/python/src/directory_guard.py
+!backends/python/src/artifact_access.py
+!backends/python/src/publish_files.py
 !backends/python/configuration.schema.json
 !backends/python/examples/
 backends/python/examples/*

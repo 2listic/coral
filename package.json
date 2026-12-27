@@ -20,9 +20,10 @@
   "scripts": {
     "dev:vite": "vite",
     "dev": "npm run build:electron && npm run build:dev && node scripts/start.mjs",
+    "build:backend:node": "node backends/node/bundle.mjs",
     "build:dev": "vite build --config vite.config.dev.js",
     "build": "npm run build:electron && vite build",
-    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json && npm run build:mcp",
+    "build:electron": "tsc -p tsconfig.electron.json && tsc -p tsconfig.electron.preload.json && npm run build:mcp && node backends/node/bundle.mjs dist-electron/node-backend --runtime",
     "preview": "vite preview",
     "start": "node scripts/start.mjs",
     "start:debug": "node scripts/start.mjs --debug",
@@ -32,6 +33,8 @@
     "make:dmg": "npm run build && electron-forge make --targets=@electron-forge/maker-zip,@electron-forge/maker-dmg",
     "make:exe": "npm run build && electron-forge make --targets=@electron-forge/maker-squirrel",
     "test": "vitest run",
+    "test:backend:node": "node --test backends/node/tests/*.test.mjs && CORAL_TEST_BACKEND=node PYTHONPATH=backends/python/src ${PYTHON:-python3} -m unittest discover -s backends/python/tests -v",
+    "test:conformance:node": "CORAL_TEST_BACKEND=node npm run test:conformance",
     "test:conformance": "node --test backends/conformance/*.test.cjs backends/conformance/adapters/*.test.cjs && vitest run src/lib/demo/conformance.test.ts",
     "test:conformance:adapters": "node --test --test-reporter=spec backends/conformance/adapters/adapters.cjs",
     "test:conformance:cpp": "node --test --test-name-pattern='^dealii /|PORTS-' backends/conformance/coral-cpp/ports.cjs && node --test backends/conformance/coral-cpp/mcp.cjs && CORAL_ADAPTER=coral-cpp npm run test:conformance:adapters",
@@ -107,6 +110,7 @@
     "marked": "18.0.11",
     "node-pty": "1.2.0-beta.19",
     "typebox": "1.3.27",
+    "yaml": "2.9.0",
     "zod": "4.6.7"
   },
   "lint-staged": {

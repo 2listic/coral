@@ -1,3 +1,4 @@
+const orchestratorCommand = require('../orchestrator-command.cjs')
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
@@ -106,11 +107,7 @@ function orchestrator(t, profileName, target) {
     file,
     JSON.stringify({ backend: { id: 'orchestrator' }, configuration })
   )
-  const command = [
-    process.env.PYTHON || 'python3',
-    join(__dirname, '../../python/src/orchestrator'),
-    '--configuration', file,
-  ]
+  const command = [...orchestratorCommand, '--configuration', file]
   const env = {
     ...process.env,
     HOME: home,
