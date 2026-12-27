@@ -11,7 +11,7 @@ import { startPythonBridge } from './pythonBridge'
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
 import { expect, test } from '@playwright/test'
-import { exchangeOverHttp, remotePythonUrl } from '../protocol/workflowHttp'
+import { exchangeOverHttp, remoteBackendUrl } from '../protocol/workflowHttp'
 
 const origin = 'http://127.0.0.1:4173'
 const connect = async (
@@ -178,7 +178,7 @@ test('authenticated HTTPS root configuration persists and rejects a stale write'
     const address = proxy.address()
     if (!address || typeof address === 'string')
       throw new Error('Missing HTTPS listener')
-    const endpoint = remotePythonUrl(
+    const endpoint = remoteBackendUrl(
       `https://127.0.0.1:${address.port}/exchange`
     )
     const token = await bridge.ready

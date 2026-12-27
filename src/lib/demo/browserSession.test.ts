@@ -163,7 +163,7 @@ it('rejects an old file read even when the profile needs no discovery', async ()
 })
 
 it('retries an uncertain submission only on the same HTTP endpoint', async () => {
-  const { remotePython } = await import('./browserTransport')
+  const { remoteBackend } = await import('./browserTransport')
   const storage = new Map<string, string>()
   const demo = browserMock('starter')
   const calls: { request_key: string; accept_partial?: string }[] = []
@@ -182,7 +182,7 @@ it('retries an uncertain submission only on the same HTTP endpoint', async () =>
   })
   try {
     for (const host of ['a', 'b', 'a']) {
-      const { exchange } = remotePython(
+      const { exchange } = remoteBackend(
         'https://' + host + '.example/exchange',
         'test-' + calls.length
       )
@@ -195,7 +195,7 @@ it('retries an uncertain submission only on the same HTTP endpoint', async () =>
           run,
           calls.length ? undefined : 'offer'
         )
-      ).rejects.toThrow('Could not reach Remote Python')
+      ).rejects.toThrow('Could not reach Remote HTTPS backend')
     }
     expect(calls[1].accept_partial).toBeUndefined()
     expect(calls[1].request_key).not.toBe(calls[0].request_key)

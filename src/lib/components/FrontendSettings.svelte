@@ -21,14 +21,14 @@
   import type { browserMock } from '../demo/browserMock'
   import type { BrowserMockExample } from '../demo/browserMockLabels'
   import {
-    defaultLocalPythonPort,
-    isLocalPythonPort,
+    defaultLocalBackendPort,
+    isLocalBackendPort,
     isLocalBrowser,
     isPagesDemo,
-    localPython,
-    remotePython,
-    pythonExample,
+    localBackend,
+    remoteBackend,
   } from '../demo/browserTransport'
+  import { countLinesExample } from '../demo/countLinesExample'
 
   const desktop = Boolean(window.electron)
   const allowLocal = desktop || isLocalBrowser(window.location)
@@ -37,8 +37,8 @@
   const labels = {
     command: 'Local command',
     mock: 'Browser mock (synthetic results)',
-    local: 'Local Python',
-    remote: 'Remote Python',
+    local: 'Local HTTP backend',
+    remote: 'Remote HTTPS backend',
   }
   const defaultOrigin = 'https://2listic.github.io'
   let settings = $state<ReturnType<typeof Settings>>()
@@ -52,15 +52,15 @@
   let pairing = $state(false)
   let pendingHandoff: { token: string; port: number } | undefined
   let loading = $state(true)
-  const python = $derived(selection === 'local' || selection === 'remote')
+  const http = $derived(selection === 'local' || selection === 'remote')
   const switching = $derived(
     active.kind !== selection ||
-      (python && Boolean(token.trim())) ||
+      (http && Boolean(token.trim())) ||
       (active.kind === 'remote' &&
         (endpoint.trim() !== active.endpoint ||
           origin.trim() !== active.origin)) ||
       (active.kind === 'local' &&
-        ((port ?? defaultLocalPythonPort) !== active.port ||
+        ((port ?? defaultLocalBackendPort) !== active.port ||
           origin.trim() !== active.origin))
   )
 
@@ -76,7 +76,9 @@
   }
 
   async function loadGraph(
-    example: typeof pythonExample | ReturnType<typeof browserMock>['example']
+    example:
+      | typeof countLinesExample
+      | ReturnType<typeof browserMock>['example']
   ) {
     const available = getAvailableNodes()
     if (
@@ -114,12 +116,12 @@
         : selection === 'local'
           ? {
               kind: selection,
-              port: port ?? defaultLocalPythonPort,
+              port: port ?? defaultLocalBackendPort,
               origin: origin.trim(),
             }
           : { kind: selection }
     if (desktop) {
-      const connection: BackendConnection = python
+      const connection: BackendConnection = http
         ? { ...choice, token: token.trim() }
         : choice
       await frontendSettingsState.save(draft, connection)
@@ -128,8 +130,8 @@
       if (choice.kind === 'remote' || choice.kind === 'local') {
         const backend =
           choice.kind === 'remote'
-            ? remotePython(choice.endpoint, token.trim())
-            : localPython(token.trim(), choice.port, allowPairing)
+            ? remoteBackend(choice.endpoint, token.trim())
+            : localBackend(token.trim(), choice.port, allowPairing)
         await workflowService.useBrowserBackend(backend.exchange)
       }
       await frontendSettingsState.save(draft)
@@ -137,7 +139,11 @@
     active = choice
     token = ''
     if (choice.kind === 'mock') await loadExample(mockExample)
-    else if (choice.kind !== 'command') await loadGraph(pythonExample)
+    else if (
+      choice.kind !== 'command' &&
+      workflowService.backendId === 'orchestrator'
+    )
+      await loadGraph(countLinesExample)
   }
 
   function readHandoff(accept: boolean) {
@@ -155,13 +161,13 @@
     const handoff = tokens.length === 1 ? tokens[0].trim() : ''
     const handoffPort =
       ports.length === 0
-        ? defaultLocalPythonPort
+        ? defaultLocalBackendPort
         : ports.length === 1 && /^\d{1,5}$/.test(ports[0])
           ? Number(ports[0])
           : NaN
     if (
       handoff &&
-      isLocalPythonPort(handoffPort) &&
+      isLocalBackendPort(handoffPort) &&
       (allowLocal || allowPairing)
     )
       pendingHandoff = { token: handoff, port: handoffPort }
@@ -211,9 +217,9 @@
   hiddenRootEntries={desktop && selection !== 'command'
     ? ['Backend command', 'Backend configuration file']
     : []}
-  connecting={switching && python}
+  connecting={switching && http}
   disableSave={switching &&
-    python &&
+    http &&
     (!token.trim() || (selection === 'remote' && !endpoint.trim()))}
   onClose={() => {
     token = ''
@@ -263,17 +269,17 @@
         type="number"
         min="1"
         max="65535"
-        placeholder={String(defaultLocalPythonPort)}
+        placeholder={String(defaultLocalBackendPort)}
         bind:value={port}
         oninput={() => (token = '')}
       />
       {#if allowPairing}<small
           >Connect to http://127.0.0.1:{port ??
-            defaultLocalPythonPort}/exchange. Your browser may ask for
+            defaultLocalBackendPort}/exchange. Your browser may ask for
           permission to access loopback.</small
         >{/if}
     {/if}
-    {#if python}
+    {#if http}
       {#if desktop}
         <label for="backend-origin">Bridge origin</label>
         <input
