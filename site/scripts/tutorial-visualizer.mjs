@@ -14,6 +14,11 @@ const examples = fileURLToPath(
   new URL('../../public/manual/examples/visualizer/', import.meta.url)
 )
 const lessons = {
+  'lethe-cavity.vtu': {
+    checker: 'lethe/check-streamlines.py',
+    output: 'lines.vtp',
+    files: ['lethe.coral.state.json'],
+  },
   'fourc-solid.vtu': {
     checker: 'fourc/check-warp.py',
     output: 'warped.vtu',

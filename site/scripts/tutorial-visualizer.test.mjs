@@ -4,10 +4,11 @@ import { syncBuiltinESMExports } from 'node:module'
 import { test } from 'node:test'
 import { withVisualizer } from './tutorial-visualizer.mjs'
 
-function simulateDocker(t, run) {
+function simulateDocker(t, run, inspect = () => {}) {
   const commands = []
   t.mock.method(childProcess, 'execFileSync', (file, args) => {
     assert.equal(file, 'docker')
+    inspect(args)
     commands.push(args[0])
     if (args[0] === 'run') return 'container'
     if (args[0] === 'port') return '127.0.0.1:8080'
@@ -74,6 +75,36 @@ test('mounts the downloadable solid and checks the exported warp', async (t) => 
   await withVisualizer(
     async (env) => assert.equal(env.CORAL_TUTORIAL_VTK_FILE, 'fourc-solid.vtu'),
     { mesh: 'fourc-solid.vtu', directory: 'test-results' }
+  )
+  assert.deepEqual(commands, ['run', 'port', 'exec', 'cp', 'stop'])
+})
+
+test('mounts the Lethe state beside its source and checks the VTP', async (t) => {
+  const commands = simulateDocker(
+    t,
+    () => '',
+    (args) => {
+      if (args[0] === 'run') {
+        for (const file of ['lethe-cavity.vtu', 'lethe.coral.state.json']) {
+          assert.ok(
+            args.some((arg) =>
+              arg.endsWith('/' + file + ':/deploy/data/' + file + ':ro')
+            )
+          )
+        }
+      }
+      if (args[0] === 'exec') {
+        assert.deepEqual(args.slice(-2), [
+          '/deploy/data/lethe-cavity.vtu',
+          '/deploy/data/lines.vtp',
+        ])
+      }
+    }
+  )
+  await withVisualizer(
+    async (env) =>
+      assert.equal(env.CORAL_TUTORIAL_VTK_FILE, 'lethe-cavity.vtu'),
+    { mesh: 'lethe-cavity.vtu', directory: 'test-results' }
   )
   assert.deepEqual(commands, ['run', 'port', 'exec', 'cp', 'stop'])
 })

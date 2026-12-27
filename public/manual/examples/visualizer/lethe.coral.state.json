@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "active_node_id": "flow",
+  "selected_file": "lethe-cavity.vtu",
+  "active_color_controls": {
+    "color_bar_visible": true,
+    "color_range_min": "0",
+    "color_range_max": "0.5"
+  },
+  "nodes": [
+    {
+      "id": "cavity",
+      "kind": "source",
+      "filename": "lethe-cavity.vtu",
+      "visibility": false,
+      "selected_array": "point:velocity",
+      "representation": "Surface"
+    },
+    {
+      "id": "flow",
+      "kind": "filter",
+      "parent_id": "cavity",
+      "filter_key": "stream_tracer",
+      "visibility": true,
+      "selected_array": "point:velocity",
+      "representation": "Surface",
+      "source_properties": [
+        {
+          "name": "SeedType.Resolution",
+          "type": "IntVectorProperty",
+          "editable": true,
+          "pending_value": 17
+        },
+        {
+          "name": "MaximumStreamlineLength",
+          "type": "VectorProperty",
+          "editable": true,
+          "pending_value": 3.8
+        },
+        {
+          "name": "SeedType.Point1",
+          "type": "VectorProperty",
+          "editable": true,
+          "pending_value": "0.02,0.63,0"
+        },
+        {
+          "name": "SeedType.Point2",
+          "type": "VectorProperty",
+          "editable": true,
+          "pending_value": "0.55,0.63,0"
+        },
+        {
+          "name": "MaximumStepLength",
+          "type": "VectorProperty",
+          "editable": true,
+          "pending_value": 0.08
+        },
+        {
+          "name": "InitialStepLength",
+          "type": "VectorProperty",
+          "editable": true,
+          "pending_value": 0.06
+        }
+      ],
+      "display_properties": [
+        {
+          "name": "LineWidth",
+          "type": "VectorProperty",
+          "editable": true,
+          "pending_value": 3
+        }
+      ]
+    }
+  ]
+}

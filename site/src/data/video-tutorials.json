@@ -110,6 +110,16 @@
     "firstSteps": false
   },
   {
+    "id": "lethe-streamlines",
+    "area": "Runs and results",
+    "section": "VTK Visualizer",
+    "title": "Trace streamlines in a Lethe cavity",
+    "description": "Color the cavity by speed, trace the velocity field from 18 seeds and save the curves as VTP.",
+    "spec": "tutorial-streamlines",
+    "test": "traces velocity in the Lethe cavity",
+    "firstSteps": false
+  },
+  {
     "id": "warp-by-vector",
     "area": "Runs and results",
     "section": "VTK Visualizer",

@@ -41,3 +41,21 @@ Run `node "$examples/mcp.mjs" "$w" "$case_dir/network.json"`. The [example clien
 ## Check the result
 
 Open `runs/<run-id>/3/out.pvd` in Visualizer and select the final frame. Color by **velocity** magnitude and inspect **pressure**. Keep the PVTU and VTU pieces beside the collection. Expect 64 quadrilaterals at refinement 3 and 256 at refinement 4. Set `VISUALIZER_URL` before preparing the profile for a viewer serving the workspace's `runs` directory.
+
+## Trace the cavity flow
+
+Download the [Lethe cavity mesh](../../../../public/manual/examples/visualizer/lethe-cavity.vtu) and the [streamline preset](../../../../public/manual/examples/visualizer/lethe.coral.state.json). Put both files directly in the Visualizer data directory and keep their names. The preset opens `lethe-cavity.vtu` by name. This is the final frame at refinement 4 and viscosity 0.0025. You can [watch the streamline recording](https://2listic.github.io/coral/platform/tutorials/?scope=all#lethe-streamlines) or follow along without running Lethe.
+
+1. Open `lethe-cavity.vtu` in Coral Visualizer. In **Display**, set **Color by** to **velocity (Point)**. The magnitude shows where the fluid moves fastest. The moving lid drives the fluid to the right.
+
+<!-- figure: lethe-velocity | Speed in the unit square at Reynolds number 400. Look for the slower fluid inside the vortex. -->
+
+2. Choose **Filter → Streamline**. A streamline follows the local velocity direction. The default seed line produces many overlapping curves.
+3. Save any pipeline you want to keep. Choose **Load State** and select `lethe.coral.state.json`. This replaces the pipeline with a reader and a Streamline filter. The seed segment runs from (0.02, 0.63, 0) to (0.55, 0.63, 0). A resolution of 17 divides it into 17 intervals, giving 18 starting points including the ends.
+4. Follow a curve from the lid down the right side and back toward the left below the vortex center. The preset limits the length of each trace to 3.8 and sets the speed scale to 0–0.5 to bring out the slower flow. Speeds above 0.5 share the top color. Use **Rescale Data** to see the full range on the curves.
+
+<!-- figure: lethe-streamlines | The clockwise vortex traced from 18 seeds. The curves show the flow direction implied by the moving lid. -->
+
+5. Select the Streamline filter and use **Save Result** to write `lines.vtp`. This file contains curves. Keep the VTU for the original velocity field.
+
+With Python and VTK, [check the export](check-streamlines.py) by running `python "$case_dir/check-streamlines.py" lethe-cavity.vtu lines.vtp` with the paths to both files. The check expects a forward and a backward trace from each starting point.

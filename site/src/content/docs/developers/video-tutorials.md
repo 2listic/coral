@@ -125,3 +125,7 @@ Run `npm run tutorials:record -- mesh-2d mesh-3d`. Each clip uses a separate Vis
 ### Compare deformation scales
 
 Run `npm run tutorials:record -- warp-by-vector` for the clip and `npm run docs:snapshots -- fourc-displacement fourc-warp` for the guide and manual. Both commands use the same Playwright test and start a temporary Visualizer container. The input is the final single-piece `structure-00005-0.vtu` at pressure −40 from the 4C example. The recorder checks all point coordinates in the scale-10 export before removing the container.
+
+### Trace the Lethe velocity field
+
+Run `npm run tutorials:record -- lethe-streamlines` for the clip and `npm run docs:snapshots -- lethe-velocity lethe-streamlines` for the figures. The recorder mounts the final `out.00001.00000.vtu` from the refinement-4 cavity run as `lethe-cavity.vtu` alongside `lethe.coral.state.json`. It loads the preset in the viewer and checks seed positions and both integration directions in the exported `lines.vtp`.

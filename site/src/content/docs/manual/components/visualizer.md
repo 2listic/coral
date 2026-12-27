@@ -42,6 +42,18 @@ the supported import case before depending on a complex scene.
 
 Follow [the deal.II and ImmersX labs](/platform/guides/poisson-lab/) to edit a square or cube. The [2D recording](/platform/tutorials/?scope=all#mesh-2d) shows how to select edges. The [3D recording](/platform/tutorials/?scope=all#mesh-3d) shows how to grow a selection across one face. Both create a cell array for boundary IDs and use the Calculator for a point field. Save the filter result as a VTU and check it before running Poisson.
 
+## Follow the flow in a cavity
+
+Place the [Lethe mesh](/manual/examples/visualizer/lethe-cavity.vtu) and [streamline preset](/manual/examples/visualizer/lethe.coral.state.json) at the root of the viewer data directory. Keep both filenames. Open `lethe-cavity.vtu` and choose **Color by → velocity (Point)**. The lid moves to the right at unit speed. How does fluid return to the left?
+
+![Speed in the Lethe cavity. The fluid near the moving lid is faster than the fluid at the center of the vortex.](snapshot:lethe-velocity)
+
+Choose **Filter → Streamline**. If the curves overlap, try fewer starting points. Save any work you want to keep, then choose **Load State → lethe.coral.state.json** to replace the current pipeline. The preset starts traces at 18 points on a horizontal segment. Follow the flow down the right side and back across the cavity.
+
+![The streamline preset traces the clockwise circulation. Its color scale saturates at speed 0.5 to reveal the slower interior flow.](snapshot:lethe-streamlines)
+
+Select the Streamline filter and use **Save Result** to export `lines.vtp`. The [Lethe exercise](/platform/guides/lethe-cavity/#trace-the-cavity-flow) explains how to check the curves. You can also [watch the streamline recording](/platform/tutorials/?scope=all#lethe-streamlines).
+
 ## See how a solid moves
 
 Open the [4C solid at time 50](/manual/examples/visualizer/fourc-solid.vtu). Choose **Color by → displacement (Point)** and rotate the arc until both ends are visible. Color encodes the magnitude of the displacement at each original point.
