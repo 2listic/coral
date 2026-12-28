@@ -725,7 +725,7 @@ try {
     assert.ok(section.configuration.Mesh)
     assert.equal(
       section.configuration_schema.title,
-      'Python orchestrator configuration'
+      'Orchestrator configuration'
     )
     assert.equal(section.configuration.Field, undefined)
     const solution = dashboardPython ? 'solution.vtu' : 'field.vtk'
@@ -735,8 +735,7 @@ try {
       configuration_digest: section.configuration_digest,
       definition: tree({
         target: 'local',
-        kind: 'V1 compatible backend',
-        transport: 'CLI',
+        kind: 'General executable',
         node_id: 'Field',
         binary: binary,
         display_name: 'Populate field',
@@ -807,8 +806,7 @@ try {
           definition: tree({
             target: 'local',
             binary: binary,
-            kind: 'V1 compatible backend',
-            transport: 'CLI',
+            kind: 'General executable',
             node_id: entry,
             display_name:
               mode === 'mesh' ? 'Render input mesh' : 'Render solution',

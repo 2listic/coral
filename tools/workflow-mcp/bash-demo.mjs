@@ -109,7 +109,7 @@ ssh runner@compute.test "cd /work && /path/to/executable --option arg1 arg2 --op
     edits: draft.edits,
     configuration_digest,
   })
-  assert.equal(configuration.Hosts.compute_test.workdir.value, '/work')
+  assert.equal(configuration.Hosts.compute_test.directories.workdir.value, '/work')
   assert.equal(
     configuration.Executables.executable.target.value,
     'compute_test'
