@@ -33,6 +33,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Documentation and installation
 
+- macOS packages now sign the finished Coral app so its signature matches its bundle metadata. The disk image uses a faint logo to keep both icon labels readable. [Release builds](README.md#macos) can use Developer ID and Apple notarization.
 - [#411](https://github.com/2listic/coral/pull/411) The desktop app uses the name Coral and starts with a new preferences directory. Install the Linux package as `coral`. The desktop container is `ghcr.io/2listic/coral:main` and stores preferences under `/var/lib/coral`.
 - [#399](https://github.com/2listic/coral/pull/399) Download Debian, macOS and Windows installers from the Coral website, GitHub Actions or the release page. Use **Select backend…** in Frontend Settings to connect a backend directory, including the JavaScript mock. The standalone Python backend includes matching schemas and prepares its environment on first use. Each desktop packaging command rebuilds the desktop app first. Packages exclude local environment files, run outputs and unrelated project folders.
 

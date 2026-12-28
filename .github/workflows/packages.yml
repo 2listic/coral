@@ -48,6 +48,27 @@ jobs:
           npm run check:electron
           npm test
 
+      - name: Import the Developer ID Application certificate for releases
+        id: mac-cert
+        if: >-
+          runner.os == 'macOS' && vars.CORAL_MAC_SIGN_RELEASES == 'true' &&
+          (github.event_name == 'release' ||
+          (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted))
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
+        with:
+          p12-file-base64: ${{ secrets.MAC_CERTIFICATE_BASE64 }}
+          p12-password: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+      - name: Configure notarization on the release runner
+        if: steps.mac-cert.outcome == 'success'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          xcrun notarytool store-credentials coral-ci --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD"
+          echo 'CORAL_MAC_NOTARY_PROFILE=coral-ci' >> "$GITHUB_ENV"
+
       - run: npm run make:${{ matrix.target }}
       - name: Discover the bundled backend without a system Node on PATH
         run: node scripts/check-bundled-backend.mjs
@@ -59,6 +80,18 @@ jobs:
           [[ ${#files[@]} == 1 && -s "${files[0]}" ]]
           mkdir installers
           cp "${files[0]}" "installers/${{ matrix.asset }}"
+      - name: Verify Coral inside the staged disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          volume=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$volume" "installers/${{ matrix.asset }}"
+          trap 'hdiutil detach "$volume"' EXIT
+          codesign --verify --deep --strict --verbose "$volume/Coral.app"
+          if [[ -n "${CORAL_MAC_NOTARY_PROFILE:-}" ]]; then
+            xcrun stapler validate "$volume/Coral.app"
+            spctl --assess --type execute --verbose "$volume/Coral.app"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}

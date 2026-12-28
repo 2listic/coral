@@ -377,10 +377,29 @@ sudo dpkg -i out/make/deb/x64/coral_*_amd64.deb
 sudo apt remove coral
 ```
 
-### MacOS
+### macOS
 
-Only works on macOS systems  
-`npm run make:dmg`
+Run `npm run make:dmg` on macOS with the Xcode command line tools. The DMG
+and ZIP under `out/make/` contain the same signed app. By default, local
+and CI builds use an ad hoc signature. Gatekeeper can still block a download.
+If macOS cannot verify the developer, follow the
+[macOS installation guide](site/src/content/docs/platform/installation.md#open-coral-on-macos)
+to check the DMG before choosing **Open Anyway**. Discard any copy that
+macOS flags as damaged or malicious.
+
+For distribution, install a **Developer ID Application** certificate and its
+private key, then [store notarization credentials](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+with `xcrun notarytool store-credentials`. Run
+`CORAL_MAC_NOTARY_PROFILE=profile-name npm run make:dmg` with that profile.
+Forge signs the app with Developer ID, submits it to Apple and staples the
+ticket before building the installers. A signing or notarization failure stops the build.
+
+To enable this for tag pushes and published releases, set the GitHub Actions
+secrets `MAC_CERTIFICATE_BASE64` (base64-encoded .p12), `MAC_CERTIFICATE_PASSWORD`,
+`APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_SPECIFIC_PASSWORD`, then set the
+repository variable `CORAL_MAC_SIGN_RELEASES` to `true`. The packaging workflow
+checks the app inside the final DMG and verifies the ticket and Gatekeeper
+assessment for notarized releases.
 
 ### Windows
 
