@@ -1,5 +1,6 @@
 const { join } = require('node:path')
 const { existsSync } = require('node:fs')
+const { execFileSync } = require('node:child_process')
 const { FusesPlugin } = require('@electron-forge/plugin-fuses')
 const { FuseV1Options, FuseVersion } = require('@electron/fuses')
 const { name, productName, build } = require('./package.json')
@@ -8,6 +9,7 @@ const { name, productName, build } = require('./package.json')
 const linuxPackage = { name, bin: productName }
 
 const backend = join(__dirname, 'dist-electron', 'node-backend')
+const keychainProfile = process.env.CORAL_MAC_NOTARY_PROFILE
 
 module.exports = {
   hooks: {
@@ -40,6 +42,17 @@ module.exports = {
     ],
     ...(process.platform === 'darwin' && {
       icon: './electron/assets/coral.icns',
+      // Sign after Packager renames Electron and writes Coral's final plist.
+      osxSign: {
+        continueOnError: false,
+        // A notary profile selects Forge's Developer ID and hardened runtime defaults.
+        ...(!keychainProfile && {
+          identity: '-',
+          identityValidation: false,
+          optionsForFile: () => ({ timestamp: 'none', hardenedRuntime: false }),
+        }),
+      },
+      ...(keychainProfile && { osxNotarize: { keychainProfile } }),
     }),
   },
   rebuildConfig: {},
@@ -67,9 +80,12 @@ module.exports = {
     },
     {
       name: '@electron-forge/maker-dmg',
-      config: {
-        background: './electron/assets/coral-white.png',
-        format: 'ULFO',
+      config: () => {
+        const background = join(__dirname, 'out', 'dmg-background.png')
+        execFileSync('swift', ['scripts/dmg-background.swift', background], {
+          stdio: 'inherit',
+        })
+        return { background, format: 'ULFO' }
       },
     },
   ],

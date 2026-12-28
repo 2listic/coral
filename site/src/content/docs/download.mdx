@@ -12,6 +12,8 @@ Choose a desktop installer from the [latest GitHub release](https://github.com/2
 
 <DesktopDownloads />
 
+**macOS** — Open the disk image and drag Coral to Applications. Gatekeeper may block downloads signed only for local testing. If macOS reports that the app is damaged, discard that copy and use a newer verified build or [build from source](../platform/installation/#build-from-source).
+
 Current desktop builds include the Node.js runtime and start the workflow backend automatically on a fresh profile. Open **Backend Settings** to configure your programs. If the latest release predates the bundled backend, use the [Coral packages artifacts](https://github.com/2listic/coral/actions/workflows/packages.yml).
 
 To connect another [backend directory](../platform/reference/backend-integration/#select-a-backend-in-coral), open **Settings → Frontend Settings → Select backend…**, choose the folder containing `bin/` and click **Save**.
