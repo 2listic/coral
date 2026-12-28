@@ -1,7 +1,7 @@
 # Backend Settings media review
 
-The profile redesign affects **three of 20 tutorial videos** and **one of
-16 manual figures** directly. A fourth video and two figures depend on a
+The profile redesign affects **three of 24 tutorial videos** and **one of
+20 manual figures** directly. A fourth video and two figures depend on a
 generated profile. All seven assets retained their IDs.
 
 ## Local verification
@@ -83,8 +83,8 @@ two scans and check their separate CSV and heat-map outputs. Review
 `thermal-dashboard` and `thermal-graph` after the profile migration. The
 capture already applies **Layout → Horizontal** before the graph snapshot.
 
-The remaining 16 video scripts and 13 figure entries teach other actions.
-No change to the recording instructions follows from this schema alone.
+The remaining 20 video scripts and 17 figure entries teach other actions.
+The two Poisson mesh videos, Lethe streamlines and 4C warp use existing Visualizer datasets. Their capture scripts do not configure programs. The lab profile generators now use the new schema.
 `configure-backend` at 00:07 changes the profile path in **Frontend Settings**.
 `configure-pi-and-review` at 00:06 shows a proposal and `build-typed-workflow`
 at 00:14 uses mock nodes. The four Sample analysis clips concern dashboard

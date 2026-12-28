@@ -40,7 +40,11 @@ test(
           'run',
           join(examples, 'coral-python.network.json'),
         ],
-        { cwd: dir, encoding: 'utf8' }
+        {
+          cwd: dir,
+          encoding: 'utf8',
+          env: { ...process.env, XDG_STATE_HOME: join(dir, 'state') },
+        }
       )
     )
     assert.equal(result.state, 'succeeded')
