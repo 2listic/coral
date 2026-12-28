@@ -382,6 +382,10 @@ sudo apt remove coral
 Run `npm run make:dmg` on macOS with the Xcode command line tools. The DMG
 and ZIP under `out/make/` contain the same signed app. By default, local
 and CI builds use an ad hoc signature. Gatekeeper can still block a download.
+If macOS cannot verify the developer, follow the
+[macOS installation guide](site/src/content/docs/platform/installation.md#open-coral-on-macos)
+to check the DMG before choosing **Open Anyway**. Discard any copy that
+macOS flags as damaged or malicious.
 
 For distribution, install a **Developer ID Application** certificate and its
 private key, then [store notarization credentials](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
