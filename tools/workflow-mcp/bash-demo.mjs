@@ -30,11 +30,18 @@ await writeFile(
   source,
   JSON.stringify(
     {
-      runs_directory: records,
-      Hosts: { local: { address: '', workdir, rundir } },
+      General: { runs_directory: records },
+      Hosts: {
+        local: {
+          connection: 'Local',
+          root: workdir,
+          directories: { workdir, rundir },
+        },
+      },
       Executables: {
         Sort: {
           target: 'local',
+          kind: 'General executable',
           node_id: 'Sort',
           instance_file_ports: true,
           binary: '/usr/bin/sort',
@@ -42,6 +49,7 @@ await writeFile(
         },
         Copy: {
           target: 'local',
+          kind: 'General executable',
           node_id: 'Copy',
           binary: '/bin/cp',
           inputs: { source: { type: 'file' } },

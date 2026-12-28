@@ -19,7 +19,7 @@ else:
 
 class SourceTest(unittest.TestCase):
     def setUp(self):
-        self.profile = configuration(compile_tree(dict(runs_directory="/records", Hosts={}, Executables={})))
+        self.profile = configuration(compile_tree(dict(General={"runs_directory": "/records"}, Hosts={}, Executables={})))
         self.target = "orchestrator::Python"
         number = {"name": "result", "type": "int"}
         arg = {"name": "x", "type": "float"}
@@ -95,11 +95,11 @@ class SourceTest(unittest.TestCase):
 
     def test_python_target_must_be_unambiguous(self):
         from protocol import configuration_digest
-        target = SimpleNamespace(python_plugins="math")
+        target = {"value":{"registry":{"__backend":{"id":"coral-python"}}}}
         config = SimpleNamespace(tree={}, targets={"a": target, "b": target})
         fields = dict(configuration_digest=configuration_digest(config), source="f(3)", language="python")
         with self.assertRaisesRegex(Error, "options.target"):
-            import_source(config, fields, lambda: self.fail("unexpected discovery"))
+            import_source(config, fields, lambda: config.targets)
 
     def test_ssh_proposal_keeps_users_and_paths_separate(self):
         source = ('count="$1"\nssh a@host "cd case && /bin/tool --n $count"\n'
@@ -110,7 +110,7 @@ class SourceTest(unittest.TestCase):
         check("workflow-v1", result["document"], "invalid_workflow")
         self.assertEqual([e["path"][1] for e in edits if e["path"][0] == "Hosts"],
                          ["host", "host_2", "host_3", "local"])
-        self.assertEqual(edits[0]["entry"]["workdir"]["value"], "/home dir/case")
+        self.assertEqual(edits[0]["entry"]["directories"]["workdir"]["value"], "/home dir/case")
         self.assertEqual(edits[1]["entry"]["argv"]["4"]["value"], "{config.arg2}")
         self.assertEqual(edits[1]["entry"]["config"]["arg2"]["value"], "3")
         self.assertEqual(len(result["document"]["workflow"]["edges"]), 4)
@@ -126,17 +126,19 @@ class SourceTest(unittest.TestCase):
                 propose(parse(source), {}, self.profile)
 
     def pipeline(self, source, argument="Ada's notes.txt", duplicate=False, remote=False):
-        copy = dict(target="local", node_id="Copy", binary="/bin/filter", instance_file_ports=True,
+        copy = dict(kind="General executable", target="local", node_id="Copy", binary="/bin/filter", instance_file_ports=True,
                     argv=["copy", "{input:src}", "{output:dst}", "{config.n}"], config={"n": "2"})
-        combine = dict(target="local", node_id="Combine", binary="/bin/filter",
+        combine = dict(kind="General executable", target="local", node_id="Combine", binary="/bin/filter",
                        argv=["combine", "{inputs.a}", "{inputs.b}", "{outputs.out}"],
                        inputs={"a": {"type": "file"}, "b": {"type": "file"}},
                        outputs={"out": {"type": "file", "path": "result.txt"}})
         programs = {"Copy": copy, "Combine": combine}
         if duplicate:
             programs["Second"] = dict(copy, node_id="Second")
-        host = dict(workdir="/work", rundir="/jobs", address="remote" if remote else "")
-        config = configuration(compile_tree(dict(runs_directory="/records", Hosts={"local": host},
+        host = dict(root="/work", directories=dict(workdir="/work", rundir="/jobs"), connection="SSH" if remote else "Local")
+        if remote:
+            host["address"] = "remote"
+        config = configuration(compile_tree(dict(General={"runs_directory": "/records"}, Hosts={"local": host},
                                                  Executables=programs)))
         registry = public_registry(describe(config, {key: {} for key in config.targets}))
         return registered(parse(source, [argument]), config, registry)

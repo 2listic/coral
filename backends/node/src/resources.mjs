@@ -130,8 +130,8 @@ async function candidates(config, r) {
     used = usedNames(config)
   if (!config.hosts[scope])
     draft.Hosts[scope] = compile({
-      workdir: join(dirname(config.root), 'work'),
-      rundir: join(config.root, 'stages'),
+      connection: 'Local',
+      root: join(dirname(config.root), 'localhost'),
     })
   const additions = selected.map((id) => {
     const file = paths.get(id)
@@ -142,6 +142,7 @@ async function candidates(config, r) {
       )
     const name = allocate(basename(file), used, 'Command_')
     draft.Executables[name] = compile({
+      kind: 'General executable',
       target: scope,
       binary: file,
       node_id: name,
@@ -311,7 +312,7 @@ function nativeSettings(old, changes) {
 async function parameters(t, r) {
   const saving = r.operation === 'write_parameters',
     template = t?.parameter_generator && !saving
-  if (!t?.plugin && !template)
+  if (!t?.delegated && !template)
     fail('unknown_parameter_target', 'Select an installed CORAL target')
   const file = source(t, r.resource_id, template)
   if (mediated(t))

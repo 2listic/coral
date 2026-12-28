@@ -15,9 +15,9 @@ def compile_tree(source):
 
     def convert(value, path):
         if path[:1] == ("Executables",) and len(path) == 3 and path[-1] == "argv":
-            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-                raise Error("invalid_configuration", f"{'.'.join(path)} must be an array of strings")
-            return {str(index): leaf(arg, "[Anything]", "") for index, arg in enumerate(value)}
+            if not isinstance(value, list) or not all(isinstance(item, (str, dict)) for item in value):
+                raise Error("invalid_configuration", f"{'.'.join(path)} must be an array of strings or argument specifications")
+            return {str(index): convert(arg, (*path, str(index))) for index, arg in enumerate(value)}
         if isinstance(value, dict):
             if isinstance(value.get("value"), str) and {"default_value", "documentation"} <= value.keys():
                 return value

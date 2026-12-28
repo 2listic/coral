@@ -80,23 +80,9 @@ export function command(s, id, scalars = {}, raw = false) {
         },
         s.qid
       )
-  let argv = t.delegated
-    ? [
-        t.binary,
-        '-p',
-        t.python_plugins || t.plugin,
-        'run',
-        'network.json',
-        '--touch-dir',
-        'status',
-      ]
-    : [t.binary, ...args]
-  if (t.mpi_mode === 'application')
-    return environment(t, argv, {
-      DEALIIX_MPI_LAUNCHER: t.launcher,
-      DEALIIX_MPI_PROCESSES: mpi ? ranks : '1',
-      DEALIIX_MPI_ENABLED: String(mpi),
-    })
+  if (t.delegated)
+    return t.endpoint ? [t.endpoint] : environment(t, [t.binary, 'exchange'])
+  let argv = [t.binary, ...args]
   if (mpi)
     argv = [
       t.launcher,
@@ -110,11 +96,13 @@ export function command(s, id, scalars = {}, raw = false) {
 /** Prepare immutable inputs. Templates produced by earlier stages are rendered at execution time. */
 export async function materialize(s, id) {
   const t = s.target
+  if (t.script_source === 'Inline')
+    return { '.coral-script': s.choices.script.value }
   if (t.script_path) {
     if (!(await accessible(t, t.script_path, '-r')))
       fail(
         'target_error',
-        'Expected a regular Python script at ' +
+        'Expected a regular script at ' +
           t.script_path +
           " on execution host '" +
           t.host_name +
@@ -142,6 +130,8 @@ export async function materialize(s, id) {
       return {}
     return (await import('./parameters.mjs')).render(s, id)
   }
+  if (t.delegated && s.registry.__backend?.operations)
+    return (await import('./v1.mjs')).validateBackend(s)
   if (t.delegated) return (await import('./delegated.mjs')).materializeChild(s)
   return {}
 }
@@ -157,6 +147,10 @@ export function resolved(s, id, artifacts) {
           ? expand(x)
           : x
   return map(artifacts, (text, name) =>
-    name.endsWith('.json') ? encode(walk(JSON.parse(text))) : expand(text)
+    name === '.coral-script'
+      ? text
+      : name.endsWith('.json')
+        ? encode(walk(JSON.parse(text)))
+        : expand(text)
   )
 }

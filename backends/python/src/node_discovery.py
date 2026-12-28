@@ -73,8 +73,7 @@ def node_discovery(config, request):
     draft = deepcopy(config.tree)
     if host is None:
         draft["Hosts"][scope] = compile_tree({
-            "workdir": str(config.runs_directory.parent / "work"),
-            "rundir": str(config.runs_directory / "stages"),
+            "connection": "Local", "root": str(config.runs_directory.parent / "localhost"),
         })
     used = reserved_executable_names(config)
     additions = []
@@ -90,7 +89,7 @@ def node_discovery(config, request):
             suffix += 1
         used.add(name)
         draft["Executables"][name] = compile_tree({
-            "target": scope, "binary": path, "node_id": name,
+            "kind": "General executable", "target": scope, "binary": path, "node_id": name,
             "argv": {}, "instance_file_ports": True,
         })
         additions.append(name)

@@ -1,3 +1,4 @@
+import { runBackend, submission } from './v1.mjs'
 import { spawn } from 'node:child_process'
 import {
   appendFileSync,
@@ -7,7 +8,6 @@ import {
   existsSync,
   mkdirSync,
   openSync,
-  readdirSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -179,6 +179,51 @@ async function payload(run, plan, s, record, files, argv) {
       }
     }
     recordCommand(run, s, dir, 'transfer', {}, { commands })
+  } else if (t.delegated) {
+    const network = JSON.parse(files['network.json'])
+    let reply
+    if (!t.endpoint) {
+      files['.coral-request.json'] = submission(s, network)
+      await put(
+        t,
+        join(dir, '.coral-request.json'),
+        files['.coral-request.json']
+      )
+      argv = [
+        'sh',
+        '-c',
+        'exec "$@" < .coral-request.json > .coral-response.json',
+        'sh',
+        ...argv,
+      ]
+      if (t.scheduler === 'slurm') {
+        record.exit_code = await (
+          await import('./slurm.mjs')
+        ).runJob(run, s, record, argv, files, recordCommand)
+      } else {
+        recordCommand(run, s, dir, 'execute', files, { argv })
+        record.exit_code = await direct(run, s, record, argv)
+      }
+      if (record.exit_code !== 0)
+        fail(
+          'process_failed',
+          'Child backend exited with status ' + record.exit_code,
+          s.qid
+        )
+      reply = await get(t, join(dir, '.coral-response.json'))
+    }
+    record.exit_code = await runBackend(
+      s,
+      network,
+      () => cancelled(run),
+      (state) => {
+        write(join(run, s.qid, 'child.json'), state)
+        for (const [key, node] of entries(state.nodes))
+          if (/^[a-zA-Z0-9_-]+$/.test(key))
+            mark(run, plan, s.qid + '_' + key, node.state)
+      },
+      reply
+    )
   } else if (t.parameter_generator)
     recordCommand(run, s, dir, 'materialize', files)
   else {
@@ -192,18 +237,6 @@ async function payload(run, plan, s, record, files, argv) {
     } else {
       recordCommand(run, s, dir, 'execute', files, { argv })
       record.exit_code = await direct(run, s, record, argv)
-    }
-    if (t.delegated) {
-      const dirStatus = join(dir, 'status')
-      const markers = mediated(t)
-        ? (await call(t, ['ls', '-1', dirStatus])).stdout.toString().split('\n')
-        : readdirSync(dirStatus)
-      for (const marker of markers) {
-        const m = marker.match(
-          /^([a-zA-Z0-9_-]+)\.(queued|running|failed|cancelled|succeeded)$/
-        )
-        if (m && m[1].startsWith(s.qid + '_')) mark(run, plan, m[1], m[2])
-      }
     }
     if (record.exit_code !== 0)
       fail(
@@ -383,10 +416,18 @@ async function schedule(run, plan) {
           continue
         }
         if (!ready || pause) continue
+        const target = plan.stages[key].target
+        const limited =
+          target.environment_limit &&
+          [...running.keys()].filter(
+            (k) => plan.stages[k].target.host_name === target.host_name
+          ).length >= target.environment_limit
         if (
           barrier ||
           (exclusive(key) && running.size) ||
-          running.size >= plan.max_parallel_stages
+          limited ||
+          (plan.max_parallel_stages !== 0 &&
+            running.size >= plan.max_parallel_stages)
         ) {
           barrier ||= exclusive(key)
           const file = stageFile(run, key),

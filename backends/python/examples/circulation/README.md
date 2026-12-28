@@ -39,7 +39,9 @@ Use paths shared by the submission server and compute nodes. Add
 prepared case's full 8 s and run it with eight ranks.
 If a runtime needs a library search path or thread limits, put them in the
 executable's `environment` section under `configuration.Executables` in
-`backend.config.json`. Host settings live under `configuration.Hosts`. For the pinned
+`backend.config.json`. Execution environments live under `configuration.Hosts`. For Slurm,
+the generator creates a named `batch` profile in `slurm_profiles` and
+selects it through each compute program’s `slurm_profile`. For the pinned
 calibration build, use the compute-visible directory containing
 `libmetric_flow_x.so` and set `DEAL_II_NUM_THREADS`, `OMP_NUM_THREADS` and
 `OPENBLAS_NUM_THREADS` to `1`.
@@ -51,7 +53,7 @@ see [Mesh, field and ParaView scene](../mesh_scene/README.md).
 
 For the reduced ADAN56 case, add
 `--pressure-smoke /path/to/coral-cpp /path/to/libcoral_backend_immersx_2.so /path/to/immersx/coral/examples/poisson_2d.json`
-to the generator. Use a CORAL executable built against the same installation
+to the generator. Use a coral-cpp executable with v1 `exchange` built against the same installation
 as the ImmersX plugin. Put `pressure_to_poisson.py` under `inputs/` in the
 execution workspace. The generator reads the graph locally.
 

@@ -19,11 +19,10 @@ test('stages a local JSON file and reads a parent-bound primitive through the or
     JSON.stringify({
       backend: { id: 'orchestrator' },
       configuration: {
-        runs_directory: leaf(runs),
-        max_parallel_stages: leaf('2'),
+        General: { runs_directory: leaf(runs), max_parallel_stages: leaf('2') },
         Hosts: {},
         Executables: {},
-        Parameters: { Parameters: {} },
+        'Default node settings': { Parameters: { Parameters: {} } },
       },
     })
   )

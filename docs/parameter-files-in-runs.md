@@ -2,7 +2,14 @@
 
 ## Pass a generated file to CORAL
 
-The Python workflow service supplies the **Parameters** generator. Other registries may expose different configurable nodes. For example, to give a CORAL solver a file called `case.prm`:
+Both orchestrators include **Parameters** in a fresh profile. In a custom
+profile, add a generator under **Default node settings → Parameters** and
+select the execution environment. The following steps assume a delegated
+solver that supports connected files. For an ordinary executable, declare
+a File input named `settings` and pass `{inputs.settings}` in `argv` instead
+of entering a child canvas.
+
+To give a solver a file called `case.prm`, follow these steps.
 
 1. Add **Parameters**. Open its gear and enter the parameters. To start from an existing PRM, JSON or YAML file, connect a File to **Template**. The gear stores your overrides. The backend reads the template on the execution host.
 2. Connect **Parameter file** to **Produced by** on a File. In the File's gear set `path` to `case.prm`, enable `output_file` for the producer and `input_file` for consumers. Choose `rundir` for a per-run file or `workdir` for a persistent one. The filename extension selects the output format. For a fixed persistent path, `overwrite` permits replacing an existing file after successful generation.
@@ -15,11 +22,11 @@ For a CORAL writer, add a named **output** File port, wire it to a File's **Prod
 
 For a value supplied by the parent workflow, expose the matching input from the child node's gear and connect a compatible literal or configuration output on the parent canvas. This works for individual entries of an explicitly bound parameter resource as well.
 
-For JSON generated during execution, **Read JSON field** extracts a typed value by JSON Pointer. For example, `/result` reads the number in `{"result": 2.5}`. Its **Result** can feed a run-time primitive input. The Python backend resolves forwarded CORAL configuration inputs before execution. To use an upstream run-time result in CORAL, pass the generated file through a File port and read it in the delegated graph.
+For JSON generated during execution, **Read JSON field** extracts a typed value by JSON Pointer. Set the initial pointer and selection choices under **Default node settings → Read JSON field**. For example, `/result` reads the number in `{"result": 2.5}`. Its **Result** can feed a run-time primitive input. The Python backend resolves forwarded CORAL configuration inputs before execution. To use an upstream run-time result in CORAL, pass the generated file through a File port and read it in the delegated graph.
 
 ## Open a workflow with an existing parameter binding
 
-The gear opens a string marked `parameter_resource: true` in a saved workflow. The Python CORAL adapter applies connected values to a per-run copy. A bare string ending in `.prm` or `.json` is an ordinary filename. Use **Parameters** to author a new parameter file.
+When the child accepts parameter resources and instance ports, the gear opens a string marked `parameter_resource: true` in a saved workflow. The Python CORAL adapter applies connected values to a per-run copy. A bare string ending in `.prm` or `.json` is an ordinary filename. Use **Parameters** to author a new parameter file.
 
 ## Expose a field as a named port
 
@@ -33,7 +40,11 @@ A configuration port has a stable ID and a separate path to its field. For examp
         "port_id": "initial_refinement",
         "name": "Initial refinement",
         "type": "string",
-        "configuration_path": ["ImmersX Coral Poisson", "Domain", "Initial refinement"]
+        "configuration_path": [
+          "ImmersX Coral Poisson",
+          "Domain",
+          "Initial refinement"
+        ]
       }
     ]
   }

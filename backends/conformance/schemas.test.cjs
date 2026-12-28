@@ -81,14 +81,15 @@ const frontend = {
   'VTK visualizer URL': leaf(''),
   'Project server URL': leaf(''),
 }
-const host = { workdir: leaf('/work'), rundir: leaf('/runs') }
+const host = { connection: leaf('Local'), root: leaf('/work') }
 const executable = {
+  kind: leaf('General executable'),
   target: leaf('local'),
   node_id: leaf('demo::solver'),
   binary: leaf('/bin/true'),
 }
 const config = {
-  runs_directory: leaf('/runs'),
+  General: { runs_directory: leaf('/runs') },
   Hosts: { local: host },
   Executables: { solver: executable },
 }
@@ -409,13 +410,16 @@ const cases = {
     jsonPointer: [leaf('/a~1b'), leaf('/a~2b')],
     positiveInteger: [leaf('1'), leaf('0')],
     boolean: [leaf('true'), leaf('1')],
+    fileDefaults: [{ path: leaf('data') }, { optional: leaf('bad') }],
+    literalDefaults: [{ initial_value: leaf('1') }, { other: leaf('1') }],
+    runPolicy: [leaf('always'), leaf('sometimes')],
     host: [host, { ...host, rundir: leaf('relative') }],
     ssh: [{ port: leaf('22') }, { port: leaf('-1') }],
-    mpi: [{ coral_mode: leaf('backend') }, { coral_mode: leaf('other') }],
+    mpi: [{ mpi_processes: leaf('2') }, { mpi_processes: leaf('0') }],
     slurm: [{ nodes: leaf('2') }, { nodes: leaf('0') }],
     workflowLocation: [
-      { directory: leaf('/data') },
-      { directory: leaf('data') },
+      { target: leaf('local'), directory: leaf('/data') },
+      { target: leaf('local'), directory: leaf('data') },
     ],
     parameterGenerator: [{ template: leaf('/t') }, { template: leaf('t') }],
     executable: [executable, { ...executable, target: leaf('absent') }],

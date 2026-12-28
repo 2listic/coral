@@ -178,17 +178,17 @@ Use the discovery data returned on success. See the
 ### Move a portable profile to another installation
 
 Consider a workflow that writes `settings.json` from a template named by
-`Parameters.LinkedParameters.template`. On the destination machine the
+`Default node settings.Parameters.LinkedParameters.template`. On the destination machine the
 template lives in a different directory. For the Python Orchestrator,
 mark the embedded settings document `portable: true` and configure
 `LinkedParameters` in the destination profile under the same entry name.
 
-| What the workflow needs          | Where the Orchestrator gets it                                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Run storage and host definitions | The destination supplies `runs_directory` and the entire `Hosts` section when present.                                       |
-| A program and its environment    | For each embedded `Executables` entry, the destination entry of the same name supplies `binary`, `plugin` and `environment`. |
-| A parameter template             | For each embedded `Parameters` entry, the destination entry of the same name supplies `template`.                            |
-| Other entry fields               | The embedded entry keeps fields such as `target` and `filename`. Its target must resolve against the destination hosts.      |
+| What the workflow needs          | Where the Orchestrator gets it                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run storage and host definitions | The destination supplies `General`, `Hosts` and its configured `workflow_locations`.                                                                                            |
+| A program and its environment    | For each embedded `Executables` entry, the destination entry of the same name supplies `binary`, `environment`, `environments`, `endpoint` and `script_directory` when present. |
+| A parameter template             | For each embedded `Default node settings.Parameters` entry, the destination entry of the same name supplies `template`.                                                         |
+| Other entry fields               | The embedded entry keeps fields such as `target` and `filename`. Its target must resolve against the destination hosts.                                                         |
 
 The Orchestrator removes those machine-specific entry fields before copying
 the destination values. If a matching entry or field is missing, the old

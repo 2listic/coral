@@ -32,9 +32,10 @@ with the [Python orchestrator](../backends/python/README.md). In **Frontend Sett
 choose the local command and that profile. Check these values against your
 stack in **Backend Settings**.
 
-- Use the stack account and the absolute path to the matching private key from `.dealiix-tutorial/ssh/` on the workstation. Keep local run records outside the shared folder.
-- Map `workdir` and `visualizer_root` to `/app/shared-data`, `rundir` to `/app/shared-data/runs` and `visualizer_url` to the viewer endpoint. The workstation sees the same subtree under `.dealiix-tutorial/shared-data/`.
-- For ImmersX 2D check `/usr/local/bin/coral-cpp-release` and `/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so` inside the compute container. Verify discovery before opening the graph.
+- In **General**, keep `runs_directory` on the workstation outside the shared folder. Under **Execution environments**, add an environment named `stack`. Set `connection` to `SSH`, `address` to `localhost`, `root` to `/app/shared-data` and `ssh.port` to `2222`. Set `ssh.user` to the stack account and `ssh.identity_file` to the absolute path of the matching private key under `.dealiix-tutorial/ssh/` on the workstation.
+- Set `directories.workdir` to `/app/shared-data` and `visualizer_url` to the viewer endpoint. The root supplies the default `directories.visualizer_root` and `directories.rundir` resolves to `/app/shared-data/runs`. The workstation sees the same subtree under `.dealiix-tutorial/shared-data/`.
+- Under **Programs**, edit the existing ImmersX entry. Keep its `node_id`. Choose **V1 compatible backend**, `target` set to `stack` and `transport` set to `CLI`. For ImmersX 2D check `binary` (`/usr/local/bin/coral-cpp-release`) and `environment.CORAL_PLUGIN` (`/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so`) inside the compute container. To use Slurm, add a named `slurm_profiles` entry on `stack` and select it through `slurm_profile` on the program.
+- Verify that the installed runtime supports [v1 exchange](run-coral-local.md) with the selected plugin. The examples below also need parameter resources and instance ports inside the child workflow. Validate those interfaces with the actual container image before running. A child limited to registered nodes with fixed ports cannot run these examples unchanged.
 
 ## Try a graph with a parameter file
 

@@ -47,13 +47,14 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
     pattern_description: '',
   })
   const profile = {
-    runs_directory: leaf(records),
+    General: { runs_directory: leaf(records) },
     Hosts: {
       cluster: {
         address: leaf(key ? '127.0.0.1' : 'coral-ssh-slurm'),
-        workdir: leaf(root),
-        rundir: leaf(root + '/jobs'),
-        scheduler: leaf('slurm'),
+        connection: leaf('SSH'),
+        root: leaf(root),
+        directories: { workdir: leaf(root), rundir: leaf(root + '/jobs') },
+        slurm_profiles: { batch: { nodes: leaf('1') } },
         ssh: {
           user: leaf('root'),
           port: leaf(port),
@@ -64,6 +65,8 @@ test('a submitted Slurm job survives desktop restart and its artifact is readabl
     },
     Executables: {
       Probe: {
+        kind: leaf('General executable'),
+        slurm_profile: leaf('batch'),
         node_id: leaf('Probe'),
         target: leaf('cluster'),
         binary: leaf('/bin/sh'),

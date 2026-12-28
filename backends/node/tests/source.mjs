@@ -17,7 +17,8 @@ const operations = {
   registered: (commands, tree, registry) =>
     registered(commands, configuration(tree), registry),
   python_graph: pythonGraph,
-  import_source: importSource,
+  import_source: (config, request, registry) =>
+    importSource(config, request, () => registry),
 }
 const [operation, ...args] = JSON.parse(readFileSync(0, 'utf8'))
 try {

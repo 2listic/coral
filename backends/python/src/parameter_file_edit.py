@@ -65,7 +65,7 @@ def read_parameter_template(target, resource_id):
 def access_parameter_file(config, request):
     target = config.targets.get(request["target_type"])
     template = target and target.parameter_generator and request["operation"] == "read_parameters"
-    if not target or not (target.plugin or template):
+    if not target or not (target.delegated or template):
         raise Error("unknown_parameter_target", "Select an installed CORAL target")
     resource_id = request["resource_id"]
     if template:

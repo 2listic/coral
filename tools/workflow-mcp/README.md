@@ -9,6 +9,7 @@ Coral MCP uses the same canonical workflow document and [codec](../../protocol/w
 The arrows show who initiates each request. The desktop and standalone paths are alternative ways to use the same server implementation.
 
 <!-- diagram: How desktop and standalone MCP clients reach the editor and backend -->
+
 ```mermaid
 flowchart LR
   Client[MCP client] -->|Desktop HTTP /mcp| MCP[Coral MCP]
@@ -76,11 +77,12 @@ Each backend defines its languages and translation limits. The mock translates `
 
 ## Using a compiled coral-cpp plugin
 
-Configure a delegated executable with its `binary`, `plugin`, `plugin_id`
-and target host. Build the module and executable with the same SDK.
-The orchestrator requests the native registry and publishes the named
-ports through discovery. The MCP server uses its existing tools for every
-registered operation.
+Configure a [V1 compatible backend](../../backends/python/README.md#delegated-workflows)
+with `transport` set to `CLI`, the execution environment as `target` and
+the coral-cpp executable as `binary`. Set `environment.CORAL_PLUGIN`
+to the library path on that machine. Build the module and executable with
+the same SDK. The orchestrator discovers named ports through `exchange`.
+The MCP server uses its existing tools for every registered operation.
 
 1. Call `describe_node` for the stage type and use its `child_scope` in
    `search_nodes` and `describe_node`. Use the registry key as the type ID.
@@ -105,10 +107,10 @@ registered operation.
 5. Call `validate_workflow` before `submit_workflow`. Keep the request
    key for retries and poll `inspect_workflow_run` with the returned ID.
 
-The companion coral-cpp example in `tools/contract/mcp.cjs` builds a
-workflow through stdio and checks that a connected value of 21 overrides
-a fallback of 7. A C++ consumer verifies the doubled result through a
-base-class reference.
+The companion coral-cpp example in [mcp.cjs](../../backends/conformance/coral-cpp/mcp.cjs) builds a
+workflow through stdio and checks that a connected value of 7 overrides
+a fallback of 11. The graph scales the input by 3. Two branches then
+multiply the result by 2 and verify that each produces 42.
 
 ## Bash on the Python orchestrator
 
@@ -322,7 +324,7 @@ Select the printed `backend.config.json` in the desktop frontend settings and im
 | Task                                          | Tools                                                                                                                        |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Discover pages, inputs, grid size and results | `inspect_workflow_dashboard` `run_id` to include reported artifacts                                                          |
-| Build a dashboard                             | `set_workflow_dashboard`. Read the `dashboard-schema` resource at the URI returned in `inspect_workflow_dashboard.schema`                   |
+| Build a dashboard                             | `set_workflow_dashboard`. Read the `dashboard-schema` resource at the URI returned in `inspect_workflow_dashboard.schema`    |
 | Add or edit pages, panels and widgets         | `edit_workflow_dashboard` to batch edits and identify each page or panel by its stable ID                                    |
 | Make a configuration value editable           | `expose_dashboard_input`. Select the value in an `inputs.fields` widget by node path and configuration path                  |
 | Open a live page or a result                  | `open_active_dashboard` with optional `view` and `run_id`, or `open_workflow_artifact` with `run_id`, `node_path` and `name` |

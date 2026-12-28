@@ -5,23 +5,24 @@ description: Identify the component that owns an error and preserve evidence bef
 
 ## Start at the failure boundary
 
-| Symptom                                        | First check                                                                            | Relevant guide                                                                           |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Palette empty or node missing                  | Backend command, profile identity, discovery diagnostic and target installation        | [Set up the editor](/manual/platform/setup/)                                             |
-| Connection refused or import changes ports     | Scope, exact port IDs, direction, compatible types and registry version                | [Find and connect nodes](/manual/workflow-canvas/)                                       |
-| Linked workflow or collection missing          | Parent directory, readable linked path, collection settings and profile                | [Reuse workflows](/manual/platform/reuse/)                                               |
-| Missing file or no new output                  | Producer, consumer, alias, owning host and run directory                               | [Files and parameters](/manual/backend/files-and-parameters/)                            |
-| Run pending or stage skipped                   | Run ID, dependency graph, conditional nodes and scheduler reason                       | [Follow a run](/manual/platform/runs/)                                                   |
-| Bash export missing or disabled                | Backend capability, latest run state, original profile and recording                   | [Export a replay script](/manual/backend/execution/#if-export-is-unavailable)            |
-| Chart or image is missing                      | Selected run, artifact name, producing stage, numeric headers and viewer capabilities  | [Dashboards](/manual/platform/dashboards/)                                               |
-| VTK opens without pieces                       | Viewer mount, collection layout and file permissions                                   | [Visualizer](/manual/components/visualizer/)                                             |
-| Cannot sign in or share                        | Project server URL, account permission and service logs                                | [Remote Server](/manual/components/remote-server/)                                       |
-| Assistant cannot edit or tools are unavailable | Active desktop/profile, MCP endpoint status, permissions and current workflow revision | [MCP](/manual/extend/mcp-and-assistant/) and [AI Assistant](/manual/platform/assistant/) |
+| Symptom                                        | First check                                                                                 | Relevant guide                                                                           |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Old profile rejected                           | Check `General`, each environment’s `connection` and `root`, and the `kind` of each program | [Configure the backend](/manual/backend/profiles/#create-a-working-profile)              |
+| Delegated node unavailable                     | Run `describe` through the child’s `exchange` command and inspect its operations            | [Runtime graphs](/manual/backend/scientific-workflows/#delegate-a-runtime-graph)         |
+| Palette empty or node missing                  | Backend command, profile identity, discovery diagnostic and target installation             | [Set up the editor](/manual/platform/setup/)                                             |
+| Connection refused or import changes ports     | Scope, exact port IDs, direction, compatible types and registry version                     | [Find and connect nodes](/manual/workflow-canvas/)                                       |
+| Linked workflow or collection missing          | Parent directory, readable linked path, collection settings and profile                     | [Reuse workflows](/manual/platform/reuse/)                                               |
+| Missing file or no new output                  | Producer, consumer, alias, owning host and run directory                                    | [Files and parameters](/manual/backend/files-and-parameters/)                            |
+| Run pending or stage skipped                   | Run ID, dependency graph, conditional nodes and scheduler reason                            | [Follow a run](/manual/platform/runs/)                                                   |
+| Bash export missing or disabled                | Backend capability, latest run state, original profile and recording                        | [Export a replay script](/manual/backend/execution/#if-export-is-unavailable)            |
+| Chart or image is missing                      | Selected run, artifact name, producing stage, numeric headers and viewer capabilities       | [Dashboards](/manual/platform/dashboards/)                                               |
+| VTK opens without pieces                       | Viewer mount, collection layout and file permissions                                        | [Visualizer](/manual/components/visualizer/)                                             |
+| Cannot sign in or share                        | Project server URL, account permission and service logs                                     | [Remote Server](/manual/components/remote-server/)                                       |
+| Assistant cannot edit or tools are unavailable | Active desktop/profile, MCP endpoint status, permissions and current workflow revision      | [MCP](/manual/extend/mcp-and-assistant/) and [AI Assistant](/manual/platform/assistant/) |
 
 Collect the application version, backend and plugin revisions, the failed
 operation, a minimal input or equivalent fixture and the run ID. Include the
-first useful error and any scheduler job ID rather than only a screenshot
-of the final state. Remove credentials and unrelated private data before
+first useful error and any scheduler job ID. Remove credentials and unrelated private data before
 sharing a profile or log.
 
 ## Reference map

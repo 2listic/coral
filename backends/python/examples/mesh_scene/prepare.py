@@ -25,7 +25,7 @@ def executable(binary, name, script, input_port, output_port, filename):
     return {
         "target": "local",
         "binary": binary,
-        "node_id": name,
+        "node_id": name, "kind": "General executable",
         "inputs": {input_port: {"type": "file"}},
         "outputs": {output_port: {"type": "file", "path": filename}},
         "argv": {"0": script, "1": "{inputs." + input_port + "}", "2": "{outputs." + output_port + "}"},
@@ -95,7 +95,8 @@ def main():
     executables = {
         "Mesh": {
             "target": "local", "node_id": "Mesh", "binary": args.coral.absolute(),
-            "plugin": args.plugin.absolute(), "plugin_id": "dealii",
+            "kind": "V1 compatible backend", "transport": "CLI",
+            "environment": {"CORAL_PLUGIN": args.plugin.absolute()},
             "display_name": "Create mesh",
         },
         "Field": executable(args.python.absolute(), "Field", HERE / "populate_field.py",
@@ -107,10 +108,10 @@ def main():
     profile = {
         "backend": IDENTITY,
         "configuration": parameters({
-            "runs_directory": output / "records",
+            "General": {"runs_directory": output / "records"},
             "Hosts": {"local": {
-                "workdir": output / "work", "rundir": output / "runs",
-                "visualizer_root": output / "runs",
+                "connection": "Local", "root": output,
+                "directories": {"visualizer_root": output / "runs"},
                 **({"visualizer_url": args.viewer_url} if args.viewer_url else {}),
             }},
             "Executables": executables,

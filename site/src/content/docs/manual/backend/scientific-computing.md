@@ -16,8 +16,9 @@ It registers two installations of an **illustrative** solver, `flow`. Supply
 your own binary, arguments, account and paths. For a first test with a
 standard utility, [copy a file locally](/platform/guides/run-executable-local/).
 
-The two **Hosts** entries describe where code runs. Each **Executables**
-entry binds one solver installation to one host. The visualization server
+The two **Execution environments** (`Hosts`) describe where code runs.
+This example uses separate **Programs** (`Executables`) so both solver
+installations appear as distinct nodes. The visualization server
 needs access to the files and a running Visualizer service. It needs no
 solver installation or separate execution target.
 
@@ -44,32 +45,31 @@ python backends/python/src/orchestrator compile-profile flow.source.json > flow.
 Ask the site for an SSH login host, a Slurm partition, an MPI launcher and a
 viewer endpoint reachable from the laptop. The example uses these paths.
 
-| Machine | What must be visible there |
-| --- | --- |
-| Laptop | `/home/alex/coral/records` for the orchestrator's run history, plus SSH credentials |
-| Login and compute nodes | `/opt/flow/bin/flow` and the same `/scratch/alex/flow/work` and `/scratch/alex/flow/runs` directories |
-| Visualization server | The same `/scratch/alex/flow` subtree mounted as the viewer data root, typically `/deploy/data` inside the container |
+| Machine                 | What must be visible there                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Laptop                  | `/home/alex/coral/records` for the orchestrator's run history, plus SSH credentials                                  |
+| Login and compute nodes | `/opt/flow/bin/flow` and the same `/scratch/alex/flow/work` and `/scratch/alex/flow/runs` directories                |
+| Visualization server    | The same `/scratch/alex/flow` subtree mounted as the viewer data root, typically `/deploy/data` inside the container |
 
 [Check SSH and scheduler access](/platform/guides/remote-setup/) from the
 laptop. Within a small allocation, verify the compute nodes can read the
 mesh, load the solver's libraries and write to `runs`. Stage the small test
 mesh once under `work`. Leave the production mesh on scratch.
 
-Keep your local entries and add the cluster host and executable from the complete source. Compile to
+Keep your local entries and add the `cluster_a` environment and `FlowCluster` program from the complete source. Compile to
 a different configuration file and select it. **Backend Settings** should show
-`FlowCluster` targeting `cluster_a`. Each executable has its own `node_id`.
-Changing a profile does not turn an existing local node into a remote one.
+`FlowCluster` targeting `cluster_a` with Slurm profile `batch`. The two programs use distinct IDs, `flow_local` and `flow_cluster`. Existing local nodes continue to target the laptop.
 
 ## 3. Submit the small case, then scale up
 
 1. Save a separate copy of the graph. Replace the local solver with the cluster solver and use **RemoteFile** nodes for both files. Leave the target on `auto` for a single unambiguous producer or consumer. Otherwise select the corresponding cluster executable. Keep the same relative paths and port connections.
-2. For the first test set `slurm.nodes` to `1` on the host and use a small rank count allowed by the site. Check the placed stage’s MPI settings and validate before submission. **Run** can queue a real allocation. The login host submits the job. Slurm starts the solver on the compute nodes.
+2. For the first test set `Hosts.cluster_a.slurm_profiles.batch.nodes` to `1` and use a small rank count allowed by the site. Check the placed stage’s MPI settings and validate before submission. **Run** can queue a real allocation. The login host submits the job. Slurm starts the solver on the compute nodes.
 3. Compare the same quantity and time step with the local run, allowing for floating-point differences between MPI reductions. Then point the input at the production mesh. The example requests eight ranks across two nodes with `srun` and a 20-minute limit. Adjust all three to the case.
 4. Save the **Coral run ID** for **Latest run → Reconnect to run** and the **Slurm job ID** for `squeue`. Keep the orchestrator and its SSH access available to monitor the job and launch dependent stages. Reconnecting the editor needs the original run records.
 
 ## 4. Open the field on the visualization server
 
-Set `visualizer_root` to `/scratch/alex/flow` on the producing host and
+Set `directories.visualizer_root` to `/scratch/alex/flow` in `cluster_a` and
 `visualizer_url` to the site's viewer base URL, here `https://viz.a.example.org/`.
 Choose **Latest run → View latest outputs → Open VTK dataset** on `flow.pvtu`.
 
@@ -87,13 +87,13 @@ on the [Visualizer host](/manual/components/visualizer/). Confirm that the rende
 
 ## 5. Decide what crosses the network
 
-| Task | Data movement |
-| --- | --- |
-| Submit and monitor | The workstation exchanges commands, status, logs and output metadata with the login host. |
-| Post-process on the same host | Connect the producer's `rundir` File to the next stage. Both stages use the same run copy. |
-| Inspect a field with shared storage | The server reads the dataset directly. With remote rendering the client receives the view. No workflow **Transfer** is needed. |
-| Bring back a summary | Connect **RemoteFile → Transfer → LocalFile** for a small CSV. Previews and downloads also move data to the client. |
-| Copy between distinct SSH connections | **Transfer** streams through the orchestrator. The bytes cross the laptop even without a temporary local file. |
+| Task                                  | Data movement                                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Submit and monitor                    | The workstation exchanges commands, status, logs and output metadata with the login host.                                      |
+| Post-process on the same host         | Connect the producer's `rundir` File to the next stage. Both stages use the same run copy.                                     |
+| Inspect a field with shared storage   | The server reads the dataset directly. With remote rendering the client receives the view. No workflow **Transfer** is needed. |
+| Bring back a summary                  | Connect **RemoteFile → Transfer → LocalFile** for a small CSV. Previews and downloads also move data to the client.            |
+| Copy between distinct SSH connections | **Transfer** streams through the orchestrator. The bytes cross the laptop even without a temporary local file.                 |
 
 For example, [run a post-processor on the cluster](/platform/guides/pipelines/)
 and return only `summary.csv` for a local plot. Keep the PVTU dataset on
@@ -101,7 +101,7 @@ scratch for interactive inspection.
 
 ## 6. Add a second site
 
-Give cluster B its own host entry, SSH account, scratch paths, Slurm limits,
+Give cluster B its own execution environment, SSH account, scratch paths, Slurm profiles,
 launcher and viewer mapping. Register its solver under a distinct `node_id`
 and select B for its files. Give it a new viewer URL if the two sites have separate visualization servers. Repeat the small comparison and open one dataset
 before scaling up. Keep dependent stages on the same site when possible.

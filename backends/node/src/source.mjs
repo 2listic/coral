@@ -195,9 +195,10 @@ export function propose(commands, options, config) {
       const key = allocate(address || 'local', hostNames)
       hosts.set(id, key)
       add('Hosts', key, {
-        address,
-        workdir: dir,
-        rundir: join(dir, '.coral-runs'),
+        connection: address ? 'SSH' : 'Local',
+        root: dir,
+        ...(address ? { address } : {}),
+        directories: { workdir: dir, rundir: join(dir, '.coral-runs') },
         ...(user ? { ssh: { user } } : {}),
       })
     }
@@ -216,6 +217,7 @@ export function propose(commands, options, config) {
       }
     })
     add('Executables', name, {
+      kind: 'General executable',
       target: hosts.get(id),
       node_id: name,
       binary: '/usr/bin/env',
@@ -360,13 +362,14 @@ export function registered(commands, config, registry) {
 }
 
 /** Translate a supported source subset into a workflow proposal without executing the source. */
-export async function importSource(config, r) {
+export async function importSource(config, r, discover = registryFor) {
   const options = r.options ?? {},
     args = r.arguments ?? [],
     result = { configuration_digest: config.digest }
   if (r.language === 'python') {
+    const registry = await discover(config)
     const candidates = Object.keys(config.targets).filter(
-      (k) => config.targets[k].python_plugins
+      (k) => registry[k]?.value?.registry?.__backend?.id === 'coral-python'
     )
     if (!candidates.length)
       fail(
@@ -382,12 +385,16 @@ export async function importSource(config, r) {
         'unknown_scope',
         'Select options.target from ' + candidates.join(', ')
       )
-    const registry = await registryFor(config)
     const document = pythonGraph(
       r.source,
       registry,
       target,
-      config.targets[target].inputOrders
+      Object.fromEntries(
+        entries(registry[target].value.registry).map(([k, v]) => [
+          k,
+          Object.keys(v.inputs ?? {}),
+        ])
+      )
     )
     return {
       ...result,

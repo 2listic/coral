@@ -11,10 +11,10 @@ function orchestrator(t, profileName, target) {
   const file = join(home, 'backend.json')
   const runs = join(home, 'runs')
   const configuration = {
-    runs_directory: leaf(runs),
+    General: { runs_directory: leaf(runs) },
     Hosts: {},
     Executables: {},
-    Parameters: {},
+    'Default node settings': { Parameters: {} },
   }
   if (profileName === 'full') {
     const stage = join(home, 'stage')
@@ -39,14 +39,20 @@ function orchestrator(t, profileName, target) {
       JSON.stringify({ 'Time step': leaf('0.001') })
     )
     configuration.Hosts.local = {
-      workdir: leaf(home),
-      rundir: leaf(join(home, 'work')),
-      workflow_locations: {
-        shared: { directory: leaf(home), writable: leaf('true') },
+      connection: leaf('Local'),
+      root: leaf(home),
+      directories: { workdir: leaf(home), rundir: leaf(join(home, 'work')) },
+    }
+    configuration.workflow_locations = {
+      shared: {
+        target: leaf('local'),
+        directory: leaf(home),
+        writable: leaf('true'),
       },
     }
     configuration.Executables.Stage = {
       target: leaf('local'),
+      kind: leaf('General executable'),
       node_id: leaf('Stage'),
       binary: leaf(stage),
       argv: { 0: leaf(join(home, 'has-produced-sample')) },
@@ -55,11 +61,15 @@ function orchestrator(t, profileName, target) {
     }
     configuration.Executables.Solver = {
       target: leaf('local'),
+      kind: leaf('V1 compatible backend'),
+      transport: leaf('CLI'),
       node_id: leaf('Solver'),
       binary: leaf('/bin/true'),
-      plugin: leaf(join(home, 'solver.so')),
+      environment: { CORAL_PLUGIN: leaf(join(home, 'solver.so')) },
     }
-    configuration.Parameters.Parameters = { target: leaf('local') }
+    configuration['Default node settings'].Parameters.Parameters = {
+      target: leaf('local'),
+    }
   }
   const release = join(home, 'release')
   if (profileName === 'controls') {
@@ -81,11 +91,13 @@ function orchestrator(t, profileName, target) {
       { mode: 0o700 }
     )
     configuration.Hosts.local = {
-      workdir: leaf(home),
-      rundir: leaf(join(home, 'work')),
+      connection: leaf('Local'),
+      root: leaf(home),
+      directories: { workdir: leaf(home), rundir: leaf(join(home, 'work')) },
     }
     configuration.Executables.Barrier = {
       target: leaf('local'),
+      kind: leaf('General executable'),
       node_id: leaf('Barrier'),
       binary: leaf(barrier),
       argv: { 0: leaf(release) },
@@ -94,10 +106,13 @@ function orchestrator(t, profileName, target) {
   }
   if (target) {
     configuration.Hosts.local ??= {
-      workdir: leaf(home),
-      rundir: leaf(join(home, 'work')),
+      connection: leaf('Local'),
+      root: leaf(home),
+      directories: { workdir: leaf(home), rundir: leaf(join(home, 'work')) },
     }
     configuration.Executables.Delegated = {
+      kind: leaf('V1 compatible backend'),
+      transport: leaf('CLI'),
       node_id: leaf('Delegated'),
       target: leaf('local'),
       ...target,
@@ -143,11 +158,14 @@ function orchestrator(t, profileName, target) {
     },
     candidateQuery: 'stage',
     invalidDraft(configuration) {
-      configuration.runs_directory.value = ''
-      return ['runs_directory']
+      configuration.General.runs_directory.value = ''
+      return ['General', 'runs_directory']
     },
     editDraft(configuration) {
-      configuration.runs_directory.value = join(home, 'another-directory')
+      configuration.General.runs_directory.value = join(
+        home,
+        'another-directory'
+      )
     },
     replaceRecordedArtifact({ run_id, name, producer }) {
       const state = JSON.parse(

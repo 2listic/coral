@@ -36,7 +36,10 @@ for (const [id, command, script] of [
       }
       if (id === 'mock') profile.configuration.Greeting.value = 'changed'
       else
-        profile.configuration.runs_directory.value = join(home, 'selected-runs')
+        profile.configuration.General.runs_directory.value = join(
+          home,
+          'selected-runs'
+        )
       validates('backend-settings', profile)
       writeFileSync(file, JSON.stringify(profile))
       const selected = launch('--configuration', file)

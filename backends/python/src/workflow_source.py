@@ -179,7 +179,9 @@ def import_source(config, request, discover_native):
     source = request["source"]
     digest = {"configuration_digest": request["configuration_digest"]}
     if language == "python":
-        candidates = [key for key, target in config.targets.items() if target.python_plugins]
+        native = discover_native()
+        candidates = [key for key in config.targets
+                      if native.get(key, {}).get("value", {}).get("registry", {}).get("__backend", {}).get("id") == "coral-python"]
         if not candidates:
             raise Error("unsupported_language", "Configure a coral-python target to import Python.")
         if args or options.keys() - {"target"}:
@@ -187,7 +189,6 @@ def import_source(config, request, discover_native):
         target = options.get("target", candidates[0] if len(candidates) == 1 else None)
         if target not in candidates:
             raise Error("unknown_scope", "Select options.target from " + ", ".join(candidates))
-        native = discover_native()
         orders = python_input_orders(_python_child(native, target))
         registry = public_registry(native)
         return {**digest, "registry_digest": registry["__backend"]["registry_digest"],

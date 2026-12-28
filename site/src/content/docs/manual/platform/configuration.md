@@ -19,11 +19,11 @@ fields. `CORAL_MCP_SOCKET` and `CORAL_SETTINGS_PRESET` name the desktop MCP
 socket and a settings preset file. Each setting falls back to its earlier
 name only if the corresponding Coral variable is unset.
 
-| Preferred variable | Fallback |
-| --- | --- |
+| Preferred variable      | Fallback                  |
+| ----------------------- | ------------------------- |
 | `CORAL_BACKEND_COMMAND` | `DEALIIX_BACKEND_COMMAND` |
-| `CORAL_CONFIGURATION` | `DEALIIX_CONFIGURATION` |
-| `CORAL_MCP_SOCKET` | `DEALIIX_MCP_SOCKET` |
+| `CORAL_CONFIGURATION`   | `DEALIIX_CONFIGURATION`   |
+| `CORAL_MCP_SOCKET`      | `DEALIIX_MCP_SOCKET`      |
 | `CORAL_SETTINGS_PRESET` | `DEALIIX_SETTINGS_PRESET` |
 
 Importing a settings file opens a draft. Use an isolated
@@ -39,7 +39,14 @@ available save actions before changing a shared installation.
 Optional fields appear inside their section. Select **+** on a row to add
 the field. If it accepts several types, choose one from **Add as…** on that
 row. Use the section's **+** menu for entries you name yourself, such as
-a host, executable, or environment variable.
+an execution environment, program or environment variable.
+
+For either Coral orchestrator, **Execution environments** and **Programs**
+correspond to the file keys `Hosts` and `Executables`. The information button
+shows the key for a setting. Under **Programs**, add a **Program** and
+select the **Program type** before filling in its other fields. See
+[Create a working profile](/manual/backend/profiles/#create-a-working-profile)
+for a complete example.
 
 An empty field may show a light gray example such as `e.g: cluster.example.org`.
 Start typing to replace the hint. Clear the field to see it again. The example
@@ -53,7 +60,7 @@ is never saved. A default supplied by the backend appears as editable text.
   attached settings.
 
 Try both destinations on disposable copies of the [thermal example](/manual/backend/thermal-dashboard/).
-Change the run records directory to a new absolute path. First use **Save to
+Change **General → Run records directory** to a new absolute path. First use **Save to
 workflow**, reopen the graph and confirm that the original profile file is
 unchanged. Then open an independent graph using the selected profile, choose
 **Save to backend settings** and confirm that the file changed. With no
@@ -70,9 +77,11 @@ changes, resolve the association before validating or submitting. **Open for
 inspection** lets you read the graph while the profile remains unresolved.
 
 A portable Coral backend profile takes machine resources from the destination
-installation. Check paths, hosts, executables, environment and templates
+installation. Check paths, execution environments, programs and templates
 there. In linked groups, follow the nearest enclosing linked profile for
-node execution. The root profile owns the run store. Before sharing an export,
+node execution. The root profile owns the run store for those groups. A
+[delegated backend](/manual/backend/scientific-workflows/#delegate-a-runtime-graph)
+uses its own configuration and run IDs. Before sharing an export,
 inspect its profiles for local paths and connection details and reopen it in a
 second workspace.
 

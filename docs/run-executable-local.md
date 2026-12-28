@@ -18,21 +18,36 @@ absolute home path throughout. Use the actual path to `cp` on your machine.
 
 ```json
 {
-  "runs_directory": "/home/alex/coral-test/records",
+  "General": {
+    "runs_directory": "/home/alex/coral-test/records"
+  },
   "Hosts": {
     "local": {
-      "workdir": "/home/alex/coral-test/work",
-      "rundir": "/home/alex/coral-test/runs"
+      "connection": "Local",
+      "root": "/home/alex/coral-test"
     }
+  },
+  "Default node settings": {
+    "Parameters": { "Parameters": { "target": "local" } }
   },
   "Executables": {
     "Copy": {
+      "kind": "General executable",
       "node_id": "copy",
       "display_name": "Copy",
       "target": "local",
       "binary": "/bin/cp",
-      "inputs": { "source": { "type": "file" } },
-      "outputs": { "copy": { "type": "file", "path": "copy.txt" } },
+      "inputs": {
+        "source": {
+          "type": "file"
+        }
+      },
+      "outputs": {
+        "copy": {
+          "type": "file",
+          "path": "copy.txt"
+        }
+      },
       "argv": ["{inputs.source}", "{outputs.copy}"]
     }
   }
@@ -45,6 +60,12 @@ backend=/usr/lib/coral/resources/node-backend/bin/coral-backend
 # Source checkout: backend=backends/node/bin/coral-backend
 "$backend" compile-profile copy.source.json > copy.config.json
 ```
+
+The environment uses `<root>/work` for permanent files and `<root>/runs` for
+individual stages. The orchestrator keeps its own records under
+`General.runs_directory`. The **Programs** section uses the key
+`Executables`. A `binary` can also be a PATH command such as `cp` or a path
+such as `local/bin/cp` relative to the environment root.
 
 In **Settings → Frontend Settings**, select **Local command**, set
 **Backend command** to `builtin:node` and choose `copy.config.json` as the backend

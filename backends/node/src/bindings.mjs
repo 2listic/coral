@@ -60,7 +60,36 @@ export async function stageFor(n) {
     (node.value != null || node.parameter_bindings)
   )
     fail('invalid_network', 'Unexpected stage value', qid)
+  if (t.locked) {
+    const template = (await import('./registry.mjs')).defaults(t, config.hosts)
+    for (const [k, v] of Object.entries(t.locked))
+      if (v === 'true' && template[k]) {
+        choices[k] = template[k]
+        fields[k] = template[k].value
+      }
+  }
+  if (t.installations) {
+    const selected = at(t.installations, [fields.host ?? t.host_name])
+    if (!selected) bad('Unknown execution environment')
+    Object.assign(t, selected)
+    delete t.installations
+    const profile = fields.slurm_profile ?? t.slurm_profile
+    if (
+      profile &&
+      profile !== 'none' &&
+      !Object.hasOwn(t.slurm_profiles, profile)
+    )
+      bad('Unknown Slurm profile')
+    t.scheduler = profile && profile !== 'none' ? 'slurm' : 'none'
+    t.slurm = t.slurm_profiles[profile] ?? {}
+    if (t.binary && !t.binary.includes('/')) {
+      const path = await lookup(t, t.binary)
+      if (!path) bad('Executable not found on PATH')
+      t.binary = path
+    }
+  }
   if (t.script_directory || t.instance_argv) {
+    const prefix = t.argv
     try {
       t.argv = JSON.parse(fields.arguments)
     } catch {
@@ -75,21 +104,17 @@ export async function stageFor(n) {
     )
       bad('arguments must be a JSON array of strings without NUL')
     if (t.script_directory) {
-      const host = at(config.hosts, [fields.host])
-      if (!host) bad('choose a configured execution host')
-      if (
-        !fields.script.endsWith('.py') ||
-        fields.script.split('/').some((s) => !/^\w[\w.-]*$/.test(s))
-      )
-        bad('choose a relative Python script under the configured directory')
-      t = {
-        ...t,
-        ...host,
-        host_name: host.name,
-        name: t.name,
-        script_path: join(t.script_directory, fields.script),
+      const script = t.script || fields.script
+      let file
+      if (t.script_source === 'Inline') {
+        if (!script || script.includes('\0')) bad('Provide script text')
+        file = '.coral-script'
+      } else if (t.script_source === 'Input file') file = '{inputs.script}'
+      else {
+        if (!script || !relative(script)) bad('Choose a relative script path')
+        file = t.script_path = join(t.script_directory, script)
       }
-      t.argv.unshift(t.script_path)
+      t.argv = [...prefix, file, ...t.argv]
     }
   }
   if (fields.mpi_enabled === 'true' && !(await lookup(t, t.launcher)))
@@ -117,23 +142,11 @@ export async function stageFor(n) {
         qid + ': a CORAL node requires node_type network',
         qid
       )
-    const backend = node.value.backend
     if (
-      backend &&
-      (backend.id !== (t.python_plugins ? 'coral-python' : 'coral') ||
-        (backend.plugin && t.plugin_id && backend.plugin !== t.plugin_id))
+      node.value.backend &&
+      node.value.backend.id !== def.value.registry.__backend?.id
     )
-      fail(
-        'incompatible_backend',
-        'Child requires a different CORAL plugin',
-        qid
-      )
-    if (t.python_plugins && node.value.plugin)
-      fail(
-        'invalid_network',
-        'coral-python does not accept native plugin initialization.',
-        qid
-      )
+      fail('incompatible_backend', 'Child requires a different backend', qid)
     stage.registry = def.value.registry
   }
   return stage

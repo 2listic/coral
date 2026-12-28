@@ -44,7 +44,7 @@ def resolve_profile(document, machine, *, restricted=None):
     if machine and isinstance(document, dict) and isinstance(document.get("configuration"), dict):
         # The browser can supply just application definitions. Explicit host
         # and storage settings still have to match the destination.
-        defaults = {key: machine.tree[key] for key in ("Hosts", "runs_directory", "max_parallel_stages")
+        defaults = {key: machine.tree[key] for key in ("Hosts", "General", "workflow_locations")
                     if key in machine.tree}
         document = {**document, "configuration": {**defaults, **document["configuration"]}}
     candidate = profile_configuration(document, machine)
@@ -56,10 +56,12 @@ def check_profile_resources(candidate, machine):
     # The workflow supplies programs, not network destinations or run storage.
     if candidate.runs_directory != machine.runs_directory or candidate.hosts != machine.hosts:
         raise Error("invalid_configuration", "Workflow hosts and run storage must match the machine profile")
-    if candidate.max_parallel_stages > machine.max_parallel_stages:
+    if machine.max_parallel_stages and (
+        candidate.max_parallel_stages == 0 or candidate.max_parallel_stages > machine.max_parallel_stages
+    ):
         raise Error("invalid_configuration", "Workflow concurrency exceeds the machine limit")
     for target in candidate.targets.values():
-        if target.python_plugins:
+        if target.endpoint or target.environment.get("CORAL_PLUGINS"):
             raise Error("invalid_configuration", "Directory permissions require explicit plugin file paths")
 
 
@@ -91,8 +93,8 @@ def preflight(machine, target, paths=()):
     checks = list(paths)
     if target.binary:
         checks.extend([(target.binary, "read"), (target.binary, "execute")])
-    if target.plugin:
-        checks.extend([(target.plugin, "read"), (target.plugin, "execute")])
+    if plugin := target.environment.get("CORAL_PLUGIN"):
+        checks.extend([(plugin, "read"), (plugin, "execute")])
     for script in (target.script_directory, target.script_path):
         if script:
             checks.extend([(script, "read"), (script, "execute")])

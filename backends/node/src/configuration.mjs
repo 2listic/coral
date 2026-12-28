@@ -1,8 +1,14 @@
-import { existsSync } from 'node:fs'
+import {
+  JSON_FIELD,
+  NODE_SETTINGS,
+} from '../../../protocol/orchestratorSettings.mjs'
+import { scalar } from './values.mjs'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { extname, join, resolve } from 'node:path'
+import { delimiter, extname, isAbsolute, join, resolve, posix } from 'node:path'
 import {
   FILE,
+  compile,
   ajv,
   at,
   check,
@@ -11,6 +17,7 @@ import {
   fail,
   leaf,
   map,
+  object,
   pick,
   read,
   reserved,
@@ -127,14 +134,14 @@ function hostSettings(record, name) {
   const {
     address,
     ssh,
-    workdir,
-    rundir,
-    workflowdir = '',
-    scheduler = 'none',
-    slurm = {},
+    root,
+    directories = {},
     mpi = {},
     visualizer_url: url,
+    slurm_profiles: profiles = {},
   } = record
+  const pathJoin = address ? posix.join : join
+  const visualizer_root = directories.visualizer_root ?? root
   const path = ['Hosts', name]
   if (!address && entries(ssh).length)
     invalid('Set an address to use SSH options.', ...path, 'address')
@@ -143,7 +150,7 @@ function hostSettings(record, name) {
   if (url) {
     const base = URL.canParse(url) ? new URL(url) : null
     if (
-      !record.visualizer_root ||
+      !visualizer_root ||
       !base ||
       !['http:', 'https:'].includes(base.protocol) ||
       base.username ||
@@ -158,74 +165,63 @@ function hostSettings(record, name) {
         'visualizer_url'
       )
   }
-  const launcher = mpi.launcher ?? (scheduler === 'slurm' ? 'srun' : 'mpirun')
+  const launcher = mpi.launcher ?? 'mpirun'
   if (
     !launcher ||
     /[\0\n\r]/.test(launcher) ||
     (launcher.includes('/') && !launcher.startsWith('/'))
   )
     invalid('Expected a command or absolute path', ...path, 'mpi', 'launcher')
-  if (record.slurm && scheduler !== 'slurm')
-    invalid(
-      'Select the slurm scheduler to use these settings.',
-      ...path,
-      'slurm'
+  for (const [key, slurm] of entries(profiles)) {
+    const p = [...path, 'slurm_profiles', key]
+    positive(slurm.nodes ?? '1', 'Nodes', p)
+    if (
+      !/^[A-Za-z0-9_.,-]*$/.test(slurm.partition ?? '') ||
+      !/^(?:\d+-)?\d+(?::[0-5]?\d){0,2}$/.test(slurm.time_limit ?? '00:10:00')
     )
-  positive(slurm.nodes ?? '1', 'Nodes', [...path, 'slurm'])
-  if (
-    !/^[A-Za-z0-9_.,-]*$/.test(slurm.partition ?? '') ||
-    !/^(?:\d+-)?\d+(?::[0-5]?\d){0,2}$/.test(slurm.time_limit ?? '00:10:00')
-  )
-    invalid('Invalid partition or time limit', ...path, 'slurm')
+      invalid('Invalid partition or time limit', ...p)
+  }
+  if (entries(record.environment).some(([, v]) => v.includes('\0')))
+    invalid('Invalid environment value.', ...path, 'environment')
   return {
     name,
+    root,
     ssh: address ? { ...ssh, host: address } : null,
-    directory: workdir,
-    run_directory: rundir,
-    workflow_directory: workflowdir,
+    directory: directories.workdir ?? pathJoin(root, 'work'),
+    run_directory: directories.rundir ?? pathJoin(root, 'runs'),
+    workflow_directory: directories.workflowdir ?? pathJoin(root, 'workflows'),
+    parameter_directory:
+      directories.parameter_directory ?? pathJoin(root, 'parameters'),
+    visualizer_root,
     launcher,
-    scheduler,
-    slurm,
-    mpi_mode: mpi.coral_mode ?? 'backend',
-    ...pick(record, [
-      'visualizer_root',
-      'visualizer_url',
-      'parameter_directory',
-      'display_name',
-    ]),
+    scheduler: 'none',
+    mpi_mode: 'backend',
+    environment_limit: +(record.max_parallel_stages ?? 0),
+    environment: record.environment ?? {},
+    slurm_profiles: profiles,
+    mpi_processes: mpi.mpi_processes ?? '1',
+    ...pick(record, ['visualizer_url', 'display_name']),
   }
 }
 
 function locationsFor(records, hosts) {
-  const locations = Object.create(null)
-  const implicit = Object.values(records).every((r) => !r.workflow_locations)
-  for (const [name, host] of entries(hosts)) {
-    if (implicit && host.workflow_directory)
-      locations[name] = {
-        host,
-        label: name,
-        directory: host.workflow_directory,
-        writable: false,
-      }
-    for (const [id, item] of entries(records[name].workflow_locations)) {
-      const p = ['Hosts', name, 'workflow_locations', id]
-      if (locations[id]) invalid('Duplicate workflow location.', ...p)
-      const label = (item.label ?? id).trim(),
-        directory = item.directory ?? host.workflow_directory
-      if (!label || label.length > 120)
-        invalid('Use a nonempty label of up to 120 characters.', ...p, 'label')
-      if (!directory)
-        invalid('Set a directory or a host workflowdir.', ...p, 'directory')
-      locations[id] = {
-        host,
-        label,
-        directory,
-        writable: item.writable === 'true',
-      }
-    }
-  }
-  if (Object.keys(locations).length > 64)
-    invalid('Too many workflow locations.', 'Hosts')
+  const locations = map(records, (item, id) => {
+    const host = hosts[item.target],
+      label = (item.label ?? id).trim(),
+      directory = item.directory || host.workflow_directory
+    if (!label || label.length > 120)
+      invalid(
+        'Use a label of up to 120 characters.',
+        'workflow_locations',
+        id,
+        'label'
+      )
+    if (!directory)
+      invalid('Set a directory.', 'workflow_locations', id, 'directory')
+    return { host, label, directory, writable: item.writable === 'true' }
+  })
+  if (entries(locations).length > 64)
+    invalid('Too many workflow locations.', 'workflow_locations')
   return locations
 }
 
@@ -291,32 +287,29 @@ export function expandArguments(argv, ports, configuration, resolvePort, qid) {
 function executable(name, s, config, host) {
   const path = ['Executables', name]
   const bad = (key, message) => invalid(message, ...path, key)
-  const delegated = Boolean(s.plugin || s.python_plugins)
+  const delegated = s.kind === 'V1 compatible backend'
   if (
     entries(s.environment).some(
       ([k, v]) => v.includes('\0') || k.endsWith('\n')
     )
   )
     bad('environment', 'Invalid environment name or value.')
-  if (s.python_plugins) {
-    if (s.plugin)
-      bad('plugin', 'Choose either a native library or Python plugins.')
-    for (const k of ['mpi_enabled', 'mpi_processes'])
-      if (k in s) bad(k, 'coral-python does not support MPI settings.')
-  }
-  if (s.script_directory && (delegated || s.argv))
-    bad(
-      'script_directory',
-      'script_directory requires a standalone interpreter without fixed argv'
-    )
-  if (delegated && s.argv) bad('argv', 'argv is for standalone programs')
-  if (delegated || s.script_directory)
-    for (const k of ['instance_argv', 'instance_file_ports'])
-      if (s[k] === 'true') bad(k, 'Requires a standalone executable.')
-  if (delegated)
-    for (const k of ['inputs', 'outputs'])
-      if (s[k]) bad(k, 'Declare CORAL ports on the workflow instance.')
-  const argv = Object.values(s.argv ?? {})
+  const argv = Object.values(s.argv ?? {}).map((arg, i) => {
+    if (typeof arg === 'string') return arg
+    if (arg.source === 'Fixed') return arg.argument
+    if (!arg.argument || /[{}]/.test(arg.argument))
+      invalid(
+        'Enter a parameter or port name.',
+        ...path,
+        'argv',
+        String(i),
+        'argument'
+      )
+    const section = { Input: 'inputs', Output: 'outputs', Parameter: 'config' }[
+      arg.source
+    ]
+    return '{' + section + '.' + arg.argument + '}'
+  })
   if (
     argv.some(
       (a, i) =>
@@ -343,6 +336,10 @@ function executable(name, s, config, host) {
   )
     bad('config', 'This configuration uses a reserved stage setting.')
   const ports = portsOf(s, path)
+  if (s.script_source === 'Input file') {
+    if (ports.inputs.script) bad('inputs', 'Reserved script input.')
+    ports.inputs.script = { type: FILE }
+  }
   try {
     expandArguments(argv, ports, config, () => '', name)
   } catch (e) {
@@ -366,17 +363,19 @@ function executable(name, s, config, host) {
     ...host,
     ...pick(s, [
       'binary',
-      'plugin',
-      'plugin_id',
-      'python_plugins',
       'environment',
       'script_directory',
+      'script_source',
+      'script',
       'mpi_enabled',
       'mpi_processes',
+      'endpoint',
     ]),
     host_name: host.name,
     delegated,
-    mpi_mode: s.plugin ? host.mpi_mode : 'backend',
+    locked: s.locked,
+    run_policy: s.run_policy,
+    mpi_mode: 'backend',
     name: s.file_target_id ?? s.node_id,
     display_name: s.display_name?.trim(),
     labels,
@@ -390,11 +389,11 @@ function executable(name, s, config, host) {
   }
 }
 
-/** Validate the editable parameter tree before deriving host records and targets. The original tree determines the configuration digest. */
+/** Validate the editable parameter tree before deriving host records and targets. The published tree determines the configuration digest. */
 export function configuration(tree) {
   validate(tree)
   const s = values(tree),
-    root = s.runs_directory,
+    root = s.General.runs_directory,
     hosts = map(s.Hosts, hostSettings)
   const targets = Object.create(null),
     names = new Set()
@@ -404,15 +403,57 @@ export function configuration(tree) {
         'Choose a directory distinct from runs_directory.',
         'Hosts',
         name,
+        'directories',
         'rundir'
       )
   for (const [name, spec] of entries(s.Executables)) {
+    spec.node_id ??= name
+    const installations = Object.create(null)
+    for (const item of [spec, ...Object.values(spec.environments ?? {})]) {
+      const host = hosts[item.target],
+        profile = item.slurm_profile
+      if (installations[host.name])
+        invalid(
+          'Repeated execution environment.',
+          'Executables',
+          name,
+          'environments'
+        )
+      if (profile && !Object.hasOwn(host.slurm_profiles, profile))
+        invalid('Unknown Slurm profile.', 'Executables', name, 'slurm_profile')
+      const binary = item.binary ?? ''
+      installations[host.name] = {
+        ...host,
+        host_name: host.name,
+        binary:
+          binary.includes('/') && !isAbsolute(binary)
+            ? (host.ssh ? posix.join : join)(host.root, binary)
+            : binary,
+        environment: {
+          ...host.environment,
+          ...spec.environment,
+          ...item.environment,
+        },
+        scheduler: profile ? 'slurm' : 'none',
+        slurm: host.slurm_profiles[profile] ?? {},
+        slurm_profile: profile,
+        launcher:
+          s.Hosts[host.name].mpi?.launcher ?? (profile ? 'srun' : 'mpirun'),
+        script_directory: spec.script_source
+          ? spec.script_directory || host.root
+          : '',
+        mpi_processes: spec.mpi_processes ?? host.mpi_processes,
+      }
+      delete installations[host.name].name
+      delete installations[host.name].display_name
+    }
     const t = executable(
       name,
       spec,
       tree.Executables[name].config ?? {},
       hosts[spec.target]
     )
+    Object.assign(t, installations[spec.target], { installations })
     const key = 'orchestrator::' + spec.node_id
     if (reserved.includes(key) || targets[key])
       invalid(
@@ -431,23 +472,32 @@ export function configuration(tree) {
     names.add(t.name)
     targets[key] = t
   }
-  for (const [name, spec] of entries(s.Parameters)) {
+  const nodes = s[NODE_SETTINGS] ?? {}
+  for (const [name, spec] of entries(nodes.Parameters)) {
     const key = 'orchestrator::' + name
     if (reserved.includes(key) || targets[key] || names.has(name))
       invalid(
         'Duplicate node type or file target identity.',
+        NODE_SETTINGS,
         'Parameters',
         name
       )
     const host = at(hosts, [spec.target])
     if (spec.target && !host)
-      invalid('Choose a host defined in Hosts.', 'Parameters', name, 'target')
+      invalid(
+        'Choose a host defined in Hosts.',
+        NODE_SETTINGS,
+        'Parameters',
+        name,
+        'target'
+      )
     const template = spec.template || '',
       suffix = template ? extname(template) : '.json',
       filename = spec.filename ?? 'parameters' + suffix
     if (!/^\.(json|prm|ya?ml)$/.test(suffix))
       invalid(
         'Expected a JSON, PRM or YAML template.',
+        NODE_SETTINGS,
         'Parameters',
         name,
         'template'
@@ -455,6 +505,7 @@ export function configuration(tree) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*\.(json|prm|ya?ml)$/.test(filename))
       invalid(
         'Expected a plain JSON, PRM or YAML filename.',
+        NODE_SETTINGS,
         'Parameters',
         name,
         'filename'
@@ -465,27 +516,111 @@ export function configuration(tree) {
       host_name: host?.name,
       name,
       display_name: name,
-      labels: host
-        ? { palette_subsection: host.display_name?.trim() || host.name }
-        : {},
+      labels: {
+        ...(spec.enabled === 'false' ? { hidden: true } : {}),
+        overload_group: 'Parameters',
+        variant_name: name,
+        ...(host
+          ? { palette_subsection: host.display_name?.trim() || host.name }
+          : {}),
+      },
       scheduler: 'none',
       binary: '',
       parameter_generator: true,
+      run_policy: spec.run_policy,
       parameter_template: template,
       parameter_file: filename,
       dependency_ports: spec.dependency_ports !== 'false',
     }
   }
+  for (const name of ['LocalFile', 'RemoteFile']) {
+    const target = nodes[name]?.target ?? 'auto'
+    if (
+      target !== 'auto' &&
+      !Object.values(targets).some(
+        (t) => t.name === target && Boolean(t.ssh) === (name === 'RemoteFile')
+      )
+    )
+      invalid('Choose a compatible file target.', NODE_SETTINGS, name, 'target')
+  }
+  for (const name of ['bool', 'int', 'unsigned int', 'double', 'string']) {
+    const value = nodes[name]?.initial_value
+    for (const bound of ['minimum', 'maximum']) {
+      if (nodes[name]?.[bound] === undefined) continue
+      try {
+        if (['bool', 'string'].includes(name))
+          throw new Error('Only numeric nodes have bounds.')
+        const limit = scalar(nodes[name][bound], name, name)
+        const initial = scalar(value ?? '0', name, name)
+        if (bound === 'minimum' ? initial < limit : initial > limit)
+          throw new Error('The initial value must be within the bounds.')
+      } catch (error) {
+        invalid(error.message, NODE_SETTINGS, name, bound)
+      }
+    }
+    if (value !== undefined) {
+      try {
+        scalar(value, name, name)
+      } catch (error) {
+        invalid(error.message, NODE_SETTINGS, name, 'initial_value')
+      }
+    }
+  }
+  for (const [name, spec] of entries(nodes)) {
+    if (name === 'Parameters') continue
+    for (const [label, preset] of entries(spec.presets)) {
+      const path = [NODE_SETTINGS, name, 'presets', label]
+      for (const field of ['selection_choices', 'choices']) {
+        if (preset[field] === undefined) continue
+        const domain = choices(preset[field], ...path, field)
+        if (
+          field === 'choices' &&
+          domain.some((x) => x.includes('|') || x.trim() !== x)
+        )
+          invalid(
+            'Use choices without | or surrounding spaces.',
+            ...path,
+            field
+          )
+      }
+      if (preset.initial_value !== undefined) {
+        try {
+          const value = scalar(preset.initial_value, name, name)
+          if (value < Number(spec.minimum) || value > Number(spec.maximum))
+            throw new Error('Initial value outside the declared bounds.')
+        } catch (error) {
+          invalid(error.message, ...path, 'initial_value')
+        }
+      }
+    }
+  }
+  const selection = choices(
+    nodes.Selection?.choices ?? '["first","second"]',
+    NODE_SETTINGS,
+    'Selection',
+    'choices'
+  )
+  if (selection.some((item) => item.includes('|') || item !== item.trim()))
+    invalid(
+      'Use choices without | or surrounding spaces.',
+      NODE_SETTINGS,
+      'Selection',
+      'choices'
+    )
   return {
     tree,
     root,
     hosts,
     targets,
-    locations: locationsFor(s.Hosts, hosts),
-    limit: +(s.max_parallel_stages ?? 8),
+    locations: locationsFor(s.workflow_locations ?? {}, hosts),
+    limit: +(s.General.max_parallel_stages ?? 8),
+    nodes,
+    selection,
     options: choices(
-      s.json_selection_choices ?? '["value"]',
-      'json_selection_choices'
+      nodes[JSON_FIELD]?.selection_choices ?? '["value"]',
+      NODE_SETTINGS,
+      JSON_FIELD,
+      'selection_choices'
     ),
     digest: digest(tree),
   }
@@ -509,24 +644,36 @@ export function profile(doc, machine) {
         'missing_machine_profile',
         'Select local backend resources for the portable workflow'
       )
-    Object.assign(tree, pick(machine.tree, ['runs_directory', 'Hosts']))
-    for (const [section, fields] of entries({
-      Executables: ['binary', 'plugin', 'environment'],
-      Parameters: ['template'],
-    })) {
-      tree[section] ??= {}
-      for (const [key, item] of entries(tree[section]))
-        if (key !== '__extra') {
-          for (const field of fields) delete item[field]
-          Object.assign(
-            item,
-            pick(at(machine.tree, [section, key]) ?? {}, fields)
-          )
-        }
+    if ('General' in tree && !object(tree.General))
+      fail('invalid_configuration', 'Expected a settings section.')
+    Object.assign(tree, pick(machine.tree, ['Hosts', 'workflow_locations']))
+    tree.General = {
+      ...machine.tree.General,
+      ...tree.General,
+      runs_directory: machine.tree.General.runs_directory,
     }
+    function restore(group, configured, fields) {
+      for (const [key, item] of entries(group)) {
+        if (key === '__extra') continue
+        for (const field of fields) delete item[field]
+        Object.assign(item, pick(at(configured, [key]) ?? {}, fields))
+      }
+    }
+    restore((tree.Executables ??= {}), machine.tree.Executables, [
+      'binary',
+      'environments',
+      'endpoint',
+      'script_directory',
+      'environment',
+    ])
+    restore(
+      tree[NODE_SETTINGS]?.Parameters,
+      machine.tree[NODE_SETTINGS]?.Parameters,
+      ['template']
+    )
   }
   if (restricted() && machine)
-    for (const k of ['runs_directory', 'Hosts', 'max_parallel_stages'])
+    for (const k of ['General', 'Hosts', 'workflow_locations'])
       if (k in machine.tree && !(k in tree)) tree[k] = machine.tree[k]
   const config = configuration(tree)
   if (restricted() && machine) config.locations = machine.locations
@@ -535,8 +682,11 @@ export function profile(doc, machine) {
     machine &&
     (config.root !== machine.root ||
       digest(config.hosts) !== digest(machine.hosts) ||
-      config.limit > machine.limit ||
-      Object.values(config.targets).some((t) => t.python_plugins))
+      (machine.limit !== 0 &&
+        (config.limit === 0 || config.limit > machine.limit)) ||
+      Object.values(config.targets).some(
+        (t) => t.endpoint || t.environment?.CORAL_PLUGINS
+      ))
   )
     fail(
       'invalid_configuration',
@@ -553,27 +703,51 @@ export const defaultFile = () =>
 export function load(file) {
   if (file || existsSync(defaultFile()))
     return profile(read(file || defaultFile()))
+  const base = join(
+    process.env.XDG_STATE_HOME || join(homedir(), '.local/state'),
+    'dealiix'
+  )
+  const programs = {}
+  for (const [name, command] of [
+    ['Python', 'python3'],
+    ['Bash', 'bash'],
+  ]) {
+    for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+      const binary = join(dir, command)
+      if (!isAbsolute(binary)) continue
+      try {
+        accessSync(binary, constants.X_OK)
+        if (!statSync(binary).isFile()) continue
+        programs[name] = {
+          kind: 'General interpreter',
+          target: 'localhost',
+          binary,
+          script_source: 'Instance',
+        }
+        break
+      } catch {
+        continue
+      }
+    }
+  }
   return configuration({
-    runs_directory: leaf(
-      join(
-        process.env.XDG_STATE_HOME || join(homedir(), '.local/state'),
-        'dealiix/runs'
+    General: {
+      runs_directory: leaf(
+        join(base, 'runs'),
+        '[DirectoryName]',
+        'Run records'
       ),
-      '[DirectoryName]',
-      'Run records'
-    ),
-    max_parallel_stages: leaf(
-      '8',
-      '[Integer range 1...128 (inclusive)]',
-      'Maximum number of admitted stages per run.'
-    ),
-    json_selection_choices: leaf(
-      '["value"]',
-      '[Anything]',
-      'Fixed domain of the JSON selection reader.'
-    ),
-    Hosts: {},
-    Executables: {},
-    Parameters: { Parameters: {} },
+      max_parallel_stages: leaf(
+        '8',
+        '[Integer range 0...128 (inclusive)]',
+        'Maximum concurrent stages per run across all hosts. Use 0 for no limit.'
+      ),
+    },
+    Hosts: compile({
+      localhost: { connection: 'Local', root: join(base, 'localhost') },
+    }),
+    workflow_locations: {},
+    Executables: compile(programs),
+    [NODE_SETTINGS]: structuredClone(schema.properties[NODE_SETTINGS].default),
   })
 }

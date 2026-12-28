@@ -3,7 +3,7 @@ title: coral-python
 description: Expose Python functions and types as workflow nodes with a CORAL-compatible CLI.
 ---
 
-[Install the Python graph runtime](../../manual/components/python/) to run registered functions. The [Python orchestrator](../../manual/backend/profiles/) can delegate a stage to this runtime through `python_plugins`.
+[Install the Python graph runtime](../../manual/components/python/) to run registered functions. In either [orchestrator](../../manual/backend/profiles/), add a **V1 compatible backend** under **Programs**. For CLI transport, select a `coral` installation with named ports and v1 `exchange` support. Set `CORAL_PLUGINS` in the program environment to select installed plugins.
 
 ## Usage and examples
 

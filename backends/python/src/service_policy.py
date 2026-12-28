@@ -30,7 +30,7 @@ def check_service_candidate(profile):
     for name, program in profile.tree["Executables"].items():
         if name == "__extra":
             continue
-        for field, disabled in (("script_directory", ""), ("instance_argv", "false")):
+        for field, disabled in (("script_source", ""), ("endpoint", ""), ("script_directory", ""), ("instance_argv", "false")):
             if program.get(field, {}).get("value", disabled) != disabled:
                 raise configuration_error(
                     "This service does not allow workflow-selected scripts or instance argv.",

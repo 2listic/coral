@@ -22,7 +22,7 @@ def target(name, binary, argv, host="compute"):
     result = {
         "binary": binary,
         "target": host,
-        "node_id": name,
+        "node_id": name, "kind": "General executable",
         "argv": {str(index): value for index, value in enumerate(argv)},
         "dependency_ports": "true",
         "instance_file_ports": "true",
@@ -41,15 +41,14 @@ def heart_target(args, source_directory):
 
 def host_profile(args, *, scheduler="none", time_limit="00:10:00"):
     profile = {
-        "address": args.host or "",
-        "workdir": args.workspace,
-        "rundir": str(Path(args.workspace) / "runs"),
-        "scheduler": scheduler,
+        "connection": "SSH" if args.host else "Local", "root": args.workspace,
+        "directories": {"workdir": args.workspace},
+        **({"address": args.host} if args.host else {}),
     }
     if args.mpi_launcher:
         profile["mpi"] = {"launcher": args.mpi_launcher}
     if scheduler == "slurm":
-        profile["slurm"] = {"partition": args.partition, "time_limit": time_limit}
+        profile["slurm_profiles"] = {"batch": {"partition": args.partition, "time_limit": time_limit}}
     return profile
 
 
@@ -171,7 +170,7 @@ def add_pressure_smoke(workflow, args, circulation, executables):
     workflow.file("output/boundary_pressure_0.vtu", producer=receiver)
     executables["PressurePoisson"] = {
         "target": "compute", "node_id": "PressurePoisson", "binary": coral,
-        "plugin": plugin, "plugin_id": "immersx", "dependency_ports": "true",
+        "kind": "V1 compatible backend", "transport": "CLI", "environment": {"CORAL_PLUGIN": plugin}, "dependency_ports": "true",
     }
 
 
@@ -238,9 +237,12 @@ def main():
         add_pressure_smoke(workflow, args, circulation, executables)
     else:
         workflow.file("output/terminals.csv", producer=circulation)
+    for program in executables.values():
+        if hosts[program["target"]].get("slurm_profiles"):
+            program["slurm_profile"] = "batch"
     settings = parameters({
-        "runs_directory": args.output / "records", "Hosts": hosts,
-        "Executables": executables, "Parameters": workflow.parameter_generators,
+        "General": {"runs_directory": args.output / "records"}, "Hosts": hosts,
+        "Executables": executables, "Default node settings": {"Parameters": workflow.parameter_generators},
     })
     workflow.declare_file_ports(configuration(settings))
     write(args.output / "backend.config.json", {"backend": IDENTITY, "configuration": settings})

@@ -17,7 +17,9 @@ second exposes the populated grid as a result. The Python stage runs
 
 From the repository root, activate the [orchestrator environment](../../README.md#run-from-a-checkout).
 Initialize the coral-cpp submodule and use a coral-cpp installation with
-the deal.II plugin. Set the paths below to your local installations. The
+the deal.II plugin and v1 `exchange` support. The generator writes a
+CLI backend entry with the plugin path in `environment.CORAL_PLUGIN`.
+Set the paths below to your local installations. The
 field interpreter needs the VTK Python modules.
 
 ```sh

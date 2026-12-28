@@ -205,10 +205,17 @@ try {
   await writeFile(
     concise,
     JSON.stringify({
-      runs_directory: join(workspace, 'records'),
-      Hosts: { local: { workdir, rundir: join(workspace, 'stage runs') } },
+      General: { runs_directory: join(workspace, 'records') },
+      Hosts: {
+        local: {
+          connection: 'Local',
+          root: workspace,
+          directories: { workdir, rundir: join(workspace, 'stage runs') },
+        },
+      },
       Executables: {
         PackageProbe: {
+          kind: 'General executable',
           node_id: 'PackageProbe',
           target: 'local',
           binary: '/bin/sh',

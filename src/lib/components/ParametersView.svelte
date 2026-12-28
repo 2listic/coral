@@ -390,6 +390,17 @@
       : configurationFieldHelp(configurationSchema, path, key, parameters)
   }
 
+  // Named fields may have a UI label. Dynamic entries keep their user-chosen key.
+  function settingLabel(path: string[], key: string, title?: string) {
+    if (!inlineSettings || !title || configurationSchema === undefined)
+      return key
+    return configurationEntryRules(configurationSchema, path).some(
+      (rule) => rule.name === key
+    )
+      ? title
+      : key
+  }
+
   function schemaSelections(path: string[], tree: ParameterTree) {
     const root = configurationSchema
     const selections: Record<string, string[] | undefined> = Object.create(null)
@@ -583,6 +594,7 @@
     if (!inlineSettings || readOnly || root === undefined) return []
     type OptionalSetting = {
       name: string
+      label: string
       description?: string
       choices: SettingChoice[]
     }
@@ -605,6 +617,7 @@
       )
       const item = {
         name: choice.name,
+        label: title ?? choice.name,
         description: description ?? title,
         choices: [choice],
       }
@@ -1022,12 +1035,12 @@
           aria-label={group || 'Optional settings'}
         >
           {#if group}<span class="optional-heading">{group}</span>{/if}
-          {#each entries as { name, description, choices } (name)}
+          {#each entries as { name, label, description, choices } (name)}
             {@const descriptionId = description
               ? `${entryId([...path, name])}-description`
               : undefined}
             {#snippet fieldName()}
-              <span class="optional-name">{name}</span>
+              <span class="optional-name">{label}</span>
               {#if description}<span id={descriptionId}>{description}</span
                 >{/if}
             {/snippet}
@@ -1176,7 +1189,8 @@
               for={toggle ? undefined : fieldId}
               class="param-name"
               class:extra={val.__extra}
-              title={documentation}>{key}</svelte:element
+              title={documentation}
+              >{settingLabel(path, key, help.title)}</svelte:element
             >
             {#if dropdownColumn}
               <span class="dropdown-cell">
@@ -1195,7 +1209,7 @@
             <span class="param-value">
               {#if toggle}
                 <ToggleSwitch
-                  ariaLabel={key}
+                  ariaLabel={settingLabel(path, key, help.title)}
                   title={documentation}
                   size="small"
                   checked={val.value === 'true'}
@@ -1338,6 +1352,7 @@
           {/if}
         {:else}
           {@const help = fieldHelp(path, key)}
+          {@const label = settingLabel(path, key, help.title)}
           {@const sectionPath = [...path, key]}
           {@const ownProblems = problemsAt(sectionPath)}
           {@const problemCount = problemsWithin(sectionPath)}
@@ -1354,8 +1369,8 @@
               class:extra={isExtraNode(val)}
               aria-describedby={problemId}
             >
-              <span>{key}</span>
-              {#if help.title && help.title.toLowerCase() !== key.toLowerCase()}
+              <span>{label}</span>
+              {#if help.title && help.title.toLowerCase() !== label.toLowerCase()}
                 <span class="section-title">{help.title}</span>
               {/if}
               {#if problemCount}

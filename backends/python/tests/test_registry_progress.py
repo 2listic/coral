@@ -43,12 +43,14 @@ class RegistryProgressTest(unittest.TestCase):
 
     def configure(self, targets):
         tree = {
-            "runs_directory": leaf(str(self.root / "runs"), "[Anything]", ""),
-            "Hosts": {"local": {
+            "General": {"runs_directory": leaf(str(self.root / "runs"), "[Anything]", "")},
+            "Hosts": {"local": {"connection": leaf("Local", "", ""), "root": leaf(str(self.root), "", ""),
+                "directories": {
                 key: leaf(str(self.root), "[Anything]", "") for key in ("workdir", "rundir")
-            }},
+            }}},
             "Executables": {
                 name: {
+                    "kind": leaf("General executable", "[Anything]", ""),
                     "target": leaf("local", "[Anything]", ""),
                     "node_id": leaf(name, "[Anything]", ""),
                     **definition,
@@ -76,21 +78,22 @@ class RegistryProgressTest(unittest.TestCase):
         release = self.root / "release"
         entered.mkdir()
         release.mkdir()
-        plugin = self.root / "fixture.so"
-        plugin.touch()
+        header = {"id": "coral", "operations": ["describe", "validate", "submit", "status"],
+                  "configuration_digest": "", "registry_digest": "sha256:" + "1" * 64}
+        write(self.root / "reply", {"version": 1, "operation": "describe", "result": {"__backend": header}})
         binary = self.root / "register"
         binary.write_text(
             "#!/bin/sh\n"
             'touch "$GATES/entered/$SLOT"\n'
             'while [ ! -f "$GATES/release/$SLOT" ]; do sleep 0.02; done\n'
-            """printf '%s\\n' '{"__backend":{"id":"coral"}}' > node_types.json\n"""
+            'cat "$GATES/reply"\n'
         )
         binary.chmod(0o700)
         names = ["Slow", "Early", "Third", "Fourth", "Fifth"]
         targets = {
             name: {
                 "binary": leaf(str(binary), "[Anything]", ""),
-                "plugin": leaf(str(plugin), "[Anything]", ""),
+                "kind": leaf("V1 compatible backend", "", ""), "transport": leaf("CLI", "", ""),
                 "environment": {
                     "GATES": leaf(str(self.root), "[Anything]", ""),
                     "SLOT": leaf(name, "[Anything]", ""),
@@ -132,7 +135,7 @@ class RegistryProgressTest(unittest.TestCase):
         self.assertEqual(list(final)[-5:], [f"orchestrator::{name}" for name in names])
         config = configuration(read(self.config)["configuration"])
         serial = describe(config, {
-            key: {"__backend": {"id": "coral"}} for key in config.targets
+            key: {"__backend": header} for key in config.targets
         })
         from public_registry import public_registry
         self.assertEqual(final, public_registry(serial))
@@ -194,13 +197,10 @@ class RegistryProgressTest(unittest.TestCase):
 
     def test_a_bad_native_interface_does_not_hide_other_targets(self):
         bad = self.root / "bad"
-        bad.write_text("#!/bin/sh\n"
-                       """echo '{"invalid":{"type":"invalid","node_type":"void_function","arguments":[],"inputs":[0],"outputs":[]}}' > node_types.json\n""")
+        bad.write_text("#!/bin/sh\n" + """echo '{"version":1,"operation":"describe","result":{"invalid":{"inputs":[],"outputs":[]}}}'\n""")
         bad.chmod(0o700)
-        plugin = self.root / "plugin"
-        plugin.touch()
         self.configure({
-            "Bad": {"binary": leaf(str(bad), "[Anything]", ""), "plugin": leaf(str(plugin), "[Anything]", "")},
+            "Bad": {"binary": leaf(str(bad), "[Anything]", ""), "kind": leaf("V1 compatible backend", "", ""), "transport": leaf("CLI", "", "")},
             "Good": {"binary": leaf("/usr/bin/true", "[Anything]", "")},
         })
         result = json.loads(self.exchange().stdout)["result"]

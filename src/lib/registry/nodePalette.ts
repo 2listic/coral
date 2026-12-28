@@ -20,8 +20,8 @@ export const formatSuggestedNodeName = (name: string): string => {
  * Returns the key of the family a registry entry belongs to: entries with the
  * same key become one overload family in the sidebar and the connected-node
  * picker. From the first source present:
- * 1. a literal's own type, so literals never group;
- * 2. `overload_group`;
+ * 1. `overload_group` for explicitly grouped presets
+ * 2. a literal's own type
  * 3. `class_name` + `method_name`, without numeric template arguments;
  * 4. `operation`, without numeric template arguments;
  * 5. for a method: `Class::method` from the type;
@@ -32,7 +32,10 @@ export const formatSuggestedNodeName = (name: string): string => {
  * @returns Family key.
  */
 export const nodePaletteKey = (node: StandardNodeDefinition): string => {
-  if (node.node_type === NodeType.ELEMENTARY_CONSTRUCTOR) {
+  if (
+    node.node_type === NodeType.ELEMENTARY_CONSTRUCTOR &&
+    !node.overload_group?.trim()
+  ) {
     return `elementary:${node.type}`
   }
   const overloadGroup = node.overload_group?.trim()

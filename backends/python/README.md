@@ -1,9 +1,9 @@
 # Python orchestrator
 
-The orchestrator runs coral-cpp workflows, coral-python workflows, and standalone programs as nodes in one
-workflow. Configure each installation or program as a separate target to use
-plugins on different machines. The same graph can mix local processes,
-direct SSH and Slurm.
+The Python and [Node.js](../node/README.md) orchestrators share one
+configuration schema. A workflow can combine ordinary executables, scripts
+and child backends that implement version 1 of the execution service. Each
+program runs in a local or SSH execution environment.
 
 ## Start the standalone backend
 
@@ -79,8 +79,8 @@ the ID in the error for subsequent inspection.
 
 `validate`, `run` and `submit` also accept the workflow document directly as
 one JSON argument. Use `--workflow-json "$workflow_json"` in place of the file
-path. For a child orchestrator configured under `Executables`, put
-`--workflow-json` and the JSON text in separate `argv` entries.
+path. To embed a child workflow, configure a [V1 compatible backend](#delegated-workflows).
+The orchestrator sends a structured request to the child.
 
 ## Run workflow programs under directory permissions
 
@@ -96,9 +96,10 @@ concurrency limit and optional workflow collections. The example machine
 has an empty `Executables` section. A workflow supplies its own executable,
 arguments, file ports and parameter templates through an embedded
 `backend_configuration`. Its target here is `local`. It can omit `Hosts` and
-`runs_directory`. If supplied they must match the machine, including SSH
-and scheduler settings. The same check applies to linked profiles. Legacy
-`portable: true` profiles still obtain executable paths from the installation.
+`General` to inherit machine resources. If supplied, hosts and the records
+directory must match the machine, and concurrency must respect its limit.
+The same check applies to linked profiles. A portable profile obtains
+installation-specific fields from the selected machine.
 
 For a trusted execution account, use `--service-mode workflow` in place of
 `--permissions FILE`. A paired client can then run arbitrary programs with
@@ -248,23 +249,16 @@ b = multiply(a, 7)
 print_number(b)
 ```
 
-The translator reads Python syntax and resolves calls against the selected child registry. An import names a registered namespace. It never loads a module from the source. Use literal values, assignments, nested function calls and positional or named arguments. Positional arguments follow the input sequence supplied by the native coral-python adapter. The order of keys in the public `inputs` object has no effect. If the sequence is missing or inconsistent, supply all arguments by port ID, for example `multiply(a=x, b=7)`. A reused value feeds all its consumers. A call whose result is used must have one output. Data dependencies determine execution order. Unsupported syntax, unknown functions, incompatible port types and ambiguous targets produce diagnostics. Loops, arbitrary expressions, function definitions and control flow are outside this subset.
+The translator reads Python syntax and resolves calls against the selected child registry. An import names a registered namespace. It never loads a module from the source. Use literal values, assignments, nested function calls and positional or named arguments. Positional arguments follow the input order reported by the selected coral-python backend. Prefer named arguments when importing order-sensitive operations. If the sequence is missing or inconsistent, supply all arguments by port ID, for example `multiply(a=x, b=7)`. A reused value feeds all its consumers. A call whose result is used must have one output. Data dependencies determine execution order. Unsupported syntax, unknown functions, incompatible port types and ambiguous targets produce diagnostics. Loops, arbitrary expressions, function definitions and control flow are outside this subset.
 
 For `language: "bash"`, see the [registered pipeline and SSH proposal examples](../../tools/workflow-mcp/README.md#bash-on-the-python-orchestrator).
 
 ## Configuration and documents
 
-The CLI validates the full registry and saved graph, parameter trees and
-effective CORAL graphs using the schema identifiers in `schemas/`.
-The [saved workflow](../../schemas/workflow-v1.schema.json) is the editor input. The [native network schema](../../schemas/network.schema.json) documents CORAL adapter files. The identities are `__backend` in a registry and `backend` in
-a graph, with a logical `id` and optional `plugin`. The CLI checks an explicit
-identity against the selected target when the target declares a plugin ID.
-
-The reference backend implements the configuration example in
-[#265](https://github.com/2listic/coral/issues/265). The registry carries
-node defaults in `configuration` and each CORAL node's child registry in
-`value.registry`. The Python profile specifies the implementations and launch
-settings.
+The [saved workflow](../../schemas/workflow-v1.schema.json) contains the
+graph, named port signatures and registry scopes. A delegated stage keeps
+its child graph in `workflow` and identifies its scope with `registry`.
+The child backend publishes its own identity in `__backend`.
 
 The backend profile has a `backend` identity and a `configuration`
 [ParameterTree](../../schemas/parameters.schema.json). Discovery publishes
@@ -279,17 +273,39 @@ To author a profile in concise JSON, put the root settings and sections in
 backends/python/src/orchestrator compile-profile profile.source.json > backend.config.json
 ```
 
-In the source JSON, each `argv` is an array of strings. The compiler stores
-it as a section of parameter leaves keyed from `0` upwards.
+In the source JSON, `argv` is an ordered array of text or structured
+[arguments](#executable-inputs-outputs-and-arguments). The compiler stores
+its entries under consecutive keys starting at `0`.
 
-Discovery publishes named inputs and outputs. The adapter resolves native CORAL argument positions.
-The root registry lists callable requests in `operations`. A node publishes its editable `configuration` template and its child registry in `value.registry` when applicable. Set `configuration_exposable` to allow configuration ports.
-A canonical delegated node stores its child graph in `workflow` and identifies the
-child registry with `registry`. The Python adapter converts it to the native
-`value.workflow` representation. The saved `configuration` contains only explicit
-overrides, such as `{"parameters":{"Refinement":"3"}}`. Discovery and resource
-editing use full parameter trees with defaults and editor descriptors.
-Installation paths, SSH settings and the scheduler reside in the root configuration.
+A minimal source profile for a program available on PATH looks like this.
+
+```json
+{
+  "General": {
+    "runs_directory": "/tmp/coral-demo/records",
+    "max_parallel_stages": 8
+  },
+  "Hosts": {
+    "local": { "connection": "Local", "root": "/tmp/coral-demo" }
+  },
+  "Executables": {
+    "Greeting": {
+      "kind": "General executable",
+      "target": "local",
+      "binary": "printf",
+      "argv": ["%s", "hello"]
+    }
+  }
+}
+```
+
+The editor displays **Execution environments** for `Hosts` and **Programs**
+for `Executables`. Keep the JSON keys in files. The root registry lists
+callable requests in `__backend.operations`. A node publishes its editable
+defaults in `configuration` and a child registry in `value.registry` when
+applicable. The saved node configuration contains only explicit overrides,
+such as `{"parameters":{"Refinement":"3"}}`. Discovery and resource editing
+use full parameter trees with defaults and editor descriptors.
 
 An instance that permits exposure can connect scalar configuration ports.
 The orchestrator copies the value into the effective target parameters before
@@ -312,8 +328,8 @@ workflow instance stores the array in `choices` and the selected string in
 `value`. Preflight and submission check that every offered choice is accepted
 by the input, even when the current value is accepted by both ports.
 
-The root palette provides **Option** (`bool`), `int`, `double` and
-`std::string`. Set `configuration.value` as the local input. A connection to
+The root palette provides `bool`, `int`, `unsigned int`, `double` and
+`string` (`std::string`). Set `configuration.value` as the local input. A connection to
 the declared `value` input takes precedence. The node evaluates
 `configuration.output_value` and sends its typed result through `result`. The expression defaults to
 `{value}`. For example, `{input_node1.config.filename}_{value}.pvd` reads
@@ -327,46 +343,109 @@ their own declared output ID, `Result`.
 **Read JSON field** takes one File input and has variants for double, int,
 bool, string and selection. Its gear exposes a JSON Pointer, such as
 `/result` or `/results/0/value`. An empty pointer reads the whole document.
-For a selection result, set the backend profile's optional `json_selection_choices`
-text parameter to a JSON array of allowed strings. The backend publishes the
-fixed domain on the Result port. Legacy native graphs can still provide their
-own `options` parameter.
+In **Default node settings → Read JSON field**, set `pointer` to change the
+initial JSON Pointer for all variants. Set `selection_choices` to a JSON
+array of distinct nonempty strings, such as `["CG","GMRES","LU"]`. The selection variant publishes these choices on **Result** by default.
+An instance can override the list in its `options` setting. Keep the list
+compatible with the receiving port.
+
 Connect **Result** to the exposed input of a compatible primitive. The
 reader waits for the file and reports its typed result during the run.
 For example, the receiving double can use `output_value = {value}`.
 
-Use the example profile as a template for new targets. Set `node_id` in each
-executable to publish a stable scoped identifier such as
-`orchestrator::immersx::coral`.
-The default palette section is **Orchestrator**, with the ID's short name as
-the tile label. Set `display_name` to label a target, `class_name` to publish
-it under a class, or `palette_section` to choose a section explicitly. A profile
-can contain direct local and SSH targets together. Tiles are grouped by host
-within the section or class. Set `palette_subsection` to override the group.
-An optional host `display_name` labels its palette subsection. An empty value
-uses the name of the host section, which also identifies the host in settings.
+### Default node settings
 
-| Setting                                                                           | Meaning                                                                                                                        |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `runs_directory`                                                                  | Absolute local directory for orchestration records.                                                                            |
-| `target`, `binary`                                                                | Host section name and absolute path on that host. A coral-python target also accepts a command on the host's PATH.             |
-| `node_id`                                                                         | Stable registry identifier relative to `orchestrator::`.                                                                       |
-| `display_name`, `palette_section`, `class_name`, `overload_group`, `variant_name` | Registry labels for concrete entries, sections, classes and overload families.                                                 |
-| `plugin`, `plugin_id`                                                             | CORAL C++ library path and optional logical identity.                                                                          |
-| `python_plugins`                                                                  | Comma-separated plugin names for coral-python. Omit all plugin settings for a standalone executable.                           |
-| `mpi_enabled`, `mpi_processes`                                                    | Stage defaults for MPI and rank count. Placed nodes can override them. Omit both for coral-python.                             |
-| `dependency_ports`                                                                | Enables explicit ordering-only ports. Standalone executables omit them by default.                                             |
-| `allow_exclusive`                                                                 | Enables exclusive execution for the stage.                                                                                     |
-| `inputs`, `outputs`                                                               | Typed ports published by a standalone executable. Omit either section or use an empty object to publish no ports on that side. |
-| `argv`                                                                            | Ordered program arguments. The compiler takes a JSON array. The profile stores numbered parameter leaves.                      |
-| `instance_argv`                                                                   | Gives a standalone stage an Arguments setting that replaces the entire default array.                                          |
-| `config`                                                                          | Defaults for nested values edited through the node's gear.                                                                     |
-| `environment`                                                                     | Named environment values for the executable and its MPI launcher.                                                              |
+Both orchestrators accept the same optional `Default node settings` section.
+For example, the following fragment of a `compile-profile` source declares a
+parameter generator and reads the solver name from `{"solver":"GMRES"}`.
+
+```json
+{
+  "Default node settings": {
+    "Parameters": { "Parameters": { "filename": "solver.prm" } },
+    "Read JSON field": {
+      "pointer": "/solver",
+      "selection_choices": ["CG", "GMRES", "LU"]
+    }
+  }
+}
+```
+
+Use `LocalFile` and `RemoteFile` for file defaults, `Transfer` for the run
+policy and `Selection` for a list of choices with the first selected.
+The `bool`, `int`, `unsigned int`, `double` and `string` sections set
+`initial_value` and `output_value`. Add `description` and `units` for field
+help. On numeric types set `minimum` and `maximum` to bound the input.
+The initial value must lie within those bounds. Explicit settings on a
+node override its defaults. Where the schema offers `presets`, add a named
+set of overrides to offer another variant of the node in the palette. For
+example, `"presets": {"Iterations": {"pointer": "/iterations"}}` under
+`Read JSON field` adds a variant that starts at that JSON pointer.
+
+Set **Show in palette** (`enabled`) to false to hide a built-in type or
+an individual parameter generator. Existing workflows can still use the
+node. Configure installed programs under `Executables`.
+
+Profiles with top-level `Parameters`, `json_selection_choices` or
+`runs_directory` are rejected. Move generator entries into
+`Default node settings.Parameters`, the selection list into
+`Default node settings.Read JSON field.selection_choices` and the run
+directory into `General`. Update every linked or embedded profile before
+opening the workflow. See [migration instructions](../../docs/migrate-v1-ports.md).
+
+### Executable profiles
+
+Choose a **Program type** (`kind`) when adding an entry under **Programs**.
+Each `target` names a configured [execution environment](#hosts-and-executables).
+
+| Program type          | What to provide                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------- |
+| General executable    | A `binary`, optional arguments, typed ports and node settings.                                                  |
+| V1 compatible backend | A `transport` and either a CLI `binary` or an HTTP `endpoint`. See [delegated workflows](#delegated-workflows). |
+| General interpreter   | A `binary`, a `script_source` and any required script settings. See [script sources](#script-sources).          |
+
+`binary` accepts a command found on the execution environment's PATH
+(`printf`), an absolute path (`/usr/bin/printf`) or a path relative to the
+environment root (`local/bin/printf`). The command must name a real
+executable. A shell built-in alone cannot be launched. To locate the
+external program in zsh, run `whence -p printf` on the execution machine.
+
+The entry name supplies the default `node_id`. Set an explicit identifier
+before renaming a program to preserve its registry key, for example
+`orchestrator::immersx::coral`. Use `file_target_id` for a separate, stable
+File target name. Set `display_name` for the label, `class_name` for a
+class or `palette_section` for a section. The default section is
+**Orchestrator**. The execution environment's display name or key supplies
+the default subsection. Override it with `palette_subsection`. Use
+`overload_group` and `variant_name` for related variants.
+
+A program can offer several installations. For each additional installation,
+add a named entry in `environments` with its own `target` and `binary`.
+Choose the environment on the placed node. An environment can define
+variables under `environment`. Program variables override them, followed by
+the selected installation's variables.
+
+| Setting                        | Meaning                                                                                               |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `mpi_enabled`, `mpi_processes` | MPI defaults for programs that support direct parallel launch.                                        |
+| `slurm_profile`                | Name of an allocation profile on the selected execution environment.                                  |
+| `dependency_ports`             | Enable explicit ordering through **After** and **Completed**.                                         |
+| `allow_exclusive`              | Offer a setting to run a stage alone.                                                                 |
+| `inputs`, `outputs`            | Declare typed ports on executables or interpreters.                                                   |
+| `argv`                         | Arguments in order. The concise source uses an array, and the compiled profile uses numbered entries. |
+| `instance_argv`                | Allow a general executable's instance to replace its entire argument array.                           |
+| `config`                       | Set nested defaults editable through the node's gear.                                                 |
+| `run_policy`                   | Choose `always` or `if_missing` as the initial execution policy.                                      |
+| `locked`                       | Hide selected run settings from the instance editor and use their configured values.                  |
+
+For example, `"locked": {"host": true, "run_policy": true}` fixes the
+execution environment and policy. You can also lock `mpi_enabled`,
+`mpi_processes` and `slurm_profile` where applicable.
 
 ### Executable inputs, outputs and arguments
 
 Add the following fields to a target under `Executables` in the source JSON.
-Supply `target`, `binary` and `node_id` alongside them and compile the profile.
+Use `"kind": "General executable"`, supply `target` and `binary`, then compile the profile.
 
 ```json
 {
@@ -380,18 +459,23 @@ Supply `target`, `binary` and `node_id` alongside them and compile the profile.
   },
   "config": { "solver": { "mode": "default" } },
   "argv": [
-    "--parameter",
-    "{inputs.filename}",
+    { "source": "Fixed", "argument": "--parameter" },
+    { "source": "Input", "argument": "filename" },
     "--output",
-    "{outputs.filename}",
+    { "source": "Output", "argument": "filename" },
     "--n-cycles",
     "{inputs.number_of_cycles}",
     "--mode",
-    "{config.solver.mode}"
+    { "source": "Parameter", "argument": "solver.mode" }
   ]
 }
 ```
 
+- In **Command arguments**, choose **Text** for a single string or
+  **Argument** for a structured entry. `Fixed` supplies text, `Parameter`
+  reads a configuration path, and `Input` and `Output` refer to port IDs.
+  For example, `{"source":"Input","argument":"filename"}` and
+  `"{inputs.filename}"` both pass the same input path.
 - Port IDs use letters, digits and underscores and start with a letter or
   underscore. Types are `file`, `int`, `double`, `bool`, `string` and
   `selection`. A `selection` port declares a nonempty `choices` array.
@@ -429,19 +513,42 @@ complete argument list.
 
 ### Delegated workflows
 
-Register the coral-cpp or coral-python launcher and its plugin configuration as a generic target. Declare file
-paths at the placed workflow instance through `file_inputs` and
-`file_outputs`. An empty or omitted list adds no ports. Expose parameter
-values and scalar inputs from the child workflow through the editor's
-configuration exposure mechanism. The same registry entry can open graphs
-with different interfaces.
+Set `kind` to `V1 compatible backend`. The stage opens a subnetwork with
+the registry returned by the child. The child needs `describe`, `validate`,
+`submit` and `status`. Additional operations, such as `cancel`, depend on
+what it advertises. A child workflow uses its own backend configuration.
+Resolve linked child profiles before submission.
 
-Use an object such as `{"port_id": "volume-out", "id": "mesh"}` in either file list to take the path
-from a connected File node. Use `{output:mesh}` in the producer and
-`{input:mesh}` in the consumer. Change the File node's `path` to rename the
-artifact without editing either stage. A File node can also expose its
-`path` as a string to a configuration input. With both file roles disabled,
-it supplies text and creates no file dependency.
+- With `transport` set to `CLI`, the orchestrator runs the specified
+  `binary` with the argument `exchange`. It sends one v1 JSON request on
+  stdin and reads one JSON reply from stdout. A CLI stage can submit
+  through a Slurm profile. Keep the exchange process serial.
+- With `transport` set to `HTTP`, specify the complete exchange URL as
+  `endpoint`. The orchestrator posts the request directly from a trusted
+  installation. The service manages its own execution resources.
+  Redirects and parent-side Slurm submission are unavailable.
+
+Here is a CLI entry for a C++ installation. Replace both paths with paths
+on the selected machine. This example requires a build that supports
+`exchange` with named ports.
+
+```json
+{
+  "kind": "V1 compatible backend",
+  "target": "local",
+  "transport": "CLI",
+  "binary": "/opt/coral/bin/Release/coral-cpp",
+  "environment": {
+    "CORAL_PLUGIN": "/opt/coral/lib/Release/libcoral_backend_dealii.so"
+  }
+}
+```
+
+`CORAL_PLUGIN` is read by this C++ runtime. A different backend can use
+its own environment variables or no plugin at all. The orchestrator
+rejects program fields named `plugin`, `plugin_id` or `python_plugins`.
+Check discovery and validation with the actual child installation before
+depending on optional file or parameter interfaces.
 
 #### Run a coral-python workflow
 
@@ -453,10 +560,14 @@ to that checkout's `.venv/bin/coral`. The absolute path distinguishes the
 Python launcher from the C++ launcher. A bare command such as `coral` uses
 the execution host's PATH, including the target's environment settings.
 
-Set `python_plugins` to `math` for this example. The adapter passes the names
-to `-p` during both registration and execution. Omit the native library,
-`plugin_id` and any child plugin initialization. Python stages reject MPI
-settings both in the profile and on placed nodes.
+Use a coral-python revision that implements named ports and v1 `exchange`.
+The example sets `environment.CORAL_PLUGINS` to `math`. Verify that the
+selected launcher advertises the expected four operations and the
+`print_number` node.
+
+```sh
+printf '%s\n' '{"version":1,"operation":"describe"}' | CORAL_PLUGINS=math /opt/coral-python/.venv/bin/coral exchange
+```
 
 The discovered child registry uses `coral-python` type matching. Output types
 match themselves and their declared base types. An `any` port accepts a
@@ -472,8 +583,7 @@ backends/python/src/orchestrator --configuration backends/python/examples/coral-
   run backends/python/examples/coral-python.network.json --touch-dir /tmp/coral-python-demo/status
 ```
 
-The `int` literal feeds `print_number`'s `float` input. The stage's `run.log`
-contains `Print: 42`. The status directory contains `0.succeeded` for the
+The `int` literal feeds `print_number`'s `float` input. The status directory contains `0.succeeded` for the
 stage and `0_0.succeeded` and `0_1.succeeded` for its two nodes. Run the
 acceptance test from the repository root with the same installation.
 
@@ -485,8 +595,10 @@ CORAL_PYTHON_BINARY=/opt/coral-python/.venv/bin/coral \
 
 ### Parameter files as workflow outputs
 
-The backend's optional `Parameters` section publishes configurable generators.
+**Default node settings → Parameters** publishes configurable generators.
 The built-in profile used when no settings file exists includes **Parameters**.
+It also defines a local environment named `localhost` and adds interpreter
+entries for `python3` and `bash` when available on PATH.
 For a custom profile, declare each generator explicitly.
 
 1. Optionally connect a File to **Template**. The connected file takes
@@ -517,19 +629,26 @@ parameter-tree representation. An entry's `target` selects its execution
 host. Use named auxiliary input ports to bind file references such as
 `{input:mesh}` inside a template.
 
-Script profiles declare named `inputs` and `outputs` like executable targets. Each script instance can also add named File ports. Use `{inputs.name}` or `{outputs.name}` for profile declarations and `{input:alias}` or `{output:alias}` for instance roles.
+### Script sources
 
-Set `script_directory` to an absolute directory of Python scripts and use the
-Python interpreter as `binary` to publish a reusable script node. Each instance
-selects a configured host, a relative `.py` path and a JSON array of argument
-strings. Omit fixed `argv` for this target.
+A **General interpreter** can use Python, Bash, MATLAB or another
+interpreter that accepts a script path. Each entry sets `script_source`.
 
-Slurm allocation settings come from the host. With host
-`mpi.coral_mode=application`, the backend allocates the selected Slurm tasks
-and runs CORAL once with its MPI support disabled. The application receives
-`DEALIIX_MPI_ENABLED` (`true` or `false`), `DEALIIX_MPI_PROCESSES` (the selected
-rank count, or `1` when disabled) and `DEALIIX_MPI_LAUNCHER` (the configured
-command). It owns the MPI launch and interprets the launcher's options.
+| Source       | Script passed to the interpreter                                     |
+| ------------ | -------------------------------------------------------------------- |
+| `Instance`   | A relative path selected in the placed node's `script` field.        |
+| `Fixed`      | A relative `script` path configured on the program.                  |
+| `Input file` | The file connected to the automatically created `script` input.      |
+| `Inline`     | The instance's code, written into the stage directory for execution. |
+
+For `Instance` and `Fixed`, set `script_directory` to an absolute directory
+to override the environment root. The interpreter receives the configured
+`argv` first, then the script path, then the instance's `arguments` array.
+Use `{inputs.name}` or `{outputs.name}` for declared ports and `{input:alias}`
+or `{output:alias}` for File ports added to an instance.
+
+### Scheduling
+
 With `dependency_ports` enabled, an edge from **Completed** to **After**
 requires a successful predecessor. Independent stages can run concurrently. When both
 stages use the same Slurm connection, the orchestrator can submit them together
@@ -586,7 +705,7 @@ The `target` option selects a configured working directory and, for
 **RemoteFile**, its SSH connection. `auto` uses the producing stage or an
 unambiguous consuming stage or target. A **LocalFile** with no suitable
 local stage or unique local target uses the `files` subdirectory of the
-orchestrator's `runs_directory`. If multiple remote targets are plausible,
+orchestrator's `General.runs_directory`. If multiple remote targets are plausible,
 select one explicitly.
 
 - `workdir` is permanent. An external input resolves relative to its selected
@@ -658,8 +777,13 @@ and effective parameter files. Replay checks these before accepting a new run
 and checks them again before each stage starts. Producers supply fresh values
 and files to downstream stages. The original permanent-output policy applies.
 
-Set the optional root `max_parallel_stages` parameter to an integer from 1 to 128
-to set the number of admitted stages per run. It defaults to 8. An `exclusive`
+`General.max_parallel_stages` limits concurrent stages across all environments in
+one run. It defaults to 8. Choose 1 to 128 for a finite limit or 0 to admit
+all ready stages. An environment can impose its own per-run limit using
+`Hosts.<name>.max_parallel_stages`. Omit this setting or use 0 for no
+additional limit. A managed service with a finite limit rejects a workflow
+requesting unlimited concurrency. Dependencies, scheduler capacity and
+MPI settings still apply. An `exclusive`
 stage waits for other active stages in the workflow to finish and runs alone.
 Status distinguishes the parallel limit, an exclusive stage and dependency waits.
 
@@ -735,7 +859,7 @@ into the same overload family when their declared interfaces are compatible.
 Child registries remain scoped to the concrete variant.
 
 Use stable port IDs in [canonical workflows](../../schemas/workflow-contract-v1.md).
-The Python adapter resolves native CORAL positions at submission time.
+The delegated backend resolves its own native argument positions.
 The [mesh and field example](examples/mesh_scene/README.md) uses coral-cpp to
 create a disk, Python to populate a point field and Coral Visualizer to open the VTU file.
 The [circulation CLI example](examples/circulation/README.md)
@@ -743,9 +867,21 @@ generates a native adapter network.
 
 ### Workflow locations
 
-Add `workflow_locations` under a host. Each named entry
-contains parameter leaves `directory` (absolute path), optional `label`,
-`writable` (default `false`). Omit `directory` to use the host's `workflowdir`.
+Use the top-level `workflow_locations` section to publish collections
+that users can browse through the service. Each entry needs a `target`
+naming an execution environment. Set an optional `label`, `directory`
+(absolute path) and `writable` (default `false`). Omitting `directory`
+uses the target's `workflowdir`. Setting `workflowdir` alone publishes no
+collection. For example, this fragment publishes a read-only collection.
+
+```json
+{
+  "workflow_locations": {
+    "examples": { "target": "local", "label": "Examples" }
+  }
+}
+```
+
 Collection IDs are unique across the profile. The directory must already exist. Collections
 contain top-level regular JSON files up to 4 MiB. Writes use a content revision
 and atomically publish a complete file within the collection. For an SSH
@@ -762,40 +898,44 @@ placeholder in `path` such as `{workflowdir}/input.json`.
 
 ### Hosts and Executables
 
-A structured profile groups installation settings under `Hosts` and
-`Executables`. Each executable's `target` names a host section. A host sets
-`address` (empty for local execution), optional `ssh` options, `workdir`,
-`rundir`, and optional `workflowdir` and `visualizer_root`. Absolute paths
-are interpreted on that host. `workdir` holds permanent inputs and
-published outputs. `rundir` holds
-each stage's files under `<run_id>/<qualified_id>`. `runs_directory` still
-selects the orchestrator's local records directory, separate from the stage
-directories. `workflowdir` controls the corresponding stage placeholder.
-`visualizer_root` maps the host's mount of the frontend's configured
-visualizer data directory. The service reports a relative viewing path for
-artifacts inside that subtree. Set `Hosts.<host>.visualizer_url` to an HTTP(S)
+**Execution environments** (`Hosts`) describes where programs run. Each
+entry has a `connection` of `Local` or `SSH` and an absolute `root` on the
+execution machine. For SSH, set `address` and any required `ssh` options.
+For local execution omit both fields.
+
+`General.runs_directory` holds the orchestrator's own records on the
+machine running the orchestrator. Each execution environment separately
+stores stage files in `rundir/<run_id>/<qualified_id>`. Choose a local
+stage directory distinct from the records directory. The environment
+derives the following defaults from `root`. Override individual paths
+under `Hosts.<name>.directories`.
+
+| Field                 | Default             | Purpose                                                         |
+| --------------------- | ------------------- | --------------------------------------------------------------- |
+| `workdir`             | `<root>/work`       | Permanent inputs and published outputs.                         |
+| `rundir`              | `<root>/runs`       | Per-stage files.                                                |
+| `workflowdir`         | `<root>/workflows`  | Default path for workflows and the `{workflowdir}` placeholder. |
+| `parameter_directory` | `<root>/parameters` | Additional directory for parameter files.                       |
+| `visualizer_root`     | `<root>`            | Subtree shared with the viewer.                                 |
+
+The service reports a relative viewing path for artifacts inside the
+`visualizer_root` subtree. Set `Hosts.<host>.visualizer_url` to an HTTP(S)
 base URL such as `https://viewer.example/coral/` to publish a portable
 `viewer_url`. The desktop opens `GET /coral/api/open?file=<encoded-relative-path>`;
 the viewer reads the selected PVD or PVTU and its pieces from the shared subtree.
 Use a base URL without credentials, query or fragment. The desktop needs network
 access to that viewer.
 
-Host-level execution settings:
+Set `mpi.launcher` on the execution environment for MPI programs. The
+default is `mpirun` for direct execution or `srun` for Slurm. Set
+`mpi.mpi_processes` for the environment's default rank count.
 
-| Setting                                              | Meaning                                                                                                                                                     |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scheduler`                                          | `none` for direct execution or `slurm` for batch jobs.                                                                                                      |
-| `mpi.launcher`                                       | Command or absolute path. Defaults to `mpirun` for direct hosts and `srun` for Slurm. Validation checks the launcher on that host when a stage enables MPI. |
-| `mpi.coral_mode`                                     | `backend` (default) starts MPI around CORAL. `application` lets CORAL run once and delegates MPI to its application.                                        |
-| `slurm.nodes`, `slurm.partition`, `slurm.time_limit` | Host allocation defaults. The requested node count is capped by the available ranks. Serial stages request one node.                                        |
-
-Keep each executable's `node_id` stable when renaming its section. An explicit
-`file_target_id` can give File nodes a different stable target name.
-Use separate host sections for direct and Slurm execution on the same
-machine. They can share SSH settings and directories.
-
-If a profile declares no explicit collections, each host with a `workflowdir`
-exposes one read-only collection.
+Define named `slurm_profiles` on the environment, each with optional
+`nodes`, `partition` and `time_limit`. Select one by name in a program's
+`slurm_profile`. Omitting the selection runs the program directly.
+When available, choose a profile or `none` on the instance. Serial
+stages request one node. Parallel stages use at most one node per rank.
+See [remote setup](../../docs/remote-setup.md).
 
 ### Edit existing CORAL parameter files
 
@@ -809,6 +949,6 @@ configuration digest on every request. See the [protocol contract](../../schemas
 
 The optional `read_parameters` and `write_parameters` operations exchange a JSON parameter tree and revision. The Python adapter resolves the resource ID within its configured target, parses PRM and JSON, and preserves unrelated members of wrapped CORAL requests. The client sends its expected revision on save.
 
-The discovery adapter translates native parameter patterns into JSON editor descriptors.
+The orchestrator publishes editor descriptors for its parameter trees.
 Stage preflight checks connection minima and execution-condition support on imported workflows as well as interactively authored ones.
 Within a run, active stages on the same SSH target share a Slurm queue observation per poll interval. After a job leaves the queue the worker reads its exit status and falls back to accounting if necessary.

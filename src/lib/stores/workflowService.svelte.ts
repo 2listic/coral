@@ -1,3 +1,5 @@
+import { NODE_SETTINGS } from '../../../protocol/orchestratorSettings.mjs'
+import { parameterTreeAtPath } from '../parameters/parameterFileFormat'
 import { workflowProgramsSchema } from '../demo/workflowPrograms'
 import { carryRunOverrides } from '../dashboard/runOverrides'
 import { requireSettingsTarget } from '../../../protocol/workflowResponse'
@@ -191,13 +193,23 @@ function portableProfile(
   const configuration = JSON.parse(
     JSON.stringify(document.configuration)
   ) as ParameterTree
-  delete configuration.runs_directory
+  const general = parameterTreeAtPath(configuration, ['General'])
+  if (general) {
+    delete general.runs_directory
+    if (!Object.keys(general).length) delete configuration.General
+  }
+  delete configuration.workflow_locations
   delete configuration.Hosts
   for (const [section, fields] of [
-    ['Executables', ['binary', 'plugin', 'environment']],
-    ['Parameters', ['template']],
+    [
+      ['Executables'],
+      ['binary', 'environments', 'environment', 'endpoint', 'script_directory'],
+    ],
+    [[NODE_SETTINGS, 'Parameters'], ['template']],
   ] as const) {
-    for (const entry of Object.values(configuration[section] ?? {})) {
+    for (const entry of Object.values(
+      parameterTreeAtPath(configuration, [...section]) ?? {}
+    )) {
       if (entry && typeof entry === 'object')
         for (const field of fields)
           delete (entry as Record<string, unknown>)[field]
@@ -1147,10 +1159,12 @@ export const workflowService = {
   getConfiguration() {
     if (this.inspectingWorkflow) return
     if (this.workflowProgramsAvailable) {
-      const { Executables = {}, Parameters = {} } =
-        $state.snapshot(browserProfile?.configuration) ?? {}
+      const profile = $state.snapshot(browserProfile?.configuration) ?? {}
       return {
-        parameters: { Executables, Parameters } as ParameterTree,
+        parameters: {
+          Executables: profile.Executables ?? {},
+          [NODE_SETTINGS]: profile[NODE_SETTINGS] ?? {},
+        } as ParameterTree,
         schema: workflowProgramsSchema,
         digest: programDraftRevision(),
         canCheck: false,

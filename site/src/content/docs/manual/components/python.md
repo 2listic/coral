@@ -30,16 +30,27 @@ files in that directory.
 
 ## Connect it to a workflow service
 
-Point the installed target at the virtual environment's absolute `coral`
-launcher, or the `coral-py` helper when using a compatible source workspace.
-Set the Python plugin names. Confirm that registration from that target
-returns the same plugin list as your terminal. Import a matching child graph
-and map file or parameter bindings through the parent. A service can use
-Coral Python and Coral C++ in different targets.
+Use a Coral Python build with the v1 `exchange` command and named ports.
+With the math plugin installed, probe the same launcher that the service
+will use.
 
-Coral Python evaluates typed Python graphs. The Python orchestrator coordinates
-stages and can also launch a standalone script. Use an ordinary executable
-target when a program only needs arguments and files.
+```sh
+printf '%s\n' '{"version":1,"operation":"describe"}' |
+  CORAL_PLUGINS=math coral exchange
+```
+
+Look for `coral-python` in `result.__backend.id` and for `print_number`
+in the registry. In **Backend Settings → Programs**, add a **V1 compatible
+backend**. Choose the execution environment and **CLI** transport. Set
+**Executable** to the virtual environment's absolute `coral` path. Under
+**Environment variables** add `CORAL_PLUGINS` with the value `math`.
+After saving, place the delegated node, open its child canvas and connect
+an integer literal to the `value` input of `print_number`. Validate the
+workflow and check the child node states after running it.
+
+Coral Python evaluates typed Python graphs. The Python orchestrator
+coordinates stages. For an ordinary script, add a **General interpreter**
+and select the Python executable and [script source](/manual/backend/profiles/#choose-the-program-type).
 
 ## Publish a Python plugin
 
@@ -64,7 +75,7 @@ python -c 'from manual_scale import manual_twice; assert manual_twice(21) == 42'
 The [example package](https://github.com/2listic/coral/tree/main/examples/manual/python-plugin)
 uses the `coral.plugins` entry-point group and registers the typed function
 `manual_twice`. Check its input and result types in the generated registry and confirm that the sample graph returns 42.
-Select `manual_scale` in the workflow service’s Python plugin list and use
+Set `CORAL_PLUGINS` to `manual_scale` for the delegated program and use
 the same virtual environment as the CLI. In a delegated graph pass the
 literal 21 and check for 42 at an integer consumer. If discovery works in
 the terminal only, check which launcher the service uses and its installed

@@ -3,31 +3,50 @@
     "id": "orchestrator"
   },
   "configuration": {
-    "runs_directory": {
-      "value": "/tmp/coral-python-demo/records",
-      "default_value": "/tmp/coral-python-demo/records",
-      "pattern": "[DirectoryName]",
-      "pattern_description": "[DirectoryName]",
-      "documentation": "Run records."
+    "General": {
+      "runs_directory": {
+        "value": "/tmp/coral-python-demo/records",
+        "default_value": "/tmp/coral-python-demo/records",
+        "pattern": "[DirectoryName]",
+        "pattern_description": "[DirectoryName]",
+        "documentation": "Run records."
+      }
     },
     "Hosts": {
       "local": {
-        "workdir": {
+        "connection": {
+          "value": "Local",
+          "default_value": "Local",
+          "documentation": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "root": {
           "value": "/tmp/coral-python-demo/work",
           "default_value": "/tmp/coral-python-demo/work",
           "pattern": "[DirectoryName]",
           "pattern_description": "[DirectoryName]",
           "documentation": "Local execution directory."
         },
-        "rundir": {
-          "value": "/tmp/coral-python-demo/work/runs",
-          "default_value": "/tmp/coral-python-demo/work/runs",
-          "pattern": "[DirectoryName]",
-          "pattern_description": "[DirectoryName]",
-          "documentation": "Stage runs."
+        "directories": {
+          "workdir": {
+            "value": "/tmp/coral-python-demo/work",
+            "default_value": "/tmp/coral-python-demo/work",
+            "pattern": "[DirectoryName]",
+            "pattern_description": "[DirectoryName]",
+            "documentation": "Local execution directory."
+          },
+          "rundir": {
+            "value": "/tmp/coral-python-demo/work/runs",
+            "default_value": "/tmp/coral-python-demo/work/runs",
+            "pattern": "[DirectoryName]",
+            "pattern_description": "[DirectoryName]",
+            "documentation": "Stage runs."
+          }
         }
       }
     },
+    "workflow_locations": {},
     "Executables": {
       "PythonMath": {
         "target": {
@@ -51,12 +70,28 @@
           "pattern_description": "[Anything]",
           "documentation": "coral-python executable."
         },
-        "python_plugins": {
-          "value": "math",
-          "default_value": "math",
+        "kind": {
+          "value": "V1 compatible backend",
+          "default_value": "V1 compatible backend",
+          "documentation": "",
           "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": "Installed Python plugins."
+          "pattern_description": "[Anything]"
+        },
+        "transport": {
+          "value": "CLI",
+          "default_value": "CLI",
+          "documentation": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "environment": {
+          "CORAL_PLUGINS": {
+            "value": "math",
+            "default_value": "math",
+            "documentation": "Discover the math plugin.",
+            "pattern": "[Anything]",
+            "pattern_description": "[Anything]"
+          }
         }
       }
     }

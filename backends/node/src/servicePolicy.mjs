@@ -107,13 +107,19 @@ export function servicePolicy(file, mode, permissions, request, overlay) {
   const machine = load(file)
   function checkCandidate(candidate) {
     if (workflow) {
-      if (Object.values(candidate.targets).some((t) => t.python_plugins))
+      if (
+        Object.values(candidate.targets).some(
+          (t) => t.endpoint || t.environment?.CORAL_PLUGINS
+        )
+      )
         invalid('Directory permissions require explicit plugin file paths')
       return
     }
     for (const [name, program] of entries(candidate.tree.Executables)) {
       if (name === '__extra') continue
       for (const [field, disabled] of [
+        ['script_source', ''],
+        ['endpoint', ''],
         ['script_directory', ''],
         ['instance_argv', 'false'],
       ])

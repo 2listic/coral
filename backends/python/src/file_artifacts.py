@@ -88,7 +88,7 @@ def input_digests(stage, machine, run_id, available):
 
 def program_digests(stage, machine):
     return {path: file_digest(machine, path)
-            for path in (stage.target.binary, stage.target.plugin, stage.target.script_path) if path}
+            for path in (stage.target.binary, stage.target.environment.get("CORAL_PLUGIN"), stage.target.script_path) if path}
 
 
 def static_replay_context(stage, machine, artifacts, *, argv, input_hashes=None):
@@ -332,7 +332,7 @@ def resolve_references(stage, files, argv, run_id, scalar_arguments=None):
 
     resolved = {}
     for name, contents in files.items():
-        if not REFERENCE.search(contents):
+        if name == ".coral-script" or not REFERENCE.search(contents):
             resolved[name] = contents
         elif name.endswith(".json"):
             resolved[name] = encode(expand_json(json.loads(contents)))

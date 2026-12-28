@@ -50,11 +50,13 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
   const configuration = (parallel: string) => ({
     backend: { id: 'orchestrator' },
     configuration: {
-      runs_directory: leaf(info.outputPath('runs')),
-      max_parallel_stages: leaf(parallel),
+      General: {
+        runs_directory: leaf(info.outputPath('runs')),
+        max_parallel_stages: leaf(parallel),
+      },
       Hosts: {},
       Executables: {},
-      Parameters: { Parameters: {} },
+      'Default node settings': { Parameters: { Parameters: {} } },
     },
   })
   const baseline = configuration('2')
@@ -142,7 +144,10 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     await menu(page, 'File', 'Import Graph')
     await expect(page.getByText('New graph was loaded').last()).toBeVisible()
     await expect
-      .poll(async () => (await describe()).configuration?.max_parallel_stages)
+      .poll(
+        async () =>
+          (await describe()).configuration?.General?.max_parallel_stages
+      )
       .toMatchObject({ value: '3' })
     expect(await read(profile)).toEqual(baseline)
 
@@ -201,7 +206,9 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
         async () =>
           (await read(portable).catch(() => undefined))?.backend_configuration
       )
-      .toMatchObject({ configuration: { max_parallel_stages: { value: '3' } } })
+      .toMatchObject({
+        configuration: { General: { max_parallel_stages: { value: '3' } } },
+      })
     expect((await read(portable)).backend_configuration).toHaveProperty(
       'portable',
       true
@@ -210,7 +217,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       (await read(portable)).backend_configuration.configuration
     ).not.toHaveProperty('Hosts')
     expect(
-      (await read(portable)).backend_configuration.configuration
+      (await read(portable)).backend_configuration.configuration.General
     ).not.toHaveProperty('runs_directory')
     expect((await read(portable)).workflow.nodes['0']).toHaveProperty(
       'workflow'
@@ -225,7 +232,10 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
       'Linked workflow: organ.json'
     )
     await expect
-      .poll(async () => (await describe()).configuration?.max_parallel_stages)
+      .poll(
+        async () =>
+          (await describe()).configuration?.General?.max_parallel_stages
+      )
       .toMatchObject({ value: '3' })
 
     await unlink(associated)
@@ -238,7 +248,7 @@ test('reopens a workflow with a scoped profile and mirrors linked edits', async 
     await expect
       .poll(async () => {
         const profile = await describe().catch(() => undefined)
-        return profile?.configuration?.max_parallel_stages
+        return profile?.configuration?.General?.max_parallel_stages
       })
       .toMatchObject({ value: '2' })
     const blocked = await page.evaluate(async () => {
@@ -275,11 +285,13 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
   const baseline = {
     backend: { id: 'orchestrator' },
     configuration: {
-      runs_directory: leaf(info.outputPath('runs')),
-      max_parallel_stages: leaf('2'),
+      General: {
+        runs_directory: leaf(info.outputPath('runs')),
+        max_parallel_stages: leaf('2'),
+      },
       Hosts: {},
       Executables: {},
-      Parameters: { Parameters: {} },
+      'Default node settings': { Parameters: { Parameters: {} } },
     },
   }
   await mkdir(dirname(profile), { recursive: true })
@@ -367,11 +379,13 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
       ...baseline,
       configuration: {
         ...baseline.configuration,
-        Parameters: {
-          PulmonaryDeck: {
-            template: leaf(template),
-            filename: leaf('lung.4C.yaml'),
-            dependency_ports: leaf('false'),
+        'Default node settings': {
+          Parameters: {
+            PulmonaryDeck: {
+              template: leaf(template),
+              filename: leaf('lung.4C.yaml'),
+              dependency_ports: leaf('false'),
+            },
           },
         },
       },

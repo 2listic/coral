@@ -217,12 +217,13 @@ export function jsonText(x) {
 
 export function compile(x, path = []) {
   if (path[0] === 'Executables' && path.length === 3 && path[2] === 'argv') {
-    if (!Array.isArray(x) || x.some((a) => typeof a !== 'string'))
+    if (!Array.isArray(x) || x.some((a) => typeof a !== 'string' && !object(a)))
       fail(
         'invalid_configuration',
-        path.join('.') + ' must be an array of strings'
+        path.join('.') +
+          ' must be an array of strings or argument specifications'
       )
-    return map(x, (a) => leaf(a))
+    return map(x, (a, i) => compile(a, [...path, i]))
   }
   if (object(x))
     return isLeaf(x) && 'documentation' in x && 'default_value' in x

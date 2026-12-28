@@ -31,7 +31,7 @@ To try a different service, use the same **Backend** selector in **Frontend Sett
 | Settings  | Examples                                                                                        | Scope                                           |
 | --------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | Frontend  | Theme, notification durations, preview refresh, viewer URL, workflow directory, backend command | The current desktop profile                     |
-| Backend   | Installed executables, hosts, plugin selection and workspace defaults                           | The selected backend file or the open workflow  |
+| Backend   | Execution environments, programs, workflow locations and node defaults                          | The selected backend file or the open workflow  |
 | Node      | Solver arguments, file bindings or parameter values                                             | This instance in the workflow                   |
 | Dashboard | Panel layout, selected controls and result references                                           | The saved presentation and per-run input values |
 

@@ -54,11 +54,14 @@ check revisions and terminal stability.
 
 ## Run the delegated adapter checks
 
-The orchestrator owns the v1 service endpoint. Its two adapters load separate
-child registries. Supply matching installations of coral-cpp with the deal.II
-plugin and coral-python with the math plugin.
+The orchestrator delegates requests to each child through its own
+v1 `exchange` command. Supply builds with named ports and v1 support for
+coral-cpp with the deal.II plugin and coral-python with the math plugin.
+The temporary profiles select these plugins through `CORAL_PLUGIN` and
+`CORAL_PLUGINS` respectively.
 
 ```sh
+export PYTHON="$(command -v python3)"
 export CORAL_CPP_BINARY=/path/to/sdk/bin/Release/coral-cpp
 export CORAL_DEALII_PLUGIN=/path/to/libcoral_backend_dealii.so
 export CORAL_PYTHON_BINARY=/path/to/coral-python/.venv/bin/coral

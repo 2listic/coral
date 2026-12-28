@@ -131,6 +131,10 @@ git -C coral-cpp submodule update --init --recursive
 
 If Git shows `coral-cpp` as modified after the update, leave that change
 unstaged. Rebuild any C++ plugins against the updated SDK.
+For a [delegated stage](docs/run-coral-local.md), verify that your runtime
+supports v1 `exchange` with named ports. The [orchestrator settings](backends/python/README.md#configuration-and-documents)
+require a current profile. [Migrate older files](docs/migrate-v1-ports.md)
+before opening them.
 
 ### Install all the dependencies
 
@@ -347,7 +351,7 @@ ELECTRON_USERDATA=$(mktemp -d) CORAL_SETTINGS_PRESET=docker/presets/immersx-desk
 | Preset                                                                        | Setup                                                                                                                               |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | [dev-stack.json](docker/presets/dev-stack.json)                               | this repository's Docker stack ([docs/run-coral-docker.md](docs/run-coral-docker.md), [docs/remote-setup.md](docs/remote-setup.md)) |
-| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the SSH executable guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                       |
+| [dev-stack-executable.json](docker/presets/dev-stack-executable.json)         | the same desktop URLs, for the SSH executable guide ([docs/run-executable-remote.md](docs/run-executable-remote.md))                |
 | [immersx-desktop.json](docker/presets/immersx-desktop.json)                   | the desktop app on the dealii-X tutorial stack's backend ([docs/run-dealiix-tutorial-stack.md](docs/run-dealiix-tutorial-stack.md)) |
 | [immersx-tutorial-release.json](docker/presets/immersx-tutorial-release.json) | the platform image in the dealii-X tutorial stack (its default)                                                                     |
 

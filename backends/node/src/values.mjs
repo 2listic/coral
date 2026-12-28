@@ -149,6 +149,7 @@ function expression(text, input, type, upstream, qid) {
 
 export function evaluate(type, choices, upstream, qid) {
   const input = scalar(choices.value.value, type, qid)
+  checkValues(choices, qid)
   const result = expression(
     choices.output_value.value,
     input,
@@ -224,8 +225,11 @@ export function nodeChoices(node, definition, options) {
   const { type, qualified_id: qid } = node
   let template = definition.configuration ?? {}
   if (type === SELECTION)
-    template = { options: leaf('first | second'), choice: leaf('first') }
-  if (readers[type] === 'selection')
+    template = {
+      options: leaf(definition.outputs['Selected value'].choices.join(' | ')),
+      choice: leaf(definition.value),
+    }
+  if (readers[type] === 'selection' && !template.options)
     template = { ...template, options: leaf(JSON.stringify(options)) }
   const choices = merge(template, node.configuration ?? {}, qid)
   if (node.choices && type !== SELECTION)

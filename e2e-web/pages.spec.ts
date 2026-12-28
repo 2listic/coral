@@ -141,7 +141,7 @@ test('authors workflow programs on an empty backend and inspects imports before 
         name: 'Add setting to Executables',
         exact: true,
       })
-      .selectOption({ label: 'Executable' })
+      .selectOption({ label: 'Program' })
     await form
       .getByRole('textbox', { name: 'Section name', exact: true })
       .fill('Echo')
@@ -153,9 +153,8 @@ test('authors workflow programs on an empty backend and inspects imports before 
       .first()
       .click()
     for (const [name, value] of Object.entries({
-      target: 'local',
-      binary: '/bin/echo',
-      node_id: 'Echo',
+      'Execution environment': 'local',
+      Executable: '/bin/echo',
     }))
       await form.getByRole('textbox', { name, exact: true }).fill(value)
     await button('Apply to workflow').click()

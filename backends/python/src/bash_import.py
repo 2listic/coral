@@ -140,7 +140,10 @@ def propose(commands, options, profile):
         identity = (address, user, directory)
         if identity not in hosts:
             hosts[identity] = allocate(address or "local", host_names)
-            entry = {"address": address, "workdir": directory, "rundir": directory.rstrip("/") + "/.coral-runs"}
+            entry = {"connection": "SSH" if address else "Local", "root": directory,
+                     "directories": {"workdir": directory, "rundir": directory.rstrip("/") + "/.coral-runs"}}
+            if address:
+                entry["address"] = address
             if user:
                 entry["ssh"] = {"user": user}
             edits.append({"action": "add", "path": ["Hosts", hosts[identity]], "entry": compile_tree(entry)})
@@ -153,7 +156,7 @@ def propose(commands, options, profile):
             else:
                 config[f"arg{i}"] = arg
                 argv.append("{config.arg" + str(i) + "}")
-        entry = {"target": hosts[identity], "node_id": key, "binary": "/usr/bin/env",
+        entry = {"kind": "General executable", "target": hosts[identity], "node_id": key, "binary": "/usr/bin/env",
                  "dependency_ports": True, "argv": {str(i): arg for i, arg in enumerate(argv)}, "config": config}
         edits.append({"action": "add", "path": ["Executables", key], "entry": compile_tree(entry)})
         if len(edits) > 100:

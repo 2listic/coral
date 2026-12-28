@@ -36,9 +36,10 @@ original backend file, activate the workflow first.
 ### Add a program to the workflow
 
 1. On either workflow bridge, open **Settings → Workflow programs**.
-2. Under **Executables**, select **+ → Executable** and add a section named
-   `Echo`. Set `target` to `local`, `binary` to `/bin/echo` and `node_id` to
-   `Echo` for the Docker example.
+2. Under **Programs**, select **+ → Program** and add a section named
+   `Echo`. Choose **General executable**, set `target` to `local` and
+   **Executable** (`binary`) to `/bin/echo` for the Docker example.
+   The section name supplies the default node ID.
 3. Choose **Apply to workflow** to discover the program and update the palette.
    Save or download the workflow to keep it. The machine configuration stays
    unchanged.
@@ -300,7 +301,7 @@ in `--service-mode editable` to a trusted local page on a native server.
 **Settings → Backend Settings** appears only when the active backend advertises
 `configure`. It opens the backend configuration editor directly. The mock
 offers synthetic runs and has no backend settings. With the bundled Docker profile, edit
-**Executables → CountLines → argv → 0**. Its choices are `-l` for lines, `-w`
+**Programs → CountLines → Command arguments → 0**. Its choices are `-l` for lines, `-w`
 for words, and `-c` for bytes. The orchestrator validates the other fields against
 its trusted profile before applying any changes.
 

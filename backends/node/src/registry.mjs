@@ -1,6 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { publicRegistry } from '../../../protocol/registry.mjs'
+import {
+  JSON_FIELD,
+  NODE_SETTINGS,
+} from '../../../protocol/orchestratorSettings.mjs'
+import { describeBackend } from './v1.mjs'
 import { configurationSchema, restricted } from './configuration.mjs'
 import {
   CONTROL,
@@ -19,15 +21,7 @@ import {
   pick,
   readers,
 } from './core.mjs'
-import {
-  accessible,
-  call,
-  environment,
-  get,
-  lookup,
-  mediated,
-  preflight,
-} from './machine.mjs'
+import { accessible, get, lookup, preflight } from './machine.mjs'
 import { checkValues } from './values.mjs'
 
 const operations = [
@@ -51,23 +45,41 @@ const operations = [
   'write_parameters',
   'resolve_files',
 ]
-const runPolicy = () =>
+const runPolicy = (value = 'always') =>
   leaf(
-    'always',
+    value,
     '[Selection always|if_missing ]',
     'Reuse permanent outputs if their checksums and the effective inputs match a successful run.'
   )
 function header(config, embedded) {
-  const sections = [
-    'Hosts',
-    'Executables',
-    ...('Parameters' in config.tree ? ['Parameters'] : []),
+  const renames = [
+    {
+      path: ['Hosts'],
+      key_pattern: configurationSchema.properties.Hosts.propertyNames.pattern,
+      references: [
+        ['workflow_locations', '*', 'target'],
+        ['Executables', '*', 'environments', '*', 'target'],
+        ['Executables', '*', 'target'],
+        [NODE_SETTINGS, 'Parameters', '*', 'target'],
+      ],
+    },
+    {
+      path: ['Executables'],
+      key_pattern:
+        configurationSchema.properties.Executables.propertyNames.pattern,
+    },
+    {
+      path: [NODE_SETTINGS, 'Parameters'],
+      key_pattern:
+        configurationSchema.properties[NODE_SETTINGS].properties.Parameters
+          .propertyNames.pattern,
+      references: ['LocalFile', 'RemoteFile'].map((name) => [
+        NODE_SETTINGS,
+        name,
+        'target',
+      ]),
+    },
   ]
-  const renames = sections.map((k) => ({
-    path: [k],
-    key_pattern: configurationSchema.properties[k].propertyNames.pattern,
-  }))
-  renames[0].references = sections.slice(1).map((k) => [k, '*', 'target'])
   const locations = entries(config.locations).map(([id, l]) => ({
     id,
     label: l.label,
@@ -83,8 +95,6 @@ function header(config, embedded) {
     ...(embedded ? [] : ['configure_validation']),
     'source_language:bash',
   ]
-  if (Object.values(config.targets).some((t) => t.python_plugins))
-    features.push('source_language:python')
   return {
     id: 'orchestrator',
     version: '1',
@@ -104,7 +114,7 @@ const filePort = (name, fields) => ({ type: FILE, name, ...fields })
 const builtin = { node_type: 'void_function', palette_section: 'Orchestrator' }
 function builtins(config) {
   const result = {}
-  for (const [type, scalar, value, pattern, display_name] of [
+  for (const [type, scalar, fallback, pattern, display_name] of [
     ['bool', 'boolean', 'false', '[Bool]', 'bool'],
     [
       'int',
@@ -121,6 +131,8 @@ function builtins(config) {
     ['double', 'number', '0', '[Double]'],
     ['std::string', 'string', '', '[Anything]', 'string'],
   ]) {
+    const literal = config.nodes[display_name ?? type]
+    const value = literal?.initial_value ?? fallback
     result[type] = {
       scalar,
       node_type: 'elementary_constructor',
@@ -135,13 +147,19 @@ function builtins(config) {
           'Value used when the input is disconnected.'
         ),
         output_value: leaf(
-          '{value}',
+          literal?.output_value ?? '{value}',
           undefined,
           'Expression used to compute the typed output.'
         ),
       }),
       ...(display_name ? { display_name } : {}),
     }
+    const entry = result[type].configuration.value
+    if (literal?.description) entry.documentation = literal.description
+    if (literal?.units) entry.documentation += ' (' + literal.units + ')'
+    for (const bound of ['minimum', 'maximum'])
+      if (literal?.[bound] !== undefined)
+        entry.editor[bound] = Number(literal[bound])
   }
   for (const [key, type] of entries(readers)) {
     result[key] = {
@@ -160,8 +178,17 @@ function builtins(config) {
         },
       },
       configuration: editors({
+        ...(type === 'selection'
+          ? {
+              options: leaf(
+                jsonText(config.options),
+                undefined,
+                'JSON array of distinct values this reader can return.'
+              ),
+            }
+          : {}),
         pointer: leaf(
-          '/result',
+          config.nodes[JSON_FIELD]?.pointer ?? '/result',
           undefined,
           'JSON Pointer. Use an empty pointer for the entire document.'
         ),
@@ -199,20 +226,28 @@ function builtins(config) {
       '[Selection ' + ['auto', ...names].join('|') + ' ]',
       'Working directory and connection used for this file.'
     )
+    const display_name = key.split('::')[1]
+    const settings = i ? { ...base, target } : base
+    for (const [field, value] of entries(config.nodes[display_name]))
+      if (field !== 'enabled' && field !== 'presets')
+        settings[field] = { ...settings[field], value, default_value: value }
     result[key] = {
       ...builtin,
-      display_name: key.split('::')[1],
+      display_name,
       inputs: { 'Produced by': filePort('Produced by') },
       outputs: { 'Read by': filePort('Read by') },
       configuration_exposable: true,
-      configuration: editors(i ? { ...base, target } : base),
+      configuration: editors(settings),
       ...(i ? {} : { hidden: true }),
       path_source: {
         path: ['path'],
-        configuration: map(pick(base, ['input_file', 'output_file']), (v) => ({
-          ...v,
-          value: 'false',
-        })),
+        configuration: map(
+          pick(settings, ['input_file', 'output_file']),
+          (v) => ({
+            ...v,
+            value: 'false',
+          })
+        ),
       },
     }
   }
@@ -224,29 +259,66 @@ function builtins(config) {
     outputs: {
       'Destination file': filePort('Destination file', { max_connections: 1 }),
     },
-    configuration: editors({ run_policy: runPolicy() }),
+    configuration: editors({
+      run_policy: runPolicy(config.nodes.Transfer?.run_policy),
+    }),
   }
   result[SELECTION] = {
     ...builtin,
     display_name: 'Selection',
     selection_source: true,
-    value: 'first',
+    value: config.selection[0],
     inputs: {},
     outputs: {
       'Selected value': {
         name: 'Selected value',
         type: 'selection',
-        choices: ['first', 'second'],
+        choices: config.selection,
       },
     },
+  }
+  for (const [key, def] of entries(result)) {
+    const name = readers[key] ? JSON_FIELD : key.split('::').at(-1)
+    const spec = config.nodes[name]
+    for (const [label, overrides] of entries(spec?.presets)) {
+      def.overload_group ??= name
+      def.variant_name ??= 'Default'
+      const preset = structuredClone(def)
+      preset.variant_name = readers[key]
+        ? label + ' (' + def.variant_name + ')'
+        : label
+      for (let [field, value] of entries(overrides)) {
+        if (field === 'selection_choices') {
+          if (readers[key] !== 'selection') continue
+          preset.outputs.Result.choices = JSON.parse(value)
+          field = 'options'
+        }
+        if (field === 'choices') {
+          const domain = JSON.parse(value)
+          preset.outputs['Selected value'].choices = domain
+          preset.value = domain[0]
+          continue
+        }
+        if (field === 'initial_value') {
+          preset.value = value
+          field = 'value'
+        }
+        Object.assign(preset.configuration[field], {
+          value,
+          default_value: value,
+        })
+      }
+      result['preset::' + key + '::' + label] = preset
+    }
+    if (spec?.enabled === 'false') def.hidden = true
   }
   return result
 }
 
-function defaults(t, hosts) {
-  const config = { run_policy: runPolicy() }
+export function defaults(t, _hosts) {
+  const config = { run_policy: runPolicy(t.run_policy) }
   if (t.parameter_generator) return { ...config, parameters: {} }
-  if (!t.python_plugins) {
+  if (!t.delegated) {
     config.mpi_enabled = leaf(
       t.mpi_enabled ?? 'false',
       '[Bool]',
@@ -267,17 +339,34 @@ function defaults(t, hosts) {
       '[Bool]',
       'Run this stage without any other active stage in the workflow.'
     )
-  if (t.script_directory) {
+  if (Object.keys(t.installations).length > 1)
     config.host = leaf(
       t.host_name,
-      '[Selection ' + Object.keys(hosts).join('|') + ' ]',
-      'Execution host.'
+      '[Selection ' + Object.keys(t.installations).join('|') + ' ]',
+      'Execution environment.'
     )
-    config.script = leaf(
-      '',
-      undefined,
-      'Python script relative to the configured script directory.'
+  const profiles = [
+    ...new Set(
+      Object.values(t.installations).flatMap((i) =>
+        Object.keys(i.slurm_profiles)
+      )
+    ),
+  ].sort()
+  if (profiles.length)
+    config.slurm_profile = leaf(
+      t.slurm_profile || 'none',
+      '[Selection none|' + profiles.join('|') + ' ]',
+      'Slurm profile.'
     )
+  if (t.script_directory) {
+    if (['Instance', 'Inline'].includes(t.script_source))
+      config.script = leaf(
+        '',
+        undefined,
+        t.script_source === 'Inline'
+          ? 'Script source.'
+          : 'Relative script path.'
+      )
     config.arguments = leaf(
       '[]',
       undefined,
@@ -347,6 +436,8 @@ function describeTarget(t, key, hosts, child) {
     configuration: editors(defaults(t, hosts)),
     ...t.labels,
   }
+  for (const [field, flag] of entries(t.locked))
+    if (flag === 'true') delete node.configuration[field]
   if (!node.class_name) node.palette_section ??= 'Orchestrator'
   if (t.parameter_generator) node.configuration_preview = true
   if (entries(dynamic).length) node.dynamic_ports = dynamic
@@ -373,13 +464,12 @@ export async function discover(
     if (t.parameter_template) await get(t, t.parameter_template)
     return
   }
-  if (t.python_plugins && !t.binary.startsWith('/')) {
+  if (t.delegated)
+    return describeBackend(t, undefined, Math.min(45000, deadline - Date.now()))
+  if (!t.binary.includes('/')) {
     const binary = await lookup(t, t.binary)
     if (!binary)
-      fail(
-        'target_unavailable',
-        'coral-python executable not found on PATH: ' + t.binary
-      )
+      fail('target_unavailable', 'Executable not found on PATH: ' + t.binary)
     t.binary = binary
   }
   if (!(await accessible(t, t.binary)))
@@ -387,83 +477,6 @@ export async function discover(
       'target_unavailable',
       'Executable is missing or not executable: ' + t.binary
     )
-  if (!t.delegated) return
-  if (t.plugin && !(await accessible(t, t.plugin, '-r')))
-    fail('target_unavailable', 'Plugin is missing or unreadable: ' + t.plugin)
-  const prefix = join(t.directory, '.register-')
-  let cwd
-  if (mediated(t)) {
-    await call(t, ['mkdir', '-p', t.directory])
-    cwd = (await call(t, ['mktemp', '-d', prefix + 'XXXXXXXX'])).stdout
-      .toString()
-      .trim()
-    if (!cwd.startsWith(prefix) || !/^\w+$/.test(cwd.slice(prefix.length)))
-      fail('target_error', 'Invalid discovery directory')
-  } else {
-    mkdirSync(t.directory, { recursive: true })
-    cwd = mkdtempSync(prefix)
-  }
-  try {
-    const command = [t.binary, '-p', t.python_plugins || t.plugin, 'register']
-    if (initialization && !t.python_plugins) {
-      await call(t, ['sh', '-c', 'cat > initialization.json'], {
-        cwd,
-        input: JSON.stringify({ plugin: initialization }),
-      })
-      command.push('initialization.json')
-    }
-    await call(t, environment(t, command), {
-      cwd,
-      timeout: Math.min(45000, deadline - Date.now()),
-    })
-    const registry = JSON.parse(await get(t, join(cwd, 'node_types.json')))
-    check('native-registry', registry, 'invalid_registry')
-    for (const [key, node] of entries(registry)) {
-      if (node.configuration) node.configuration = editors(node.configuration)
-      if (key.startsWith('__')) continue
-      if (node.type !== key)
-        fail('invalid_registry', 'Native ID disagrees with key ' + key)
-      for (const side of ['inputs', 'outputs']) {
-        const expected = node.arguments.flatMap((p, i) =>
-          [side.slice(0, -1), 'pass_through'].includes(p.connection_type)
-            ? [i]
-            : []
-        )
-        if (
-          node[side].length !== expected.length ||
-          expected.some((i) => !node[side].includes(i))
-        )
-          fail('invalid_registry', key + ': inconsistent ' + side)
-      }
-    }
-    if (t.python_plugins)
-      t.inputOrders = Object.fromEntries(
-        entries(registry)
-          .filter(([, def]) => def.node_type === 'function')
-          .map(([key, def]) => [
-            key,
-            def.inputs.map((i) => def.arguments[i].port_id),
-          ])
-      )
-    if (t.python_plugins)
-      registry.__backend = {
-        id: 'coral-python',
-        type_matching: 'coral-python',
-        plugins: t.python_plugins.split(',').map((id) => ({ id })),
-      }
-    else if (t.plugin_id)
-      registry.__backend = { id: 'coral', plugin: t.plugin_id }
-    if (registry.__backend && registry.__backend.id !== 'coral-python')
-      registry.__backend.type_matching = 'coral-cpp'
-    return publicRegistry(registry)
-  } finally {
-    if (mediated(t))
-      await call(t, ['rm', '-rf', '--', cwd], {
-        timeout: 2000,
-        required: false,
-      })
-    else rmSync(cwd, { recursive: true, force: true })
-  }
 }
 
 /** Discover targets concurrently. Publish definitions in profile order so a slow machine cannot change the final registry. */
@@ -521,6 +534,12 @@ export async function registryFor(
   }
   for (const [key] of targets)
     if (definitions[key]) nodes[key] = definitions[key]
+  if (
+    Object.values(definitions).some(
+      (def) => def.value?.registry?.__backend?.id === 'coral-python'
+    )
+  )
+    meta.features.push('source_language:python')
   meta.registry_digest = digest(nodes)
   const registry = { __backend: meta, ...nodes }
   check('registry', registry, 'invalid_registry')

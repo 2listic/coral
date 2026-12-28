@@ -28,7 +28,7 @@ for (const example of cases) {
       if (destination === 'file') {
         expect(
           (await readFile(profile, 'utf8').then(JSON.parse)).configuration
-            .max_parallel_stages.value
+            .General.max_parallel_stages.value
         ).toBe('3')
         await menu('File', 'Save')
         await expect
@@ -38,13 +38,13 @@ for (const example of cases) {
         await expect
           .poll(
             async () =>
-              (await saved()).backend_configuration?.configuration
+              (await saved()).backend_configuration?.configuration.General
                 .max_parallel_stages.value
           )
           .toBe('3')
         expect(
           (await readFile(profile, 'utf8').then(JSON.parse)).configuration
-            .max_parallel_stages.value
+            .General.max_parallel_stages.value
         ).toBe('2')
         await expect(readFile(implicitFile, 'utf8')).rejects.toMatchObject({
           code: 'ENOENT',
@@ -55,6 +55,48 @@ for (const example of cases) {
     }
   })
 }
+
+test('saves JSON reader defaults and an unlimited stage count', async ({}, info) => {
+  const { app, page, network, checkDraft, saveDraft } =
+    await backendDestination(info, cases[0])
+  try {
+    const settings = page.locator('#settings-modal')
+    await expect(
+      settings.getByText('json_selection_choices', { exact: true })
+    ).toHaveCount(0)
+    await settings
+      .getByLabel('Maximum parallel stages', { exact: true })
+      .fill('0')
+    const defaults = settings.locator('details').filter({
+      has: page.getByText('Default node settings', { exact: true }),
+    })
+    await defaults.getByText('Read JSON field', { exact: true }).click()
+    await defaults.getByLabel('JSON Pointer', { exact: true }).fill('/solver')
+    await defaults
+      .getByLabel('Selection choices', { exact: true })
+      .fill('["CG","LU"]')
+    await checkDraft()
+    await saveDraft()
+    await expect
+      .poll(
+        async () =>
+          (await readFile(network, 'utf8').then(JSON.parse))
+            .backend_configuration?.configuration
+      )
+      .toMatchObject({
+        General: { max_parallel_stages: { value: '0' } },
+        'Default node settings': {
+          Parameters: { Parameters: {} },
+          'Read JSON field': {
+            pointer: { value: '/solver' },
+            selection_choices: { value: '["CG","LU"]' },
+          },
+        },
+      })
+  } finally {
+    await app.close()
+  }
+})
 
 test('offers executable targets from the draft hosts', async ({}, info) => {
   const xdg = info.outputPath('configuration')
@@ -97,19 +139,17 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       await settings.getByRole('textbox', { name: 'Section name' }).fill(label)
       await settings.getByRole('button', { name: 'Add', exact: true }).click()
     }
-    await expect(addExecutable).toBeDisabled()
-    await addSection('local', 'Host')
     await expect(addExecutable).toBeEnabled()
-    await addSection('worker', 'Host')
+    await addSection('local', 'Execution environment')
+    await expect(addExecutable).toBeEnabled()
+    await addSection('worker', 'Execution environment')
     const workerSummary = settings
       .locator('summary')
       .filter({ hasText: /^worker/ })
     await workerSummary.locator('span').first().click()
     const worker = workerSummary.locator('..')
-    await worker
-      .getByRole('button', { name: 'Add address', exact: true })
-      .click()
-    const address = worker.getByLabel('address', { exact: true })
+    await worker.getByLabel('Connection', { exact: true }).selectOption('SSH')
+    const address = worker.getByLabel('SSH address', { exact: true })
     await expect(address).toHaveAttribute(
       'placeholder',
       'e.g: cluster.example.org'
@@ -135,40 +175,34 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
     expect(await showingHint()).toBe(true)
     await address.press('Tab')
     await expect(address).toHaveValue('')
-    for (const field of ['workdir', 'rundir']) {
-      const directory = worker.getByLabel(field, { exact: true })
-      await directory.fill(info.outputPath('worker', field))
-      await directory.press('Tab')
-    }
+    await address.fill('cluster.example.org')
+    await worker.getByLabel('Root directory', { exact: true }).fill('/data')
     const check = settings.getByRole('button', { name: 'Check', exact: true })
-    const local = settings.locator('summary').filter({ hasText: /^local/ })
+    const local = settings.locator('summary').filter({ hasText: /^local\b/ })
     await local.locator('span').first().click()
-    for (const key of ['workdir', 'rundir']) {
-      const entry = local.locator('..').getByLabel(key, { exact: true })
-      await entry.fill(info.outputPath('local', key))
-      await entry.press('Tab')
-    }
-    const runs = info.outputPath('worker', 'rundir')
-    await settings.getByLabel('runs_directory', { exact: true }).fill(runs)
+    const field = local
+      .locator('..')
+      .getByLabel('Root directory', { exact: true })
+    await field.fill('relative')
     await check.click()
-    const field = worker.getByLabel('rundir', { exact: true })
     await expect(field).toHaveAttribute('aria-invalid', 'true')
-    await expect(
-      worker.getByText('Choose a directory distinct from runs_directory.')
-    ).toBeVisible()
     await field.fill(info.outputPath('other'))
     await field.press('Tab')
     await expect(field).not.toHaveAttribute('aria-invalid')
     await expect(
       readFile(resolve(xdg, 'dealiix/orchestrator.json'))
     ).rejects.toMatchObject({ code: 'ENOENT' })
-    await addSection('solver', 'Executable', addExecutable)
+    await addSection('solver', 'Program', addExecutable)
     await settings.locator('summary').filter({ hasText: 'solver' }).click()
     const target = settings.getByRole('combobox', {
-      name: 'target',
+      name: 'Execution environment',
       exact: true,
     })
-    await expect(target.locator('option')).toHaveText(['local', 'worker'])
+    await expect(target.locator('option')).toHaveText([
+      'localhost',
+      'local',
+      'worker',
+    ])
     await target.selectOption('local')
     await expect(
       settings.getByRole('button', {
@@ -183,10 +217,18 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
     await newName.fill('x'.repeat(65))
     await settings.getByRole('button', { name: 'Rename', exact: true }).click()
     await expect(settings.getByText(/At most 64 characters/)).toBeVisible()
-    await expect(target.locator('option')).toHaveText(['local', 'worker'])
+    await expect(target.locator('option')).toHaveText([
+      'localhost',
+      'local',
+      'worker',
+    ])
     await newName.fill('compute')
     await settings.getByRole('button', { name: 'Rename', exact: true }).click()
-    await expect(target.locator('option')).toHaveText(['local', 'compute'])
+    await expect(target.locator('option')).toHaveText([
+      'localhost',
+      'local',
+      'compute',
+    ])
     await settings
       .getByRole('button', { name: 'Delete section compute', exact: true })
       .click()
@@ -194,7 +236,7 @@ test('offers executable targets from the draft hosts', async ({}, info) => {
       .locator('#confirm-action')
       .getByRole('button', { name: 'Delete', exact: true })
       .click()
-    await expect(target.locator('option')).toHaveText(['local'])
+    await expect(target.locator('option')).toHaveText(['localhost', 'local'])
     await expect(target).toHaveValue('local')
   } finally {
     await app.close()
@@ -231,10 +273,10 @@ test('explains each field from the backend schema', async ({}, info) => {
       await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
       await settings.getByRole('button', { name: 'Add', exact: true }).click()
     }
-    await addSection('local', 'Host', 'Hosts')
-    await addSection('solver', 'Executable', 'Executables')
+    await addSection('local', 'Execution environment', 'Hosts')
+    await addSection('solver', 'Program', 'Executables')
     const solver = settings.locator('summary').filter({ hasText: /^solver/ })
-    await expect(solver).toContainText('Executable')
+    await expect(solver).toContainText('Program')
     await solver.locator('span').first().click()
 
     const about = settings.getByRole('button', {
@@ -243,13 +285,18 @@ test('explains each field from the backend schema', async ({}, info) => {
     })
     const help = settings.getByRole('tooltip')
     await expect(help).toHaveCount(0)
+    await about.evaluate((element) =>
+      element.scrollIntoView({ block: 'center' })
+    )
     await about.hover()
     await expect(help).toBeVisible()
     await expect(help).toContainText(
-      'Absolute path on the selected host to the executable.'
+      'Command on PATH, absolute path, or path relative to the environment root.'
     )
-    await expect(help).toContainText('An absolute path, starting with /.')
-    await expect(help).toContainText('e.g. /usr/bin/python3')
+    await expect(help).toContainText(
+      'Enter a command, absolute path or path relative to the environment root.'
+    )
+    await expect(help).toContainText('e.g. printf')
     await page.mouse.move(0, 0)
     await expect(help).toBeHidden()
 
@@ -259,17 +306,17 @@ test('explains each field from the backend schema', async ({}, info) => {
     await expect(help).toBeHidden()
 
     await expect(
-      settings.getByRole('textbox', { name: 'binary', exact: true })
-    ).toHaveAttribute('placeholder', 'e.g: /usr/bin/python3')
+      settings.getByRole('textbox', { name: 'Executable', exact: true })
+    ).toHaveAttribute('placeholder', 'e.g: printf')
     const solverEntries = solver.locator('..')
     const palette = solverEntries.getByRole('group', { name: 'Palette' })
     await expect(palette.getByRole('button')).toHaveText([
-      /display_name/,
-      /palette_section/,
-      /palette_subsection/,
-      /class_name/,
-      /overload_group/,
-      /variant_name/,
+      /Display name/,
+      /Palette section/,
+      /Palette subsection/,
+      /Class name/,
+      /Overload group/,
+      /Variant name/,
     ])
     const addDisplayName = palette.getByRole('button', {
       name: 'Add display_name',
@@ -280,12 +327,12 @@ test('explains each field from the backend schema', async ({}, info) => {
     await addDisplayName.press('Enter')
     await expect(addDisplayName).toHaveCount(0)
     await expect(
-      solverEntries.getByRole('textbox', { name: 'display_name' })
+      solverEntries.getByRole('textbox', { name: 'Display name' })
     ).toBeFocused()
     const addMpi = solverEntries.getByRole('group', { name: 'MPI' })
     await addMpi.getByRole('button', { name: 'Add mpi_enabled' }).click()
     await expect(
-      solverEntries.getByRole('checkbox', { name: 'mpi_enabled' })
+      solverEntries.getByRole('checkbox', { name: 'MPI enabled' })
     ).toBeChecked()
     await expect(
       solverEntries
@@ -298,7 +345,9 @@ test('explains each field from the backend schema', async ({}, info) => {
         exact: true,
       })
     ).toHaveCount(0)
-    await solverEntries.getByRole('button', { name: 'Add environment' }).click()
+    await solverEntries
+      .getByRole('button', { name: 'Add environment', exact: true })
+      .click()
     const addVariable = settings.getByRole('combobox', {
       name: 'Add setting to Executables / solver / environment',
       exact: true,
@@ -319,7 +368,7 @@ test('explains each field from the backend schema', async ({}, info) => {
     await settings.getByRole('button', { name: 'Add', exact: true }).click()
     await settings
       .locator('summary')
-      .filter({ hasText: /^argv/ })
+      .filter({ hasText: /Command arguments/ })
       .locator('span')
       .first()
       .click()
@@ -364,8 +413,8 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
       await settings.getByRole('textbox', { name: 'Section name' }).fill(name)
       await settings.getByRole('button', { name: 'Add', exact: true }).click()
     }
-    await addSection('local', 'Host', 'Hosts')
-    await addSection('solver', 'Executable', 'Executables')
+    await addSection('local', 'Execution environment', 'Hosts')
+    await addSection('solver', 'Program', 'Executables')
     await settings
       .locator('summary')
       .filter({ hasText: /^solver/ })
@@ -373,7 +422,7 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
       .first()
       .click()
     const binary = settings.getByRole('textbox', {
-      name: 'binary',
+      name: 'Executable',
       exact: true,
     })
     // The footer count sits beside its link; section headers have their own.
@@ -393,7 +442,7 @@ test('shows the problems beside their fields once Save is pressed', async ({}, i
     await expect(binary).toHaveAttribute('aria-invalid', 'true')
     const problemId = await binary.getAttribute('aria-describedby')
     await expect(settings.locator(`[id="${problemId}"]`)).toHaveText(
-      'An absolute path, starting with /.'
+      'Enter a command, absolute path or path relative to the environment root.'
     )
     const before = Number((await count.textContent())?.match(/\d+/)?.[0])
 
@@ -450,17 +499,17 @@ test('marks the required fields and adds the fields a choice requires', async ({
         .locator('span')
         .first()
         .click()
-    await addSection('local', 'Host', 'Hosts')
-    await addSection('solver', 'Executable', 'Executables')
+    await addSection('local', 'Execution environment', 'Hosts')
+    await addSection('solver', 'Program', 'Executables')
     await expand('solver')
 
     // An empty required field is marked until it holds a valid value.
     const binary = settings.getByRole('textbox', {
-      name: 'binary',
+      name: 'Executable',
       exact: true,
     })
     const binaryRow = settings.locator('.param-leaf').filter({
-      has: page.getByRole('textbox', { name: 'binary', exact: true }),
+      has: page.getByRole('textbox', { name: 'Executable', exact: true }),
     })
     await expect(binary).toHaveAttribute('aria-required', 'true')
     await expect(binaryRow.getByText('required', { exact: true })).toBeVisible()
@@ -474,25 +523,24 @@ test('marks the required fields and adds the fields a choice requires', async ({
     await settings
       .getByRole('button', { name: 'Add outputs', exact: true })
       .click()
-    await expand('outputs')
+    await expand('Outputs')
     await addSection('result', 'Port', 'Executables / solver / outputs')
     await expand('result')
     // The sections around the port hold its summary too; the port's own is innermost.
     const port = section('result').last()
-    await expect(port.getByRole('combobox', { name: 'type' })).toHaveValue(
+    await expect(port.getByRole('combobox', { name: 'Port type' })).toHaveValue(
       'file'
     )
-    await expect(port.getByRole('textbox', { name: 'path' })).toHaveAttribute(
-      'aria-required',
-      'true'
-    )
+    await expect(
+      port.getByRole('textbox', { name: 'File path' })
+    ).toHaveAttribute('aria-required', 'true')
 
     // ...and those of the type it changes to; the old ones stay.
-    await port.getByRole('combobox', { name: 'type' }).selectOption('int')
+    await port.getByRole('combobox', { name: 'Port type' }).selectOption('int')
     await expect(
-      port.locator('summary').filter({ hasText: /^from/ })
+      port.locator('summary').filter({ hasText: /^Scalar output source/ })
     ).toHaveCount(1)
-    await expect(port.getByRole('textbox', { name: 'path' })).toBeVisible()
+    await expect(port.getByRole('textbox', { name: 'File path' })).toBeVisible()
   } finally {
     await app.close()
   }

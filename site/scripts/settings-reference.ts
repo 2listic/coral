@@ -50,6 +50,13 @@ const frontendRows = Object.entries(frontend.properties).map(
 
 const backendSections = [
   ['Root', backend],
+  ['General', backend.properties.General],
+  ['Directory overrides', backend.$defs.host.properties.directories],
+  ['Default node settings', backend.properties['Default node settings']],
+  ...['Read JSON field', 'Selection', 'Transfer'].map((name) => [
+    name,
+    backend.properties['Default node settings'].properties[name],
+  ]),
   ...Object.entries(backend.$defs).filter(([, spec]) =>
     Object.keys((spec as { properties?: object }).properties ?? {}).some(
       (key) => key !== 'value' && key !== '__extra'
@@ -122,7 +129,11 @@ const pages = [
           ['Setting', 'Required', 'Meaning'],
           Object.entries(spec.properties)
             .filter(([key]) => key !== '__extra' && key !== 'value')
-            .map(([key, { description }]) => {
+            .map(([key, field]) => {
+              const ref = (field as { $ref?: string }).$ref
+              const description =
+                field.description ??
+                (ref && backend.$defs[ref.split('/').pop()!]?.description)
               if (!description)
                 throw new Error(
                   `Missing orchestrator settings help for ${section}.${key}`

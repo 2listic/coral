@@ -1,16 +1,23 @@
 {
-  "runs_directory": "/runs/records",
+  "General": {
+    "runs_directory": "/runs/records"
+  },
   "Hosts": {
     "local": {
-      "workdir": "/work",
-      "rundir": "/runs/stages",
-      "workflow_locations": {
-        "projects": {
-          "directory": "/work/projects",
-          "label": "Projects",
-          "writable": true
-        }
+      "connection": "Local",
+      "root": "/work",
+      "directories": {
+        "workdir": "/work",
+        "rundir": "/runs/stages"
       }
+    }
+  },
+  "workflow_locations": {
+    "projects": {
+      "target": "local",
+      "directory": "/work/projects",
+      "label": "Projects",
+      "writable": true
     }
   },
   "Executables": {}
