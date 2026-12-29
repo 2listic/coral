@@ -1,11 +1,19 @@
 import {
   configurationEntryHints,
+  configurationEntryRules,
+  configurationKeyRules,
   configurationKeyChoices,
   configurationLeafDefaults,
   configurationSettingType,
   seedConfigurationSection,
 } from './configurationSchema'
-import { isParameterLeaf } from './parameterFileFormat'
+import {
+  isParameterLeaf,
+  isParameterTree,
+  isBooleanParameter,
+  isSelectionParameter,
+  parameterTreeAtPath,
+} from './parameterFileFormat'
 import type {
   ConfigurationSchema,
   ParameterLeaf,
@@ -56,6 +64,122 @@ export type SettingChoice = {
   pattern?: string
   schema?: ConfigurationSchema
 }
+type ConfigurationEditor = {
+  path: string[]
+  type: SettingType
+  schema: ConfigurationSchema
+  choices?: string[]
+  conflict?: SettingType
+}
+
+/** Resolve existing entries with the same schema rules as the add menu. */
+export function configurationEditors(
+  root: ConfigurationSchema | undefined,
+  parameters: ParameterTree
+) {
+  const editors = new Map<string, ConfigurationEditor>()
+  if (root === undefined) return editors
+
+  function visit(
+    tree: ParameterTree,
+    path: string[],
+    schema: ConfigurationSchema
+  ) {
+    const rules = configurationEntryRules(schema, path)
+    for (const [key, leaf] of Object.entries(tree)) {
+      const field = [...path, key]
+      if (isParameterTree(leaf)) {
+        visit(leaf, field, schema)
+        continue
+      }
+      if (!isParameterLeaf(leaf)) continue
+      const matches = configurationKeyRules(rules, key).flatMap((rule) => {
+        const type = configurationSettingType(schema, rule.schema)
+        return type ? [{ type, schema: rule.schema } as const] : []
+      })
+      const first = matches[0]
+      // Alternative branches can offer incompatible controls for the same key.
+      if (!first || matches.some(({ type }) => type !== first.type)) continue
+      const editor: ConfigurationEditor = { ...first, path: field }
+      if (first.type === 'selection') {
+        for (const rule of matches) {
+          const { choices, keyChoices } = initialConfigurationSetting(
+            schema,
+            parameters,
+            rule.schema,
+            'selection'
+          )
+          if (keyChoices !== undefined || choices.length)
+            editor.choices = [
+              ...new Set([...(editor.choices ?? []), ...choices]),
+            ]
+        }
+      }
+      const stored = storedSettingType(leaf)
+      if (stored && stored !== first.type) editor.conflict = stored
+      else if (
+        leaf.editor?.kind === 'text' &&
+        ['bool', 'integer', 'double'].includes(first.type)
+      )
+        editor.conflict = 'text'
+      editors.set(JSON.stringify(field), editor)
+    }
+  }
+  visit(parameters, [], root)
+  return editors
+}
+
+/** Generic strings also back schema selections, file names and paths. */
+export function storedSettingType(
+  leaf: ParameterLeaf
+): SettingType | undefined {
+  if (isBooleanParameter(leaf)) return 'bool'
+  if (isSelectionParameter(leaf)) return 'selection'
+  if (leaf.editor) {
+    if (leaf.editor.kind === 'integer') return 'integer'
+    if (leaf.editor.kind === 'number') return 'double'
+    if (leaf.editor.kind === 'multiline') return 'multiline'
+    return
+  }
+  const pattern = (leaf.pattern_description ?? leaf.pattern)?.trim()
+  if (pattern?.startsWith('[Integer')) return 'integer'
+  if (pattern?.startsWith('[Double')) return 'double'
+  if (pattern === '[FileName]') return 'file'
+  if (pattern === '[DirectoryName]') return 'directory'
+}
+
+/** Only an explicit user action can replace the editor metadata in the draft. */
+export function alignConfigurationEditor(
+  root: ConfigurationSchema,
+  parameters: ParameterTree,
+  editor: ConfigurationEditor
+) {
+  const parent = parameterTreeAtPath(parameters, editor.path.slice(0, -1))
+  const key = editor.path.at(-1)!
+  const leaf = parent?.[key]
+  if (!parent || !isParameterLeaf(leaf)) return
+  const replacement = createConfigurationLeaf(
+    root,
+    parameters,
+    editor.type,
+    leaf.value,
+    editor.choices ?? [],
+    editor.schema
+  )
+  const updated = { ...leaf }
+  delete updated.editor
+  delete updated.pattern
+  delete updated.pattern_description
+  delete updated.selection_options
+  if (replacement.editor) updated.editor = { ...replacement.editor }
+  if (replacement.pattern !== undefined) updated.pattern = replacement.pattern
+  if (replacement.pattern_description !== undefined)
+    updated.pattern_description = replacement.pattern_description
+  if (leaf.editor?.port_type && updated.editor)
+    updated.editor.port_type = leaf.editor.port_type
+  parent[key] = updated
+}
+
 export function initialConfigurationSetting(
   configurationSchema: ConfigurationSchema | undefined,
   parameters: ParameterTree,

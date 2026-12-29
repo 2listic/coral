@@ -28,7 +28,6 @@
     configurationEntryHints,
     configurationEntryRules,
     configurationFieldHelp,
-    configurationKeyRules,
     configurationSchemaHelp,
     configurationSettingType,
     joinConfigurationEntryRules,
@@ -37,11 +36,14 @@
     type ConfigurationProblem,
   } from '../parameters/configurationSchema'
   import {
+    alignConfigurationEditor,
+    configurationEditors,
     createConfigurationLeaf,
     draftConfigurationEntry,
     initialConfigurationSetting,
     requiredConfigurationLeaf,
     settingTypes,
+    storedSettingType,
     type SettingChoice,
     type SettingType,
   } from '../parameters/configurationEntryDraft'
@@ -49,7 +51,6 @@
   import FieldHelp from './FieldHelp.svelte'
   import type { ParameterExposure } from '../types/nodeTypes'
   import {
-    isBooleanParameter,
     isExtraNode,
     isParameterLeaf,
     isParameterTree,
@@ -401,24 +402,27 @@
       : key
   }
 
-  function schemaSelections(path: string[], tree: ParameterTree) {
-    const root = configurationSchema
-    const selections: Record<string, string[] | undefined> = Object.create(null)
-    if (root === undefined) return selections
-    const rules = configurationEntryRules(root, path)
-    for (const [key, leaf] of Object.entries(tree)) {
-      if (!isParameterLeaf(leaf)) continue
-      for (const { schema } of configurationKeyRules(rules, key)) {
-        if (configurationSettingType(root, schema) !== 'selection') continue
-        const { choices, keyChoices } = initialSetting(schema, 'selection')
-        if (keyChoices !== undefined || choices.length) {
-          selections[key] = [
-            ...new Set([...(selections[key] ?? []), ...choices]),
-          ]
-        }
-      }
+  const editors = $derived(
+    configurationEditors(configurationSchema, parameters)
+  )
+  const conflicts = $derived(
+    completeRequiredEntries
+      ? [...editors.values()].filter((editor) => editor.conflict)
+      : []
+  )
+
+  function alignEditor(editor: (typeof conflicts)[number]) {
+    if (configurationSchema === undefined || readOnly) return
+    const next = $state.snapshot(parameters) as ParameterTree
+    alignConfigurationEditor(configurationSchema, next, editor)
+    if (!preservesConfiguration(configurationSchema, parameters, next)) {
+      toastState.add({
+        message: `The schema does not allow this type change for ${editor.path.join(' / ')}.`,
+        type: 'error',
+      })
+      return
     }
-    return selections
+    setParameters(next)
   }
 
   function schemaReadOnlyFields(path: string[]) {
@@ -958,17 +962,6 @@
     toastState.add({ message: `${key} removed`, type: 'success' })
   }
 
-  function parsePatternType(leaf: ParameterLeaf): 'number' | 'text' {
-    if (leaf.editor)
-      return ['integer', 'number'].includes(leaf.editor.kind)
-        ? 'number'
-        : 'text'
-    const desc = leaf.pattern_description ?? ''
-    if (desc.startsWith('[Integer') || desc.startsWith('[Double'))
-      return 'number'
-    return 'text'
-  }
-
   function updateBoolean(
     leaf: ParameterLeaf,
     event: Event,
@@ -981,6 +974,22 @@
 </script>
 
 <div class="parameters-view" bind:this={view}>
+  {#each conflicts as editor (JSON.stringify(editor.path))}
+    <p role="status" class="type-warning">
+      <strong>{editor.path.join(' / ')}</strong> declares {settingTypes[
+        editor.conflict!
+      ].label}. The schema specifies {settingTypes[editor.type].label}.
+      <button
+        type="button"
+        class="row-btn"
+        disabled={readOnly ||
+          schemaReadOnlyFields(editor.path.slice(0, -1)).has(
+            editor.path.at(-1)!
+          )}
+        onclick={() => alignEditor(editor)}>Update type in draft</button
+      >
+    </p>
+  {/each}
   <div class="tree">
     {#snippet exposureHeader()}
       <div class="exposure-header" aria-hidden="true">
@@ -1110,7 +1119,6 @@
       only: 'all' | 'leaves' | 'sections'
     )}
       {@const renameRule = sectionRenameRuleAt(sectionRenames, path)}
-      {@const schemaOptions = schemaSelections(path, tree)}
       {@const schemaReadOnly = schemaReadOnlyFields(path)}
       {@const canAdd =
         !readOnly && configurationSchema === undefined && isOpenSection(path)}
@@ -1146,14 +1154,14 @@
           {@const exposure = exposureAt([...path, key])}
           {@const inputLocked =
             readOnly || schemaReadOnly.has(key) || Boolean(exposure?.input)}
+          {@const declared = editors.get(JSON.stringify([...path, key]))}
           {@const inputType =
-            schemaOptions[key] ||
-            isSelectionParameter(val) ||
-            exposure?.type === 'selection'
+            declared?.type ??
+            (isSelectionParameter(val) || exposure?.type === 'selection'
               ? 'selection'
-              : isBooleanParameter(val) || exposure?.type === 'bool'
+              : exposure?.type === 'bool'
                 ? 'bool'
-                : parsePatternType(val)}
+                : storedSettingType(val))}
           {#if onExposureChange && depth === 0 && key === firstLeaf}
             {@render exposureHeader()}
           {/if}
@@ -1217,7 +1225,7 @@
                   onchange={(event) => updateBoolean(val, event, path, key)}
                 />
               {:else if inputType === 'selection'}
-                {@const declaredOptions = schemaOptions[key]}
+                {@const declaredOptions = declared?.choices}
                 {@const options =
                   exposure?.choices ??
                   declaredOptions ??
@@ -1241,7 +1249,7 @@
                     <option value={opt}>{opt}</option>
                   {/each}
                 </select>
-              {:else if inputType === 'number'}
+              {:else if inputType === 'integer' || inputType === 'double'}
                 <input
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
@@ -1251,21 +1259,15 @@
                   value={val.value}
                   {placeholder}
                   disabled={inputLocked}
-                  min={val.editor?.minimum}
-                  max={val.editor?.maximum}
-                  step={(
-                    val.editor
-                      ? val.editor.kind === 'integer'
-                      : val.pattern_description?.startsWith('[Integer')
-                  )
-                    ? '1'
-                    : 'any'}
+                  min={declared?.conflict ? undefined : val.editor?.minimum}
+                  max={declared?.conflict ? undefined : val.editor?.maximum}
+                  step={inputType === 'integer' ? '1' : 'any'}
                   oninput={(e) => {
                     val.value = (e.target as HTMLInputElement).value
                     onEdit([...path, key])
                   }}
                 />
-              {:else if val.editor?.kind === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
+              {:else if inputType === 'multiline' || /[\r\n]/.test(val.value) || /[\r\n]/.test(val.default_value)}
                 <textarea
                   id={fieldId}
                   aria-invalid={problemId ? true : undefined}
@@ -1556,6 +1558,12 @@
 </Modal>
 
 <style>
+  .type-warning {
+    border-inline-start: 3px solid light-dark(#a26307, #eac165);
+    padding-inline-start: 0.75rem;
+    overflow-wrap: anywhere;
+  }
+
   /* The host dialog scrolls; the view itself sizes to its content. */
   .parameters-view {
     width: 100%;

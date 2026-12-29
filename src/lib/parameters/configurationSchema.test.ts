@@ -1,4 +1,5 @@
 import { renameParameterSection } from './parameterSectionRename'
+import { configurationEditors } from './configurationEntryDraft'
 import { describe, expect, it } from 'vitest'
 import backendSchema from '../../../backends/python/configuration.schema.json'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
@@ -65,6 +66,36 @@ const schema = {
 }
 
 describe('registry configuration schema', () => {
+  it('uses the declared boolean for a generic saved parameter without changing its metadata', () => {
+    const leaf = {
+      value: 'false',
+      default_value: 'false',
+      documentation: '',
+      pattern: '[Anything]',
+      pattern_description: '[Anything]',
+    }
+    const tree = {
+      'Default node settings': {
+        Parameters: { Parameters: { dependency_ports: leaf } },
+      },
+    }
+    const path = [
+      'Default node settings',
+      'Parameters',
+      'Parameters',
+      'dependency_ports',
+    ]
+    const before = structuredClone(tree)
+    const editor = configurationEditors(
+      backendSchema as ConfigurationSchema,
+      tree
+    ).get(JSON.stringify(path))
+    expect(editor?.type).toBe('bool')
+    expect(editor?.conflict).toBeUndefined()
+    expect(tree).toEqual(before)
+    expect(configurationEditors(undefined, tree).size).toBe(0)
+  })
+
   it('uses the keys of any section in the effective tree as live choices', () => {
     const field = {
       type: 'object',

@@ -326,6 +326,20 @@ test('Backend Settings validates imports and renames declared sections with thei
     compatible,
   } = await executableSetup(info)
   try {
+    const invalidBoolean = info.outputPath('invalid-boolean.json')
+    const invalid = JSON.parse(settingsFile('Wrong'))
+    invalid.configuration.dependency_ports.value = 'no'
+    await writeFile(invalidBoolean, JSON.stringify(invalid))
+    const conflicting = JSON.parse(settingsFile('After'))
+    const metadata = {
+      default_value: 'true',
+      documentation: 'Expose ordering ports',
+    }
+    Object.assign(conflicting.configuration.dependency_ports, metadata, {
+      pattern: '[Integer]',
+      pattern_description: '[Integer]',
+    })
+    await writeFile(compatible, JSON.stringify(conflicting))
     const page = await app.firstWindow()
     await expect(page.getByTestId('flow-canvas')).toBeVisible()
     const sidebar = page.getByTestId('sidebar')
@@ -352,7 +366,7 @@ test('Backend Settings validates imports and renames declared sections with thei
           filePaths: [paths.shift()!],
         })
       },
-      [incompatible, compatible]
+      [incompatible, invalidBoolean, compatible]
     )
     await expect(
       backendSettings.getByRole('heading', { name: 'Backend Settings' })
@@ -362,6 +376,17 @@ test('Backend Settings validates imports and renames declared sections with thei
     ).toHaveCount(0)
     const label = backendSettings.getByRole('textbox', { name: 'Label' })
     await expect(label).toHaveValue('Before')
+    const dependencyPorts = backendSettings.getByRole('checkbox', {
+      name: 'Dependency ports',
+    })
+    await expect(dependencyPorts).toBeAttached()
+    await expect(dependencyPorts).not.toBeChecked()
+    const updateType = backendSettings.getByRole('button', {
+      name: 'Update type in draft',
+    })
+    await expect(updateType).toHaveCount(0)
+    await dependencyPorts.press('Space')
+    await expect(dependencyPorts).toBeChecked()
     await expect(
       backendSettings.getByRole('button', { name: 'Delete parameter Label' })
     ).toHaveCount(0)
@@ -380,6 +405,11 @@ test('Backend Settings validates imports and renames declared sections with thei
     await expect(backendSettings.getByRole('alert')).toContainText(
       'independent/other-plugin'
     )
+    await importFile.click()
+    await expect(backendSettings.getByRole('alert')).toContainText(
+      'dependency_ports'
+    )
+    await expect(dependencyPorts).toBeChecked()
     await expect(label).toHaveValue('Before')
     expect(await readFile(profile, 'utf8')).toEqual(initial)
     const save = backendSettings.getByRole('button', {
@@ -400,6 +430,18 @@ test('Backend Settings validates imports and renames declared sections with thei
     expect(await readFile(profile, 'utf8')).toEqual(initial)
     await importFile.click()
     await expect(label).toHaveValue('After')
+    await expect(dependencyPorts).not.toBeChecked()
+    await expect(
+      backendSettings
+        .getByRole('status')
+        .filter({ hasText: 'dependency_ports' })
+    ).toContainText('Integer')
+    await updateType.click()
+    await expect(updateType).toHaveCount(0)
+    await expect(dependencyPorts).not.toBeChecked()
+    expect(await readFile(compatible, 'utf8')).toEqual(
+      JSON.stringify(conflicting)
+    )
     expect(await readFile(profile, 'utf8')).toEqual(initial)
     await expect(
       backendSettings.getByRole('button', { name: 'Rename section Hosts' })
@@ -571,6 +613,13 @@ test('Backend Settings validates imports and renames declared sections with thei
       backend: { id: 'independent' },
       configuration: {
         Label: { ...leaf('After'), default_value: 'Before' },
+        dependency_ports: {
+          ...leaf('false'),
+          ...metadata,
+          editor: { kind: 'boolean' },
+          pattern: '[Bool]',
+          pattern_description: '[Bool]',
+        },
         Hosts: {
           hpc: {
             address: leaf('cluster.example.test'),

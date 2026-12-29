@@ -36,6 +36,13 @@ appears when the service advertises `configure_validation`. It validates the
 draft without saving and reports problems at the relevant fields. Review the
 available save actions before changing a shared installation.
 
+The schema determines which control appears for each setting. A generic
+`[Anything]` pattern can display a switch when the schema declares a boolean.
+If the file specifies a conflicting type, **Update type in draft** replaces
+the field’s type metadata and keeps its value, default and documentation.
+You can dismiss the dialog without saving. Importing a value that violates
+the schema reports the field and leaves your current draft intact.
+
 Optional fields appear inside their section. Select **+** on a row to add
 the field. If it accepts several types, choose one from **Add as…** on that
 row. Use the section's **+** menu for entries you name yourself, such as
