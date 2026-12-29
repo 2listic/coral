@@ -25,18 +25,16 @@ class BrowserWorkflows(unittest.TestCase):
         machine.write_text(json.dumps({
             "backend": {"id": "orchestrator"},
             "configuration": compile_tree({
-                "runs_directory": str(root / "records"),
-                "Hosts": {"local": {
-                    "workdir": str(root), "rundir": str(root / "runs"),
-                    "workflow_locations": {"projects": {"directory": str(root), "writable": True}},
-                }},
+                "General": {"runs_directory": str(root / "records")},
+                "Hosts": {"local": {"connection": "Local", "root": str(root), "directories": {"workdir": str(root)}}},
+                "workflow_locations": {"projects": {"target": "local", "directory": str(root), "writable": True}},
                 "Executables": {},
             }),
         }))
         self.profile = {
             "backend": {"id": "orchestrator"},
             "configuration": compile_tree({"Executables": {
-                "Echo": {"target": "local", "node_id": "Echo", "binary": "/bin/echo", "argv": ["coral"]},
+                "Echo": {"kind": "General executable", "target": "local", "node_id": "Echo", "binary": "/bin/echo", "argv": ["coral"]},
             }}),
         }
         self.machine = machine
@@ -127,6 +125,23 @@ class BrowserWorkflows(unittest.TestCase):
                         configuration_digest=demo["configuration_digest"], configuration=tree)
         self.assertEqual(denied["error"]["code"], "invalid_configuration")
 
+    def test_unlimited_concurrency_respects_machine_policy(self):
+        self.profile["configuration"]["General"] = json.loads(self.machine.read_text())["configuration"]["General"]
+        self.profile["configuration"]["General"].update(compile_tree({"max_parallel_stages": 0}))
+        self.assertEqual(self.send("describe")["error"]["code"], "invalid_configuration")
+        machine = json.loads(self.machine.read_text())
+        machine["configuration"]["General"].update(compile_tree({"max_parallel_stages": 0}))
+        self.machine.write_text(json.dumps(machine))
+        header = self.send("describe")["result"]["__backend"]
+        run = self.send("submit", configuration_digest="", registry_digest=header["registry_digest"],
+                        network=self.network)["result"]["run_id"]
+        self.finished(run)
+        self.profile["configuration"]["General"].update(compile_tree({"max_parallel_stages": 128}))
+        self.assertIn("result", self.send("describe"))
+        machine["configuration"]["General"].update(compile_tree({"max_parallel_stages": 128}))
+        self.machine.write_text(json.dumps(machine))
+        self.assertEqual(self.send("replay", run_id=run)["error"]["code"], "invalid_configuration")
+
     def test_policy_belongs_to_the_command(self):
         command = [*COMMAND, "--configuration", str(self.machine)]
 
@@ -171,7 +186,7 @@ class BrowserWorkflows(unittest.TestCase):
 
     def test_pause_resume_and_cancel(self):
         self.profile["configuration"] = compile_tree({"Executables": {
-            "Echo": {"target": "local", "node_id": "Echo", "binary": "/bin/sleep", "argv": ["15"]},
+            "Echo": {"kind": "General executable", "target": "local", "node_id": "Echo", "binary": "/bin/sleep", "argv": ["15"]},
         }})
         header = self.send("describe")["result"]["__backend"]
         run = self.send("submit", configuration_digest="", registry_digest=header["registry_digest"],

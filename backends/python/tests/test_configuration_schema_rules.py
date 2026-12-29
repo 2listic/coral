@@ -29,10 +29,10 @@ def pointer_accepted(text):
 
 class ConfigurationSchemaRulesTest(unittest.TestCase):
     def setUp(self):
-        self.program = {"node_id": "Program", "binary": "/bin/true", "target": "local"}
+        self.program = {"kind": "General executable", "node_id": "Program", "binary": "/bin/true", "target": "local"}
         self.settings = {
-            "runs_directory": "/records",
-            "Hosts": {"local": {"workdir": "/work", "rundir": "/runs"}},
+            "General": {"runs_directory": "/records"},
+            "Hosts": {"local": {"connection": "Local", "root": "/work", "directories": {"workdir": "/work", "rundir": "/runs"}}},
             "Executables": {"Program": self.program},
         }
 
@@ -56,7 +56,7 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
             "Executables / Program / outputs / data / path: " + path["description"],
             "Executables / Program / outputs / count / from / json_pointer: " + pointer["description"],
             "Executables / Program / outputs / count / from / file: " + file["description"],
-            "Executables / Program / plugin_id: Empty unless plugin is set.",
+            "Executables / Program / plugin_id: This entry is not allowed here.",
         ])
 
     def test_keys_of_reads_the_current_tree_and_ignores_editor_metadata(self):
@@ -65,10 +65,10 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
         tree["Executables"]["__extra"] = True
         configuration(tree)
         tree["Executables"]["Program"]["target"]["value"] = "__extra"
-        with self.assertRaisesRegex(Error, "Program / target: Choose a host"):
+        with self.assertRaisesRegex(Error, "Program / target: Choose a configured execution environment"):
             configuration(tree)
         tree["Executables"]["Program"]["target"]["value"] = "remote"
-        with self.assertRaisesRegex(Error, "Program / target: Choose a host"):
+        with self.assertRaisesRegex(Error, "Program / target: Choose a configured execution environment"):
             configuration(tree)
         tree["Hosts"]["remote"] = tree["Hosts"].pop("local")
         configuration(tree)
@@ -77,7 +77,7 @@ class ConfigurationSchemaRulesTest(unittest.TestCase):
         self.program.update(binary="/bin/true\n", node_id="Program\n")
         with self.assertRaises(Error) as caught:
             configuration(compile_tree(self.settings))
-        self.assertIn("Program / binary: An absolute path", str(caught.exception))
+        self.assertIn("Program / binary:", str(caught.exception))
         self.assertIn("Program / node_id: Letters", str(caught.exception))
 
     def test_file_references_still_require_a_declared_output(self):

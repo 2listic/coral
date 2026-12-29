@@ -209,7 +209,6 @@ for (const linked of [false, true]) {
         }
       : workflow
     const rootHost = {
-      address: '',
       workdir: info.outputPath('workdir'),
       rundir: info.outputPath('stages'),
     }
@@ -231,12 +230,19 @@ for (const linked of [false, true]) {
     ).trim()
     const backend = resolve('backends/python/src/orchestrator')
     const profile = {
-      runs_directory: records,
-      Hosts: { local: rootHost },
+      General: { runs_directory: records },
+      Hosts: {
+        local: {
+          connection: 'Local',
+          root: rootHost.workdir,
+          directories: rootHost,
+        },
+      },
       Executables: {
         TxtToCsv: {
           target: 'local',
           binary: interpreter,
+          kind: 'General executable',
           node_id: 'TxtToCsv',
           instance_file_ports: true,
           argv: [
@@ -280,7 +286,13 @@ for (const linked of [false, true]) {
         source,
         JSON.stringify({
           ...profile,
-          Hosts: { local: { address: '', workdir, rundir } },
+          Hosts: {
+            local: {
+              connection: 'Local',
+              root: workdir,
+              directories: { workdir, rundir },
+            },
+          },
         })
       )
       const backend_configuration = JSON.parse(

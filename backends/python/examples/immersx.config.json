@@ -3,43 +3,17 @@
     "id": "orchestrator"
   },
   "configuration": {
-    "runs_directory": {
-      "value": "/tmp/dealiix-immersx/runs",
-      "default_value": "/tmp/dealiix-immersx/runs",
-      "pattern": "[Anything]",
-      "pattern_description": "[Anything]",
-      "documentation": ""
+    "General": {
+      "runs_directory": {
+        "value": "/tmp/dealiix-immersx/runs",
+        "default_value": "/tmp/dealiix-immersx/runs",
+        "pattern": "[Anything]",
+        "pattern_description": "[Anything]",
+        "documentation": ""
+      }
     },
     "Hosts": {
       "local": {
-        "address": {
-          "value": "",
-          "default_value": "",
-          "documentation": "SSH address. Empty runs on this machine.",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]"
-        },
-        "workdir": {
-          "value": "/tmp/dealiix-immersx/local",
-          "default_value": "/tmp/dealiix-immersx/local",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": ""
-        },
-        "rundir": {
-          "value": "/tmp/dealiix-immersx/local/runs",
-          "default_value": "/tmp/dealiix-immersx/local/runs",
-          "documentation": "Directory for stage run files.",
-          "pattern": "[DirectoryName]",
-          "pattern_description": "[DirectoryName]"
-        },
-        "scheduler": {
-          "value": "none",
-          "default_value": "none",
-          "documentation": "Execution scheduler.",
-          "pattern": "[Selection none|slurm ]",
-          "pattern_description": "[Selection none|slurm ]"
-        },
         "mpi": {
           "launcher": {
             "value": "mpirun",
@@ -48,9 +22,40 @@
             "pattern": "[Anything]",
             "pattern_description": "[Anything]"
           }
+        },
+        "connection": {
+          "value": "Local",
+          "default_value": "Local",
+          "documentation": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "root": {
+          "value": "/tmp/dealiix-immersx/local",
+          "default_value": "/tmp/dealiix-immersx/local",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]",
+          "documentation": ""
+        },
+        "directories": {
+          "workdir": {
+            "value": "/tmp/dealiix-immersx/local",
+            "default_value": "/tmp/dealiix-immersx/local",
+            "pattern": "[Anything]",
+            "pattern_description": "[Anything]",
+            "documentation": ""
+          },
+          "rundir": {
+            "value": "/tmp/dealiix-immersx/local/runs",
+            "default_value": "/tmp/dealiix-immersx/local/runs",
+            "documentation": "Directory for stage run files.",
+            "pattern": "[DirectoryName]",
+            "pattern_description": "[DirectoryName]"
+          }
         }
       }
     },
+    "workflow_locations": {},
     "Executables": {
       "ImmersXLocal": {
         "node_id": {
@@ -67,44 +72,9 @@
           "pattern_description": "[Anything]",
           "documentation": ""
         },
-        "plugin": {
-          "value": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so",
-          "default_value": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": ""
-        },
-        "plugin_id": {
-          "value": "immersx",
-          "default_value": "immersx",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": ""
-        },
         "display_name": {
           "value": "ImmersX CORAL",
           "default_value": "ImmersX CORAL",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": ""
-        },
-        "class_name": {
-          "value": "ImmersX",
-          "default_value": "ImmersX",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": ""
-        },
-        "overload_group": {
-          "value": "ImmersX CORAL",
-          "default_value": "ImmersX CORAL",
-          "pattern": "[Anything]",
-          "pattern_description": "[Anything]",
-          "documentation": ""
-        },
-        "variant_name": {
-          "value": "Local",
-          "default_value": "Local",
           "pattern": "[Anything]",
           "pattern_description": "[Anything]",
           "documentation": ""
@@ -116,19 +86,28 @@
           "pattern": "[Anything]",
           "pattern_description": "[Anything]"
         },
-        "mpi_enabled": {
-          "value": "false",
-          "default_value": "false",
-          "documentation": "Enable MPI by default.",
-          "pattern": "[Bool]",
-          "pattern_description": "[Bool]"
+        "kind": {
+          "value": "V1 compatible backend",
+          "default_value": "V1 compatible backend",
+          "documentation": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
         },
-        "mpi_processes": {
-          "value": "1",
-          "default_value": "1",
-          "documentation": "Default number of MPI ranks.",
-          "pattern": "[Integer range 1...2147483647 (inclusive)]",
-          "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+        "transport": {
+          "value": "CLI",
+          "default_value": "CLI",
+          "documentation": "",
+          "pattern": "[Anything]",
+          "pattern_description": "[Anything]"
+        },
+        "environment": {
+          "CORAL_PLUGIN": {
+            "value": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so",
+            "default_value": "/opt/immersx/lib/immersx/coral/libcoral_backend_immersx_2.so",
+            "pattern": "[Anything]",
+            "pattern_description": "[Anything]",
+            "documentation": ""
+          }
         }
       }
     }

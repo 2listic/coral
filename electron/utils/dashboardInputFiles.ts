@@ -56,7 +56,11 @@ export async function localInputFile(
     isParameterLeaf(tree[key]) ? tree[key].value : undefined
   const hosts = parameterTreeAtPath(configuration, ['Hosts']) ?? {}
   const executables = parameterTreeAtPath(configuration, ['Executables']) ?? {}
-  const generators = parameterTreeAtPath(configuration, ['Parameters']) ?? {}
+  const generators =
+    parameterTreeAtPath(configuration, [
+      'Default node settings',
+      'Parameters',
+    ]) ?? {}
   const targets = [
     ...Object.keys(executables).flatMap((key) => {
       const target = parameterTreeAtPath(executables, [key])
@@ -77,7 +81,10 @@ export async function localInputFile(
       return target ? [{ name, host: value(target, 'target') }] : []
     }),
   ]
-  const runs = value(configuration, 'runs_directory')
+  const runs = value(
+    parameterTreeAtPath(configuration, ['General']) ?? {},
+    'runs_directory'
+  )
   const localFiles =
     location === 'workdir' && runs && isAbsolute(runs)
       ? join(runs, 'files')
@@ -96,7 +103,16 @@ export async function localInputFile(
   )
     return
   const roots = new Set(
-    local.map((host) => (host ? value(host, location) : localFiles))
+    local.map((host) => {
+      if (!host) return localFiles
+      const base = value(host, 'root')
+      return (
+        value(parameterTreeAtPath(host, ['directories']) ?? {}, location) ??
+        (base
+          ? join(base, location === 'workdir' ? 'work' : 'workflows')
+          : undefined)
+      )
+    })
   )
   if (!roots.size && file.target === 'auto') roots.add(localFiles)
   const directory = roots.size === 1 ? [...roots][0] : undefined

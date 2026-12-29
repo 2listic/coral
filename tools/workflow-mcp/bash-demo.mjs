@@ -30,11 +30,18 @@ await writeFile(
   source,
   JSON.stringify(
     {
-      runs_directory: records,
-      Hosts: { local: { address: '', workdir, rundir } },
+      General: { runs_directory: records },
+      Hosts: {
+        local: {
+          connection: 'Local',
+          root: workdir,
+          directories: { workdir, rundir },
+        },
+      },
       Executables: {
         Sort: {
           target: 'local',
+          kind: 'General executable',
           node_id: 'Sort',
           instance_file_ports: true,
           binary: '/usr/bin/sort',
@@ -42,6 +49,7 @@ await writeFile(
         },
         Copy: {
           target: 'local',
+          kind: 'General executable',
           node_id: 'Copy',
           binary: '/bin/cp',
           inputs: { source: { type: 'file' } },
@@ -101,7 +109,7 @@ ssh runner@compute.test "cd /work && /path/to/executable --option arg1 arg2 --op
     edits: draft.edits,
     configuration_digest,
   })
-  assert.equal(configuration.Hosts.compute_test.workdir.value, '/work')
+  assert.equal(configuration.Hosts.compute_test.directories.workdir.value, '/work')
   assert.equal(
     configuration.Executables.executable.target.value,
     'compute_test'

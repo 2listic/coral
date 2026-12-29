@@ -5,11 +5,11 @@ description: Configure standalone and desktop clients, discover actions and revi
 
 ## Choose the connection
 
-| Mode                    | Transport                                                                | Use                                                                                               |
-| ----------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| Standalone Platform     | stdio                                                                    | Compose or validate a saved document using an explicit service command or HTTP backend            |
-| Desktop Platform        | Streamable HTTP on loopback                                              | Inspect or edit the open canvas and use eligible desktop actions                                  |
-| Integrated AI Assistant | In-process                                                               | Ask for a proposal with the selected Pi profile. See [AI Assistant](/manual/platform/assistant/). |
+| Mode                    | Transport                   | Use                                                                                               |
+| ----------------------- | --------------------------- | ------------------------------------------------------------------------------------------------- |
+| Standalone Platform     | stdio                       | Compose or validate a saved document using an explicit service command or HTTP backend            |
+| Desktop Platform        | Streamable HTTP on loopback | Inspect or edit the open canvas and use eligible desktop actions                                  |
+| Integrated AI Assistant | In-process                  | Ask for a proposal with the selected Pi profile. See [AI Assistant](/manual/platform/assistant/). |
 
 ### Current connections
 
@@ -113,8 +113,9 @@ before sharing it or running it.
 Check `describe_service` for `import_workflow_source` and the matching
 `source_language:<id>` feature. Send the original text as `source` with
 the advertised `language`. The backend translates the source into a draft.
-Review the draft before applying it. The Python orchestrator accepts a
-subset of Bash and supports Python with the appropriate coral-python plugin.
+Review the draft before applying it. The Coral orchestrators accept a
+subset of Bash. For Python, configure a [Coral Python program](/manual/components/python/#connect-it-to-a-workflow-service)
+and check for `source_language:python` after discovery.
 A replay script may contain shell constructs outside the supported subset.
 See the [source examples](/platform/reference/workflow-mcp/#import-workflow-source)
 and the [desktop MCP tutorial](/platform/tutorials/?scope=all#connect-desktop-mcp).

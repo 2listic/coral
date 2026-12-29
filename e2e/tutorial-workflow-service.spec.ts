@@ -1,75 +1,91 @@
 import { test, expect } from '@playwright/test'
-import { executableSetup, openExecutable } from './fixtures/workflow-service'
+import {
+  backendDestination,
+  cases,
+} from './fixtures/backend-settings-destination'
+import { waitForToasts } from './helpers'
 import { tutorial } from './tutorials/capture'
 import { readFile } from 'node:fs/promises'
 
-test('Backend Settings validates imports and renames declared sections with their references', async ({}, info) => {
+test('Register a general executable in an execution environment', async ({}, info) => {
   test.skip(!process.env.CORAL_TUTORIAL_DIR, 'Video tutorial recording only')
   const clip = tutorial('register-executable')
-  const { app, profile } = await executableSetup(info)
+  const { app, page, profile, check, checkDraft, save, saveDraft } =
+    await backendDestination(info, cases[2])
   try {
-    const page = await app.firstWindow()
-    await expect(page.getByTestId('flow-canvas')).toBeVisible()
-    const sidebar = page.getByTestId('sidebar')
-    await expect(sidebar.locator('[data-class-name="Before"]')).toBeAttached()
-    await clip.pinNodesPanel(page)
-    await page.getByTitle('Settings', { exact: true }).click()
-    const menuItem = page.getByRole('button', {
-      name: 'Backend Settings',
-      exact: true,
-    })
-    await clip.step(page, 'Choose Settings, then Backend Settings.', {
-      target: menuItem,
-    })
-    await menuItem.click()
-    const backendSettings = page.locator('#settings-modal')
-    const save = backendSettings.getByRole('button', {
-      name: 'Save to backend settings',
-      exact: true,
-    })
-    const add = backendSettings.getByRole('button', {
-      name: 'Add',
-      exact: true,
-    })
-    const executables = backendSettings.getByRole('combobox', {
+    await page.setViewportSize({ width: 1360, height: 1040 })
+    await waitForToasts(page)
+    const settings = page.locator('#settings-modal')
+    const add = settings.getByRole('combobox', {
       name: 'Add setting to Executables',
       exact: true,
     })
-    await expect(executables.locator('option')).toHaveText(['+', 'Executable'])
-    await clip.step(page, 'Under Executables, choose + → Executable.', {
-      target: executables,
-    })
-    await executables.selectOption({ label: 'Executable' })
-    await backendSettings
-      .getByRole('textbox', { name: 'Section name', exact: true })
-      .fill('local_solver')
-    await clip.step(page, 'Name the new executable section and click Add.', {
+    await clip.step(page, 'Under Programs, choose + and select Program.', {
       target: add,
     })
-    const { binary, nodeId, target } = await openExecutable(
-      backendSettings,
-      add
+    await add.selectOption({ label: 'Program' })
+    await settings.getByRole('textbox', { name: 'Section name' }).fill('Print')
+    const confirm = settings.getByRole('button', { name: 'Add', exact: true })
+    await clip.step(page, 'Name the program and click Add.', {
+      target: confirm,
+    })
+    await confirm.click()
+    const summary = settings.locator('summary').filter({ hasText: /^Print/ })
+    await summary.locator('span').first().click()
+    const program = summary.locator('..')
+    const kind = program.getByLabel('Program type', { exact: true })
+    await kind.selectOption('General executable')
+    await kind.evaluate((element) =>
+      element.scrollIntoView({ block: 'center' })
     )
-    await target.selectOption('local')
-    await binary.fill('/bin/echo')
-    await expect(binary).not.toHaveAttribute('aria-invalid')
+    await clip.step(
+      page,
+      'Choose General executable for a command such as printf.',
+      { target: kind }
+    )
+    await program
+      .getByLabel('Execution environment', { exact: true })
+      .selectOption('local')
+    const binary = program.getByLabel('Executable', { exact: true })
+    await binary.fill('printf')
     await binary.press('Tab')
-    await nodeId.fill('LocalSolver')
-    await nodeId.press('Tab')
-    await nodeId.scrollIntoViewIfNeeded()
-    await clip.step(page, 'Set target, binary and node_id, then save.', {
-      target: nodeId,
-      seconds: 3,
+    await clip.step(
+      page,
+      'Enter a command on PATH or a path to the executable.',
+      { target: binary }
+    )
+    await clip.step(page, 'Check the draft before saving it.', {
+      target: check,
     })
-    await save.click()
-    await expect(backendSettings).toBeHidden()
-    const { configuration: saved } = JSON.parse(await readFile(profile, 'utf8'))
-    expect(saved.Executables.local_solver).toMatchObject({
+    await checkDraft()
+    await clip.step(
+      page,
+      'Save the program to the selected backend settings file.',
+      { target: save }
+    )
+    await saveDraft()
+    const { configuration } = JSON.parse(await readFile(profile, 'utf8'))
+    expect(configuration.Executables.Print).toMatchObject({
+      kind: { value: 'General executable' },
       target: { value: 'local' },
-      binary: { value: '/bin/echo' },
-      node_id: { value: 'LocalSolver' },
+      binary: { value: 'printf' },
     })
-    await clip.step(page, 'The executable configuration has been saved.')
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const reply = await window.electron.workflow.exchange({
+            version: 1,
+            operation: 'describe',
+          })
+          return (
+            'result' in reply &&
+            reply.operation === 'describe' &&
+            'orchestrator::Print' in reply.result
+          )
+        })
+      )
+      .toBe(true)
+    await clip.step(page, 'The backend now offers Print as a workflow node.')
     await clip.finish()
   } finally {
     await app.close()

@@ -6,6 +6,7 @@ import hashlib
 import argparse
 import base64
 import json
+from copy import deepcopy
 import os
 import mimetypes
 from urllib.parse import urlencode
@@ -45,6 +46,8 @@ try:
     from protocol import (
         CONFIGURE_VALIDATION,
         DEFAULT_PARALLEL_STAGES,
+        NODE_SCHEMA,
+        NODE_SETTINGS,
         Error,
         FileBinding,
         IDENTITY,
@@ -153,7 +156,7 @@ def registry_for(config, progress=None):
                     definition = future.result()
                 except Error as error:
                     if error.code not in {
-                        "target_unavailable", "target_error", "discovery_timeout", "invalid_parameters", "invalid_registry",
+                        "target_unavailable", "target_error", "discovery_timeout", "invalid_parameters", "invalid_registry", "invalid_response",
                     }:
                         raise
                     failures[key] = error
@@ -210,6 +213,8 @@ class PreparedRun:
 
 
 def preparation(document, config, registry, *, allow_partial=False, machine=None):
+    from v1_client import saved_children
+    children = dict(saved_children(document))
     canonical = "registries" in document
     paths, documents, skipped = {}, {}, {}
     excluded = set()
@@ -238,6 +243,9 @@ def preparation(document, config, registry, *, allow_partial=False, machine=None
             document, config, registry, discover, skipped, excluded if allow_partial else None,
             canonical=canonical, profiles=profiles,
         )
+        for stage in stages.values():
+            if stage.target.delegated:
+                stage.child_document = children.get(stage.qid, {})
         artifacts, verified_inputs = prepare_stages(stages, native_registries, occupied)
     except Error as error:
         if error.qualified_id in paths:
@@ -1013,14 +1021,24 @@ def load_configuration(path, *, use_defaults):
         if not use_defaults:
             raise
         state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        from executable_ports import compile_tree
+        base = state / "dealiix"
+        programs = {}
+        for name, command in (("Python", "python3"), ("Bash", "bash")):
+            path = shutil.which(command)
+            if path and Path(path).is_absolute():
+                programs[name] = {"kind": "General interpreter", "target": "localhost",
+                                  "binary": path, "script_source": "Instance"}
         return configuration({
-            "runs_directory": leaf(str(state / "dealiix/runs"), "[DirectoryName]", "Run records"),
-            "max_parallel_stages": leaf(str(DEFAULT_PARALLEL_STAGES), "[Integer range 1...128 (inclusive)]",
-                                        "Maximum number of admitted stages per run."),
-            "json_selection_choices": leaf('["value"]', "[Anything]", "Fixed domain of the JSON selection reader."),
-            "Hosts": {},
-            "Executables": {},
-            "Parameters": {"Parameters": {}},
+            "General": {
+                "runs_directory": leaf(str(base / "runs"), "[DirectoryName]", "Run records"),
+                "max_parallel_stages": leaf(str(DEFAULT_PARALLEL_STAGES), "[Integer range 0...128 (inclusive)]",
+                                            "Maximum concurrent stages per run across all hosts. Use 0 for no limit."),
+            },
+            "Hosts": compile_tree({"localhost": {"connection": "Local", "root": str(base / "localhost")}}),
+            "workflow_locations": {},
+            "Executables": compile_tree(programs),
+            NODE_SETTINGS: deepcopy(NODE_SCHEMA["default"]),
         })
     return profile_configuration(document)
 

@@ -26,7 +26,7 @@ def grant(path, *allow):
 
 
 def target(root, binary=""):
-    return Target("worker", str(binary), str(root), "", "", "", "none", {})
+    return Target("worker", str(binary), str(root), "", "none", {})
 
 
 class PolicyTest(unittest.TestCase):
@@ -54,22 +54,22 @@ class PolicyTest(unittest.TestCase):
 
     def test_linked_profiles_cannot_redirect_ssh_or_enable_legacy_http_scripts(self):
         machine = check_profile({"backend": {"id": "orchestrator"}, "configuration": compile_tree({
-            "runs_directory": "/records", "Executables": {},
-            "Hosts": {"local": {"workdir": "/work", "rundir": "/work/runs"}},
+            "General": {"runs_directory": "/records"}, "Executables": {},
+            "Hosts": {"local": {"connection": "Local", "root": "/work"}},
         })})
         profile = {"backend": {"id": "orchestrator"}, "configuration": compile_tree({
             "Executables": {"Interpreter": {
-                "target": "local", "node_id": "Interpreter", "binary": "/tools/python",
+                "kind": "General interpreter", "script_source": "Instance", "target": "local", "node_id": "Interpreter", "binary": "/tools/python",
                 "script_directory": "/tools/scripts",
             }},
         })}
         network = {"extensions": {LINKED_PROFILE_FEATURE: [{"document": profile}]}}
         check_linked_profiles(network, machine, edit_demo=False, restricted=True)
-        profile["configuration"].update({key: machine.tree[key] for key in ("Hosts", "runs_directory")})
+        profile["configuration"].update({key: machine.tree[key] for key in ("Hosts", "General")})
         with self.assertRaisesRegex(Error, "workflow-selected scripts"):
             check_linked_profiles(network, machine, edit_demo=False)
         profile["configuration"]["Hosts"] = compile_tree({
-            "local": {"address": "other", "workdir": "/work", "rundir": "/work/runs"},
+            "local": {"connection": "SSH", "address": "other", "root": "/work"},
         })
         with self.assertRaisesRegex(Error, "hosts"):
             check_linked_profiles(network, machine, edit_demo=False, restricted=True)
@@ -150,12 +150,12 @@ assert subprocess.call(['cat', 'link']) != 0
         machine = self.root / "profile.json"
         identity = {"id": "orchestrator"}
         machine.write_text(json.dumps({"backend": identity, "configuration": compile_tree({
-            "runs_directory": str(self.root / "records"),
-            "Hosts": {"local": {"workdir": str(self.work), "rundir": str(self.work / "runs")}},
+            "General": {"runs_directory": str(self.root / "records")},
+            "Hosts": {"local": {"connection": "Local", "root": str(self.work), "directories": {"workdir": str(self.work)}}},
             "Executables": {},
         })}))
         profile = {"backend": identity, "configuration": compile_tree({"Executables": {"New": {
-            "node_id": "New", "target": "local", "binary": self.target.binary,
+            "kind": "General executable", "node_id": "New", "target": "local", "binary": self.target.binary,
         }}})}
 
         def exchange(operation, **fields):

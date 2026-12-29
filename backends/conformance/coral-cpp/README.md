@@ -6,6 +6,7 @@ separately from Coral's pinned submodule. It builds the SDK, the deal.II
 plugin and the external test plugin from that checkout. To reproduce it,
 start at the Coral root with a Python environment, Node 22 and these
 paths to the installed SDK and the compiled external plugin on Linux.
+The runtime must support `exchange` with a v1 named-port registry.
 
 ```sh
 export PYTHON="$(command -v python3)"
@@ -26,7 +27,7 @@ to its status and tries missing and incompatible providers. The shared
 ## Test discovery and execution through MCP
 
 [The MCP test](mcp.cjs) creates a temporary profile with a single local executable,
-plugin path and plugin ID. The standard Coral server reads the registry
+a CLI transport and the plugin path in `environment.CORAL_PLUGIN`. The standard Coral server reads the registry
 through the orchestrator. There is no separate C++ MCP server or
 per-operation tool registration.
 

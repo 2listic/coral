@@ -21,19 +21,19 @@ export function profile(Executables, Parameters) {
     raw,
     JSON.stringify(
       {
-        runs_directory: join(workspace, 'records'),
+        General: { runs_directory: join(workspace, 'records') },
         Hosts: {
           local: {
-            workdir: work,
-            rundir: runs,
-            visualizer_root: runs,
+            connection: 'Local',
+            root: workspace,
+            directories: { workdir: work, rundir: runs, visualizer_root: runs },
             ...(process.env.VISUALIZER_URL && {
               visualizer_url: process.env.VISUALIZER_URL,
             }),
           },
         },
         Executables,
-        Parameters,
+        'Default node settings': { Parameters },
       },
       null,
       2

@@ -45,15 +45,15 @@ class PublicContractTest(unittest.TestCase):
                     measure.write_text('#!/bin/sh\necho \'{"duration": 0.5}\'\n')
                     measure.chmod(0o700)
                     tree = parameters({
-                        "runs_directory": str(directory / "records"),
-                        "Hosts": {"local": {"workdir": str(directory), "rundir": str(directory / "runs"),
-                            "workflow_locations": {"shared": {"directory": str(directory), "writable": "true"}}}},
+                        "General": {"runs_directory": str(directory / "records")},
+                        "Hosts": {"local": {"connection": "Local", "root": str(directory), "directories": {"workdir": str(directory)}}},
+                        "workflow_locations": {"shared": {"target": "local", "directory": str(directory), "writable": "true"}},
                         "Executables": {"Stage": {
-                            "target": "local", "node_id": "Stage", "binary": str(binary),
+                            "kind": "General executable", "target": "local", "node_id": "Stage", "binary": str(binary),
                             "allow_exclusive": "true", "dependency_ports": "true",
                             "outputs": {"sample": {"type": "file", "path": "sample.txt"}},
                         }, "Executable": {
-                            "target": "local", "node_id": "Executable", "binary": str(measure),
+                            "kind": "General executable", "target": "local", "node_id": "Executable", "binary": str(measure),
                             "outputs": {"Duration": {"type": "double", "from": {"stdout_json": "/duration"}}},
                         }},
                     })

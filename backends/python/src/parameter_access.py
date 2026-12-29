@@ -37,7 +37,7 @@ def write_atomically(directory, name, data, mode):
 def edit(root, parts, request):
     directory = Path(root).joinpath(*parts[:-1]).resolve(strict=True)
     allowed = [Path(root).resolve(strict=True)]
-    if request.get("parameter_directory"):
+    if request.get("parameter_directory") and not directory.is_relative_to(allowed[0]):
         allowed.append(Path(request["parameter_directory"]).resolve(strict=True))
     anchor = next((entry for entry in allowed if directory.is_relative_to(entry)), None)
     if anchor is None:

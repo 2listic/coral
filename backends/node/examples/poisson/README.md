@@ -3,6 +3,7 @@
 First let Coral run a complete experiment. Then change the mathematical problem yourself. You will mark one side of a square or a cube, attach a scalar field to its vertices and solve with that field. The mesh file carries the geometry, the boundary labels and the load. The solver graph supplies the equation and the boundary condition.
 
 <!-- diagram: Two C++ stages exchange a VTK mesh through a parameter file -->
+
 ```mermaid
 flowchart LR
   A["deal.II · generate and refine"] --> B["mesh.vtk"]
@@ -14,7 +15,7 @@ flowchart LR
 
 ## Prepare one profile per dimension
 
-Use the Coral checkout with Node.js 22, a built [Coral C++ runtime](https://github.com/2listic/coral-cpp) and compatible deal.II and [ImmersX plugins](https://github.com/luca-heltai/immersx/tree/ab5f37be/coral/examples). Build both plugins against the same SDK. ImmersX needs VTK support. Use the 2D plugin first. The paths below are local examples. The [profile builder](prepare.mjs) records your paths outside the saved networks.
+Use the Coral checkout with Node.js 22, a built [Coral C++ runtime](https://github.com/2listic/coral-cpp) and compatible deal.II and [ImmersX plugins](https://github.com/luca-heltai/immersx/tree/ab5f37be/coral/examples). Use a runtime with named ports and v1 `exchange` support. Build both plugins against the same SDK. ImmersX needs VTK support. Use the 2D plugin first. The paths below are local examples. The [profile builder](prepare.mjs) records your paths outside the saved networks.
 
 ```sh
 npm ci
@@ -50,11 +51,11 @@ The [check](check.py) requires Python with VTK. Expect 16 quadrilaterals, 25 dis
 
 Split the workflow at the file handoff so you can edit the mesh before solving. Use the same entry point for both halves.
 
-| Interface | Generate | Resume after saving the edited VTU |
-| --- | --- | --- |
-| Editor | Import [mesh-2d.json](mesh-2d.json), run and open `mesh.vtk`. | Import [solve-2d.json](solve-2d.json). Check the first File node points to `source.vtu` in the work directory. Run and open `output/solution.pvd`. |
-| CLI | `"$backend" --configuration "$profile" run "$lab/mesh-2d.json"` | `"$backend" --configuration "$profile" run "$lab/solve-2d.json"` |
-| MCP | `node "$examples/mcp.mjs" "$w" "$lab/mesh-2d.json"` | `node "$examples/mcp.mjs" "$w" "$lab/solve-2d.json"` |
+| Interface | Generate                                                        | Resume after saving the edited VTU                                                                                                                 |
+| --------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Editor    | Import [mesh-2d.json](mesh-2d.json), run and open `mesh.vtk`.   | Import [solve-2d.json](solve-2d.json). Check the first File node points to `source.vtu` in the work directory. Run and open `output/solution.pvd`. |
+| CLI       | `"$backend" --configuration "$profile" run "$lab/mesh-2d.json"` | `"$backend" --configuration "$profile" run "$lab/solve-2d.json"`                                                                                   |
+| MCP       | `node "$examples/mcp.mjs" "$w" "$lab/mesh-2d.json"`             | `node "$examples/mcp.mjs" "$w" "$lab/solve-2d.json"`                                                                                               |
 
 Copy the mesh into the workspace so that Visualizer saves both new files exactly where the solver expects them. Replace the run ID below with the one from the generation step. From the repository root, use the [Visualizer environment](https://github.com/2listic/coral-visualizer/tree/ffa3d74a) with ParaView support.
 
@@ -89,11 +90,11 @@ Before submitting the solve graph, inspect the saved file with Python and VTK. T
 python "$lab/check.py" --source "$w/work/source.vtu"
 ```
 
-| Quantity | Where it lives | How the solver uses it |
-| --- | --- | --- |
+| Quantity     | Where it lives                                         | How the solver uses it                                                                                               |
+| ------------ | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
 | `BoundaryID` | Cell data on the four left edges or sixteen left faces | The Dirichlet node selects 7 and prescribes the value 0. Changing the ID alone does not change the prescribed value. |
-| `rhs` | Point data at the 25 or 125 vertices | The scalar field node reads the name exactly. The static term adds the field to the residual. |
-| `u` | Point data in the solution VTU | Color by this field and compare a line along x in the square and the cube. |
+| `rhs`        | Point data at the 25 or 125 vertices                   | The scalar field node reads the name exactly. The static term adds the field to the residual.                        |
+| `u`          | Point data in the solution VTU                         | Color by this field and compare a line along x in the square and the cube.                                           |
 
 Reopen `source.vtu` in a fresh viewer if the Calculator properties look different after **Apply**. Check **Color by** for `rhs (Point)`. Make sure you saved the Calculator result rather than the unfiltered mesh.
 
@@ -106,7 +107,6 @@ python "$lab/check.py" --source "$w/work/source.vtu" "$w/runs/<solve-run-id>/4/o
 ```
 
 Use the solve run ID reported by the editor, CLI or MCP. The check reads back the tagged cells, point field and solution. If the boundary is wrong, inspect the cell selection. If `rhs` is missing, check the Calculator association and the active pipeline item you saved.
-
 
 ## Change one input at a time
 

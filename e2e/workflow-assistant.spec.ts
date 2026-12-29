@@ -267,15 +267,19 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
     default_value: value,
   })
   const configuration = {
-    runs_directory: leaf(info.outputPath('runs')),
+    General: { runs_directory: leaf(info.outputPath('runs')) },
     Hosts: {
       local: {
-        workdir: leaf(info.outputPath('work')),
-        rundir: leaf(info.outputPath('host-runs')),
+        connection: leaf('Local'),
+        root: leaf(info.outputPath('work')),
+        directories: {
+          workdir: leaf(info.outputPath('work')),
+          rundir: leaf(info.outputPath('host-runs')),
+        },
       },
     },
     Executables: {},
-    Parameters: { Parameters: {} },
+    'Default node settings': { Parameters: { Parameters: {} } },
   }
   const profile = { backend: { id: 'orchestrator' }, configuration }
   const profileContents = JSON.stringify(profile)
@@ -369,6 +373,7 @@ test('Pi registers a dynamic executable in a workflow without a launch configura
         configuration_digest: discovery.result.__backend.configuration_digest,
         definition: {
           target: leaf('local'),
+          kind: leaf('General executable'),
           node_id: leaf('RunPythonScript'),
           binary: leaf('/usr/bin/python3'),
           instance_file_ports: leaf('true'),

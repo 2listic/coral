@@ -39,7 +39,7 @@ def parameter_tree(document):
 
 def template_for(target, machine, source=None):
     """Return the editor defaults and, for a plain document, its value types."""
-    name = source or target.parameter_template
+    name = target.parameter_template or source
     if not name:
         return {}, None
     return parse_template(name, machine.get("/", name).decode("utf-8"))
@@ -254,7 +254,7 @@ def validate_schema_document(schema, document):
 
 def check_schema_output(filename):
     if filename is not None and filename.endswith(".prm"):
-        raise Error("invalid_parameters", "A connected JSON Schema requires a JSON or YAML output")
+        raise Error("invalid_parameters", "A JSON Schema requires a JSON or YAML output")
 
 
 def validate_resolved_parameter_schema(stage, machine, source, text):
@@ -331,6 +331,7 @@ def render_parameters(stage, machine, source=None, schema_source=None):
     target = stage.target
     filename = target.parameter_file
     defaults, prototype = template_for(target, machine, source)
+    schema_source = target.parameter_schema or schema_source
     try:
         schema = None
         if schema_source:

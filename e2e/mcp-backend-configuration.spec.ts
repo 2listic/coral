@@ -13,7 +13,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
   await writeFile(
     source,
     JSON.stringify({
-      runs_directory: info.outputPath('records'),
+      General: { runs_directory: info.outputPath('records') },
       Hosts: {},
       Executables: {},
     })
@@ -89,6 +89,7 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
       path: ['Executables', 'RunPythonScript'],
       entry: {
         target: leaf('local'),
+        kind: leaf('General executable'),
         node_id: leaf('RunPythonScript'),
         binary: leaf(interpreter),
         instance_file_ports: leaf('true'),
@@ -115,8 +116,12 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
           action: 'add',
           path: ['Hosts', 'local'],
           entry: {
-            workdir: leaf(workdir),
-            rundir: leaf(info.outputPath('runs')),
+            connection: leaf('Local'),
+            root: leaf(workdir),
+            directories: {
+              workdir: leaf(workdir),
+              rundir: leaf(info.outputPath('runs')),
+            },
           },
         },
         executable,
@@ -138,9 +143,9 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
       }
     )
     const overlap = structuredClone(draft?.configuration) as {
-      Hosts: { local: { rundir: { value: string } } }
+      Hosts: { local: { directories: { rundir: { value: string } } } }
     }
-    overlap.Hosts.local.rundir.value = info.outputPath('records')
+    overlap.Hosts.local.directories.rundir.value = info.outputPath('records')
     expect((await check(overlap)).structuredContent).toEqual({
       valid: true,
       configuration_digest: initial?.configuration_digest,
@@ -149,13 +154,13 @@ test('MCP edits a backend profile with schema defaults and stable executable ide
       valid: false,
       problems: [
         {
-          path: ['Hosts', 'local', 'rundir'],
+          path: ['Hosts', 'local', 'directories', 'rundir'],
           message: expect.stringContaining('distinct from runs_directory'),
         },
       ],
       configuration_digest: initial?.configuration_digest,
     })
-    overlap.Hosts.local.rundir.value = 'relative'
+    overlap.Hosts.local.directories.rundir.value = 'relative'
     expect((await check(overlap, true)).structuredContent?.error).toMatchObject(
       {
         code: 'invalid_configuration',

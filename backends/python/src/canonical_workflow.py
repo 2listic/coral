@@ -6,7 +6,7 @@ from file_ports import instance_file_declarations, instance_file_ports
 from instance_ports import configuration_ports, expose_configuration_input
 from parameter_files import parameter_handle, parameter_handle_path
 from public_registry import named_ports
-from protocol import JSON_SELECTION_READER, Error, check, leaf
+from protocol import Error, check, leaf
 from workflow_groups import GROUP_TYPE, boundary
 
 SIDES = (("source", "outputs", "source_output"), ("target", "inputs", "target_input"))
@@ -53,9 +53,6 @@ def with_unavailable(document, registry, targets):
     result = dict(registry)
     for key in (targets.keys() - registry.keys()) & signatures.keys():
         result[key] = recorded_definition(key, signatures[key])
-        # Preserve numeric widening when checking a temporarily offline Python child.
-        if targets[key].python_plugins:
-            result[key]["_type_matching"] = "coral-python"
     return result
 
 
@@ -148,15 +145,6 @@ def resolve(document, registry, *, linked_registries=None):
             bindings_by_node[key] = configuration_ports(item, node, definition, qid)
             if "configuration" in item or "configuration_exposures" in node:
                 overrides = item.get("configuration", {})
-                if typename == JSON_SELECTION_READER and "options" in overrides:
-                    from json_values import selection_options
-                    text = overrides["options"]
-                    offered = selection_options(text if isinstance(text, str) else json.dumps(text), qid)
-                    choices = definition["arguments"][definition["outputs"][0]]["choices"]
-                    if set(offered) != set(choices):
-                        raise Error("invalid_parameters", "The JSON reader's selection domain is set in the backend profile",
-                                    qualified_id=qid)
-                    overrides = {key: value for key, value in overrides.items() if key != "options"}
                 node["configuration"] = parameter_tree(overrides, definition.get("configuration", {}))
             if kind == "registered":
                 if "value" in item:

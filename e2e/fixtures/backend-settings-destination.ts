@@ -47,21 +47,37 @@ export async function backendDestination(
     JSON.stringify({
       backend: { id: 'orchestrator' },
       configuration: {
-        runs_directory: leaf(info.outputPath('runs')),
-        max_parallel_stages: leaf('2'),
+        General: {
+          runs_directory: leaf(info.outputPath('runs')),
+          max_parallel_stages: leaf('2'),
+        },
         Hosts: showSshHost
           ? {
               'slurm-container': {
                 address: leaf('localhost'),
-                workdir: leaf('/app/shared-data'),
-                rundir: leaf('/app/shared-data/runs'),
-                scheduler: leaf('slurm'),
+                connection: leaf('SSH'),
+                root: leaf('/app/shared-data'),
+                directories: {
+                  workdir: leaf('/app/shared-data'),
+                  rundir: leaf('/app/shared-data/runs'),
+                },
                 ssh: { user: leaf('root'), port: leaf('2222') },
               },
             }
-          : {},
+          : {
+              local: {
+                connection: leaf('Local'),
+                root: leaf(info.outputPath('local')),
+              },
+            },
         Executables: {},
-        Parameters: { Parameters: {} },
+        'Default node settings': {
+          Parameters: { Parameters: {} },
+          'Read JSON field': {
+            pointer: leaf('/result'),
+            selection_choices: leaf('["value"]'),
+          },
+        },
       },
     })
   )
@@ -131,21 +147,21 @@ export async function backendDestination(
       const host = hostSummary.locator('..')
       await host
         .locator('summary')
-        .filter({ hasText: /^ssh/ })
+        .filter({ hasText: /SSH settings/ })
         .locator('span')
         .first()
         .click()
-      await expect(host.getByLabel('address', { exact: true })).toHaveValue(
+      await expect(host.getByLabel('SSH address', { exact: true })).toHaveValue(
         'localhost'
       )
-      const port = host.getByLabel('port', { exact: true })
+      const port = host.getByLabel('Port', { exact: true })
       await expect(port).toHaveValue('2222')
       await port.scrollIntoViewIfNeeded()
       sshHost = host
     }
     async function setLimit() {
       await settings
-        .getByLabel('max_parallel_stages', { exact: true })
+        .getByLabel('Maximum parallel stages', { exact: true })
         .fill('3')
     }
     const check = settings.getByRole('button', { name: 'Check', exact: true })

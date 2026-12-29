@@ -35,5 +35,4 @@ def registered(commands, config, registry):
 
 
 def import_source(config, fields, discover):
-    targets = {name: vars(value) for name, value in config.targets.items()}
-    return call("import_source", {"tree": config.tree, "targets": targets}, fields)
+    return call("import_source", {"tree": config.tree, "targets": config.targets}, fields, discover())

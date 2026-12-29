@@ -18,8 +18,7 @@ for (const [id, file] of [
 ]) {
   const target = {
     binary: leaf(resolve(process.env.CORAL_CPP_BINARY)),
-    plugin: leaf(resolve(file)),
-    plugin_id: leaf(id),
+    environment: { CORAL_PLUGIN: leaf(resolve(file)) },
   }
   registerConformance(
     test,

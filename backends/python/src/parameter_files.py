@@ -404,6 +404,7 @@ def bind_configuration(workflow, registry, *, canonical=False):
             kind = LITERAL_KINDS[node["type"]]
             current = choices[target]
             value = primitive_scalar(current["value"]["value"], kind, qid)
+            validate_parameter_values(definitions[target]["configuration"], current, qid)
             upstream = None if input_source is None else choices.get(input_source, {})
             expression = current["output_value"]["value"]
             result = evaluate_expression(expression, value, kind, upstream, qid)

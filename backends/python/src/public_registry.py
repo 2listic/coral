@@ -94,13 +94,12 @@ def named_ports(definition, side):
         # The native definition has no argument for it: resolve() binds an edge here as a configuration exposure.
         if "value" in ports:
             raise ValueError(f"{definition['type']}: duplicate inputs ID 'value'")
-        ports["value"] = {"name": "value", "type": definition["type"],
+        ports["value"] = {"name": "value", "type": definition["arguments"][0]["type"] if definition["type"].startswith("preset::") else definition["type"],
                           "configuration_path": PRIMITIVE_VALUE_PATH}
     return ports
 
 
 def public_registry(registry):
-    from protocol import JSON_SELECTION_READER
 
     result = {}
     for key, node in registry.items():
@@ -110,6 +109,9 @@ def public_registry(registry):
                 if "configuration" in node and "configuration_schema" not in node
                 else node
             )
+            continue
+        if "_wire" in node:
+            result[key] = node["_wire"]
             continue
         entry = {k: v for k, v in node.items() if k not in {"type", "arguments"}}
         # Keep conversion metadata for port matching while excluding
@@ -122,12 +124,7 @@ def public_registry(registry):
             entry[side] = named_ports(node, side)
         if isinstance(node.get("value"), dict) and "registry" in node["value"]:
             child = public_registry(node["value"]["registry"])
-            if "__backend" in child and child["__backend"].get("id") != "coral-python":
-                child["__backend"] = {**child["__backend"], "type_matching": "coral-cpp"}
             entry["value"] = {"registry": child}
-        if key == JSON_SELECTION_READER:
-            # The wire port carries the fixed domain. Only the native adapter accepts instance overrides.
-            entry["configuration"].pop("options", None)
         if node.get("selection_source"):
             entry.pop("configuration", None)
             entry.pop("configuration_exposable", None)

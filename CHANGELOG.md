@@ -6,6 +6,7 @@ See [docs/changelog-template.md](docs/changelog-template.md) for formatting your
 
 ### Workflows and integrations
 
+- **Breaking change**. Both orchestrators now group settings under General, Execution environments, Workflow locations, Programs and Default node settings. [Migrate existing profiles](docs/migrate-v1-ports.md) before opening them. Choose a general executable, interpreter or v1 backend for each program. Set the stage limit to zero for unlimited concurrency within service and environment limits.
 - New desktop profiles start with the bundled Node.js orchestrator on Linux, macOS and Windows. It shares the Python backend’s profiles and workflow protocol. Existing selections are preserved. Set **Backend command** to `builtin:node` to switch, or clear both backend fields for offline editing.
 - [Serve a local backend over HTTP](docs/backend-integration.md#serve-a-local-backend-over-http) with `tools/coral-serve/coral-serve --backend DIR`. Each instance pairs one port and token with a v1 command. The Python demo now uses the same server. Migrate native launch commands to [the orchestrator service modes](backends/python/README.md#serve-the-orchestrator). Frontend Settings now calls the connections **Local HTTP backend** and **Remote HTTPS backend**.
 

@@ -20,7 +20,25 @@ description: Delegate runtime graphs, connect standalone solvers and verify mult
 
 ## Delegate a runtime graph
 
-Install the runtime and plugin on the execution host. Register their combination as a target. Open its child canvas to import or author the runtime graph. For each value or File used by another stage, provide an explicit binding to the parent. For two runtimes, connect stages through types the orchestrator exposes or use declared file outputs. Check that the receiving program reads the expected format and units.
+Add a **Program** with type **V1 compatible backend**. For **CLI**, install
+the backend on the selected execution environment. Check
+[Coral C++](/manual/components/cpp/) or [Coral Python](/manual/components/python/)
+for runtime-specific setup. For **HTTP**, use the full exchange URL of a
+service that accepts the orchestrator's requests. HTTP delegation requires
+a trusted profile.
+
+The child must advertise `describe`, `validate`, `submit` and `status`.
+Check its operations before relying on optional actions such as cancellation.
+Place the delegated node, open its child canvas and start with a small graph
+using the child's registry. The child uses its own backend configuration.
+Resolve any external child profile before submitting the workflow.
+
+Validate the child before adding dependencies on its results. The C++ and
+Python exchange adapters support registered nodes and named ports. Check
+each runtime's support for nested groups, dynamic ports, conditions and
+file bindings before moving an existing scientific graph. The linked
+ImmersX and mesh examples also depend on specific plugin versions and
+runtime features.
 
 ## Validate scientific output in stages
 

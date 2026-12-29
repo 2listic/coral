@@ -22,11 +22,11 @@
   {
     "id": "register-executable",
     "area": "Backend setup",
-    "section": "Executables",
+    "section": "Programs",
     "title": "Register an executable",
-    "description": "Add an executable in Backend Settings. Set its target host, binary, and node ID, then save.",
+    "description": "Choose a program type and execution environment, enter a command and check the draft before saving.",
     "spec": "tutorial-workflow-service",
-    "test": "Backend Settings validates imports and renames declared sections with their references",
+    "test": "Register a general executable in an execution environment",
     "firstSteps": true
   },
   {

@@ -26,13 +26,14 @@ class ParameterFileEditTest(unittest.TestCase):
             path = requests / "case.json"
             write(path, wrapper)
             config = {
-                "runs_directory": leaf(str(root / "records"), "", ""),
-                "Hosts": {"local": {key: leaf(str(root), "", "") for key in ("workdir", "rundir")}},
+                "General": {"runs_directory": leaf(str(root / "records"), "", "")},
+                "Hosts": {"local": {"connection": leaf("Local", "", ""), "root": leaf(str(root), "", ""),
+                "directories": {key: leaf(str(root), "", "") for key in ("workdir", "rundir")}}},
                 "Executables": {"ADAN56": {
                     key: leaf(value, "", "")
                     for key, value in {
-                        "target": "local", "node_id": "ADAN56", "binary": "/bin/true",
-                        "plugin": "/opt/coral/adan56.so",
+                        "kind": "V1 compatible backend", "transport": "CLI", "target": "local", "node_id": "ADAN56", "binary": "/bin/true",
+
                     }.items()
                 }},
             }
@@ -78,12 +79,13 @@ class ParameterFileEditTest(unittest.TestCase):
                                "editor": {"kind": "selection", "choices": ["CG", "LU", "GMRES"]}}}
             write(resource, tree)
             config = {
-                "runs_directory": leaf(str(root / "records"), "", ""),
-                "Hosts": {"local": {key: leaf(str(root), "", "") for key in ("workdir", "rundir")}},
+                "General": {"runs_directory": leaf(str(root / "records"), "", "")},
+                "Hosts": {"local": {"connection": leaf("Local", "", ""), "root": leaf(str(root), "", ""),
+                "directories": {key: leaf(str(root), "", "") for key in ("workdir", "rundir")}}},
                 "Executables": {"Solver": {
                     key: leaf(value, "", "") for key, value in {
-                        "target": "local", "node_id": "Solver", "binary": "/bin/true",
-                        "plugin": "/example/solver.so",
+                        "kind": "V1 compatible backend", "transport": "CLI", "target": "local", "node_id": "Solver", "binary": "/bin/true",
+
                     }.items()
                 }},
             }

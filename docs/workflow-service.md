@@ -35,7 +35,7 @@ saved settings. Pass `--configuration` alone to use the file with the bundled ba
 configuration-file support to use the file.
 
 Choose the active backend in **Settings → Frontend Settings**. Desktop options
-include the local command, the simulated browser mock and the [local HTTP or remote HTTPS Python bridge](browser-demo.md#connect-to-a-remote-python-backend).
+include the local command, the simulated browser mock and the [local HTTP or remote HTTPS Python bridge](browser-demo.md#connect-to-a-remote-backend).
 **Frontend Settings** uses the existing parameter editor for the backend command,
 profile, workflow directory, theme, activity animation, and service URLs. The desktop saves
 this private document as `frontend.config.json` in its Electron user-data
@@ -50,6 +50,15 @@ backend settings** writes the profile selected in Frontend Settings.
 workflow save to retain the association. The node’s gear edits instance
 overrides stored in the graph. See the [profile association
 rules](../schemas/workflow-contract-v1.md#backend-configuration-association).
+
+In either orchestrator, use **General** for local run records and
+concurrency, **Execution environments** for installation roots and SSH,
+**Workflow locations** for published collections, **Programs** for
+executables, interpreters and child backends, and **Default node settings**
+for built-in nodes. A fresh profile includes `localhost` and adds Python
+and Bash interpreter entries when it detects them on PATH. The
+[profile guide](../backends/python/README.md#configuration-and-documents)
+lists the corresponding JSON keys.
 
 Drag a selection input onto an empty part of the canvas to create and connect
 a dropdown with the choices accepted by that input. Changing the dropdown edits

@@ -23,12 +23,12 @@ export async function startPythonBridge(
   )
   if (mode === 'workflow') {
     profile.Executables = {}
-    profile.Parameters = {}
+    profile['Default node settings'].Parameters = {}
   }
-  profile.runs_directory = info.outputPath('records')
-  profile.Hosts.local.workdir = info.outputPath('work')
-  profile.Hosts.local.rundir = info.outputPath('runs')
-  await mkdir(profile.Hosts.local.workdir, { recursive: true })
+  profile.General.runs_directory = info.outputPath('records')
+  profile.Hosts.local.directories.workdir = info.outputPath('work')
+  profile.Hosts.local.directories.rundir = info.outputPath('runs')
+  await mkdir(profile.Hosts.local.directories.workdir, { recursive: true })
   const config = info.outputPath('profile.json')
   await writeFile(config, JSON.stringify(profile))
   const compiled = info.outputPath('backend.config.json')

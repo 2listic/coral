@@ -88,12 +88,11 @@ for (const runtime of selected ? [selected] : adapters) {
     runtime === 'coral-cpp'
       ? {
           binary: pathSetting('CORAL_CPP_BINARY'),
-          plugin: pathSetting('CORAL_DEALII_PLUGIN'),
-          plugin_id: leaf('dealii'),
+          environment: { CORAL_PLUGIN: pathSetting('CORAL_DEALII_PLUGIN') },
         }
       : {
           binary: pathSetting('CORAL_PYTHON_BINARY'),
-          python_plugins: leaf('math'),
+          environment: { CORAL_PLUGINS: leaf('math') },
         }
   registerConformance(
     test,

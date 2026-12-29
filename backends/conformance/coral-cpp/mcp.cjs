@@ -27,17 +27,20 @@ test(
       JSON.stringify({
         backend: { id: 'orchestrator' },
         configuration: {
-          runs_directory: leaf(join(home, 'records')),
+          General: { runs_directory: leaf(join(home, 'records')) },
           Hosts: {
-            local: { workdir: leaf(home), rundir: leaf(join(home, 'runs')) },
+            local: { connection: leaf('Local'), root: leaf(home) },
           },
           Executables: {
             Sample: {
+              kind: leaf('V1 compatible backend'),
+              transport: leaf('CLI'),
               node_id: leaf('Sample'),
               target: leaf('local'),
               binary: leaf(resolve(process.env.CORAL_CPP_BINARY)),
-              plugin: leaf(resolve(process.env.CORAL_CONTRACT_PLUGIN)),
-              plugin_id: leaf('contract'),
+              environment: {
+                CORAL_PLUGIN: leaf(resolve(process.env.CORAL_CONTRACT_PLUGIN)),
+              },
             },
           },
         },
@@ -88,7 +91,10 @@ test(
       scope,
       query: 'multiply a scalar',
     })
-    assert.deepEqual(matches.nodes.map((node) => node.type), [scale])
+    assert.deepEqual(
+      matches.nodes.map((node) => node.type),
+      [scale]
+    )
     const category = await call('search_nodes', { scope, query: 'mathematics' })
     assert.deepEqual(
       category.nodes.map((node) => node.type).sort(),
@@ -98,12 +104,18 @@ test(
       scope,
       query: 'configured factor',
     })
-    assert.deepEqual(variant.nodes.map((node) => node.type), [apply])
+    assert.deepEqual(
+      variant.nodes.map((node) => node.type),
+      [apply]
+    )
     assert.equal(variant.nodes[0].overload_group, 'Measure')
     assert.equal(variant.nodes[0].variant_name, 'Configured factor')
     const operation = await describe(scale)
     assert.equal(operation.display_name, 'Scale a value')
-    assert.equal(operation.description, 'Multiply a scalar by a constant factor')
+    assert.equal(
+      operation.description,
+      'Multiply a scalar by a constant factor'
+    )
     assert.equal(operation.palette_section, 'Mathematics')
     assert.equal(operation.inputs.value.name, 'Value to scale')
     assert.equal(operation.inputs.factor.name, 'Multiplication factor')

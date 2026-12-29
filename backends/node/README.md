@@ -19,7 +19,8 @@ A fresh desktop profile starts with `builtin:node`. The app includes its own
 Node runtime and resolves the executable relative to the installation on
 each launch. To switch an existing profile, choose **Local command** in
 **Frontend Settings**, enter `builtin:node` in **Backend command** and save.
-Keep the configuration file if it belongs to the orchestrator. Clear both
+Use a file that follows the [shared profile schema](../python/configuration.schema.json).
+For an older profile, [migrate the settings](../../docs/migrate-v1-ports.md) first. Clear both
 backend fields for offline editing.
 
 ## Run from the checkout
@@ -36,8 +37,26 @@ Use plain `npm start` for the desktop default or your saved settings.
 The explicit `--backend node` option tests the checkout sources with a
 temporary desktop profile. The standalone shell launcher expects `node` on PATH.
 
-For the CLI, use the same commands and [profile examples](../python/examples/)
-as with Python. For example, to inspect the default registry and submit a
+To create a profile, follow the [local copy example](../../docs/run-executable-local.md)
+or use the [shared profile examples](../python/examples/). Both CLIs accept
+the same concise JSON and generate the same ParameterTree.
+
+```sh
+backends/node/bin/coral-backend compile-profile copy.source.json > backend.config.json
+```
+
+**General** controls run records and global concurrency. **Execution
+environments** (`Hosts`) defines installation roots, optional directory
+overrides and SSH settings. **Workflow locations** publishes collections.
+Under **Programs** (`Executables`), choose a general executable, a V1
+compatible backend or a general interpreter. See [program settings](../python/README.md#executable-profiles)
+for the differences. **Default node settings** includes parameter generators
+and JSON field reader defaults. Each **Parameters** generator can set absolute
+`template` and `schema` paths on its execution environment. Each configured
+path fixes the file and removes its input from the node. Leave a path empty
+to connect a File to **Template** or **JSON Schema**.
+
+For example, to inspect the default registry and submit a
 workflow with an existing profile, run
 
 ```sh
@@ -68,8 +87,8 @@ On Linux, launching detached workers uses `/bin/bash` (4.1 or later) and
 The SSH host needs Python 3.10+ for file operations. A managed Linux host
 using `CORAL_DIRECTORY_PERMISSIONS` also needs Python for the shared
 Landlock guard. Python stages, native plugins, SSH, MPI and Slurm require
-their respective tools on the execution host. Discovery validates native
-registries against the same schema as the Python orchestrator.
+their respective tools on the execution host. A delegated CLI must support `exchange`. Discovery
+checks the child registry against the same v1 schema as the Python orchestrator.
 
 ## Serve the orchestrator
 

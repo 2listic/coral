@@ -11,7 +11,7 @@ import {
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cached, context, fingerprint, inputHashes } from './artifacts.mjs'
-import { profile } from './configuration.mjs'
+import { profile, restricted } from './configuration.mjs'
 import {
   alive,
   order,
@@ -415,6 +415,11 @@ export async function execute(config, op, document, touch) {
 
 /** Check the requested workflow revision and serialize retries that share a request key. */
 export async function service(config, r, machine) {
+  // A saved unlimited run may now be subject to a finite machine limit.
+  if (r.operation === 'replay' && restricted()) {
+    const source = find(config, r.run_id)
+    profile(read(join(source, 'backend.config.json')), machine())
+  }
   if (!['submit', 'validate'].includes(r.operation))
     return inspect(config, r, true)
   const prepareCurrent = () =>

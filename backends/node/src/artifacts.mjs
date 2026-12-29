@@ -91,7 +91,7 @@ export async function inputHashes(s, id, checkOnly = false) {
 export async function context(s, inputs, artifacts) {
   const t = s.target,
     programs = {}
-  for (const file of [t.binary, t.plugin, t.script_path])
+  for (const file of [t.binary, t.environment?.CORAL_PLUGIN, t.script_path])
     if (file) programs[file] = await hash(t, file)
   const external = Object.fromEntries(
     entries(inputs).filter(([name]) => !s.inputs[name].producer_qid)

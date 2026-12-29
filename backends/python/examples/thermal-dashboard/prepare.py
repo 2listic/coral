@@ -91,7 +91,7 @@ for key, name, inputs, output in stages:
     argv.append("{output:result}")
     connect(key, "result", str(2 * output), "Produced by")
     programs[name] = dict(
-        target="local",
+        kind="General executable", target="local",
         binary=sys.executable,
         node_id=name,
         instance_file_ports=True,
@@ -127,10 +127,10 @@ for key, name, defaults in [
 save(
     "source.json",
     dict(
-        runs_directory=str(root / "records"),
+        General=dict(runs_directory=str(root / "records")),
         Hosts=dict(
             local=dict(
-                address="", workdir=str(root / "work"), rundir=str(root / "runs")
+                connection="Local", root=str(root)
             )
         ),
         Executables=programs,

@@ -29,7 +29,7 @@ Pass a stage ID to `logs` for a focused view. For long logs use the reported pag
 
 ## Trace the schedule and data flow
 
-File and explicit dependency links determine which stages can start. Independent stages may run in parallel. On supported targets you can configure exclusivity and MPI resources. A condition can skip a stage. Review downstream requirements if a skipped stage supplies a file. Some validated nodes may already be available. The runtime verifies dependencies and checks required outputs as stages finish.
+File and explicit dependency links determine which stages can start. Independent stages may run in parallel. **General → Maximum parallel stages** limits the whole run. Each execution environment can impose its own additional limit. Setting either to 0 removes only that limit. On supported targets you can configure exclusivity and MPI resources. A condition can skip a stage. Review downstream requirements if a skipped stage supplies a file. Some validated nodes may already be available. The runtime verifies dependencies and checks required outputs as stages finish.
 
 The default policy runs the stage again. `if_missing`, where offered, can reuse a previous result for a successful stage with matching inputs and permanent outputs. Review the reported reuse state. If a changed setting should affect an output, confirm it enters the configuration or arguments and record the effective run inputs.
 

@@ -27,7 +27,7 @@ it('stages a missing file in the selected backend directory and preserves the or
       pattern_description: '[Anything]',
     })
     const configuration = {
-      Hosts: { local: { workdir: leaf(workdir) } },
+      Hosts: { local: { directories: { workdir: leaf(workdir) } } },
       Executables: {
         solver: {
           target: leaf('local'),
@@ -74,7 +74,7 @@ it('keeps remote targets and ambiguous mixed targets out of the local picker', a
   })
   const configuration = {
     Hosts: {
-      desktop: { workdir: leaf(tmpdir()) },
+      desktop: { directories: { workdir: leaf(tmpdir()) } },
       cluster: {
         workdir: leaf(tmpdir()),
         address: leaf('cluster.example.org'),

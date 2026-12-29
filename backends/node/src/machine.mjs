@@ -106,7 +106,13 @@ export async function lookup(t, name) {
   if (mediated(t)) {
     const result = await call(
       t,
-      environment(t, ['/bin/sh', '-c', 'command -v "$1"', 'sh', name]),
+      environment(t, [
+        '/bin/sh',
+        '-c',
+        'IFS=:; set -f; for d in $PATH; do case "$d" in /*) f="$d/$1"; if test -f "$f" && test -x "$f"; then printf "%s\\n" "$f"; exit 0; fi;; esac; done; exit 1',
+        'sh',
+        name,
+      ]),
       { required: false }
     )
     const path = result.stdout.toString().trim()
@@ -162,16 +168,22 @@ export function guarded(t, argv, checks = []) {
 /** Probe the effective directory permissions before accepting a target or replaying a recorded stage. */
 export async function preflight(t) {
   if (!confined()) return
-  if (t.python_plugins)
+  if (t.endpoint || t.environment?.CORAL_PLUGINS)
     fail(
       'invalid_configuration',
       'Directory permissions require explicit plugin file paths'
     )
   const checks = [],
     root = t.run_directory || t.directory
-  for (const file of [t.binary, t.plugin, t.script_directory, t.script_path])
+  for (const file of [
+    t.binary,
+    t.environment?.CORAL_PLUGIN,
+    t.script_directory,
+    t.script_path,
+  ])
     if (file) checks.push([file, 'read'], [file, 'execute'])
-  if (t.parameter_template) checks.push([t.parameter_template, 'read'])
+  for (const path of [t.parameter_template, t.parameter_schema])
+    if (path) checks.push([path, 'read'])
   checks.push([root, 'read'], [root, 'write'])
   if (t.delegated) checks.push([t.directory, 'write'])
   try {

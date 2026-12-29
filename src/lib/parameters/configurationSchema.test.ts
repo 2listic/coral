@@ -1,4 +1,5 @@
 import { renameParameterSection } from './parameterSectionRename'
+import { configurationEditors } from './configurationEntryDraft'
 import { describe, expect, it } from 'vitest'
 import backendSchema from '../../../backends/python/configuration.schema.json'
 import parameterTreeSchema from '../../../schemas/parameters.schema.json'
@@ -65,6 +66,36 @@ const schema = {
 }
 
 describe('registry configuration schema', () => {
+  it('uses the declared boolean for a generic saved parameter without changing its metadata', () => {
+    const leaf = {
+      value: 'false',
+      default_value: 'false',
+      documentation: '',
+      pattern: '[Anything]',
+      pattern_description: '[Anything]',
+    }
+    const tree = {
+      'Default node settings': {
+        Parameters: { Parameters: { dependency_ports: leaf } },
+      },
+    }
+    const path = [
+      'Default node settings',
+      'Parameters',
+      'Parameters',
+      'dependency_ports',
+    ]
+    const before = structuredClone(tree)
+    const editor = configurationEditors(
+      backendSchema as ConfigurationSchema,
+      tree
+    ).get(JSON.stringify(path))
+    expect(editor?.type).toBe('bool')
+    expect(editor?.conflict).toBeUndefined()
+    expect(tree).toEqual(before)
+    expect(configurationEditors(undefined, tree).size).toBe(0)
+  })
+
   it('uses the keys of any section in the effective tree as live choices', () => {
     const field = {
       type: 'object',
@@ -303,16 +334,12 @@ describe('registry configuration schema', () => {
       backendSchema as ConfigurationSchema
     ).filter(({ path }) => path[0] === 'Executables')
 
-    expect(problems).toHaveLength(4)
+    expect(problems).toHaveLength(3)
     expect(problems).toEqual(
       expect.arrayContaining([
         {
-          path: ['Executables', 'tool', 'binary'],
-          message: 'An absolute path, starting with /.',
-        },
-        {
-          path: ['Executables', 'tool', 'node_id'],
-          message: 'node_id is required',
+          path: ['Executables', 'tool', 'kind'],
+          message: 'kind is required',
         },
         {
           path: ['Executables', 'tool', 'target'],
@@ -355,7 +382,6 @@ describe('registry configuration schema', () => {
       configurationRequiredBlanks(backendSchema as ConfigurationSchema, tree)
     ).toEqual([
       ['Executables', 'tool', 'binary'],
-      ['Executables', 'tool', 'node_id'],
       ['Executables', 'tool', 'outputs', 'report', 'path'],
       ['Executables', 'tool', 'outputs', 'mode', 'choices'],
     ])
@@ -444,61 +470,42 @@ describe('registry configuration schema', () => {
     ).toEqual(['type'])
   })
 
-  it('accepts a plugin_id only beside a plugin', () => {
-    const root = backendSchema as ConfigurationSchema
-    const problems = (entries: Record<string, string>) =>
+  it('limits program fields to the selected kind', () => {
+    const problems = (kind: string, options: Record<string, string>) =>
       configurationProblems(
         {
           Hosts: { local: {} },
           Executables: {
-            tool: {
-              target: textLeaf('local'),
-              binary: textLeaf('/usr/bin/coral'),
-              node_id: textLeaf('Tool'),
-              ...Object.fromEntries(
-                Object.entries(entries).map(([key, value]) => [
-                  key,
-                  textLeaf(value),
-                ])
-              ),
-            },
+            tool: Object.fromEntries(
+              Object.entries({
+                kind,
+                target: 'local',
+                binary: 'printf',
+                ...options,
+              }).map(([k, v]) => [k, textLeaf(v)])
+            ),
           },
         },
-        root
+        backendSchema as ConfigurationSchema
       ).filter(({ path }) => path[0] === 'Executables')
-
-    expect(problems({ plugin_id: 'immersx' })).toEqual([
-      {
-        path: ['Executables', 'tool', 'plugin_id'],
-        message: 'Empty unless plugin is set.',
-      },
-    ])
-    expect(problems({ plugin: '', plugin_id: 'immersx' })).toEqual([
-      {
-        path: ['Executables', 'tool', 'plugin_id'],
-        message: 'Empty unless plugin is set.',
-      },
-    ])
+    expect(problems('General executable', {})).toEqual([])
+    for (const key of [
+      'plugin',
+      'plugin_id',
+      'python_plugins',
+      'script_directory',
+    ]) {
+      expect(
+        problems('General executable', { [key]: '/old' }).map((x) => x.path)
+      ).toEqual([['Executables', 'tool', key]])
+    }
     expect(
-      problems({ plugin: '/opt/immersx.so', plugin_id: 'immersx' })
+      problems('General interpreter', {
+        script_source: 'Instance',
+        script_directory: '/opt',
+      })
     ).toEqual([])
-    expect(problems({ plugin_id: '' })).toEqual([])
-    expect(
-      problems({ plugin: '/opt/immersx.so', plugin_id: 'immersx coral' })
-    ).toEqual([
-      {
-        path: ['Executables', 'tool', 'plugin_id'],
-        message:
-          'Letters, digits, _, . and -, starting with a letter or digit.',
-      },
-    ])
-    // The help comes from the field's own rule, not from the conditional one.
-    expect(
-      configurationFieldHelp(root, ['Executables', 'tool'], 'plugin_id')
-    ).toEqual({
-      description: 'Logical plugin identity reported for the executable scope.',
-      form: 'Letters, digits, _, . and -, starting with a letter or digit.',
-    })
+    expect(problems('V1 compatible backend', { transport: 'CLI' })).toEqual([])
   })
 
   it('picks the rules that apply to a key', () => {
@@ -670,13 +677,16 @@ describe('registry configuration schema', () => {
       configurationFieldHelp(root, ['Executables', 'tool'], 'binary')
     ).toEqual({
       description: binary.description,
-      form: 'An absolute path, starting with /.',
-      example: '/usr/bin/python3',
+      form: binary.properties.value.description,
+      title: 'Executable',
+      example: 'printf',
     })
     expect(
       configurationFieldHelp(root, ['Hosts', 'local', 'ssh'], 'port').form
     ).toBe('A whole number from 1, with at most 10 digits.')
-    expect(configurationFieldHelp(root, ['Hosts'], 'local').title).toBe('Host')
+    expect(configurationFieldHelp(root, ['Hosts'], 'local').title).toBe(
+      'Execution environment'
+    )
     // The root's "no hosts, no executables" condition adds no second rule.
     expect(
       configurationEntryRules(root, ['Executables', 'tool', 'environment'])

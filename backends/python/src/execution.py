@@ -39,7 +39,7 @@ from file_artifacts import (
 from json_values import read_json_value, selection_options
 from parameter_files import LITERAL_KINDS, stage_parameter_files
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
-from parameter_materialization import render_parameters, template_for, validate_resolved_parameter_schema
+from parameter_materialization import parse_parameter_schema, render_parameters, template_for, validate_resolved_parameter_schema
 from protocol import (
     DEFAULT_PARALLEL_STAGES,
     Error,
@@ -214,15 +214,16 @@ class Machine:
         ]
 
 
-def resolve_python_command(target, machine):
+def resolve_program_command(target, machine):
     """Resolve on the execution host, including the target PATH, before hashing and running."""
-    if not target.python_plugins or PurePosixPath(target.binary).is_absolute():
+    if not target.binary or PurePosixPath(target.binary).is_absolute():
         return target
-    command = ["/bin/sh", "-c", 'command -v "$1"', "sh", target.binary]
+    command = ["/bin/sh", "-c", 'IFS=:; set -f; for d in $PATH; do case "$d" in /*) f="$d/$1"; '
+               'if test -f "$f" && test -x "$f"; then printf "%s\\n" "$f"; exit 0; fi;; esac; done; exit 1', "sh", target.binary]
     found = machine.call(launch_environment(target, command), required=False)
     path = found.stdout.decode().rstrip("\n")
     if found.returncode or not PurePosixPath(path).is_absolute():
-        raise Error("target_unavailable", f"coral-python executable not found on PATH: {target.binary}")
+        raise Error("target_unavailable", f"Executable not found on PATH: {target.binary}")
     return replace(target, binary=path)
 
 
@@ -231,56 +232,17 @@ def discover(target, initialization=None, *, deadline=None):
     if deadline is not None and time.monotonic() >= deadline:
         raise Error("discovery_timeout", f"{target.name}: discovery deadline exceeded")
     preflight(machine, target)
+    if target.delegated:
+        from v1_client import describe, native_registry
+        return native_registry(describe(machine, resolve_program_command(target, machine)))
     if target.parameter_generator:
+        if path := target.parameter_schema:
+            parse_parameter_schema(path, machine.get("/", path).decode("utf-8"))
         return template_for(target, machine)[0]
-    target = resolve_python_command(target, machine)
+    target = resolve_program_command(target, machine)
     if machine.call(["test", "-x", target.binary], required=False).returncode:
         raise Error("target_unavailable", f"Executable is missing or not executable: {target.binary}")
-    if not target.delegated:
-        return {}
-    if target.plugin and machine.call(["test", "-r", target.plugin], required=False).returncode:
-        raise Error("target_unavailable", f"Plugin is missing or unreadable: {target.plugin}")
-    machine.call(["mkdir", "-p", target.directory])
-    directory = (
-        machine.call(["mktemp", "-d", f"{target.directory}/.register-XXXXXXXX"])
-        .stdout.decode()
-        .strip()
-    )
-    try:
-        command = [target.binary, "-p", target.python_plugins or target.plugin, "register"]
-        if initialization is not None and not target.python_plugins:
-            machine.put(
-                directory, "initialization.json", encode({"plugin": initialization})
-            )
-            command.append("initialization.json")
-        machine.call(launch_environment(target, command), directory)
-        result = json.loads(machine.get(directory, "node_types.json"))
-        check("native-registry", result, "invalid_registry")
-        for key, definition in result.items():
-            if key.startswith("__"):
-                continue
-            if definition["type"] != key:
-                raise Error("invalid_registry", f"Native ID disagrees with key {key!r}")
-            for direction in ("inputs", "outputs"):
-                expected = {i for i, argument in enumerate(definition["arguments"])
-                            if argument["connection_type"] in {direction[:-1], "pass_through"}}
-                if set(definition[direction]) != expected:
-                    raise Error("invalid_registry", f"{key}: inconsistent {direction}")
-        if target.python_plugins:
-            result["__backend"] = {
-                "id": "coral-python", "type_matching": "coral-python",
-                "plugins": [{"id": name} for name in target.python_plugins.split(",")],
-            }
-        elif target.plugin_id:
-            result["__backend"] = {"id": "coral", "plugin": target.plugin_id}
-        return result
-    finally:
-        try:
-            # Give an expired registration a small independent cleanup budget.
-            cleanup = Machine(target, deadline=time.monotonic() + 2) if deadline is not None else machine
-            cleanup.call(["rm", "-rf", "--", directory], required=False)
-        except Error:
-            pass
+    return {}
 
 
 def launch_environment(target, command, **overrides):
@@ -299,26 +261,9 @@ def stage_argv(stage, directory):
     target = stage.target
     mpi, ranks, *_ = stage.resources
     if target.delegated:
-        argv = [
-            target.binary,
-            "-p",
-            target.python_plugins or target.plugin,
-            "run",
-            "network.json",
-            "--touch-dir",
-            "status",
-        ]
-    else:
-        argv = [target.binary]
-        argv.extend(directory if arg == "{run_directory}" else arg for arg in target.argv or ())
-    if target.mpi_mode == "application":
-        return launch_environment(
-            target,
-            argv,
-            DEALIIX_MPI_LAUNCHER=target.launcher,
-            DEALIIX_MPI_PROCESSES=str(ranks if mpi else 1),
-            DEALIIX_MPI_ENABLED="true" if mpi else "false",
-        )
+        return [target.endpoint] if target.endpoint else launch_environment(target, [target.binary, "exchange"])
+    argv = [target.binary]
+    argv.extend(directory if arg == "{run_directory}" else arg for arg in target.argv or ())
     if mpi:
         rank_flag = (
             "--ntasks" if PurePosixPath(target.launcher).name == "srun" else "-np"
@@ -351,13 +296,14 @@ def materialize(stage, registry, occupied):
                     return {}  # Its bytes become available after the producer finishes.
                 sources[argument] = binding.final_path(None, stage.target.directory)
         return {filename: render_parameters(stage, machine, **sources)}
+    stage.target = resolve_program_command(stage.target, machine)
     if stage.target.script_path:
         target = stage.target
         machine.call(["test", "-x", target.binary])
         if machine.call(["test", "-f", target.script_path], required=False).returncode:
             raise Error(
                 "target_error",
-                f"{stage.qid}: expected a regular Python script at {target.script_path!r} "
+                f"{stage.qid}: expected a regular script at {target.script_path!r} "
                 f"on execution host {target.host_name!r}",
                 qualified_id=stage.qid,
             )
@@ -374,7 +320,7 @@ def materialize(stage, registry, occupied):
                 f"{stage.qid}: MPI launcher {stage.target.launcher!r} is unavailable on the execution host",
                 qualified_id=stage.qid,
             )
-    if stage.target.environment or stage.target.mpi_mode == "application":
+    if stage.target.environment:
         commands.append("env")
     if stage.target.scheduler == "slurm":
         commands.extend(["sbatch", "squeue", "scancel", "scontrol"])
@@ -383,14 +329,12 @@ def materialize(stage, registry, occupied):
     for command in commands:
         machine.call(launch_environment(stage.target, ["sh", "-c", 'command -v "$1"', "sh", command]))
     if stage.target.delegated:
-        stage.target = resolve_python_command(stage.target, machine)
+        if registry.get("__backend", {}).get("operations"):
+            from v1_client import validate
+            if stage.target.endpoint and stage.target.scheduler == "slurm":
+                raise Error("unsupported_feature", "Select MPI or Slurm inside the child workflow")
+            return validate(machine, stage, registry["__backend"])
         child = deepcopy(stage.node["value"])
-        if stage.target.plugin:
-            plugin = child.setdefault("plugin", {})
-            mpi = plugin.setdefault("MPI", {})
-            mpi["enabled"] = stage.resources[0] and stage.target.mpi_mode == "backend"
-            if mpi["enabled"]:
-                mpi.setdefault("max_num_threads", 1)
         artifacts = {}
 
         def load(source):
@@ -404,6 +348,8 @@ def materialize(stage, registry, occupied):
         native_graph(child, registry)
         artifacts["network.json"] = encode(child)
         return artifacts
+    if stage.target.script_source == "Inline":
+        return {".coral-script": stage.choices["script"]["value"]}
     return {}
 
 
@@ -846,7 +792,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                        if port in stage.file_arguments}
             if sources:
                 artifacts = {target.parameter_file: render_parameters(stage, machine, **sources)}
-                schema_source = sources.get("schema_source")
+            schema_source = target.parameter_schema or sources.get("schema_source")
         check_output_names(stage, artifacts)
         fingerprint = stage_fingerprint(
             stage, machine, input_hashes, artifacts, fingerprint_argv,
@@ -898,6 +844,10 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             machine.call(["mkdir", "-p", str((PurePosixPath(directory) / name).parent)])
         if target.delegated and not stage.transfer:
             machine.call(["mkdir", "--", "status"], directory)
+            if not target.endpoint:
+                from v1_client import submission
+                artifacts[".coral-request.json"] = submission(stage, json.loads(artifacts["network.json"]))
+                argv = ["sh", "-c", 'exec "$@" < .coral-request.json > .coral-response.json', "sh", *argv]
         for name, text in artifacts.items():
             (stage_run / name).parent.mkdir(parents=True, exist_ok=True)
             (stage_run / name).write_text(text, encoding="utf-8")
@@ -925,7 +875,10 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
         elif stage.scalar_source:
             kind = LITERAL_KINDS[stage.node["type"]]
             source_value = previous_scalar["port_values"][stage.scalar_source_port]
-            value = primitive_scalar(scalar_text(source_value), kind, stage.qid)
+            from parameter_files import validate_parameter_values
+            text = scalar_text(source_value)
+            validate_parameter_values(stage.choices, {**stage.choices, "value": {"value": text}}, stage.qid)
+            value = primitive_scalar(text, kind, stage.qid)
             upstream = deepcopy(stage.scalar_configuration or {})
             if "value" in upstream and "input_value" in previous_scalar:
                 upstream["value"]["value"] = scalar_text(previous_scalar["input_value"])
@@ -939,6 +892,8 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
             code = run_transfer(stage, stage_run, run.name, available, record, machine)
         elif target.parameter_generator:
             record_stage(run, stage, machine, directory, "materialize", artifacts)
+            code = 0
+        elif target.delegated and target.endpoint:
             code = 0
         elif target.scheduler == "slurm":
             import hashlib
@@ -984,6 +939,15 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
         else:
             record_stage(run, stage, machine, directory, "execute", artifacts, argv=argv)
             code = run_direct(machine, argv, directory, stage_run, tick)
+        if target.delegated and not stage.transfer and code == 0:
+            from v1_client import run_child
+            def update_child(state):
+                write(stage_run / "child.json", state)
+                for key, node in state.get("nodes", {}).items():
+                    if re.fullmatch(r"[A-Za-z0-9_-]+", key):
+                        mark(touch, f"{stage.qid}_{key}", node["state"])
+            reply = None if target.endpoint else machine.get(directory, ".coral-response.json")
+            code = run_child(machine, stage, json.loads(artifacts["network.json"]), lambda: stopped(run), update_child, reply)
         tick()
         if code == 0 and not stopped(run) and scalar_outputs:
             values = {}
@@ -1067,7 +1031,7 @@ def execute(stages, parents, artifacts, run, touch, expected, max_parallel_stage
     holds = {}
     last_scheduling = None
     queues = {}
-    capacity = max(1, min(len(stages), max_parallel_stages))
+    capacity = max(1, min(len(stages), max_parallel_stages or len(stages)))
     with ThreadPoolExecutor(max_workers=capacity) as pool:
         while pending or active:
             exclusive_waiting = False
@@ -1114,6 +1078,11 @@ def execute(stages, parents, artifacts, run, touch, expected, max_parallel_stage
                     ):
                         exclusive_waiting = exclusive_waiting or stage.exclusive
                         mark_waiting(run, stage, "exclusive stage")
+                        continue
+                    limit = stage.target.environment_limit
+                    if limit and sum(stages[other].target.host_name == stage.target.host_name
+                                     for other in active.values()) >= limit:
+                        mark_waiting(run, stage, "parallel stage limit")
                         continue
                     if len(active) >= capacity:
                         mark_waiting(run, stage, "parallel stage limit")

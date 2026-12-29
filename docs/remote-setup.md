@@ -23,18 +23,18 @@ If the backend runs inside a container, test from that container. Its
 
 ## Configure one execution site
 
-1. In **Frontend Settings** select the Python orchestrator and a configuration file. In **Backend Settings** set `runs_directory` to a persistent local directory for the orchestrator.
-2. Under **Hosts**, add `cluster_a` with `address` set to the login host, `ssh.user` to your account and `ssh.port` to the SSH service port. Optional `identity_file` and `known_hosts_file` paths under `ssh` belong to the orchestrator.
-3. Choose absolute `workdir` and `rundir` paths on shared scratch. Within an allocation check both the login and compute nodes see the same test file. Verify the account can create a stage directory and that the job environment finds the program and libraries.
-4. Set `scheduler` to `slurm`, fill in `slurm.partition`, `slurm.nodes` and `slurm.time_limit` and confirm the MPI launcher with your site. Direct SSH execution uses `none` and runs programs on the SSH host itself.
-5. Under **Executables**, set `target` to `cluster_a`. Set `binary` to the remote absolute path, declare arguments and ports, then check the draft and **Save to backend settings**. Confirm that the program appears in the palette.
+1. In **Frontend Settings** select the Python orchestrator and a configuration file. In **Backend Settings → General** set **Run records directory** (`runs_directory`) to a persistent local directory for the orchestrator.
+2. Under **Execution environments** (`Hosts`), add `cluster_a` with `connection` set to `SSH`, `address` set to the login host, `ssh.user` to your account and `ssh.port` to the SSH service port. Optional `identity_file` and `known_hosts_file` paths under `ssh` belong to the orchestrator.
+3. Choose an absolute `root` on shared scratch. Use the default `work` and `runs` subdirectories or override `directories.workdir` and `directories.rundir`. Within an allocation check both the login and compute nodes see the same test file. Verify the account can create a stage directory and that the job environment finds the program and libraries.
+4. Under `slurm_profiles`, add a profile named `batch` and choose `partition`, `nodes` and `time_limit`. Confirm the MPI launcher with your site if your solver uses MPI.
+5. Under **Programs** (`Executables`), choose **General executable**, set `target` to `cluster_a` and `slurm_profile` to `batch`. Omitting the profile runs the program on the SSH host itself. Set `binary` to the remote absolute path, declare arguments and ports, then check the draft and **Save to backend settings**. Confirm that the program appears in the palette.
 
 ## Check an actual allocation
 
 Validate a small workflow, then choose **Run** once. Check `squeue -j JOB_ID`
 and the stage log. A successful SSH probe alone cannot verify the environment
 on compute nodes. Check the expected file and its contents before increasing
-the rank count. To display remote data, configure `visualizer_root` and
+the rank count. To display remote data, configure `directories.visualizer_root` and
 `visualizer_url` on the producing host and verify the viewer can read the
 same subtree.
 

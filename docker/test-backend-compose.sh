@@ -41,7 +41,8 @@ assert os.getuid() != 0
 assert os.statvfs("/opt/programs").f_flag & os.ST_RDONLY
 # The backend itself can write records, while its workflow stage must be denied.
 assert os.access("/runs/records", os.W_OK)
-program = {"target": "local", "node_id": "Check", "binary": "/opt/programs/check"}
+program = {"kind": "General executable", "target": "local",
+           "node_id": "Check", "binary": "/opt/programs/check"}
 print(json.dumps({
     "backend": {"id": "orchestrator"},
     "configuration": compile_tree({"Executables": {"Check": program}}),

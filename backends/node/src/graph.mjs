@@ -1,3 +1,4 @@
+import { savedChildren } from './v1.mjs'
 import {
   flattenGroups,
   openWorkflow,
@@ -201,6 +202,10 @@ function bindValues(nodes, edges, plan) {
         fail('invalid_edge', 'Expected a configuration output', qid)
       if (input.child) {
         const child = input.child
+        n.childInputs ??= new Map()
+        if (!n.childInputs.has(child.qualified_id))
+          n.childInputs.set(child.qualified_id, [])
+        n.childInputs.get(child.qualified_id).push({ path, value: v })
         child.configuration ??= {}
         let section = child.configuration
         for (const k of path.slice(0, -1)) section = section[k] ??= {}
@@ -389,6 +394,7 @@ export async function planGraph(
 ) {
   let paths = {}
   try {
+    const children = savedChildren(document)
     const data = await resolve(document, config, registry, partial, machine)
     paths = data.paths
     const { network, defs, contexts, linked } = data
@@ -434,20 +440,17 @@ export async function planGraph(
       const def =
         (linked[scope] ?? registry)[node.type] ??
         (defs[node.type]?.unavailable ? defs[node.type] : undefined)
+      if (def && node.type.startsWith('preset::'))
+        node.type = node.type.slice(8, node.type.lastIndexOf('::'))
       if (!def || node.type.startsWith('__'))
         fail('unknown_node', 'Unknown node ' + node.type, qid)
       if (
         node.node_type === 'network' &&
         def.value?.registry &&
+        def.value.registry.__backend?.id !== 'orchestrator' &&
         !def.unavailable
       )
         validateChild(node.value, def.value.registry)
-      if (
-        document.registries &&
-        readers[node.type] === 'selection' &&
-        node.configuration?.options
-      )
-        fail('invalid_parameters', 'Use the fixed selection choices', qid)
       for (const side of ['inputs', 'outputs'])
         for (const p of node.instance_ports?.[side] ?? []) {
           if (!p.configuration_path) continue
@@ -527,6 +530,8 @@ export async function planGraph(
         continue
       }
       n.stage = await stageFor(n)
+      n.stage.childInputs = n.childInputs
+      if (children.has(qid)) n.stage.child_document = children.get(qid)
       plan.stages[qid] = n.stage
       plan.parents[qid] = []
     }

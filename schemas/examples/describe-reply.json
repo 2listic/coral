@@ -35,45 +35,19 @@
         }
       ],
       "workflow_locations": [],
-      "configuration_digest": "sha256:38c52b1105b223dafdde55c5bc623ab4b592908c513b64d830ab1de2cfcc64d7",
+      "configuration_digest": "sha256:27ecefaf9940c7e52056948732367b30d48e34f1c061c7396d05e87d0cd1c2d8",
       "configuration": {
-        "runs_directory": {
-          "value": "/tmp/dealiix-orchestrator/runs",
-          "default_value": "/tmp/dealiix-orchestrator/runs",
-          "pattern": "[DirectoryName]",
-          "pattern_description": "[DirectoryName]",
-          "documentation": "Directory for run records."
+        "General": {
+          "runs_directory": {
+            "value": "/tmp/dealiix-orchestrator/runs",
+            "default_value": "/tmp/dealiix-orchestrator/runs",
+            "pattern": "[DirectoryName]",
+            "pattern_description": "[DirectoryName]",
+            "documentation": "Directory for run records."
+          }
         },
         "Hosts": {
           "local": {
-            "address": {
-              "value": "",
-              "default_value": "",
-              "documentation": "SSH address. Empty runs on this machine.",
-              "pattern": "[Anything]",
-              "pattern_description": "[Anything]"
-            },
-            "workdir": {
-              "value": "/tmp/dealiix-orchestrator/local",
-              "default_value": "/tmp/dealiix-orchestrator/local",
-              "pattern": "[DirectoryName]",
-              "pattern_description": "[DirectoryName]",
-              "documentation": "Directory for target run files."
-            },
-            "rundir": {
-              "value": "/tmp/dealiix-orchestrator/local/runs",
-              "default_value": "/tmp/dealiix-orchestrator/local/runs",
-              "documentation": "Directory for stage run files.",
-              "pattern": "[DirectoryName]",
-              "pattern_description": "[DirectoryName]"
-            },
-            "scheduler": {
-              "value": "none",
-              "default_value": "none",
-              "documentation": "Execution scheduler.",
-              "pattern": "[Selection none|slurm ]",
-              "pattern_description": "[Selection none|slurm ]"
-            },
             "mpi": {
               "launcher": {
                 "value": "mpirun",
@@ -81,6 +55,36 @@
                 "documentation": "Host MPI launcher.",
                 "pattern": "[Anything]",
                 "pattern_description": "[Anything]"
+              }
+            },
+            "connection": {
+              "value": "Local",
+              "default_value": "Local",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]",
+              "documentation": ""
+            },
+            "root": {
+              "value": "/tmp/dealiix-orchestrator/local",
+              "default_value": "/tmp/dealiix-orchestrator/local",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]",
+              "documentation": ""
+            },
+            "directories": {
+              "workdir": {
+                "value": "/tmp/dealiix-orchestrator/local",
+                "default_value": "/tmp/dealiix-orchestrator/local",
+                "pattern": "[DirectoryName]",
+                "pattern_description": "[DirectoryName]",
+                "documentation": "Directory for target run files."
+              },
+              "rundir": {
+                "value": "/tmp/dealiix-orchestrator/local/runs",
+                "default_value": "/tmp/dealiix-orchestrator/local/runs",
+                "documentation": "Directory for stage run files.",
+                "pattern": "[DirectoryName]",
+                "pattern_description": "[DirectoryName]"
               }
             }
           }
@@ -93,20 +97,6 @@
               "pattern": "[FileName (Type: input)]",
               "pattern_description": "[FileName (Type: input)]",
               "documentation": "CORAL CLI executable."
-            },
-            "plugin": {
-              "value": "/opt/coral/lib/libcoral_backend_dealii.so",
-              "default_value": "/opt/coral/lib/libcoral_backend_dealii.so",
-              "pattern": "[FileName (Type: input)]",
-              "pattern_description": "[FileName (Type: input)]",
-              "documentation": "CORAL plugin library."
-            },
-            "plugin_id": {
-              "value": "dealii",
-              "default_value": "dealii",
-              "pattern": "[Anything]",
-              "pattern_description": "[Anything]",
-              "documentation": "Logical CORAL plugin name."
             },
             "target": {
               "value": "local",
@@ -122,19 +112,28 @@
               "pattern": "[Anything]",
               "pattern_description": "[Anything]"
             },
-            "mpi_enabled": {
-              "value": "false",
-              "default_value": "false",
-              "documentation": "Enable MPI by default.",
-              "pattern": "[Bool]",
-              "pattern_description": "[Bool]"
+            "kind": {
+              "value": "V1 compatible backend",
+              "default_value": "V1 compatible backend",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]",
+              "documentation": ""
             },
-            "mpi_processes": {
-              "value": "1",
-              "default_value": "1",
-              "documentation": "Default number of MPI ranks.",
-              "pattern": "[Integer range 1...2147483647 (inclusive)]",
-              "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+            "transport": {
+              "value": "CLI",
+              "default_value": "CLI",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]",
+              "documentation": ""
+            },
+            "environment": {
+              "CORAL_PLUGIN": {
+                "value": "/opt/coral/lib/libcoral_backend_dealii.so",
+                "default_value": "/opt/coral/lib/libcoral_backend_dealii.so",
+                "pattern": "[FileName (Type: input)]",
+                "pattern_description": "[FileName (Type: input)]",
+                "documentation": "CORAL plugin library."
+              }
             }
           },
           "CountLines": {
@@ -172,6 +171,13 @@
               "documentation": "Default number of MPI ranks.",
               "pattern": "[Integer range 1...2147483647 (inclusive)]",
               "pattern_description": "[Integer range 1...2147483647 (inclusive)]"
+            },
+            "kind": {
+              "value": "General executable",
+              "default_value": "General executable",
+              "pattern": "[Anything]",
+              "pattern_description": "[Anything]",
+              "documentation": ""
             }
           }
         }

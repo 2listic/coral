@@ -24,12 +24,20 @@ function fixture(t, { script = 'echo done > result.txt', stdio } = {}) {
   writeFileSync(
     raw,
     JSON.stringify({
-      runs_directory: join(cwd, 'records'),
+      General: { runs_directory: join(cwd, 'records') },
       Hosts: {
-        local: { workdir: join(cwd, 'work'), rundir: join(cwd, 'jobs') },
+        local: {
+          connection: 'Local',
+          root: cwd,
+          directories: {
+            workdir: join(cwd, 'work'),
+            rundir: join(cwd, 'jobs'),
+          },
+        },
       },
       Executables: {
         Create: {
+          kind: 'General executable',
           node_id: 'Create',
           target: 'local',
           binary: '/bin/sh',

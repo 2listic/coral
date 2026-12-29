@@ -25,6 +25,7 @@ export async function executableSetup(info: TestInfo) {
       backend: { id: 'independent', ...(plugin && { plugin }) },
       configuration: {
         Label: { ...leaf(value), default_value: 'Before' },
+        dependency_ports: leaf('false'),
         Hosts: {
           cluster: { address: leaf('cluster.example.test') },
           local: { address: leaf('127.0.0.1') },
@@ -50,12 +51,16 @@ export async function executableSetup(info: TestInfo) {
   })
   const configurationSchema = {
     type: 'object',
+    $defs: {
+      boolean: { properties: { value: { enum: ['true', 'false'] } } },
+    },
     additionalProperties: false,
     required: ['Label', 'Hosts', 'Executables', 'workflow_locations'],
     properties: {
       Label: {
         properties: { value: { not: { const: 'Rejected by schema' } } },
       },
+      dependency_ports: { $ref: '#/$defs/boolean', title: 'Dependency ports' },
       Hosts: {
         type: 'object',
         additionalProperties: false,

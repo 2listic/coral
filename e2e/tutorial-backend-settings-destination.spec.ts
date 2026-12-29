@@ -1,5 +1,6 @@
 import { test } from '@playwright/test'
 import { manualSnapshot } from './tutorials/manual-snapshot'
+import { waitForToasts } from './helpers'
 import { tutorial } from './tutorials/capture'
 import {
   cases,
@@ -26,6 +27,8 @@ for (const example of cases) {
       save,
     } = await backendDestination(info, example)
     try {
+      await page.setViewportSize({ width: 1360, height: 1080 })
+      await waitForToasts(page)
       if (sshHost) await manualSnapshot(page, 'remote-setup-ssh-host', sshHost)
       await setLimit()
       const clip = tutorial(`save-backend-${destination}`)

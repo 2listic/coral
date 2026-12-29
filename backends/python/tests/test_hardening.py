@@ -54,8 +54,9 @@ class HardeningTest(unittest.TestCase):
         self.jobs = self.root / "jobs"
         self.work.mkdir()
         self.config = {
-            "runs_directory": setting(self.records),
-            "Hosts": {"local": {"workdir": setting(self.work), "rundir": setting(self.jobs)}},
+            "General": {"runs_directory": setting(self.records)},
+            "Hosts": {"local": {"connection": setting("Local"), "root": setting(self.root),
+                                "directories": {"workdir": setting(self.work), "rundir": setting(self.jobs)}}},
             "Executables": {},
         }
 
@@ -64,7 +65,7 @@ class HardeningTest(unittest.TestCase):
         binary.write_text(f"#!/bin/sh\n{script}\n")
         binary.chmod(0o700)
         self.config["Executables"][name] = {
-            "target": setting("local"), "node_id": setting(name), "binary": setting(binary),
+            "kind": setting("General executable"), "target": setting("local"), "node_id": setting(name), "binary": setting(binary),
             "dependency_ports": setting("true"),
             **compile_tree({"Executables": {name: fields}})["Executables"][name],
         }
@@ -106,6 +107,29 @@ class HardeningTest(unittest.TestCase):
             return status if status["state"] in {"succeeded", "failed", "cancelled"} else None
         return self.wait_for(terminal)
 
+    def test_v1_child_receives_bound_value_without_changing_saved_fallback(self):
+        self.executable("Child", kind="V1 compatible backend", transport="CLI",
+                        binary=str(CLI.parents[2] / "mock/bin/coral-backend"),
+                        environment={"XDG_STATE_HOME": str(self.root / "state"),
+                                     "XDG_CONFIG_HOME": str(self.root / "settings")})
+        registry = self.send("describe")["result"]
+        child = registry["orchestrator::Child"]["value"]["registry"]
+        scope = child["__backend"]["id"]
+        delegated = {"kind": "delegated", "type": "orchestrator::Child", "registry": scope,
+                     "inputs": {"start": {"node": "0", "port": "value"}},
+                     "workflow": graph([node("int", value=2)])}
+        network = self.document(registry, [node("int", value=17), delegated],
+                                [edge(0, "result", 1, "start")], **{scope: self.signatures(child)})
+        response = self.send("submit", network=network, **self.publication(registry))
+        self.assertIn("result", response, response.get("error"))
+        run = response["result"]["run_id"]
+        status = self.finished(run)
+        self.assertEqual(status["state"], "succeeded", status)
+        actual = read(self.jobs / run / "1" / "network.json")
+        self.assertEqual(str(actual["workflow"]["nodes"]["0"]["value"]), "17")
+        original = read(self.records / run / "workflow.json")
+        self.assertEqual(original["workflow"]["nodes"]["1"]["workflow"]["nodes"]["0"]["value"], 2)
+
     def rejected(self, network, registry, code, path=None):
         for operation in ("validate", "submit"):
             with self.subTest(operation=operation, code=code):
@@ -123,7 +147,7 @@ class HardeningTest(unittest.TestCase):
         config = profile_configuration(read(examples / "backend.config.json"))
         child = {"int": {"type": "int", "node_type": "elementary_constructor",
                          "arguments": [{"port_id": "result", "name": "result", "type": "int", "connection_type": "output"}], "inputs": [], "outputs": [0], "value": "0"}}
-        registry = describe(config, {key: child if target.plugin else {}
+        registry = describe(config, {key: child if target.delegated else {}
                                      for key, target in config.targets.items()})
         prepared = BACKEND["preparation"](read(examples / "network.json"), config, registry)
         self.assertIn("parameters.prm", prepared.artifacts["1"])
@@ -186,8 +210,17 @@ class HardeningTest(unittest.TestCase):
             "int": {"type": "int", "node_type": "elementary_constructor",
                     "arguments": [{"port_id": "result", "name": "result", "type": "int", "connection_type": "output"}], "inputs": [], "outputs": [0], "value": "0"},
         })
-        binary = self.executable("Child", f'if [ "$3" = register ]; then cp "{registry_file}" node_types.json; fi',
-                                 plugin=setting(registry_file), plugin_id=setting("fixture"))
+        from public_registry import public_registry
+        public = public_registry(read(registry_file))
+        public["__backend"] = {"id": "fixture", "operations": ["describe", "validate", "submit", "status"],
+                                "configuration_digest": "", "registry_digest": "sha256:" + "1" * 64}
+        write(registry_file, {"version": 1, "operation": "describe", "result": public})
+        binary = self.executable("Child",
+            f"""case "$(cat)" in
+               *'"operation": "validate"'*|*'"operation":"validate"'*)
+                 echo '{{"version":1,"operation":"validate","result":{{"valid":true,"nodes":{{}}}}}}' ;;
+               *) cat "{registry_file}" ;;
+            esac""", kind="V1 compatible backend", transport="CLI")
         registry = self.send("describe")["result"]
         scope = self.signatures(registry["orchestrator::Child"]["value"]["registry"])
         group = {"kind": "group", "id": "group", "workflow": graph([node("Sink", id="leaf")]),
@@ -295,8 +328,97 @@ class HardeningTest(unittest.TestCase):
                         {"workflow": {"nodes": {"0": {"type": "orchestrator::Stage", **legacy}}, "edges": {}}}):
                 self.rejected(doc, registry, "invalid_request")
 
+    def test_reject_legacy_defaults_and_validate_nested_settings(self):
+        self.config["Parameters"] = {"Legacy": {}}
+        self.executable("Stage")
+        self.assertIn("error", self.send("describe"))
+        self.config.pop("Parameters")
+        self.config["Default node settings"] = compile_tree({
+            "Parameters": {"Legacy": {}}, "Read JSON field": {"selection_choices": ["CG","LU"]},
+        })
+        self.executable("Stage")
+        original = self.profile.read_bytes()
+        registry = self.send("describe")["result"]
+        header = registry["__backend"]
+        tree = header["configuration"]
+        self.assertNotIn("Parameters", tree)
+        self.assertNotIn("json_selection_choices", tree)
+        self.assertIn("orchestrator::Legacy", registry)
+        nodes = tree["Default node settings"]
+        self.assertEqual(json.loads(nodes["Read JSON field"]["selection_choices"]["value"]), ["CG", "LU"])
+        request = {"configuration": tree, "configuration_digest": header["configuration_digest"]}
+        for section, key, value in [
+            ("Read JSON field", "selection_choices", '["a","a"]'),
+            ("Read JSON field", "pointer", "invalid"),
+            ("int", "initial_value", "1.5"),
+            ("LocalFile", "target", "missing"),
+        ]:
+            with self.subTest(section=section, key=key):
+                nodes.setdefault(section, {})[key] = setting(value)
+                issues = self.send("configure", validate_only=True, **request)["result"]["problems"]
+                self.assertEqual(issues[0]["path"], ["Default node settings", section, key])
+                del nodes[section][key]
+        self.assertEqual(self.profile.read_bytes(), original)
+        nodes.update(compile_tree({
+            "int": {"initial_value": 7, "output_value": "{value}0"},
+            "LocalFile": {"target": "Legacy", "optional": True},
+            "Transfer": {"run_policy": "if_missing"},
+            "Selection": {"choices": ["LU", "CG"]},
+            "Parameters": {"Legacy": {"target": "local", "run_policy": "if_missing"}},
+        }))
+        updated = self.send("configure", **request)["result"]
+        self.assertEqual(read(self.profile)["configuration"], tree)
+        self.assertEqual(updated["int"]["value"], "7")
+        self.assertEqual(updated["int"]["configuration"]["output_value"]["value"], "{value}0")
+        self.assertEqual(updated["orchestrator::LocalFile"]["configuration"]["target"]["value"], "Legacy")
+        self.assertEqual(updated["orchestrator::RemoteFile"]["configuration"]["optional"]["value"], "false")
+        self.assertEqual(updated["orchestrator::Selection"]["value"], "LU")
+        for key in ("Legacy", "Transfer"):
+            self.assertEqual(updated["orchestrator::" + key]["configuration"]["run_policy"]["value"], "if_missing")
+
+    def test_palette_presets_and_bounded_values(self):
+        self.config["Default node settings"] = compile_tree({
+            "int": {"initial_value": 3, "minimum": 1, "maximum": 9, "units": "s",
+                    "presets": {"Fast": {"initial_value": 2}}},
+            "Selection": {"presets": {"Solver": {"choices": ["LU", "CG"]}}},
+            "Read JSON field": {"presets": {"Solver": {"pointer": "/method", "selection_choices": ["LU", "CG"]}}},
+            "LocalFile": {"enabled": False},
+        })
+        self.executable("Test", 'test "$1" = 2', inputs={"duration": {"type": "int"}}, argv=["{inputs.duration}"])
+        registry = self.send("describe")["result"]
+        self.assertTrue(registry["orchestrator::LocalFile"]["hidden"])
+        self.assertEqual(registry["preset::orchestrator::Selection::Solver"]["value"], "LU")
+        solver = registry["preset::orchestrator::ReadJsonSelection::Solver"]
+        self.assertEqual(solver["configuration"]["pointer"]["value"], "/method")
+        self.assertEqual(solver["outputs"]["Result"]["choices"], ["LU", "CG"])
+        alias = "preset::int::Fast"
+        self.assertEqual(registry[alias]["inputs"]["value"]["type"], "int")
+        self.assertEqual(registry[alias]["configuration"]["value"]["editor"]["minimum"], 1)
+        self.assertEqual(registry[alias]["overload_group"], registry["int"]["overload_group"])
+        doc = self.document(registry, [node(alias), stage("Test")], [edge(0, "result", 1, "duration")])
+        doc["workflow"]["nodes"]["0"]["value"] = "12"
+        self.rejected(doc, registry, "invalid_parameters", ["0"])
+        del doc["workflow"]["nodes"]["0"]["value"]
+        run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+
+    def test_interpreter_preserves_source_text_and_fixed_flags(self):
+        self.config["Executables"]["Shell"] = compile_tree({"Executables": {"Shell": {
+            "kind": "General interpreter", "target": "local", "binary": "sh",
+            "script_source": "Inline", "argv": [{"source": "Fixed", "argument": "-e"}],
+        }}})["Executables"]["Shell"]
+        write(self.profile, {"backend": {"id": "orchestrator"}, "configuration": self.config})
+        registry = self.send("describe")["result"]
+        code = "printf '%s' '{input:literal}' > sample"
+        doc = self.document(registry, [stage("Shell", configuration={"script": code})])
+        run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+        self.assertEqual((self.jobs / run / "0/sample").read_text(), "{input:literal}")
+
     def test_selection_domain_and_multiple_inputs_sharing_a_file(self):
-        self.config["json_selection_choices"] = setting('["CG","LU"]')
+        self.config["Default node settings"] = compile_tree({
+            "Read JSON field": {"selection_choices": ["CG", "LU"], "pointer": "/method"},
+        })
         self.executable("Stage", 'test "$(cat "$1")" = "$(cat "$2")" && printf %s "$3" > result',
                         inputs={"left": {"type": "file"}, "right": {"type": "file"}, "method": {"type": "selection", "choices": ["CG", "LU"]}},
                         argv=["{inputs.left}", "{inputs.right}", "{inputs.method}"])
@@ -317,17 +439,17 @@ class HardeningTest(unittest.TestCase):
         self.assertEqual(self.finished(run)["state"], "succeeded")
         self.assertEqual((self.jobs / run / "2/result").read_text(), "CG")
 
-        (self.work / "sample.txt").write_text('{"result":"LU"}')
+        (self.work / "sample.txt").write_text('{"method":"LU"}')
         reader = registry["orchestrator::ReadJsonSelection"]
         self.assertEqual(reader["outputs"]["Result"]["choices"], ["CG", "LU"])
-        self.assertNotIn("options", reader["configuration"])
+        self.assertIn("options", reader["configuration"])
         inputs[1] = stage("ReadJsonSelection")
         doc = self.document(registry, inputs, [*edges[:2], edge(0, "Read by", 1, "Input file"),
                                                edge(1, "Result", 2, "method")])
-        inputs[1]["configuration"] = {"options": ["CG", "LU", "GMRES"]}
+        inputs[1]["configuration"] = {"options": ["CG", "LU", "LU"]}
         rejected = self.send("validate", network=doc, **self.publication(registry))["error"]
         self.assertEqual((rejected["code"], rejected["node_path"]), ("invalid_parameters", ["1"]))
-        inputs[1].pop("configuration")
+        inputs[1]["configuration"] = {"options": ["LU"]}
         run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
         self.assertEqual(self.finished(run)["state"], "succeeded")
         self.assertEqual((self.jobs / run / "2/result").read_text(), "LU")
@@ -439,10 +561,30 @@ class HardeningTest(unittest.TestCase):
         machine.call.assert_called_once()
 
 
+    def test_zero_admits_all_ready_stages(self):
+        hold = self.root / "hold"
+        hold.touch()
+        self.config["General"]["max_parallel_stages"] = setting(0)
+        self.executable("Stage", f'while test -e "{hold}"; do sleep .1; done')
+        registry = self.send("describe")["result"]
+        doc = self.document(registry, [stage("Stage") for _ in range(10)],
+                            [edge(0, "Completed", 9, "After")])
+        try:
+            run = self.send("submit", network=doc, **self.publication(registry))["result"]["run_id"]
+
+            def ready():
+                nodes = self.send("status", run_id=run)["result"]["nodes"]
+                return nodes if sum(n["state"] == "running" for n in nodes.values()) == 9 else None
+
+            self.assertNotEqual(self.wait_for(ready)["9"]["state"], "running")
+        finally:
+            hold.unlink()
+        self.assertEqual(self.finished(run)["state"], "succeeded")
+
     def test_parallel_limit_and_retry_before_worker_claim(self):
         hold = self.root / "hold"
         hold.touch()
-        self.config["max_parallel_stages"] = setting(1)
+        self.config["General"]["max_parallel_stages"] = setting(1)
         self.executable("Stage", f'while test -e "{hold}"; do sleep .1; done')
         registry = self.send("describe")["result"]
         doc = self.document(registry, [stage("Stage") for _ in range(3)])

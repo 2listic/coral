@@ -41,6 +41,7 @@ export function run(directory, image, args, platform = []) {
 
 export function solver(node_id, script, image, inputs, path) {
   return {
+    kind: 'General executable',
     node_id,
     target: 'local',
     binary: process.execPath,

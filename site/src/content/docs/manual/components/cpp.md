@@ -26,11 +26,28 @@ path and configuration and use the exact graph variant for that plugin.
 If the registry works but the graph reports an unknown type, compare the
 saved signatures and the installed registry before changing node IDs.
 
-To run through Coral Platform, declare the installed launcher and plugin in
-a target of the chosen workflow service. The [local runtime walkthrough](/platform/guides/run-coral-local/)
-describes the Coral execution backend. Use that service's delegated stage to
-open the child canvas. Bind the input and output files at the boundary before
-connecting other stages.
+## Delegate a C++ graph through Coral Platform
+
+Use a build of `coral-cpp` with the v1 `exchange` command. Check discovery
+in the execution environment, using the same binary and library as above.
+
+```sh
+printf '%s\n' '{"version":1,"operation":"describe"}' |
+  CORAL_PLUGIN="$plugin" "$coral_cpp" exchange
+```
+
+Look for your operation in `result`, with inputs and outputs keyed by port
+ID. Check that `result.__backend.operations` lists `describe`, `validate`,
+`submit` and `status`.
+
+In **Backend Settings → Programs**, add a **V1 compatible backend**.
+Select the target environment and **CLI** transport. Set **Executable**
+to the path of `coral-cpp`. In **Environment variables** add
+`CORAL_PLUGIN` with the absolute path of the library, for example a
+matching deal.II module. The orchestrator appends `exchange` itself.
+Use the child canvas to test a small graph with registered nodes and named
+ports. The [program settings](/manual/backend/profiles/#choose-the-program-type)
+describe how the orchestrator selects the runtime.
 
 ## Author a plugin using the installed SDK
 

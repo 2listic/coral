@@ -176,13 +176,14 @@ class OrchestratorTest(unittest.TestCase):
             self.read_profile()
             if self.config.exists()
             else {
-                "runs_directory": leaf(str(self.runs), "[DirectoryName]", ""),
+                "General": {"runs_directory": leaf(str(self.runs), "[DirectoryName]", "")},
                 "Hosts": {"local": self.host(self.jobs)},
                 "Executables": {},
-                "Parameters": {"Parameters": {}},
+                "Default node settings": {"Parameters": {"Parameters": {}}},
             }
         )
         data["Executables"][name] = {
+            "kind": leaf("General executable", "[Anything]", ""),
             "target": leaf("local", "[Anything]", ""),
             "node_id": leaf(name, "[Anything]", ""),
             "binary": leaf(str(program), "[FileName]", ""),
@@ -197,7 +198,8 @@ class OrchestratorTest(unittest.TestCase):
         self.write_profile(data)
 
     def host(self, directory):
-        return {key: leaf(str(directory), "[DirectoryName]", "") for key in ("workdir", "rundir")}
+        return {"connection": leaf("Local", "", ""), "root": leaf(str(directory), "", ""),
+                "directories": {key: leaf(str(directory), "[DirectoryName]", "") for key in ("workdir", "rundir")}}
 
     def write_graph(self, nodes, edges):
         nodes, edges = fixture_file_ports(nodes, edges, self.read_profile())
@@ -253,18 +255,21 @@ printf 'message to stderr' >&2
                 "inputs": {"cycles": {"type": "int"}},
                 "outputs": {"mesh": {"type": "file", "path": "solution.vtk"},
                             "result": {"type": "double", "from": {"stdout_json": "/result"}}},
-                "argv": ["{outputs.mesh}", "{inputs.cycles}"],
+                "argv": [{"source": "Output", "argument": "mesh"}, {"source": "Input", "argument": "cycles"}],
             },
             "Consumer": {
                 "inputs": {"mesh": {"type": "file"}, "result": {"type": "double"}},
                 "config": {"solver": {"label": "two words"}},
-                "argv": ["{inputs.mesh}", "{inputs.result}", "{config.solver.label}"],
+                "argv": ["{inputs.mesh}", "{inputs.result}", {"source": "Parameter", "argument": "solver.label"}],
+                "locked": {"mpi_enabled": True, "run_policy": True},
             },
         }})["Executables"]
         for name, definition in stages.items():
             config["Executables"][name].update(definition)
         self.write_profile(config)
         registry = self.exchange("describe")["result"]
+        self.assertNotIn("mpi_enabled", registry["orchestrator::Consumer"]["configuration"])
+        self.assertNotIn("run_policy", registry["orchestrator::Consumer"]["configuration"])
         self.assertEqual(registry["orchestrator::Portless"]["inputs"], {})
         self.assertEqual(registry["orchestrator::Portless"]["outputs"], {})
         self.assertEqual(set(registry["orchestrator::Producer"]["outputs"]), {"mesh", "result"})
@@ -443,7 +448,7 @@ printf 'message to stderr' >&2
         from protocol import configuration_digest
 
         tree = self.read_profile()
-        tree["Hosts"]["cluster"] = {**self.host(self.jobs), "address": leaf("compute", "[Anything]", "")}
+        tree["Hosts"]["cluster"] = {**self.host(self.jobs), "connection": leaf("SSH", "", ""), "address": leaf("compute", "[Anything]", "")}
         config = configuration(tree)
         request = {"scope": "cluster", "configuration_digest": configuration_digest(config)}
         remote = self.root / "remote path"
@@ -503,10 +508,10 @@ printf 'message to stderr' >&2
     def test_compile_profile_and_replace_arguments_for_an_instance(self):
         source = self.root / "profile-source.json"
         write(source, {
-            "runs_directory": str(self.runs),
-            "Hosts": {"local": {"workdir": str(self.jobs), "rundir": str(self.jobs)}},
+            "General": {"runs_directory": str(self.runs)},
+            "Hosts": {"local": {"connection": "Local", "root": str(self.jobs), "directories": {"workdir": str(self.jobs), "rundir": str(self.jobs)}}},
             "Executables": {"Print": {
-                "target": "local", "node_id": "Print", "binary": "/bin/echo",
+                "kind": "General executable", "target": "local", "node_id": "Print", "binary": "/bin/echo",
                 "argv": ["default", "two words"], "instance_argv": True,
             }},
         })
@@ -528,38 +533,18 @@ printf 'message to stderr' >&2
         write(self.config, compiled)
         self.assertEqual(self.exchange("describe")["error"]["code"], "invalid_configuration")
 
-    def test_coral_application_owns_mpi_launch(self):
+    def test_orchestrator_owns_mpi_launch(self):
         tree = self.read_profile()
-        tree["Hosts"]["local"]["mpi"] = {
-            "coral_mode": leaf("application", "[Anything]", ""),
-            "launcher": leaf("/bin/echo", "[Anything]", ""),
-        }
-        tree["Executables"]["Coupling"] = {
-            name: leaf(value, "[Anything]", "")
-            for name, value in {
-                "binary": "/opt/coral/bin/coral",
-                "target": "local",
-                "plugin": "/opt/coral/lib/coupling.so",
-                "dependency_ports": "true",
-                "node_id": "Coupling",
-            }.items()
-        }
-        target = configuration(tree).targets["orchestrator::Coupling"]
-        child = {"workflow": {"nodes": {}, "edges": {}}}
-        node = {"type": "orchestrator::Coupling", "value": child}
-        coupling = Stage("0", "0", target, node, {}, (True, 4, 1, "", ""))
-        argv = stage_argv(coupling, str(self.jobs))
-        self.assertIn("DEALIIX_MPI_ENABLED=true", argv)
-        self.assertIn("DEALIIX_MPI_PROCESSES=4", argv)
-        self.assertIn("DEALIIX_MPI_LAUNCHER=/bin/echo", argv)
-        self.assertEqual(argv[4:9], [target.binary, "-p", target.plugin, "run", "network.json"])
-        artifacts = materialize(coupling, {}, set())
-        self.assertFalse(json.loads(artifacts["network.json"])["plugin"]["MPI"]["enabled"])
-
-        coupling.resources = (False, 4, 1, "", "")
-        argv = stage_argv(coupling, str(self.jobs))
-        self.assertIn("DEALIIX_MPI_ENABLED=false", argv)
-        self.assertIn("DEALIIX_MPI_PROCESSES=1", argv)
+        tree["Hosts"]["local"]["mpi"] = compile_tree({"launcher": "/bin/echo", "mpi_processes": 4})
+        target = configuration(tree).targets["orchestrator::Success"]
+        self.assertEqual(target.mpi_processes, "4")
+        stage = Stage("0", "0", target, {"type": "orchestrator::Success"}, {}, (True, 4, 1, "", ""))
+        self.assertEqual(stage_argv(stage, str(self.jobs))[:4], ["/bin/echo", "-np", "4", target.binary])
+        stage.resources = (False, 4, 1, "", "")
+        self.assertEqual(stage_argv(stage, str(self.jobs))[0], target.binary)
+        tree["Hosts"]["local"]["mpi"]["coral_mode"] = leaf("application", "", "")
+        with self.assertRaisesRegex(Error, "coral_mode"):
+            configuration(tree)
 
     def test_enabled_mpi_requires_the_host_launcher_before_launch(self):
         settings = self.read_profile()
@@ -580,9 +565,9 @@ printf 'message to stderr' >&2
         archive = self.root / "workflow archive"
         archive.mkdir()
         tree = self.read_profile()
-        tree["Hosts"]["local"]["workflowdir"] = leaf(str(archive), "[Anything]", "")
-        tree["Hosts"]["local"]["workflow_locations"] = {
-            "shared": {"directory": leaf(str(archive), "[Anything]", ""),
+        tree["Hosts"]["local"]["directories"]["workflowdir"] = leaf(str(archive), "[Anything]", "")
+        tree["workflow_locations"] = {
+            "shared": {"target": leaf("local","",""),"directory": leaf(str(archive), "[Anything]", ""),
                        "writable": leaf("true", "[Bool]", "")},
         }
         target = tree["Executables"]["Success"]
@@ -674,7 +659,6 @@ printf 'message to stderr' >&2
         self.assertIn("configure_validation", header["features"])
         settings = self.read_profile()
         success = settings["Executables"]["Success"]
-        success["plugin"] = leaf("/plugin.so", "[Anything]", "")
         del success["instance_file_ports"]
         probe = self.root / "probe"
         (self.root / "Success").write_text(f"#!/bin/sh\ntouch '{probe}'\n")
@@ -683,19 +667,19 @@ printf 'message to stderr' >&2
         self.assertEqual(self.exchange("configure", **request)["result"], {"valid": True, "problems": []})
         self.assertFalse(probe.exists())
 
-        settings["Hosts"]["local"]["rundir"]["value"] = str(self.runs)
+        settings["Hosts"]["local"]["directories"]["rundir"]["value"] = str(self.runs)
         success["target"]["value"] = "missing"
         del success["binary"]
         self.assertEqual(self.exchange("configure", **request)["result"], {
             "valid": False, "problems": [
                 {"path": ["Executables", "Success", "binary"], "message": "This field is required."},
-                {"path": ["Executables", "Success", "target"], "message": "Choose a host defined in Hosts."},
+                {"path": ["Executables", "Success", "target"], "message": "Choose a configured execution environment."},
             ],
         })
         settings["Executables"]["Success"] = self.read_profile()["Executables"]["Success"]
         result = self.exchange("configure", **request)["result"]
         self.assertFalse(result["valid"])
-        self.assertEqual(result["problems"][0]["path"], ["Hosts", "local", "rundir"])
+        self.assertEqual(result["problems"][0]["path"], ["Hosts", "local", "directories", "rundir"])
         request["configuration_digest"] = "sha256:" + "0" * 64
         self.assertEqual(self.exchange("configure", **request)["error"]["code"], "stale_configuration")
         self.assertEqual(self.config.read_bytes(), before)
@@ -705,7 +689,7 @@ printf 'message to stderr' >&2
         before = self.config.read_bytes()
         header = self.exchange("describe")["result"]["__backend"]
         settings = self.read_profile()
-        settings["Hosts"]["local"]["rundir"]["value"] = str(self.runs)  # Semantic error.
+        settings["Hosts"]["local"]["directories"]["rundir"]["value"] = str(self.runs)  # Semantic error.
         program = settings["Executables"]["Success"]
         program["target"]["value"] = "missing"
         program["instance_file_ports"]["value"] = "yes"
@@ -716,7 +700,7 @@ printf 'message to stderr' >&2
         self.assertEqual(error["message"].splitlines(), [
             "Executables / Success / binary: This field is required.",
             "Executables / Success / instance_file_ports: true or false.",
-            "Executables / Success / target: Choose a host defined in Hosts.",
+            "Executables / Success / target: Choose a configured execution environment.",
         ])
         settings["Executables"]["Success"] = self.read_profile()["Executables"]["Success"]
         error = self.exchange("configure", **request)["error"]
@@ -739,7 +723,7 @@ printf 'message to stderr' >&2
         path = self.root / "dealiix/orchestrator.json"
         registry = send("describe")["result"]
         initial = registry["__backend"]
-        self.assertEqual(initial["configuration"]["Parameters"], {"Parameters": {}})
+        self.assertEqual(initial["configuration"]["Default node settings"]["Parameters"], {"Parameters": {}})
         self.assertEqual(registry["orchestrator::Parameters"]["configuration"]["parameters"], {})
         self.assertTrue(initial["configuration_file"])
         self.assertFalse(path.exists())
@@ -821,7 +805,7 @@ printf 'message to stderr' >&2
         revisions = {key: header[key] for key in ("registry_digest", "configuration_digest")}
         self.assertTrue(header["configuration_file"])
         self.assertEqual(header["configuration"], self.read_profile())
-        self.assertEqual(header["configuration_schema"]["title"], "Python orchestrator configuration")
+        self.assertEqual(header["configuration_schema"]["title"], "Orchestrator configuration")
         network = read(self.network)
         request = {"network": network, **revisions}
         self.assertEqual(self.exchange("validate", **request)["result"], {"valid": True, "nodes": {}})
@@ -870,6 +854,7 @@ printf 'message to stderr' >&2
         self.write_target("Occupy", 'touch "$1"; sleep 1; rm "$1"; exit 3', argv={"0": str(occupied)})
         self.write_target("Exclusive", 'test ! -e "$1"', argv={"0": str(occupied)})
         profile = self.read_profile()
+        profile["General"]["max_parallel_stages"] = leaf("0", "[Integer]", "")
         profile["Executables"]["Exclusive"]["allow_exclusive"] = leaf("true", "[Bool]", "")
         self.write_profile(profile)
         self.write_graph({
@@ -946,8 +931,9 @@ printf 'message to stderr' >&2
         tree = self.read_profile()
         tree["Hosts"]["local"].update({
             "visualizer_url": leaf("https://viewer.example/render", "[Anything]", ""),
-            "visualizer_root": leaf(str(self.jobs), "[DirectoryName]", ""),
+
         })
+        tree["Hosts"]["local"]["directories"]["visualizer_root"] = leaf(str(self.jobs), "[DirectoryName]", "")
         self.write_profile(tree)
         self.write_target("Dataset", 'mkdir -p pieces && touch "steps 1.pvd" pieces/step.vtu')
         self.write_graph({"0": stage("Dataset")}, {})
@@ -1027,43 +1013,23 @@ printf 'message to stderr' >&2
         profile = read(CLI.parents[1] / "examples/coral-python.config.json")["configuration"]
         target = profile["Executables"]["PythonMath"]
         target["binary"]["value"] = "coral"
-        target["python_plugins"]["value"] = "math,string"
         targets = configuration(profile).targets
         self.assertEqual(targets["orchestrator::PythonMath"].node_type, "network")
-
-        from canonical_workflow import resolve, with_unavailable
-
-        graph = read(CLI.parents[1] / "examples/coral-python.network.json")
-        offline = with_unavailable(graph, {"__backend": {}}, targets)
-        resolve(graph, offline)
-        target["binary"]["value"] = "/opt/bin/coral"
-        native = {**target, "plugin": leaf("/libmath.so", "[Anything]", "")}
-        del native["python_plugins"]
-        native_targets = configuration({**profile, "Executables": {"CppMath": native}}).targets
-        with self.assertRaisesRegex(Error, "int is incompatible with float"):
-            resolve(graph, with_unavailable(graph, {"__backend": {}}, native_targets))
-        target["binary"]["value"] = "coral"
-
-        for field, value in (("mpi_enabled", "true"), ("mpi_processes", "2"), ("plugin", "/plugin.so")):
-            target[field] = leaf(value, "[Anything]", "")
+        for field in ("plugin", "plugin_id", "python_plugins", "script_directory"):
+            target[field] = leaf("invalid", "", "")
             with self.assertRaisesRegex(Error, field):
                 configuration(profile)
             del target[field]
-        target["python_plugins"]["value"] = "/plugin.so"
-        with self.assertRaisesRegex(Error, "python_plugins"):
-            configuration(profile)
-        del target["python_plugins"]
-        with self.assertRaisesRegex(Error, "binary"):
-            configuration(profile)
 
     @unittest.skipUnless(os.environ.get("CORAL_PYTHON_BINARY"), "Set CORAL_PYTHON_BINARY to the coral-python CLI with math")
     def test_coral_python_math(self):
         binary = Path(os.environ["CORAL_PYTHON_BINARY"]).absolute()
         profile = read(CLI.parents[1] / "examples/coral-python.config.json")["configuration"]
-        profile["runs_directory"]["value"] = str(self.runs)
+        profile["General"]["runs_directory"]["value"] = str(self.runs)
         profile["Hosts"]["local"] = self.host(self.jobs)
         target = profile["Executables"]["PythonMath"]
         target["binary"]["value"] = str(binary)
+        target["environment"]["XDG_STATE_HOME"] = leaf(str(self.root / "state"), "[Anything]", "")
         self.write_profile(profile)
         registry = self.exchange("describe")["result"]
         stage_type = "orchestrator::PythonMath"
@@ -1099,7 +1065,7 @@ printf 'message to stderr' >&2
 
         # Use the same CLI by name on the execution host, including for replay fingerprints.
         target["binary"]["value"] = binary.name
-        target["environment"] = {"PATH": leaf(f"{binary.parent}:{os.environ['PATH']}", "[Anything]", "")}
+        target["environment"]["PATH"] = leaf(f"{binary.parent}:{os.environ['PATH']}", "[Anything]", "")
         self.write_profile(profile)
         graph = read(CLI.parents[1] / "examples/coral-python.network.json")
         write(self.network, graph)
@@ -1109,7 +1075,7 @@ printf 'message to stderr' >&2
             self.assertEqual(result["nodes"][key]["state"], "succeeded")
             self.assertTrue((touch / f"{key}.succeeded").is_file())
         stage = result["nodes"]["0"]
-        self.assertEqual(stage["argv"][-7:], [str(binary), "-p", "math", "run", "network.json", "--touch-dir", "status"])
+        self.assertEqual(stage["argv"][-2:], [str(binary), "exchange"])
         directory = Path(stage["directory"])
         self.assertNotIn("plugin", read(directory / "network.json"))
         self.assertIn("Print: 42", (directory / "run.log").read_text())
@@ -1117,7 +1083,7 @@ printf 'message to stderr' >&2
         graph["workflow"]["nodes"]["0"]["configuration"] = {"mpi_enabled": True}
         write(self.network, graph)
         error = self.invoke("validate", self.network, success=False)
-        self.assertIn("coral-python does not support MPI", error["message"])
+        self.assertIn("mpi_enabled", error["message"])
 
     def test_registry_and_materialized_program(self):
         self.invoke("register")
@@ -1203,7 +1169,7 @@ printf 'message to stderr' >&2
         child_records = self.root / "child records"
         settings = self.read_profile()
         child_settings = {
-            "runs_directory": leaf(str(child_records), "[DirectoryName]", ""),
+            "General": {"runs_directory": leaf(str(child_records), "[DirectoryName]", "")},
             "Hosts": {"local": self.host(self.root / "child workdir")},
             "Executables": {"Success": settings["Executables"]["Success"]},
         }
@@ -1215,6 +1181,7 @@ printf 'message to stderr' >&2
             COMMAND[1], "--configuration", str(child_profile), "run", "--workflow-json", child_json,
         )
         settings["Executables"]["Child"] = {
+            "kind": leaf("General executable", "", ""),
             "target": leaf("local", "[Anything]", ""),
             "dependency_ports": leaf("true", "[Bool]", ""),
             "node_id": leaf("Child", "[Anything]", ""),
@@ -1250,11 +1217,14 @@ printf 'message to stderr' >&2
         settings["Hosts"]["other"] = self.host(other)
         settings["Executables"]["Python"] = {
             key: leaf(value, "[Anything]", "") for key, value in {
-                "target": "local", "node_id": "Python", "display_name": "Run python script",
+                "kind": "General interpreter", "script_source": "Instance", "target": "local", "node_id": "Python", "display_name": "Run python script",
                 "dependency_ports": "true",
                 "binary": sys.executable, "script_directory": str(scripts),
             }.items()
         }
+        settings["Executables"]["Python"]["environments"] = compile_tree({
+            "extra": {"target": "other", "binary": sys.executable},
+        })
         self.write_profile(settings)
         nodes = {}
         for index, (host, word) in enumerate((("local", "first value $literal"), ("other", "second"))):
@@ -1300,7 +1270,7 @@ printf 'message to stderr' >&2
         settings = self.read_profile()
         settings["Executables"]["Copy"] = {
             key: leaf(value, "[Anything]", "") for key, value in {
-                "target": "local", "node_id": "Copy", "binary": sys.executable,
+                "kind": "General interpreter", "script_source": "Instance", "target": "local", "node_id": "Copy", "binary": sys.executable,
                 "script_directory": str(scripts),
             }.items()
         }
@@ -1334,7 +1304,7 @@ printf 'message to stderr' >&2
     def test_inline_python_instances_publish_and_consume_their_own_files(self):
         settings = self.read_profile()
         settings["Executables"].update(compile_tree({"Executables": {"PythonEval": {
-            "target": "local",
+            "kind": "General executable", "target": "local",
             "node_id": "PythonEval",
             "binary": sys.executable,
             "instance_file_ports": True,
@@ -1534,7 +1504,7 @@ printf 'message to stderr' >&2
         self.assertIn("linked_workflow_profiles", active["__backend"]["features"])
         root_profile = self.read_profile()
         child_profile = deepcopy(root_profile)
-        child_profile["Parameters"] = {
+        child_profile["Default node settings"]["Parameters"] = {
             "LinkedParameters": {
                 key: leaf(value, "[Anything]", "")
                 for key, value in {
@@ -1553,14 +1523,14 @@ printf 'message to stderr' >&2
         sibling_profile["node_path"] = ["sibling"]
         sibling_tree = sibling_profile["document"]["configuration"]
         sibling_tree["Hosts"]["local"] = self.host(self.root / "other-execution")
-        sibling_tree["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
+        sibling_tree["Default node settings"]["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
         network = {
             "version": 1,
             "required_features": ["linked_workflow_profiles"],
             "registry": "orchestrator",
             "registries": {"orchestrator": {
                 type_name: {
-                    "inputs": {"template": {"name": "Template", "type": "orchestrator::file"}},
+                    "inputs": {"schema": {"name": "JSON Schema", "type": "orchestrator::file"}},
                     "outputs": {"Output files": {"name": "Parameter file", "type": "orchestrator::file"}},
                 },
             }},
@@ -1626,8 +1596,8 @@ printf 'message to stderr' >&2
 
         destination = deepcopy(root_profile)
         destination["Hosts"]["local"] = self.host(self.root / "destination-execution")
-        destination["Parameters"] = deepcopy(child_profile["Parameters"])
-        destination["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
+        destination["Default node settings"]["Parameters"] = deepcopy(child_profile["Default node settings"]["Parameters"])
+        destination["Default node settings"]["Parameters"]["LinkedParameters"]["template"]["value"] = str(alternate)
         self.write_profile(destination)
         profile_entry["document"]["portable"] = True
         parent = {"backend": {"id": "orchestrator"}, "configuration": root_profile}
@@ -1661,7 +1631,7 @@ printf 'message to stderr' >&2
                     source = self.root / f"template.{suffix}"
                     source.write_text(template)
                     target["template"] = leaf(str(source), "[Anything]", "")
-                profile["Parameters"] = {"Parameters": target}
+                profile["Default node settings"]["Parameters"] = {"Parameters": target}
                 profile["Executables"]["CopyParameters"]["argv"]["0"]["value"] = "{input:" + filename + "}"
                 self.write_profile(profile)
                 node = stage("Parameters", configuration={
@@ -1686,7 +1656,7 @@ printf 'message to stderr' >&2
         from jsonschema import Draft202012Validator
 
         tree = self.read_profile()
-        tree["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        tree["Default node settings"]["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
         other_root = self.root / "other"
         other_root.mkdir()
         (other_root / "template.yaml").write_text("steps: 3\nsolver:\n  enabled: true\n")
@@ -1727,7 +1697,7 @@ printf 'message to stderr' >&2
         empty = preview()
         self.assertEqual(empty["inherited_configuration"], {"parameters": {}})
         self.assertNotIn("configuration_schema", empty)
-        tree["Parameters"]["Parameters"]["template"] = leaf(str(other_root / "template.yaml"), "[Anything]", "")
+        tree["Default node settings"]["Parameters"]["Parameters"]["template"] = leaf(str(other_root / "template.yaml"), "[Anything]", "")
         self.write_profile(tree)
         self.assertEqual(preview()["configuration_schema"], result["configuration_schema"])
 
@@ -1751,9 +1721,65 @@ printf 'message to stderr' >&2
         edited["parameters"]["Tag"]["value"] = "case-A"
         Draft202012Validator(preview["configuration_schema"]).validate(edited)
 
+    def test_parameters_publish_only_unconfigured_file_inputs(self):
+        template, schema = self.root / "deck.json", self.root / "schema.json"
+        write(template, {"steps": 4})
+        write(schema, {"type": "object", "properties": {
+            "steps": {"type": "integer", "maximum": 8, "default": 1},
+            "method": {"type": "string", "default": "cg"},
+        }})
+        profile = self.read_profile()
+        generators = profile["Default node settings"]["Parameters"] = {}
+        for name, fixed in (("Neither", {}), ("Deck", {"template": str(template), "schema": ""}),
+                            ("Rules", {"template": "", "schema": str(schema)}),
+                            ("Both", {"template": str(template), "schema": str(schema)})):
+            generators[name] = {key: leaf(value, "[Anything]", "") for key, value in {
+                "target": "local", "dependency_ports": "false", **fixed,
+            }.items()}
+        self.write_profile(profile)
+        registry = self.exchange("describe")["result"]
+        for name, spec in generators.items():
+            key = "orchestrator::" + name
+            expected = {p for p in ("template", "schema") if not spec.get(p, {}).get("value")}
+            self.assertEqual(set(registry[key]["inputs"]), expected)
+            self.assertIn("Output files", registry[key]["outputs"])
+            resolve = dict(target_type=key, configuration_digest=registry["__backend"]["configuration_digest"])
+            preview = self.exchange("resolve_files", **resolve, connections={"inputs": {}, "outputs": {}})["result"]
+            inherited = preview["inherited_configuration"]["parameters"]
+            if "schema" not in expected:
+                self.assertEqual(inherited["method"]["value"], "cg")
+            if "template" not in expected:
+                self.assertEqual(inherited["steps"]["value"], "4")
+            for port in {"template", "schema"} - expected:
+                node = file_node("replacement.json", input_file=True)
+                peer = {k: node[k] for k in ("type", "configuration")}
+                error = self.exchange("resolve_files", **resolve, connections={
+                    "inputs": {port: [peer]}, "outputs": {},
+                })["error"]
+                self.assertEqual(error["code"], "invalid_edge")
+        self.write_graph({"0": stage("Both", configuration={"parameters": {}})}, {})
+        run = self.invoke("run", self.network)
+        self.assertEqual(read(Path(run["nodes"]["0"]["directory"]) / "parameters.json"),
+                         {"steps": 4, "method": "cg"})
+        self.write_graph({"0": stage("Both", configuration={
+            "parameters": {"steps": leaf("12", "[Integer]", "")},
+        })}, {})
+        self.assertEqual(self.invoke("validate", self.network, success=False)["code"], "invalid_parameters")
+
+        portable = deepcopy(profile)
+        generator = portable["Default node settings"]["Parameters"]["Both"]
+        for port in ("template", "schema"):
+            generator[port]["value"] = "/foreign/missing.json"
+        restored = self.exchange("describe", backend_profile={
+            "backend": {"id": "orchestrator"}, "configuration": portable, "portable": True,
+        })["result"]
+        self.assertEqual(restored["orchestrator::Both"]["inputs"], {})
+        self.assertEqual(restored["__backend"]["configuration"]["Default node settings"]["Parameters"]["Both"],
+                         generators["Both"])
+
     def test_parameters_accepts_a_connected_json_schema(self):
         profile = self.read_profile()
-        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        profile["Default node settings"]["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
         self.write_profile(profile)
         self.jobs.mkdir()
         schema = self.jobs / "settings.schema.json"
@@ -1834,9 +1860,18 @@ printf 'message to stderr' >&2
         self.assertEqual(preview["code"], preflight["code"])
         self.assertEqual(preview["message"], preflight["message"])
 
+        # A saved signature cannot re-enable a port removed by a profile change.
+        profile["Default node settings"]["Parameters"]["Parameters"]["schema"] = leaf(str(schema), "[Anything]", "")
+        self.write_profile(profile)
+        document["workflow"]["nodes"]["2"]["configuration"]["path"] = "settings.json"
+        document["workflow"]["nodes"]["1"]["configuration"]["parameters"]["tolerance"] = 0.01
+        write(self.network, document)
+        stale = self.invoke("validate", self.network, success=False)
+        self.assertIn("schema", stale["message"].lower())
+
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = self.read_profile()
-        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        profile["Default node settings"]["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
         self.write_profile(profile)
         self.jobs.mkdir()
         template = self.jobs / "template.yaml"
@@ -1889,7 +1924,7 @@ printf 'message to stderr' >&2
 
     def test_generated_template_used_on_execution(self):
         profile = self.read_profile()
-        profile["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
+        profile["Default node settings"]["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
         self.write_profile(profile)
         nodes = {
             "0": stage("Parameters", configuration={"parameters": {
@@ -2132,7 +2167,7 @@ printf 'message to stderr' >&2
         template = self.root / "template.json"
         write(template, {"Case": condition})
         config = self.read_profile()
-        config["Parameters"]["Parameters"]["template"] = leaf(str(template), "[Anything]", "")
+        config["Default node settings"]["Parameters"]["Parameters"]["template"] = leaf(str(template), "[Anything]", "")
         self.write_profile(config)
         path = ["parameters", "Case"]
         nodes = {
@@ -2249,7 +2284,7 @@ printf 'message to stderr' >&2
                 "target": "local",
                 "dependency_ports": "true",
                 "node_id": "Coral",
-                "plugin": str(plugin),
+                "kind": "V1 compatible backend", "transport": "CLI",
             }.items()
         }
         config = configuration(settings)
@@ -2355,8 +2390,8 @@ printf 'message to stderr' >&2
         tree = self.read_profile()
         tree["Executables"]["Coral"] = {
             key: leaf(value, "[Anything]", "") for key, value in {
-                "binary": "/bin/true", "plugin": str(self.root / "fixture.so"),
-                "target": "local", "node_id": "Coral",
+                "binary": "/bin/true", "transport": "CLI",
+                "kind": "V1 compatible backend", "target": "local", "node_id": "Coral",
             }.items()
         }
         config = configuration(tree)
@@ -2409,11 +2444,10 @@ printf 'message to stderr' >&2
         tree["Executables"]["ImmersXLocal"] = {
             key: leaf(value, "[Anything]", "")
             for key, value in {
-                "binary": "/opt/coral/bin/coral", "plugin": "/opt/immersx/plugin.so",
-                "plugin_id": "immersx", "target": "local",
+                "binary": "/opt/coral/bin/coral", "kind": "V1 compatible backend",
+                "transport": "CLI", "target": "local",
                 "dependency_ports": "true",
                 "node_id": "immersx::coral", "display_name": "ImmersX CORAL",
-                "class_name": "ImmersX", "overload_group": "ImmersX CORAL", "variant_name": "Local",
                 "palette_subsection": "Local",
             }.items()
         }
@@ -2422,11 +2456,10 @@ printf 'message to stderr' >&2
         key = "orchestrator::immersx::coral"
         discovery = {name: child if name == key else {} for name in config.targets}
         node = describe(config, discovery)[key]
-        self.assertEqual((node["class_name"], node["overload_group"], node["variant_name"]),
-                         ("ImmersX", "ImmersX CORAL", "Local"))
+        self.assertEqual(node["display_name"], "ImmersX CORAL")
         self.assertEqual(node["value"]["registry"], child)
         self.assertTrue(node["configuration_exposable"])
-        self.assertNotIn("palette_section", node)
+        self.assertEqual(node["palette_section"], "Orchestrator")
         self.assertEqual(node["palette_subsection"], "Local")
 
     def test_selection_binds_file_path_before_resolving_input(self):
@@ -3168,7 +3201,7 @@ printf 'message to stderr' >&2
 
     def test_local_transfer_can_use_a_file_only_configuration(self):
         config = self.read_profile()
-        self.write_profile({"runs_directory": config["runs_directory"], "Hosts": {}, "Executables": {}})
+        self.write_profile({"General": config["General"], "Hosts": {}, "Executables": {}})
         file_folder = self.runs / "files"
         file_folder.mkdir(parents=True)
         contents = bytes([0, 255]) + b"binary data\n"

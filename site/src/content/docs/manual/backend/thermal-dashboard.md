@@ -39,8 +39,10 @@ printf '%s\n' "$lab/thermal/backend.config.json"
 
 Paste the first line into **Backend command** and the second into **Backend
 configuration file**. Save and find Prepare, Profile, Segment and Render in
-the Nodes panel. The profile provides
-four local executables and writes outputs to the generated `runs/` directory.
+the Nodes panel. In **Backend Settings**, check that **Programs** lists all four as
+**General executable** and **Execution environments** contains `local`.
+The example keeps stage outputs in `thermal/runs/` and the orchestrator's
+run records in `thermal/records/`.
 The [example README](https://github.com/2listic/coral/tree/main/backends/python/examples/thermal-dashboard)
 also contains a CLI run and a command for launching an isolated desktop.
 

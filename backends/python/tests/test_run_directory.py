@@ -119,7 +119,7 @@ class RunDirectoryTest(unittest.TestCase):
         consumer_workdir = self.root / "consumer"
 
         tree = {
-            "runs_directory": leaf(str(self.root / "records"), "[Anything]", ""),
+            "General": {"runs_directory": leaf(str(self.root / "records"), "[Anything]", "")},
             "Hosts": {},
             "Executables": {},
         }
@@ -130,10 +130,12 @@ class RunDirectoryTest(unittest.TestCase):
              ["{input:linked.txt}", "{output:permanent.txt}", "{workdir}", "{rundir}", "{workflowdir}"]),
         ):
             binary.chmod(0o700)
-            tree["Hosts"][name] = {
+            tree["Hosts"][name] = {"connection": leaf("Local", "", ""), "root": leaf(str(workdir), "", ""),
+                "directories": {
                 key: leaf(str(workdir), "[Anything]", "") for key in ("workdir", "rundir")
-            }
+            }}
             tree["Executables"][name] = {
+                "kind": leaf("General executable", "[Anything]", ""),
                 "target": leaf(name, "[Anything]", ""),
                 "node_id": leaf(name, "[Anything]", ""),
                 "binary": leaf(str(binary), "[Anything]", ""),

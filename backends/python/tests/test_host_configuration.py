@@ -39,38 +39,34 @@ class HostConfigurationTest(unittest.TestCase):
         self.assertEqual(target.scheduler, "slurm")
         self.assertEqual(target.ssh["port"], "2222")
 
-    def test_executables_share_host_settings_and_host_owns_collections(self):
+    def test_programs_share_named_profiles_and_explicit_locations(self):
         settings = {
-            "runs_directory": "/tmp/records",
+            "General": {"runs_directory": "/tmp/records"},
             "Hosts": {
                 "alpha": {
-                    "address": "alpha",
+                    "connection": "SSH", "root": "/scratch", "address": "alpha",
                     "display_name": "Alpha cluster",
-                    "workdir": "/scratch/work",
+                    "directories": {"workdir": "/scratch/work",
                     "rundir": "/scratch/runs",
-                    "workflowdir": "/scratch/workflows",
-                    "scheduler": "slurm",
-                    "mpi": {"launcher": "/opt/mpi/bin/mpirun", "coral_mode": "application"},
-                    "slurm": {"nodes": "4", "partition": "batch", "time_limit": "01:00:00"},
-                    "workflow_locations": {
-                        "archive": {"label": "Alpha archive", "writable": "true"},
-                        "examples": {"directory": "/scratch/examples"},
-                    },
+                    "workflowdir": "/scratch/workflows"},
+
+                    "mpi": {"launcher": "/opt/mpi/bin/mpirun"},
+                    "slurm_profiles": {"batch": {"nodes": "4", "partition": "batch", "time_limit": "01:00:00"}},
                 },
-                "beta": {
-                    "workdir": "/tmp/work",
-                    "rundir": "/tmp/runs",
-                    "workflowdir": "/tmp/workflows",
-                },
+                "beta": {"connection": "Local", "root": "/tmp"},
+            },
+            "workflow_locations": {
+                "archive": {"target": "alpha", "label": "Alpha archive", "writable": "true"},
+                "examples": {"target": "alpha", "directory": "/scratch/examples"},
             },
             "Executables": {
                 "Program": {
-                    "target": "alpha", "node_id": "program", "binary": "/bin/true",
+                    "kind": "General executable", "slurm_profile": "batch", "target": "alpha", "node_id": "program", "binary": "/bin/true",
                     "mpi_enabled": "true", "mpi_processes": "2",
                 },
                 "Plugin": {
-                    "target": "alpha", "node_id": "plugin", "binary": "/bin/true",
-                    "plugin": "/opt/coral/plugin.so",
+                    "kind": "General executable", "target": "alpha", "node_id": "plugin", "binary": "/bin/true",
+                    "slurm_profile": "batch",
                 },
             },
         }
@@ -79,7 +75,7 @@ class HostConfigurationTest(unittest.TestCase):
         self.assertEqual(program.launcher, plugin.launcher)
         self.assertEqual(program.launcher, "/opt/mpi/bin/mpirun")
         self.assertEqual((program.scheduler, plugin.scheduler), ("slurm", "slurm"))
-        self.assertEqual((program.mpi_mode, plugin.mpi_mode), ("backend", "application"))
+        self.assertEqual((program.mpi_mode, plugin.mpi_mode), ("backend", "backend"))
         self.assertEqual(set(config.workflow_locations), {"archive", "examples"})
         archive = config.workflow_locations["archive"]
         self.assertEqual(archive.directory, "/scratch/workflows")
@@ -108,20 +104,22 @@ class HostConfigurationTest(unittest.TestCase):
         with self.assertRaisesRegex(Error, "Executables / Program / scheduler: This entry is not allowed"):
             configuration(tree(settings))
         del settings["Executables"]["Program"]["scheduler"]
-        settings["workflow_locations"] = {}
+        settings["Hosts"]["alpha"]["workflow_locations"] = {}
         with self.assertRaisesRegex(Error, "workflow_locations: This entry is not allowed"):
             configuration(tree(settings))
 
     def test_rename_patterns_match_the_section_names_accepted_on_save(self):
         settings = {
-            "runs_directory": "/tmp/records",
-            "Hosts": {"a" * 64: {"workdir": "/tmp/work", "rundir": "/tmp/runs"}},
+            "General": {"runs_directory": "/tmp/records"},
+            "Hosts": {"a" * 64: {"connection": "Local", "root": "/tmp"}},
             "Executables": {},
-            "Parameters": {},
+            "Default node settings": {"Parameters": {}},
         }
         config = configuration(tree(settings))
         rules = describe(config, {})["__backend"]["configuration_section_renames"]
-        patterns = {rule["path"][0]: rule["key_pattern"] for rule in rules}
+        patterns = {rule["path"][-1]: rule["key_pattern"] for rule in rules}
+        self.assertIn(["Default node settings", "Parameters", "*", "target"], rules[0]["references"])
+        self.assertEqual(rules[-1]["path"], ["Default node settings", "Parameters"])
         self.assertRegex("a" * 64, patterns["Hosts"])
         self.assertNotRegex("a" * 65, patterns["Hosts"])
         for section in ("Executables", "Parameters"):
@@ -134,17 +132,17 @@ class HostConfigurationTest(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(root.rmdir)
         settings = {
-            "runs_directory": str(root / "records"),
+            "General": {"runs_directory": str(root / "records")},
             "Hosts": {"alpha": {
-                "address": "top",
+                "connection": "SSH", "root": "/scratch", "address": "top",
                 "ssh": {"user": "runner"},
-                "workdir": "/scratch/inputs",
+                "directories": {"workdir": "/scratch/inputs",
                 "rundir": "/scratch/runs",
-                "workflowdir": "/home/runner/workflows",
-                "workflow_locations": {"archive": {"writable": "true"}},
+                "workflowdir": "/home/runner/workflows"},
             }},
+            "workflow_locations": {"archive": {"target": "alpha", "writable": "true"}},
             "Executables": {"temporary_name": {
-                "target": "alpha", "node_id": "portable", "binary": "/bin/true",
+                "kind": "General executable", "target": "alpha", "node_id": "portable", "binary": "/bin/true",
             }},
         }
 
@@ -166,15 +164,16 @@ class HostConfigurationTest(unittest.TestCase):
 
         resolve(settings)
         settings["Hosts"]["renamed"] = settings["Hosts"].pop("alpha")
-        with self.assertRaisesRegex(Error, "Executables / temporary_name / target: Choose a host defined in Hosts"):
+        with self.assertRaisesRegex(Error, "Executables / temporary_name / target: Choose a configured execution environment"):
             configuration(tree(settings))
         settings["Executables"]["permanent_name"] = settings["Executables"].pop("temporary_name")
         settings["Executables"]["permanent_name"]["target"] = "renamed"
+        settings["workflow_locations"]["archive"]["target"] = "renamed"
         resolve(settings)
 
     def test_local_rundir_cannot_overlap_orchestration_records(self):
-        settings = {"runs_directory": "/tmp/records", "Hosts": {"local": {
-            "workdir": "/tmp/inputs", "rundir": "/tmp/records",
+        settings = {"General": {"runs_directory": "/tmp/records"}, "Hosts": {"local": {
+            "connection": "Local", "root": "/tmp", "directories": {"rundir": "/tmp/records"},
         }}, "Executables": {}}
         with self.assertRaisesRegex(Error, "distinct from runs_directory"):
             configuration(tree(settings))
