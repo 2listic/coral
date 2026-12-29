@@ -465,7 +465,7 @@ test('Backend Settings validates imports and renames declared sections with thei
       .click()
     await backendSettings
       .locator('summary')
-      .getByText('Limits', { exact: true })
+      .getByText('Limits section', { exact: true })
       .click()
     await backendSettings.getByRole('button', { name: 'Add Tolerance' }).click()
     const tolerance = backendSettings.getByRole('spinbutton', {

@@ -94,8 +94,9 @@ accuracy and visual rendering belong to separate integration tests.
 ## Test the current C++ SDK
 
 The [C++ integration job](coral-cpp/README.md) runs the port, MCP and
-delegated adapter checks against a separate checkout of coral-cpp main.
-It leaves the version pinned by this repository unchanged.
+delegated adapter checks against a separate checkout of coral-cpp. Pull
+requests that change the submodule test the proposed revision. All other
+runs test upstream `main`.
 
 ## Add a service profile
 

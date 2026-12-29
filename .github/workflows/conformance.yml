@@ -23,7 +23,7 @@ jobs:
       - run: npm run test:conformance
 
   coral-cpp:
-    name: Installed coral-cpp main
+    name: Installed coral-cpp
     runs-on: ubuntu-latest
     timeout-minutes: 45
     container:
@@ -32,12 +32,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
-      # Check upstream main independently of the platform's pinned submodule.
+      # The first parent of GitHub's PR merge commit is the current base.
+      - name: Select the proposed SDK when the PR changes coral-cpp
+        if: github.event_name == 'pull_request'
+        id: sdk
+        run: |
+          base=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD^1:coral-cpp)
+          proposed=$(git -c safe.directory="$GITHUB_WORKSPACE" rev-parse HEAD:coral-cpp)
+          if [ "$base" != "$proposed" ]; then
+            echo "ref=$proposed" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
         with:
           repository: 2listic/coral-cpp
-          ref: main
+          ref: ${{ steps.sdk.outputs.ref || 'main' }}
           path: cpp-source
           submodules: true
           persist-credentials: false

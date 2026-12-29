@@ -1,8 +1,10 @@
 # C++ integration through the workflow service
 
 The [integration job](../../../.github/workflows/conformance.yml) checks out
-the current `main` of [coral-cpp](https://github.com/2listic/coral-cpp)
-separately from Coral's pinned submodule. It builds the SDK, the deal.II
+[coral-cpp](https://github.com/2listic/coral-cpp) separately. When a pull
+request changes the submodule, the job tests the proposed commit. Otherwise
+it tracks upstream `main`, including on pushes to Coral's `main` and manual
+runs. It builds the SDK, the deal.II
 plugin and the external test plugin from that checkout. To reproduce it,
 start at the Coral root with a Python environment, Node 22 and these
 paths to the installed SDK and the compiled external plugin on Linux.
