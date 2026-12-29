@@ -370,6 +370,9 @@ function complete(stage) {
     t.run_directory = join(t.directory, collections[0])
   }
   if (t.parameter_generator) {
+    for (const port of ['template', 'schema'])
+      if (t['parameter_' + port] && Object.hasOwn(stage.file_arguments, port))
+        fail('invalid_edge', port + ' is fixed by the backend', stage.qid)
     if (Object.keys(outputs).length > 1) bad('connect at most one output File')
     t.parameter_file = Object.keys(outputs)[0] ?? t.parameter_file
     if (!/\.(json|prm|ya?ml)$/.test(t.parameter_file))

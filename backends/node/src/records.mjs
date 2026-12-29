@@ -64,6 +64,7 @@ function saveTarget(t) {
       'parameter_generator',
       'parameter_file',
       'parameter_template',
+      'parameter_schema',
       'instance_file_ports',
       'instance_argv',
       'environment_limit',

@@ -205,7 +205,10 @@ function portableProfile(
       ['Executables'],
       ['binary', 'environments', 'environment', 'endpoint', 'script_directory'],
     ],
-    [[NODE_SETTINGS, 'Parameters'], ['template']],
+    [
+      [NODE_SETTINGS, 'Parameters'],
+      ['template', 'schema'],
+    ],
   ] as const) {
     for (const entry of Object.values(
       parameterTreeAtPath(configuration, [...section]) ?? {}

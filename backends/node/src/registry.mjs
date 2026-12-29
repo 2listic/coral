@@ -390,14 +390,9 @@ function describeTarget(t, key, hosts, child) {
     outputs.Completed = { name: 'Completed', type: CONTROL }
   }
   if (t.parameter_generator) {
-    inputs.template = filePort('Template', {
-      min_connections: 0,
-      max_connections: 1,
-    })
-    inputs.schema = filePort('JSON Schema', {
-      min_connections: 0,
-      max_connections: 1,
-    })
+    const optional = { min_connections: 0, max_connections: 1 }
+    if (!t.parameter_template) inputs.template = filePort('Template', optional)
+    if (!t.parameter_schema) inputs.schema = filePort('JSON Schema', optional)
     outputs['Output files'] = filePort('Parameter file', { max_connections: 1 })
   }
   for (const [side, ports] of entries({ inputs, outputs })) {
@@ -462,6 +457,10 @@ export async function discover(
   await preflight(t)
   if (t.parameter_generator) {
     if (t.parameter_template) await get(t, t.parameter_template)
+    if (t.parameter_schema) {
+      const { parseSchema } = await import('./parameters.mjs')
+      parseSchema((await get(t, t.parameter_schema)).toString())
+    }
     return
   }
   if (t.delegated)

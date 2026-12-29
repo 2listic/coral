@@ -529,6 +529,7 @@ export function configuration(tree) {
       parameter_generator: true,
       run_policy: spec.run_policy,
       parameter_template: template,
+      parameter_schema: spec.schema || '',
       parameter_file: filename,
       dependency_ports: spec.dependency_ports !== 'false',
     }
@@ -669,7 +670,7 @@ export function profile(doc, machine) {
     restore(
       tree[NODE_SETTINGS]?.Parameters,
       machine.tree[NODE_SETTINGS]?.Parameters,
-      ['template']
+      ['template', 'schema']
     )
   }
   if (restricted() && machine)

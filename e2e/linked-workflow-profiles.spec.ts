@@ -364,7 +364,9 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
         },
         [type]: {
           inputs: {
+            // Stale offline signature. The child profile now fixes the template.
             template: { name: 'Template', type: 'orchestrator::file' },
+            schema: { name: 'JSON Schema', type: 'orchestrator::file' },
           },
           outputs: {
             'Output files': {
@@ -435,10 +437,17 @@ test('edits a YAML Parameters node in the profile of its linked workflow', async
           .click()
     }
     await openLungGroups()
-    await page
-      .getByRole('group', { name: '4C simulation parameters', exact: true })
-      .getByTitle('Edit name')
-      .click()
+    const generator = page.getByRole('group', {
+      name: '4C simulation parameters',
+      exact: true,
+    })
+    await expect(
+      generator.getByText('JSON Schema', { exact: true })
+    ).toBeVisible()
+    await expect(generator.getByText('Template', { exact: true })).toHaveCount(
+      0
+    )
+    await generator.getByTitle('Edit name').click()
     const name = page.getByRole('textbox', { name: 'Network node name' })
     await name.fill('4C parameters')
     await name.press('Enter')

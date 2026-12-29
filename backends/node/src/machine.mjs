@@ -182,7 +182,8 @@ export async function preflight(t) {
     t.script_path,
   ])
     if (file) checks.push([file, 'read'], [file, 'execute'])
-  if (t.parameter_template) checks.push([t.parameter_template, 'read'])
+  for (const path of [t.parameter_template, t.parameter_schema])
+    if (path) checks.push([path, 'read'])
   checks.push([root, 'read'], [root, 'write'])
   if (t.delegated) checks.push([t.directory, 'write'])
   try {

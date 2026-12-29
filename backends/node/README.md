@@ -51,7 +51,10 @@ overrides and SSH settings. **Workflow locations** publishes collections.
 Under **Programs** (`Executables`), choose a general executable, a V1
 compatible backend or a general interpreter. See [program settings](../python/README.md#executable-profiles)
 for the differences. **Default node settings** includes parameter generators
-and JSON field reader defaults.
+and JSON field reader defaults. Each **Parameters** generator can set absolute
+`template` and `schema` paths on its execution environment. Each configured
+path fixes the file and removes its input from the node. Leave a path empty
+to connect a File to **Template** or **JSON Schema**.
 
 For example, to inspect the default registry and submit a
 workflow with an existing profile, run

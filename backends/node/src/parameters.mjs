@@ -278,7 +278,7 @@ function plain(tree, shape = {}) {
 
 export function checkOutput(name) {
   if (name?.endsWith('.prm'))
-    invalid('A connected JSON Schema requires a JSON or YAML output')
+    invalid('A JSON Schema requires a JSON or YAML output')
 }
 
 export async function render(s, id) {
@@ -288,8 +288,8 @@ export async function render(s, id) {
     const b = s.inputs[s.file_arguments[port]]
     return b && inputPath(b, id, t)
   }
-  const path = source('template') || t.parameter_template,
-    schemaFile = source('schema')
+  const path = t.parameter_template || source('template'),
+    schemaFile = t.parameter_schema || source('schema')
   const template = path
     ? parseTemplate(path, (await get(t, path)).toString())
     : { tree: {} }

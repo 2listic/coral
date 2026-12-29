@@ -9,9 +9,14 @@ solver that supports connected files. For an ordinary executable, declare
 a File input named `settings` and pass `{inputs.settings}` in `argv` instead
 of entering a child canvas.
 
+A generator can fix **Template** and **JSON Schema** independently. Set
+the corresponding absolute path on its execution environment to use that
+file for every instance. Leave the path empty to expose the input on the
+node. A schema applies to JSON or YAML output.
+
 To give a solver a file called `case.prm`, follow these steps.
 
-1. Add **Parameters**. Open its gear and enter the parameters. To start from an existing PRM, JSON or YAML file, connect a File to **Template**. The gear stores your overrides. The backend reads the template on the execution host.
+1. Add **Parameters**. Open its gear and enter the parameters. If **Template** is available, you can connect an existing PRM, JSON or YAML file. The gear stores your overrides. The backend reads the template on the execution host.
 2. Connect **Parameter file** to **Produced by** on a File. In the File's gear set `path` to `case.prm`, enable `output_file` for the producer and `input_file` for consumers. Choose `rundir` for a per-run file or `workdir` for a persistent one. The filename extension selects the output format. For a fixed persistent path, `overwrite` permits replacing an existing file after successful generation.
 3. On the CORAL stage, add a named input File port with ID `settings`. Connect **Read by** on the File to this port.
 4. Open the CORAL subnetwork. Add a string, choose **Use connected File… → Input · settings — case.prm**, and wire its output to the solver's filename input. The string contains `{input:settings}`. The Python adapter resolves it to the file's path on the execution host. Changing the File's path on the parent canvas updates the solver input on the next run.

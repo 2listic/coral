@@ -1530,7 +1530,7 @@ printf 'message to stderr' >&2
             "registry": "orchestrator",
             "registries": {"orchestrator": {
                 type_name: {
-                    "inputs": {"template": {"name": "Template", "type": "orchestrator::file"}},
+                    "inputs": {"schema": {"name": "JSON Schema", "type": "orchestrator::file"}},
                     "outputs": {"Output files": {"name": "Parameter file", "type": "orchestrator::file"}},
                 },
             }},
@@ -1721,6 +1721,62 @@ printf 'message to stderr' >&2
         edited["parameters"]["Tag"]["value"] = "case-A"
         Draft202012Validator(preview["configuration_schema"]).validate(edited)
 
+    def test_parameters_publish_only_unconfigured_file_inputs(self):
+        template, schema = self.root / "deck.json", self.root / "schema.json"
+        write(template, {"steps": 4})
+        write(schema, {"type": "object", "properties": {
+            "steps": {"type": "integer", "maximum": 8, "default": 1},
+            "method": {"type": "string", "default": "cg"},
+        }})
+        profile = self.read_profile()
+        generators = profile["Default node settings"]["Parameters"] = {}
+        for name, fixed in (("Neither", {}), ("Deck", {"template": str(template), "schema": ""}),
+                            ("Rules", {"template": "", "schema": str(schema)}),
+                            ("Both", {"template": str(template), "schema": str(schema)})):
+            generators[name] = {key: leaf(value, "[Anything]", "") for key, value in {
+                "target": "local", "dependency_ports": "false", **fixed,
+            }.items()}
+        self.write_profile(profile)
+        registry = self.exchange("describe")["result"]
+        for name, spec in generators.items():
+            key = "orchestrator::" + name
+            expected = {p for p in ("template", "schema") if not spec.get(p, {}).get("value")}
+            self.assertEqual(set(registry[key]["inputs"]), expected)
+            self.assertIn("Output files", registry[key]["outputs"])
+            resolve = dict(target_type=key, configuration_digest=registry["__backend"]["configuration_digest"])
+            preview = self.exchange("resolve_files", **resolve, connections={"inputs": {}, "outputs": {}})["result"]
+            inherited = preview["inherited_configuration"]["parameters"]
+            if "schema" not in expected:
+                self.assertEqual(inherited["method"]["value"], "cg")
+            if "template" not in expected:
+                self.assertEqual(inherited["steps"]["value"], "4")
+            for port in {"template", "schema"} - expected:
+                node = file_node("replacement.json", input_file=True)
+                peer = {k: node[k] for k in ("type", "configuration")}
+                error = self.exchange("resolve_files", **resolve, connections={
+                    "inputs": {port: [peer]}, "outputs": {},
+                })["error"]
+                self.assertEqual(error["code"], "invalid_edge")
+        self.write_graph({"0": stage("Both", configuration={"parameters": {}})}, {})
+        run = self.invoke("run", self.network)
+        self.assertEqual(read(Path(run["nodes"]["0"]["directory"]) / "parameters.json"),
+                         {"steps": 4, "method": "cg"})
+        self.write_graph({"0": stage("Both", configuration={
+            "parameters": {"steps": leaf("12", "[Integer]", "")},
+        })}, {})
+        self.assertEqual(self.invoke("validate", self.network, success=False)["code"], "invalid_parameters")
+
+        portable = deepcopy(profile)
+        generator = portable["Default node settings"]["Parameters"]["Both"]
+        for port in ("template", "schema"):
+            generator[port]["value"] = "/foreign/missing.json"
+        restored = self.exchange("describe", backend_profile={
+            "backend": {"id": "orchestrator"}, "configuration": portable, "portable": True,
+        })["result"]
+        self.assertEqual(restored["orchestrator::Both"]["inputs"], {})
+        self.assertEqual(restored["__backend"]["configuration"]["Default node settings"]["Parameters"]["Both"],
+                         generators["Both"])
+
     def test_parameters_accepts_a_connected_json_schema(self):
         profile = self.read_profile()
         profile["Default node settings"]["Parameters"] = {"Parameters": {"target": leaf("local", "[Anything]", "")}}
@@ -1803,6 +1859,15 @@ printf 'message to stderr' >&2
         preflight = self.invoke("validate", self.network, success=False)
         self.assertEqual(preview["code"], preflight["code"])
         self.assertEqual(preview["message"], preflight["message"])
+
+        # A saved signature cannot re-enable a port removed by a profile change.
+        profile["Default node settings"]["Parameters"]["Parameters"]["schema"] = leaf(str(schema), "[Anything]", "")
+        self.write_profile(profile)
+        document["workflow"]["nodes"]["2"]["configuration"]["path"] = "settings.json"
+        document["workflow"]["nodes"]["1"]["configuration"]["parameters"]["tolerance"] = 0.01
+        write(self.network, document)
+        stale = self.invoke("validate", self.network, success=False)
+        self.assertIn("schema", stale["message"].lower())
 
     def test_connected_template_persistent_destination_and_overwrite(self):
         profile = self.read_profile()

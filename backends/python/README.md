@@ -601,10 +601,12 @@ It also defines a local environment named `localhost` and adds interpreter
 entries for `python3` and `bash` when available on PATH.
 For a custom profile, declare each generator explicitly.
 
-1. Optionally connect a File to **Template**. The connected file takes
-   precedence over the registry entry's optional absolute `template` path.
+1. Set `template` or `schema` in the generator settings to fix that file for
+   every instance. Each path is absolute on the selected execution environment.
+   The backend publishes **Template** and **JSON Schema** independently. Only
+   an empty or omitted path exposes the corresponding optional File input.
    A template produced upstream becomes available when its producer succeeds.
-   The separate **JSON Schema** input accepts a Draft 2020-12 object schema for
+   The schema file must contain a Draft 2020-12 object schema for
    a JSON or YAML output. Its declared properties and defaults populate the
    same configuration editor. Template values and explicit overrides take
    precedence over schema defaults. The backend validates the materialized

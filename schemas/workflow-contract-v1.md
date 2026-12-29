@@ -500,7 +500,10 @@ declared resources. A filename extension carries no editing semantics.
 
 **Example.** The [preview request](examples/resolve-files.json) assumes an
 Orchestrator profile with a parameter generator named `"Parameters"`.
-Use the digest from that profile's discovery reply. The `"template"` input
+Use the digest from that profile's discovery reply. For each generator,
+discovery publishes the `"template"` and `"schema"` inputs independently.
+A configured file path fixes that source and omits its input. An empty or
+absent path leaves the input available. In this example the `"template"` input
 connects to an `orchestrator::LocalFile`. With `bound: true`, the enclosing
 graph can supply the file configuration, so the Orchestrator defers template
 resolution until execution. The empty `outputs` map records that no
@@ -548,7 +551,7 @@ in Frontend Settings. **Save to workflow** embeds the configuration in the
 open workflow and saves that workflow. An empty file setting leaves
 **Save to workflow** as the available destination on services that support
 workflow configuration. In an Orchestrator [portable profile](#portable-profile), run directories, host settings, executable and plugin paths,
-environment variables, and parameter template paths come from the destination
+environment variables, and parameter template and schema paths come from the destination
 backend profile.
 
 **Opening a workflow in Coral (non-normative)**

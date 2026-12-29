@@ -39,7 +39,7 @@ from file_artifacts import (
 from json_values import read_json_value, selection_options
 from parameter_files import LITERAL_KINDS, stage_parameter_files
 from primitive_values import evaluate_expression, primitive_scalar, scalar_text
-from parameter_materialization import render_parameters, template_for, validate_resolved_parameter_schema
+from parameter_materialization import parse_parameter_schema, render_parameters, template_for, validate_resolved_parameter_schema
 from protocol import (
     DEFAULT_PARALLEL_STAGES,
     Error,
@@ -236,6 +236,8 @@ def discover(target, initialization=None, *, deadline=None):
         from v1_client import describe, native_registry
         return native_registry(describe(machine, resolve_program_command(target, machine)))
     if target.parameter_generator:
+        if path := target.parameter_schema:
+            parse_parameter_schema(path, machine.get("/", path).decode("utf-8"))
         return template_for(target, machine)[0]
     target = resolve_program_command(target, machine)
     if machine.call(["test", "-x", target.binary], required=False).returncode:
@@ -790,7 +792,7 @@ def execute_stage(stage, artifacts, run, touch, tickets, predecessors, expected,
                        if port in stage.file_arguments}
             if sources:
                 artifacts = {target.parameter_file: render_parameters(stage, machine, **sources)}
-                schema_source = sources.get("schema_source")
+            schema_source = target.parameter_schema or sources.get("schema_source")
         check_output_names(stage, artifacts)
         fingerprint = stage_fingerprint(
             stage, machine, input_hashes, artifacts, fingerprint_argv,

@@ -288,6 +288,7 @@ class Target:
     parameter_generator: bool = False
     parameter_file: str = ""
     parameter_template: str = ""
+    parameter_schema: str = ""
     instance_file_ports: bool = False
     instance_argv: bool = False
     interface: dict = dataclass_field(default_factory=dict)
@@ -461,7 +462,7 @@ def profile_configuration(document, machine=None):
             "General": {**machine.tree["General"], **general,
                         "runs_directory": machine.tree["General"]["runs_directory"]},
         }
-        # Resolve only the machine-owned fields, including nested generator templates.
+        # Resolve only the machine-owned fields, including generator templates and schemas.
         def restore(entries, configured, fields):
             return {
                 name: ({**{key: value for key, value in entry.items() if key not in fields},
@@ -476,7 +477,7 @@ def profile_configuration(document, machine=None):
         nodes = tree.get(NODE_SETTINGS, {})
         if "Parameters" in nodes:
             generators = machine.tree.get(NODE_SETTINGS, {}).get("Parameters", {})
-            tree[NODE_SETTINGS] = {**nodes, "Parameters": restore(nodes["Parameters"], generators, ("template",))}
+            tree[NODE_SETTINGS] = {**nodes, "Parameters": restore(nodes["Parameters"], generators, ("template", "schema"))}
     return configuration(tree)
 
 
@@ -703,6 +704,7 @@ def configuration(tree):
             name=name, binary="", directory=host.workdir if host else str(root / "files"),
             launcher="", scheduler="none", ssh=host.ssh if host else {},
             parameter_file=filename, parameter_template=template, parameter_generator=True,
+            parameter_schema=spec.get("schema", ""),
             configuration_defaults={"run_policy": run_policy(spec.get("run_policy", "always"))},
             dependency_ports=dependency_ports == "true",
             registry_labels={"overload_group": "Parameters", "variant_name": name,
@@ -1063,15 +1065,15 @@ def describe_target(config, key, discovered):
         outputs.append(len(arguments))
         arguments.append({"port_id": "Completed", "name": "Completed", "type": CONTROL, "connection_type": "output"})
     if target.parameter_generator:
-        inputs.append(len(arguments))
-        arguments.append({"port_id": "template", "name": "Template", "type": FILE_PORT,
-                          "connection_type": "input", "min_connections": 0, "max_connections": 1})
+        for port, label, fixed in (("template", "Template", target.parameter_template),
+                                   ("schema", "JSON Schema", target.parameter_schema)):
+            if not fixed:
+                inputs.append(len(arguments))
+                arguments.append({"port_id": port, "name": label, "type": FILE_PORT,
+                                  "connection_type": "input", "min_connections": 0, "max_connections": 1})
         outputs.append(len(arguments))
         arguments.append({"name": "Parameter file", "port_id": "Output files", "type": FILE_PORT,
                           "connection_type": "output", "max_connections": 1})
-        inputs.append(len(arguments))
-        arguments.append({"port_id": "schema", "name": "JSON Schema", "type": FILE_PORT,
-                          "connection_type": "input", "min_connections": 0, "max_connections": 1})
     for side, indices in (("inputs", inputs), ("outputs", outputs)):
         for port in arguments_for(target.interface, side):
             indices.append(len(arguments))
@@ -1833,6 +1835,9 @@ def bind_files(workflow, stages, registry, config, configuration_bindings, primi
             for binding in stage.outputs.values():
                 binding.producer_run_root = root
         if stage.target.parameter_generator:
+            for port in ("template", "schema"):
+                if getattr(stage.target, "parameter_" + port) and port in stage.file_arguments:
+                    raise Error("invalid_edge", f"{stage.qid}: {port} is fixed by the backend", qualified_id=stage.qid)
             if len(stage.outputs) > 1:
                 raise Error("invalid_file", f"{stage.qid}: connect at most one output File", qualified_id=stage.qid)
             filename = next(iter(stage.outputs), stage.target.parameter_file)

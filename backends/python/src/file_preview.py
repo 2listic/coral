@@ -37,6 +37,9 @@ def connected_parameter_text(config, target, peer):
 
 
 def preview_parameters(config, target, connections):
+    for port in ("template", "schema"):
+        if getattr(target, "parameter_" + port) and connections["inputs"].get(port):
+            raise Error("invalid_edge", f"{port} is fixed by the backend")
     inputs = connections["inputs"].get("template", [])
     outputs = connections["outputs"].get("Output files", [])
     filename = target.parameter_file
@@ -72,9 +75,14 @@ def preview_parameters(config, target, connections):
     else:
         tree, prototype = template_for(target, Machine(target))
         result.update(template_preview(tree, prototype, has_template=bool(target.parameter_template)))
-    if schemas := connections["inputs"].get("schema", []):
+    schemas = connections["inputs"].get("schema", [])
+    if target.parameter_schema or schemas:
         check_schema_output(filename)
-        if source := connected_parameter_text(config, target, schemas[0]):
+        if path := target.parameter_schema:
+            source = path, Machine(target).get("/", path).decode("utf-8")
+        else:
+            source = connected_parameter_text(config, target, schemas[0])
+        if source:
             try:
                 result.update(schema_preview(parse_parameter_schema(*source), tree, prototype))
             except ValueError as error:

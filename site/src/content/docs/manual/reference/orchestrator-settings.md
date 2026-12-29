@@ -153,14 +153,15 @@ Required marks structural requirements in the named section. The orchestrator al
 
 ## parameterGenerator
 
-| Setting            | Required | Meaning                                                                                             |
-| ------------------ | -------- | --------------------------------------------------------------------------------------------------- |
-| `target`           | —        | Name of the configured host where this generator writes its output.                                 |
-| `template`         | —        | Absolute path on the target to a JSON, PRM or YAML template. Leave empty for a blank configuration. |
-| `filename`         | —        | Name and format of the file produced by the generator, such as simulation.yaml.                     |
-| `run_policy`       | —        | Run always or reuse matching outputs with if_missing.                                               |
-| `dependency_ports` | —        | Publish After and Completed ports to express ordering without passing data.                         |
-| `enabled`          | —        | Show this node in the palette. Existing workflows can still run.                                    |
+| Setting            | Required | Meaning                                                                                                                                              |
+| ------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target`           | —        | Name of the configured host where this generator writes its output.                                                                                  |
+| `template`         | —        | Absolute path to a JSON, PRM or YAML template on the execution environment. Leave empty to expose the Template input.                                |
+| `schema`           | —        | Absolute path to a JSON Schema Draft 2020-12 file on the execution environment for JSON or YAML output. Leave empty to expose the JSON Schema input. |
+| `filename`         | —        | Name and format of the file produced by the generator, such as simulation.yaml.                                                                      |
+| `run_policy`       | —        | Run always or reuse matching outputs with if_missing.                                                                                                |
+| `dependency_ports` | —        | Publish After and Completed ports to express ordering without passing data.                                                                          |
+| `enabled`          | —        | Show this node in the palette. Existing workflows can still run.                                                                                     |
 
 ## executable
 

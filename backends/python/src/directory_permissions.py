@@ -98,8 +98,9 @@ def preflight(machine, target, paths=()):
     for script in (target.script_directory, target.script_path):
         if script:
             checks.extend([(script, "read"), (script, "execute")])
-    if target.parameter_template:
-        checks.append((target.parameter_template, "read"))
+    for path in (target.parameter_template, target.parameter_schema):
+        if path:
+            checks.append((path, "read"))
     checks.extend([(target.run_root, "write"), (target.run_root, "read")])
     if target.delegated:
         checks.append((target.directory, "write"))

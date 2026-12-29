@@ -400,6 +400,9 @@ async function resolveFiles(config, t, c) {
       'unknown_file_target',
       'Select an installed target that offers a File preview'
     )
+  for (const port of ['template', 'schema'])
+    if (t['parameter_' + port] && c.inputs[port]?.length)
+      fail('invalid_edge', port + ' is fixed by the backend')
   async function connected(item) {
     const opts = peer(item, 'workdir')
     if (!opts || opts.output_file === 'true' || opts.location === 'rundir')
@@ -456,9 +459,11 @@ async function resolveFiles(config, t, c) {
     )
     constrained = true
   }
-  if (c.inputs.schema?.length) {
+  if (t.parameter_schema || c.inputs.schema?.length) {
     checkOutput(filename)
-    const item = await connected(c.inputs.schema[0])
+    const item = t.parameter_schema
+      ? [t.parameter_schema, (await get(t, t.parameter_schema)).toString()]
+      : await connected(c.inputs.schema[0])
     if (item) schema = parseSchema(item[1]).schema
     else result.message += '\nSchema resolved at execution.'
   }
